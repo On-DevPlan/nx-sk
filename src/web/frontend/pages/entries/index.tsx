@@ -256,6 +256,17 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
 
   // #69：把字段拖进另一组（含「未归组」）→ 改这一条的组字段 keys（服务端写时复制），
   // 然后重读这条：分组、版式、顺序都是服务端重算后的那一份。
+  // #70：默认条目（工作区条目）——设为 / 取消默认；置顶条在内容区头部（App 的 PinBar）。
+  const defaultEntryId = String((boot?.settings as { defaultEntry?: unknown } | undefined)?.defaultEntry ?? '').trim();
+  const toggleDefaultEntry = guard(async () => {
+    const id = current?.id || draft?.id;
+    if (!id) return;
+    const next = defaultEntryId === id ? '' : id;
+    await api('/api/settings', { method: 'PATCH', body: { set: { defaultEntry: next } } });
+    toast(next ? '已设为默认条目（在顶部置顶）' : '已取消默认条目（置顶已解除）');
+    await reload();
+  });
+
   const moveField = guard(async (key: string, toGroup: string) => {
     const id = current?.id || draft?.id;
     if (!id) return;
@@ -688,6 +699,8 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
           onBoard={applyBoard}
           onPatchField={patchField}
           onMoveField={moveField}
+          isDefaultEntry={!!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id)}
+          onToggleDefault={toggleDefaultEntry}
           onCommitField={commitField}
           onDiscard={() => { if (draft) load(draft.id); }}
           onRemoveEntry={removeEntry}

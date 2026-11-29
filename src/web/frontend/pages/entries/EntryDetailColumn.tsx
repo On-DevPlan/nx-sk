@@ -32,6 +32,8 @@ export default function EntryDetailColumn({
   onBoard,
   onPatchField,
   onMoveField,
+  isDefaultEntry,
+  onToggleDefault,
   onCommitField,
   onDiscard,
   onRemoveEntry,
@@ -59,6 +61,10 @@ export default function EntryDetailColumn({
   onPatchField: (key: string, value: unknown) => void;
   /** #69：把字段拖进另一组（跨面板落点）。 */
   onMoveField: (key: string, toGroup: string) => void;
+  /** #70：当前条目是不是默认条目（决定菜单文案：设为 / 取消默认） */
+  isDefaultEntry: boolean;
+  /** #70：设为 / 取消默认条目（默认条目与其子条目会置顶到内容区头部） */
+  onToggleDefault: () => void;
   /** 字段级直接回写（grill 确认按钮用；保存整份草稿）。 */
   onCommitField: (key: string, value: unknown) => Promise<boolean | undefined>;
   onDiscard: () => void;
@@ -92,6 +98,7 @@ export default function EntryDetailColumn({
               label="更多条目操作"
               items={[
                 { key: 'copy', icon: 'copy', label: '复制条目定位', onClick: () => onCopyRef(current || draft) },
+                { key: 'default', label: isDefaultEntry ? '取消默认条目（取消置顶）' : '设为默认条目（置顶）', onClick: onToggleDefault },
                 { key: 'history', icon: 'history', label: '变化历史', onClick: onOpenHistory },
                 { key: 'template', icon: 'save', label: '存为模板', onClick: onSaveAsTemplate },
                 'divider',

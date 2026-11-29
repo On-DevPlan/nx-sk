@@ -183,6 +183,31 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
 /* #69 跨组拖拽：从别的面板拖来 → 整块面板/分组高亮为落点（放下 = 字段移进这一组） */
 .panel.drop-into-group { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--hover); }
 .flow-group.drop-into-group { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--hover); border-radius: 6px; }
+/* #70 默认条目置顶条：默认条目 + 子条目 pin 在内容区头部（点标题定位，右侧取消置顶） */
+.pinbar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 5px 14px; border-bottom: var(--border);
+  background: var(--soft); min-height: 34px; flex-wrap: wrap;
+}
+.pinbar-label { font-size: 11px; color: var(--mid); font-weight: 600; }
+.pinbar-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.pinbar-chip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 240px;
+  padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--paper); color: var(--ink); cursor: pointer;
+  font: 400 12px/1.7 system-ui, sans-serif;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pinbar-chip:hover { border-color: var(--mid); }
+.pinbar-chip.is-default { border-color: var(--accent); background: var(--hover); font-weight: 600; }
+.pinbar-count { font-size: 10px; color: var(--soft-2); }
+.pinbar-default-tag {
+  font-size: 10px; font-weight: 600; color: var(--accent);
+  padding: 0 4px; border-radius: 3px; background: var(--paper);
+}
+.pinbar-more { font-size: 11px; color: var(--mid); }
+.pinbar .hint { font-size: 11px; }
+
 /* #69 拖出分组：还没有「未归组」面板时，拖起字段临时出现虚线投放区（放下 = 移出分组） */
 .panel-ghost {
   display: flex; align-items: center; gap: 10px;

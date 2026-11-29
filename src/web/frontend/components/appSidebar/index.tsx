@@ -116,7 +116,7 @@ export default function AppSidebar({
 }: AppSidebarProps) {
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState<Key[]>(loadExpanded);
-  const { toast } = useStore();
+  const { toast, reload } = useStore();
 
   // —— 右缘拖拽改宽 ——
   const asideRef = useRef<HTMLElement>(null);
@@ -320,6 +320,16 @@ export default function AppSidebar({
     clearDropPaint();
   }, [clearDropPaint]);
 
+  // #70：默认条目（工作区条目）——右键条目即可设为默认 / 取消默认；
+  // 默认条目与其子条目会在内容区头部置顶（PinBar）。
+  const defaultEntryId = String((boot?.settings as { defaultEntry?: unknown } | undefined)?.defaultEntry ?? '').trim();
+  const toggleDefault = useCallback(async (id: string) => {
+    const next = defaultEntryId === id ? '' : id;
+    await api('/api/settings', { method: 'PATCH', body: { set: { defaultEntry: next } } });
+    toast(next ? '已设为默认条目（在顶部置顶）' : '已取消默认条目（置顶已解除）');
+    await reload();
+  }, [defaultEntryId, reload, toast]);
+
   const nodeMenu = useCallback((n: TreeNode): MenuProps['items'] => [
     { key: 'open', label: '打开条目', onClick: () => onOpenEntry(n.template || '', n.id) },
     { key: 'tab', label: '新标签页打开', onClick: () => window.open(entryHash(n.template || '', n.id), '_blank') },
@@ -340,6 +350,11 @@ export default function AppSidebar({
       },
     },
     {
+      key: 'default',
+      label: defaultEntryId === n.id ? '取消默认条目（取消置顶）' : '设为默认条目（置顶）',
+      onClick: () => { void toggleDefault(n.id); },
+    },
+    {
       key: 'child',
       label: '在此新建子条目（默认空白）',
       onClick: () => onAddEntry(n.id),
@@ -349,7 +364,7 @@ export default function AppSidebar({
       label: '展开 / 折叠',
       onClick: () => toggleExpand(entryKey(n.template || '', n.id)),
     }] : []),
-  ], [onOpenEntry, onAddEntry, toast, toggleExpand]);
+  ], [onOpenEntry, onAddEntry, toast, toggleExpand, defaultEntryId, toggleDefault]);
 
   const treeData = useMemo<DataNode[]>(() => {
     const children = new Map<string | null, TreeNode[]>();

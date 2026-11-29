@@ -367,6 +367,31 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       assert.ok(!(ent.ext?.order?.groups?.__ungrouped__ || []).includes(keyC), '顺序表里它不该还在未归组');
     });
 
+    await step('#70 默认条目：侧栏右键设为默认 → 头部置顶条（含子条目）→ 取消置顶', async () => {
+      const row = page.locator('.sb-row', { hasText: '生命周期条目（改）' }).first();
+      await row.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: '设为默认条目（置顶）' }).click();
+      await page.waitForTimeout(1200);
+      const bar = page.locator('.pinbar');
+      await bar.waitFor({ timeout: 8000 });
+      const txt = await bar.innerText();
+      assert.match(txt, /生命周期条目（改）/, '置顶条没带出默认条目');
+      assert.match(txt, /生命周期子条目/, '子条目没跟着置顶');
+      const st = await fetch(`${base}/api/status`).then((r) => r.json());
+      assert.equal(st.data.defaultEntry?.title, '生命周期条目（改）', 'status 默认条目不对');
+      assert.ok((st.data.entries || []).some((e) => e.title === '生命周期子条目'), 'status 范围里没有子条目');
+      // 条目页「更多条目操作」里也接上了（文案：取消默认）
+      await page.getByRole('button', { name: '更多条目操作' }).click();
+      assert.ok(await page.getByRole('menuitem', { name: '取消默认条目（取消置顶）' }).count(), '条目页菜单没接上默认条目');
+      await page.keyboard.press('Escape');
+      // 取消置顶 → 置顶条消失、设置清空
+      await bar.getByRole('button', { name: '取消置顶' }).click();
+      await page.waitForTimeout(1200);
+      assert.equal(await page.locator('.pinbar').count(), 0, '取消后置顶条还在');
+      const st2 = await fetch(`${base}/api/status`).then((r) => r.json());
+      assert.equal(String(st2.data.defaultEntry?.id || ''), '', '默认条目没清空');
+    });
+
     await step('条目模板批量删除默认收起', async () => {
       await page.goto(`${base}/#/templates`, { waitUntil: 'networkidle' });
       assert.equal(await page.locator('.tree-check').count(), 0, '默认页不该摆批量勾选框');

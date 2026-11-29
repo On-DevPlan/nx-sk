@@ -11,6 +11,7 @@ import { useStore, REFRESH_EVENT } from './store.tsx';
 import { api } from './api/client.ts';
 import { normalizeViewId, resolveActiveView } from './route/activeView.ts';
 import AppSidebar from './components/appSidebar/index.tsx';
+import PinBar from './components/pinBar/index.tsx';
 import NewEntryModal from './components/NewEntryModal/index.tsx';
 import type { NewEntryForm } from './components/NewEntryModal/index.tsx';
 import { BLANK_TEMPLATE_ID } from '../../shared/tree.ts';
@@ -148,6 +149,12 @@ export default function App() {
 
   // 注意：这里**刻意不**给「兜底选出来的 tab」补一个 hash（规则见 activeView 的说明）：
   // 地址栏里只有**用户真的点过**的条目模板；没有就按默认条目模板落地。
+  /** 打开一条条目（侧栏 / 置顶条共用）：路由 + ui.entry 一起走，focus 清空。 */
+  const openEntry = useCallback((sid: string, eid: string) => {
+    patchUi({ view: sid, entry: eid, focus: '' });
+    window.location.hash = eid ? `#/${encodeURIComponent(sid)}?entry=${encodeURIComponent(eid)}` : `#/${encodeURIComponent(sid)}`;
+  }, [patchUi]);
+
   const go = useCallback((id: string) => {
     patchUi({ view: id });
     window.location.hash = `#/${id}`;
@@ -280,8 +287,12 @@ export default function App() {
             onMoveEntry={moveEntry}
             onOpenEntry={(sid, eid, focus) => {
               // #18：focus = 进入条目后要把哪个字段块滚进视口并短暂高亮（侧栏全局搜索用）
-              patchUi({ view: sid, entry: eid, focus: focus || '' });
-              window.location.hash = eid ? `#/${sid}?entry=${encodeURIComponent(eid)}` : `#/${sid}`;
+              if (focus) {
+                patchUi({ view: sid, entry: eid, focus });
+                window.location.hash = eid ? `#/${sid}?entry=${encodeURIComponent(eid)}` : `#/${sid}`;
+              } else {
+                openEntry(sid, eid);
+              }
             }}
           />
         ) : null}
@@ -306,6 +317,9 @@ export default function App() {
               <ReloadOutlined /> 刷新数据
             </button>
           </div>
+
+          {/* #70：默认条目置顶条——默认条目 + 子条目（按 entryScopeLimit 截断），点标题定位 */}
+          <PinBar onOpen={openEntry} />
 
           <main className="body">
             {bootError ? (
