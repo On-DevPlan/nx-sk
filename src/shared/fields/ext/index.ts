@@ -98,6 +98,28 @@ export function sanitizeExtDoc(raw: unknown): EntryExtDoc | null {
   };
 }
 
+/**
+ * 把一组字段按 ext.order.groups[gid] 排好（不认识/没记录的字段保持原相对序，接在末尾）。
+ *
+ * 为什么要这个纯函数：**排序的消费方不止一处**——块布局按版式坐标排、
+ * 表单视图（单列流式）没有坐标可用，只能按这份顺序表排；两处口径必须同一份。
+ */
+export function orderFieldsByGroup<T extends { key: string }>(
+  fields: ReadonlyArray<T> | null | undefined,
+  seq: ReadonlyArray<string> | null | undefined,
+): T[] {
+  const list = Array.isArray(fields) ? [...fields] : [];
+  const order = Array.isArray(seq) ? seq.map(String) : [];
+  if (!order.length) return list;
+  const rank = new Map<string, number>();
+  order.forEach((k, i) => { if (!rank.has(k)) rank.set(k, i); });
+  const big = Number.MAX_SAFE_INTEGER;
+  return list
+    .map((f, i) => ({ f, i, r: rank.has(String(f.key)) ? rank.get(String(f.key))! : big }))
+    .sort((a, b) => (a.r - b.r) || (a.i - b.i))
+    .map((x) => x.f);
+}
+
 /** 取某个分组的块顺序（按 y 再 x 排——面板就是这个顺序）。断点优先 'lg'，没有就用第一档。 */
 function orderedItemsOf(group: GroupLayout | undefined): string[] {
   if (!group) return [];

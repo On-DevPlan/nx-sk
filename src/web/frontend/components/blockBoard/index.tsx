@@ -28,7 +28,7 @@ import type { BlockLayout, GridItem, GroupLayout } from '../../../../shared/bloc
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import { reorderAt } from '../../util/listSort.ts';
 import { useListDrag } from '../listDrag/index.tsx';
-import { FieldControl, FieldGroup } from '../fieldEditor/index.tsx';
+import { FieldControl } from '../fieldEditor/index.tsx';
 
 /** 块里要显示的分组 / 字段（来自 template 的 groups + fields）。 */
 export interface BoardGroup {
@@ -224,6 +224,36 @@ function useBodyWidth() {
  * 一块面板（= 一个分组）的正文：测量 + 网格 + 块。
  * 只在这一组展开时挂载，所以每次展开都会重新量一次宽度。
  */
+/**
+ * 组内字段顺序（版式坐标 → 旧到新）。版式里没有的字段接在组尾——
+ * 与 reconcileLayout 的「新字段接组尾」同一条口径。
+ */
+function orderKeysOf(group: BoardGroup, layouts: Record<string, GridItem[]> | undefined, bp: string): string[] {
+  const keys = group.fields.map((f) => f.key);
+  const seen = [...(layouts?.[bp] || [])]
+    .sort((a, b) => (a.y - b.y) || (a.x - b.x))
+    .map((it) => it.i)
+    .filter((k) => keys.includes(k));
+  for (const k of keys) if (!seen.includes(k)) seen.push(k);
+  return seen;
+}
+
+/** 按新顺序重铺这一组的网格（宽度保留，只改位）。顺序没变 → null。 */
+function repackedLayouts(
+  group: BoardGroup,
+  layouts: Record<string, GridItem[]> | undefined,
+  bp: string,
+  from: number,
+  insertAt: number,
+): Record<string, GridItem[]> | null {
+  const order = orderKeysOf(group, layouts, bp);
+  const next = reorderAt(order, from, insertAt);
+  if (next === order) return null;
+  const byKey = new Map<string, GridItem>((layouts?.[bp] || []).map((it) => [it.i, it] as [string, GridItem]));
+  const repacked = repackBlocks(next.map((k) => byKey.get(k) || { i: k }), BP_COLS[bp] || BP_COLS.lg);
+  return { ...(layouts || {}), [bp]: repacked };
+}
+
 function PanelGrid({ group, layoutGroup, draft, onPatch, ctx, onLayouts, fieldActions }: {
   group: BoardGroup;
   layoutGroup?: GroupLayout;
@@ -269,22 +299,11 @@ function PanelGrid({ group, layoutGroup, draft, onPatch, ctx, onLayouts, fieldAc
   // 拖起来块只能在「合法格」之间跳，还动不动被纵向压实吸回去（用户反馈：卡手）。
   // 这里改成**拖动只表达顺序**：拖到某块上/下缘就插到那儿，松手按新顺序重新铺格。
   // 宽度仍然是独立的自由度（拖左右边缘），所以「单列变多列」照样成立。
-  const order = useMemo(() => {
-    const keys = group.fields.map((f) => f.key);
-    const seen = [...(layouts[bp] || [])]
-      .sort((a, b) => (a.y - b.y) || (a.x - b.x))
-      .map((it) => it.i)
-      .filter((k) => keys.includes(k));
-    for (const k of keys) if (!seen.includes(k)) seen.push(k);
-    return seen;
-  }, [group.fields, layouts, bp]);
+  const order = useMemo(() => orderKeysOf(group, layouts, bp), [group, layouts, bp]);
 
   const fieldDrag = useListDrag((from, insertAt) => {
-    const next = reorderAt(order, from, insertAt);
-    if (next === order) return;
-    const byKey = new Map<string, GridItem>((layouts[bp] || []).map((it) => [it.i, it] as [string, GridItem]));
-    const repacked = repackBlocks(next.map((k) => byKey.get(k) || { i: k }), BP_COLS[bp] || BP_COLS.lg);
-    onLayouts(group.id, { ...layouts, [bp]: repacked });
+    const nextLayouts = repackedLayouts(group, layouts, bp, from, insertAt);
+    if (nextLayouts) onLayouts(group.id, nextLayouts);
   });
 
   const fieldsInOrder = order
@@ -382,6 +401,67 @@ function Panel({ group, layoutGroup, index, drag, draft, onPatch, ctx, onLayouts
   );
 }
 
+/**
+ * 表单视图（单列流式）的**一组字段**：组标题 + 字段行。
+ *
+ * #68：这里的字段行也要能**拖拽排序**——顺序与块布局同一份（条目 ext 的
+ * layout/order，按组映射），拖完写回同一条保存链；切回块布局顺序不变。
+ * 把手 = **字段标签行**（`.flabel` 里没有输入框，不会跟选词打架，
+ * 与块布局「整个块头就是抓手」同一套手感）。
+ */
+function FlowGroup({ group, layoutGroup, draft, onPatch, ctx, onReorder }: {
+  group: BoardGroup;
+  layoutGroup?: GroupLayout;
+  draft: Record<string, unknown>;
+  onPatch: (key: string, value: any) => void;
+  ctx: BoardContext;
+  onReorder: (from: number, insertAt: number) => void;
+}) {
+  const layouts = useMemo<Record<string, GridItem[]>>(() => layoutGroup?.layouts || {}, [layoutGroup]);
+  const order = useMemo(() => orderKeysOf(group, layouts, 'lg'), [group, layouts]);
+  const fields = order
+    .map((k) => group.fields.find((f) => f.key === k))
+    .filter((f): f is FieldDef => Boolean(f));
+  const drag = useListDrag(onReorder);
+  const wideTypes = ['textarea', 'file', 'md', 'entrylist', 'table', 'source', 'shortcut', 'debug', 'grill'];
+  return (
+    <>
+      <div className="group-title">{group.title}</div>
+      <div className="pad">
+        <div className="grid">
+          {fields.map((def, i) => (
+            <div
+              key={def.key}
+              data-block={def.key}
+              className={`field${wideTypes.includes(def.type) ? ' wide' : ''}${drag.draggingIndex === i ? ' dragging' : ''}${drag.dropClass(i)}`}
+              {...drag.itemProps(i)}
+            >
+              <div
+                className="flabel flabel-drag"
+                title="按住这一行拖动：插到别的字段上方 / 下方"
+                {...drag.dragStartProps(i)}
+              >
+                <span>{def.label}</span>
+                {def.sensitive ? <span className="tag bad">密文</span> : null}
+                {def.fill && def.fill !== 'normal' ? <span className="tag">{def.fillLabel || def.fill}</span> : null}
+                <span className="fkey">{def.key}</span>
+              </div>
+              <div className="fctrl">
+                <FieldControl
+                  def={def}
+                  value={draft[def.key]}
+                  onChange={(v) => onPatch(def.key, v)}
+                  ctx={ctx}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
 export interface BlockBoardProps {
   groups: BoardGroup[];
   board: BlockLayout;
@@ -457,7 +537,7 @@ export default function BlockBoard({
         <span className="right rowgap">
           <MoreMenu
             label="更多版式操作"
-            title="拖块头换序（插到块上/下缘）· 拖左右边缘改宽 · 拖面板标题行换面板顺序；版式自动保存，不影响字段值。重置 / 切换块布局与表单视图在这里"
+            title="拖块头换序（插到块上/下缘）· 拖左右边缘改宽 · 拖面板标题行换面板顺序 · 表单视图拖字段标签行换序；版式自动保存，不影响字段值。重置 / 切换块布局与表单视图在这里"
             items={[
               ...(mode === 'grid' ? [{ key: 'reset', label: '重置版式（不影响字段值）', onClick: resetAll }] : []),
               { key: 'mode', label: mode === 'grid' ? '切换为表单视图' : '切换为块布局', onClick: toggleMode },
@@ -466,18 +546,19 @@ export default function BlockBoard({
         </span>
       </div>
 
-      {mode === 'flow' ? groups.map((g) => (
-        <FieldGroup
+      {mode === 'flow' ? ordered.map((g) => (
+        <FlowGroup
           key={g.id}
-          title={g.title}
-          fields={g.fields}
+          group={g}
+          layoutGroup={board?.groups?.[g.id]}
           draft={draft}
           onPatch={onPatch}
-          templateTitle={templateTitle}
-          entryTitle={entryTitle}
-          templateId={templateId}
-          entryId={entryId}
-          onCommitField={onCommitField}
+          ctx={ctx}
+          onReorder={(from, insertAt) => {
+            // 顺序表只有一份：表单视图拖出来的顺序与块布局同源（写进这条条目的版式）
+            const nextLayouts = repackedLayouts(g, board?.groups?.[g.id]?.layouts || {}, 'lg', from, insertAt);
+            if (nextLayouts) setLayouts(g.id, nextLayouts);
+          }}
         />
       )) : ordered.map((g, i) => (
         <Panel

@@ -7,6 +7,7 @@ import type { BoardGroup } from '../../components/blockBoard/index.tsx';
 import { reconcileLayout, sameLayout } from '../../../../shared/blockLayout.ts';
 import type { BlockLayout } from '../../../../shared/blockLayout.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
+import { orderFieldsByGroup } from '../../../../shared/fields/ext/index.ts';
 import { copyText, entryRefText } from '../../util/entryRef.ts';
 import type { ViewProps } from '../../route/registry.ts';
 import EntryListColumn from './EntryListColumn.tsx';
@@ -194,8 +195,14 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
       ? defs0
       : defs0.map((f) => ({ ...f, group: 'root' }));
     const groupsView = data.groups.length ? data.groups : (defs.length ? [{ id: 'root', title: '内容' }] : []);
+    // 条目 ext 里的**组内顺序**（group 字段 key → 字段顺序）：块布局按坐标排，
+    // 表单视图没有坐标——两处都从这里取同一份顺序，拖过块之后切视图顺序不变。
+    const extGroupsOrder = (current?.values?.ext as { order?: { groups?: Record<string, string[]> } } | null)?.order?.groups;
     return groupsView
-      .map((g) => ({ ...g, fields: defs.filter((f) => (f as { group?: string }).group === g.id) }))
+      .map((g) => {
+        const own = defs.filter((f) => (f as { group?: string }).group === g.id);
+        return { ...g, fields: orderFieldsByGroup(own, extGroupsOrder?.[g.id]) };
+      })
       .filter((g) => g.fields.length);
   }, [data, current]);
 

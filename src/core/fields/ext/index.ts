@@ -34,7 +34,11 @@ export const behavior: FieldBehavior = {
     const panels = groups.length;
     const blocks = groups.reduce((n, g) => n + Object.values(g.layouts || {}).reduce((m, l) => m + l.length, 0), 0);
     const fields = doc.order?.fields?.length || 0;
-    return [`版式 ${panels} 面板 / ${blocks} 块`, `字段顺序 ${fields} 项`];
+    const mapped = Object.keys(doc.order?.groups || {}).length;
+    return [
+      `版式 ${panels} 面板 / ${blocks} 块`,
+      `字段顺序 ${fields} 项` + (mapped ? `（按 ${mapped} 个分组映射）` : ''),
+    ];
   },
   // 版式里没有秘密：恒不按密文处理。
   sensitive: () => false,

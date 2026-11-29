@@ -172,6 +172,14 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
 .field > .flabel { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--mid); }
 .field > .flabel .fkey { font-family: ui-monospace, Consolas, monospace; font-size: 10px; color: var(--soft-2); }
 .field > .fctrl { margin-top: 3px; }
+/* #68 表单视图：字段标签行就是拖拽把手（里面没有输入框，不会跟选词打架） */
+.field > .flabel-drag { cursor: grab; border-radius: 3px; user-select: none; }
+.field > .flabel-drag:hover { background: var(--hover); }
+.field > .flabel-drag:active { cursor: grabbing; }
+.field.dragging { opacity: .45; }
+/* 插入线：拖到某字段上/下缘 = 插到它前/后（与字段字典编辑器同一套语义） */
+.field.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.field.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .field input, .field select, .field textarea { width: 100%; }
 .field.wide { grid-column: 1 / -1; }
 .group-title {

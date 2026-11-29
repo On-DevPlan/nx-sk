@@ -294,6 +294,36 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       assert.deepEqual(secAfter.data.layout, secBefore.data.layout, '条目模板的版式不该被这一条的拖动改掉');
     });
 
+    await step('#68 表单视图拖字段标签行换序（与块布局同一份顺序，切回块布局不变）', async () => {
+      // 先切到表单视图
+      await page.getByRole('button', { name: '更多版式操作' }).click();
+      await page.getByRole('menuitem', { name: '切换为表单视图' }).click();
+      await page.waitForSelector('.board.mode-flow');
+      const group = page.locator('.board.mode-flow .field').first().locator('xpath=ancestor::div[contains(@class,"grid")]');
+      const rows = group.locator('.field');
+      const before = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-block')));
+      assert.ok(before.length >= 2, `这一组只有 ${before.length} 个字段，无法换序`);
+      // 拖第 2 行的标签行到第 1 行 → 插到它前面
+      await rows.nth(1).locator('.flabel-drag').dragTo(rows.nth(0));
+      await page.waitForTimeout(1200);
+      const after = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-block')));
+      assert.notDeepEqual(after, before, '表单视图里字段拖不动（组内换序回归）');
+      assert.equal(after[0], before[1], '拖完第一行应是原来的第二行');
+      // 顺序落进这条条目的 ext（order.groups 按组映射）
+      const entryId2 = await page.evaluate(() => (location.hash.match(/entry=([^&]+)/) || [])[1]);
+      const ent2 = await fetch(`${base}/api/entries/${entryId2}`).then((r) => r.json());
+      const seq = Object.values(ent2.data.ext?.order?.groups || {}).find((list) => list.includes(before[1]));
+      assert.ok(seq && seq[0] === before[1], `ext.order.groups 没记下表单视图的新顺序：${JSON.stringify(seq)}`);
+      // 切回块布局：顺序表同源——首块跟着变
+      await page.getByRole('button', { name: '更多版式操作' }).click();
+      await page.getByRole('menuitem', { name: '切换为块布局' }).click();
+      await page.waitForSelector('.board.mode-grid');
+      await page.waitForTimeout(600);
+      const gridFirst = await page.locator('.panel').filter({ has: page.locator('.blk-head') }).first()
+        .evaluate((p) => p.querySelector('.blk')?.getAttribute('data-block'));
+      assert.equal(gridFirst, before[1], '切回块布局后首块不是表单视图拖出来的第一个');
+    });
+
     await step('条目模板批量删除默认收起', async () => {
       await page.goto(`${base}/#/templates`, { waitUntil: 'networkidle' });
       assert.equal(await page.locator('.tree-check').count(), 0, '默认页不该摆批量勾选框');

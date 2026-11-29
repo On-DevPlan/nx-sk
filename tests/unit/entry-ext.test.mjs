@@ -161,3 +161,16 @@ test('sanitizeExtDoc / extOrderFromLayout：坏形状当没有，顺序按 y 再
   assert.deepEqual(withNew.groups.g1, ['a', 'c']);
   assert.equal(L.LAYOUT_VERSION, 1, '版式版本没动');
 });
+
+test('#68 orderFieldsByGroup：组内顺序表 → 字段排序（块布局与表单视图同一份口径）', () => {
+  const fields = [{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }];
+  // 顺序表生效：b → d →（a、c 不在表里，保持原相对序接在末尾）
+  assert.deepEqual(E.orderFieldsByGroup(fields, ['d', 'b']).map((f) => f.key), ['d', 'b', 'a', 'c']);
+  // 没有顺序表 / 空表 → 原样（不许打乱模板顺序）
+  assert.deepEqual(E.orderFieldsByGroup(fields, null).map((f) => f.key), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(E.orderFieldsByGroup(fields, []).map((f) => f.key), ['a', 'b', 'c', 'd']);
+  // 脏表（引用不存在的字段）不炸、不吞字段
+  assert.deepEqual(E.orderFieldsByGroup(fields, ['zz', 'c']).map((f) => f.key), ['c', 'a', 'b', 'd']);
+  // 输入不被改写
+  assert.deepEqual(fields.map((f) => f.key), ['a', 'b', 'c', 'd']);
+});
