@@ -140,6 +140,9 @@ export function Icon({ name, size = 'md', className }: { name: IconName; size?: 
   return (
     <svg
       viewBox="0 0 16 16"
+      // 描边图标必须显式 fill="none"：SVG 默认 fill 是黑色，没写的路径会整块填黑
+      // （菜单里「复制/历史/保存」糊成黑块的根因）；实心部分各自写了 fill="currentColor"
+      fill="none"
       style={{ width: box, height: box }}
       aria-hidden="true"
       focusable="false"

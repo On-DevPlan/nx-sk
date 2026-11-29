@@ -92,7 +92,7 @@ interface CurrentView {
 }
 
 export default function App() {
-  const { boot, bootError, ui, patchUi, reload, toast } = useStore();
+  const { boot, bootError, ui, patchUi, reload, toast, dialog } = useStore();
   // 侧栏收起：Notion 的面板开关——收起后内容区独占，面包屑左侧的开关负责展开
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   // 新建条目表单：父级只决定目录位置，模板选择在弹窗里独立决定。
@@ -262,6 +262,25 @@ export default function App() {
     }
   }, [boot, createBusy, createForm, patchUi, reload, toast]);
 
+  // #67：侧栏右键「删除条目」——文件夹语义，删一条会带走整棵子树，必须先确认。
+  const removeEntryById = useCallback(async (id: string, title: string) => {
+    const ok = await dialog({
+      message: `删除条目「${title}」？删除不可恢复（没有自动快照）；有子条目会连整棵子树一起删。`
+        + '需要留底就先在「导出导入」页导一份。',
+      danger: true,
+      confirmText: '删除',
+    });
+    if (!ok) return;
+    const r = await api<{ removed?: { entries?: number } }>(`/api/entries/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const n = Number(r?.removed?.entries) || 1;
+    toast(n > 1 ? `已删除「${title}」（含 ${n - 1} 条子条目）` : `已删除「${title}」`);
+    if (ui.entry === id) {
+      patchUi({ entry: '' });
+      window.location.hash = `#/${encodeURIComponent(ui.view || '')}`;
+    }
+    await reload();
+  }, [dialog, toast, reload, patchUi, ui.entry, ui.view]);
+
   // Notion 式拖拽落盘：拖进条目 = parent 设成它；拖到行上/下缘 = 同父级的前/后。
   // 后端会把该父级的 sort 重新编号，所以拖动一次就能稳定落到目标位置。
   const moveEntry = useCallback(async (id: string, parent: string | null, before?: string, after?: string) => {
@@ -285,6 +304,7 @@ export default function App() {
             onGo={go}
             onAddEntry={openAddEntry}
             onMoveEntry={moveEntry}
+            onRemoveEntry={removeEntryById}
             onOpenEntry={(sid, eid, focus) => {
               // #18：focus = 进入条目后要把哪个字段块滚进视口并短暂高亮（侧栏全局搜索用）
               if (focus) {

@@ -109,10 +109,12 @@ interface AppSidebarProps {
   onAddEntry: (parent: string | null) => void;
   /** 拖动条目：parent 为目标父级；before/after 是插到某个兄弟前/后（二选一）。 */
   onMoveEntry: (id: string, parent: string | null, before?: string, after?: string) => Promise<void>;
+  /** #67：右键删除条目（整棵子树；确认弹窗由调用方给）。 */
+  onRemoveEntry: (id: string, title: string) => void | Promise<void>;
 }
 
 export default function AppSidebar({
-  boot, nav, currentId, entryId, tree, onGo, onOpenEntry, onAddEntry, onMoveEntry,
+  boot, nav, currentId, entryId, tree, onGo, onOpenEntry, onAddEntry, onMoveEntry, onRemoveEntry,
 }: AppSidebarProps) {
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState<Key[]>(loadExpanded);
@@ -364,7 +366,14 @@ export default function AppSidebar({
       label: '展开 / 折叠',
       onClick: () => toggleExpand(entryKey(n.template || '', n.id)),
     }] : []),
-  ], [onOpenEntry, onAddEntry, toast, toggleExpand, defaultEntryId, toggleDefault]);
+    { type: 'divider' as const },
+    {
+      key: 'remove',
+      label: '删除条目',
+      danger: true,
+      onClick: () => { void onRemoveEntry(n.id, n.title || n.id); },
+    },
+  ], [onOpenEntry, onAddEntry, toast, toggleExpand, defaultEntryId, toggleDefault, onRemoveEntry]);
 
   const treeData = useMemo<DataNode[]>(() => {
     const children = new Map<string | null, TreeNode[]>();

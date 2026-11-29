@@ -392,6 +392,32 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       assert.equal(String(st2.data.defaultEntry?.id || ''), '', '默认条目没清空');
     });
 
+    await step('#67 菜单图标是描边（fill=none）+ 侧栏右键删除条目（确认后整条消失）', async () => {
+      // 图标：条目页「更多条目操作」里的 svg 必须显式 fill=none（否则路径按默认黑色填成块）
+      await page.getByRole('button', { name: '更多条目操作' }).click();
+      const svgFill = await page.locator('.ant-dropdown-menu-item svg').first().getAttribute('fill');
+      assert.equal(svgFill, 'none', '菜单图标没有 fill=none（会糊成黑块）');
+      await page.keyboard.press('Escape');
+
+      // 造一条一次性条目，从侧栏右键删掉
+      const tmp = await fetch(`${base}/api/entries`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ template: 'sop', title: '待删条目' }),
+      }).then((r) => r.json());
+      const tmpId = tmp.data.id;
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('.sb-row', { hasText: '待删条目' }).first().click({ button: 'right' });
+      await page.getByRole('menuitem', { name: '删除条目' }).click();
+      await page.getByRole('button', { name: '删除', exact: true }).click();
+      await page.waitForTimeout(1200);
+      assert.equal(await page.locator('.sb-row', { hasText: '待删条目' }).count(), 0, '删除后侧栏还有这一行');
+      const gone = await fetch(`${base}/api/entries/${tmpId}`);
+      assert.equal(gone.status, 404, '条目没真删');
+      // 回到主条目的条目页：后面的步骤按「当前选中条目」继续
+      await page.goto(`${base}/#/sop?entry=${sopEntryId}`, { waitUntil: 'networkidle' });
+      await page.locator('.entry-title-input').waitFor({ timeout: 15_000 });
+    });
+
     await step('条目模板批量删除默认收起', async () => {
       await page.goto(`${base}/#/templates`, { waitUntil: 'networkidle' });
       assert.equal(await page.locator('.tree-check').count(), 0, '默认页不该摆批量勾选框');
