@@ -3,9 +3,9 @@ import { badInput, notFound } from '../../core/errors.ts';
 import { ensureSourceBuiltin } from '../../core/fields.ts';
 import { nowIso } from '../../core/ids.ts';
 import * as att from '../../core/attachments.ts';
-import { mdImageIds, rewriteMdImages } from '../../core/mdimages.ts';
+import { mdImageIds, rewriteMdImages } from '../../core/fields/md/images.ts';
 import { displayPath } from '../../core/paths.ts';
-import { normalizeSourceItem, normalizeSourceItems, resolveSourceConflicts, sourceItemTimeLabel } from '../../core/source.ts';
+import { normalizeSourceItem, normalizeSourceItems, resolveSourceConflicts, sourceItemTimeLabel } from '../../core/fields/source/normalize.ts';
 import type { SourceItem } from '../../shared/fields/types.ts';
 import { mustFindTemplate, resolveEntry, resolveEntryOr } from './shared.ts';
 

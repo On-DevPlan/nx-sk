@@ -9,7 +9,7 @@ await useTempHome();
 
 const templates = await import('../../src/modules/templates/service.ts');
 const entries = await import('../../src/modules/entries/service.ts');
-const { normalizeSourceItems, sourceImageIds, sourceItemSummary } = await import('../../src/core/source.ts');
+const { normalizeSourceItems, sourceImageIds, sourceItemSummary } = await import('../../src/core/fields/source/normalize.ts');
 const { getTemplate, instantiateTemplate } = await import('../../src/core/fields.ts');
 const { applySpec } = await import('../../src/runtime/spec.ts');
 

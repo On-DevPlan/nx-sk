@@ -16,7 +16,7 @@ const templates = await import('../../src/modules/templates/service.ts');
 const entries = await import('../../src/modules/entries/service.ts');
 const { loadStore } = await import('../../src/core/store.ts');
 const { isCipherBlob, maskValue } = await import('../../src/core/crypto.ts');
-const T = await import('../../src/shared/table.ts');
+const T = await import('../../src/shared/fields/table/index.ts');
 
 const COLS = [
   { key: 'task', label: '任务', type: 'text' },

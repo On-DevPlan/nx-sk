@@ -44,7 +44,8 @@ function startServer(port, home) {
   return { child, log };
 }
 
-async function waitUp(base, tries = 80) {
+// 40s 上限：与 web-sop 同理（两个 web 用例并行起 serve，刚 build 完首启偏慢）。
+async function waitUp(base, tries = 160) {
   for (let i = 0; i < tries; i += 1) {
     try {
       const r = await fetch(`${base}/api/templates`);
@@ -61,7 +62,9 @@ const skip = noPlaywright ? 'playwright-core 未安装（pnpm i 后再跑）' : 
 test('web grill SOP：JSON → 小按钮 → 三态子页面 → 确认回写 → agent 读 ack', { skip, timeout: 240_000 }, async () => {
   const { chromium } = await import('playwright-core');
   const home = await mkdtemp(join(tmpdir(), 'nx-sk-grill-'));
-  const port = 7980 + Math.floor(Math.random() * 18);
+  // 端口段与 web-sop 的 7900–7969 **不重叠**：`node --test` 会并行跑这两个文件，
+  // 撞端口时先起的那个会占住端口、另一个的 serve 直接退出，报「fetch failed」。
+  const port = 7970 + Math.floor(Math.random() * 30);
   const base = `http://127.0.0.1:${port}`;
   const { child, log } = startServer(port, home);
   let browser;

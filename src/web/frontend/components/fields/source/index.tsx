@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/client.ts';
 import { fileToDataUrl, listAttachments } from '../../../api/files.ts';
-import { toggleTaskAtLine } from '../../../util/mdSource.ts';
+import { toggleTaskAtLine } from '../../../../../shared/fields/md/source.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { Copyable, copyText } from '../../ui/index.tsx';
 import { Lightbox } from '../../lightbox/index.tsx';

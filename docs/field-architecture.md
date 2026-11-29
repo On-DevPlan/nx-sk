@@ -1,0 +1,270 @@
+# 字段架构与命名（一个字段类型 = 三层同名目录）
+
+> 这份文档回答两个问题：**「字段」这件事由哪些零件组成、每个零件叫什么」**，
+> 以及**「我要改/加一个字段类型时，代码该放哪」**。
+>
+> 结论先给：**一个字段类型 = 三层同名目录**，目录名永远等于 `FIELD_TYPES` 里的那个字符串。
+> 结构一致性由 `tests/unit/field-structure.test.mjs` 钉住（目录缺一个、目录外长出散件、
+> shared 层混进 Node 依赖，都会当场变红）。
+
+---
+
+## 0. 一张图看懂
+
+```
+                        ┌──────────────────────────────┐
+   词汇表（唯一声明）    │ src/shared/fields/types.ts   │  FIELD_TYPES / FieldDef / FieldValue
+                        └──────────────┬───────────────┘
+                                       │ 一个 type 一个目录（名字 = type）
+        ┌──────────────────────────────┼──────────────────────────────┐
+        ▼                              ▼                              ▼
+┌───────────────────┐        ┌──────────────────────┐        ┌────────────────────────────┐
+│ shared 层：规格    │        │ core 层：行为 + 封装  │        │ web 层：控件                │
+│ shared/fields/    │        │ core/fields/<type>/  │        │ components/fields/<type>/   │
+│   <type>/         │        │   index.ts → behavior│        │   index.tsx → control       │
+│ （零依赖，可省略） │        │   seal.ts  → seal    │        │   panel/ library/ …         │
+└───────────────────┘        └──────────────────────┘        └────────────────────────────┘
+                                       │                              │
+                              前后端各一张注册表：              FIELD_CONTROLS（面板控件表）
+                              FIELD_BEHAVIOR / FIELD_SEAL
+```
+
+三个「同一套文件约定」的落点：
+
+| 层 | 目录 | 入口文件 | 必须导出 | 依赖约束 |
+| --- | --- | --- | --- | --- |
+| 规格 | `src/shared/fields/<type>/` | `index.ts` | 类型/纯函数（按需） | **零 Node 依赖**（浏览器要打包） |
+| 行为 | `src/core/fields/<type>/` | `index.ts` | `behavior: FieldBehavior` | 可依赖 `core/**`；不得依赖 modules / runtime / web |
+| 封装 | `src/core/fields/<type>/` | `seal.ts`（只有需要时） | `seal: SealHook` | 同上；可以碰 vault 密钥 |
+| 控件 | `src/web/frontend/components/fields/<type>/` | `index.tsx` | `Control`（默认导出或具名） | **不得 import `core/**`、`node:*`**；只能走 HTTP |
+
+> 「规格」层是**可选**的：标量字段（text / number / date…）没有跨端逻辑，
+> 它们的形状只由 `FieldDef` 的判别联合描述，不必凭空建目录。
+> 反过来，一旦这段逻辑前后端都要用（表格计算、快捷键解析、grill 文档、md 行内解析、ext 版式归一），
+> 它就**必须**落在 shared —— 两份实现必然漂移成「面板算出来的合计和 CLI 打出来的不一样」。
+
+---
+
+## 1. 概念构成：从「栏目」到「一格值」
+
+自上而下，每一层只回答一个问题。**名字就是代码里的名字**，不要另外发明同义词。
+
+| 概念 | 代码里的名字 | 一句话 | 住在哪 |
+| --- | --- | --- | --- |
+| 栏目 / 条目模板 | `Template`（旧称 section） | **结构**：持有字段台账与默认版式；只负责新建条目时的初始化，不拥有条目 | `store.templates` |
+| 字段类型 | `FieldType` / `FIELD_TYPES` | **词汇表**：19 种类型，顺序是可见行为（下拉框按它排） | `src/shared/fields/types.ts` |
+| 字段定义 | `FieldDef` | 台账里的一条：key / label / type / hint / 敏感 / 填写策略 + 类型特有键 | 条目模板的 `fields[]`、条目的结构行 `spec` |
+| 字段台账 | 「字典」/ `entry fields` | 已知字段清单（模板建议 + 你实际写过什么）；**不拦写入**，没见过的键会自动登记 | 模板 + 各条目扩展行 |
+| 条目 | `Entry` | **值 + 身份**：id / 标题 / 一句话说明 desc / 标签 / 父子 / 值 | `store.entries` |
+| 结构行 | `entry_fields` | 写时复制的载体：每个条目持自己的字段行；模板只是模板 | SQLite 表 |
+| 值行 | `field_data` | 每个字段的值（JSON 文本；敏感值是密文） | SQLite 表 |
+| 分组 | `type: 'group'` 的字段 | **组就是字段**：容器 + 成员清单 `keys`，没有第二份 groups 数组 | 字段台账里 |
+| 版式 | `layout` | 显示关系：面板顺序、每块坐标/宽高、折叠态 | 条目 `ext` 字段（或模板默认编排） |
+| 系统字段 | `ext` | 每条条目自己的版式与字段顺序，落库；面板不渲染、不进完整度 | 每个条目模板自带 |
+| 资料袋 | `source` | 「先乱入、后整理」的暂存区，内容原样保留 | 每个条目模板自带 |
+| 资源定位符 | `locator` | `nx-sk://entry|field|file|template/…`：跨条目的稳定引用 | `src/shared/locator.ts` |
+
+### 1.1 两组容易混的名字
+
+- **台账（dictionary）≠ 结构（schema）**：台账是「有哪些字段、长什么样」的**清单**，
+  写入不受它限制；真正的结构落在**条目自己的结构行**上（写时复制）。
+- **版式（layout）≠ 结构（structure）**：改版式不动字段、不动值；字段增删后版式**幂等自愈**
+  （删掉的块摘掉、新字段接组尾）。
+
+---
+
+## 2. 视图侧：面板、块、三视面板
+
+条目正文有两种**视图**（同一份数据，两种读法）：
+
+| 视图 | 代码 | 什么时候用 |
+| --- | --- | --- |
+| 块面板 | `components/blockBoard`（grid 模式） | 默认。一个分组一块**面板**，一个字段一个**块**；拖块头换序、拖左右边缘改宽、高度跟内容走 |
+| 表单视图 | 同上（flow 模式） | 长文/表格字段多时逐项填；单列流式，不分栏 |
+
+两个词在这里有固定所指：
+
+- **面板（panel）= 一个分组**（`type: 'group'` 的字段）。面板标题行是抓手，可折叠、可换序。
+- **块（block）= 一个字段**。块头（把手 + 标签 + 字段 key + ⋯ 菜单）+ 块体（真正的控件）。
+
+### 2.1 三视面板（peek）：特殊字段的「隔离版式」
+
+有些字段的内容量远超一格输入框——它们不在块体里就地编辑，而是**开一个自己的面板**。
+这类面板统一用 `components/peek` 的**三视外壳**（底层是 `flexPeek`，用 flexlayout 管几何）：
+
+| 形态 | 名字 | 行为 |
+| --- | --- | --- |
+| `side` | 侧边预览 | 贴右侧，**不遮不挡**，背后列表还能读（默认，也是 `source` 的现状） |
+| `center` | 居中预览 | 带遮罩，焦点锁在面板内（Esc 关闭，Tab 不跑到背后） |
+| `fullpage` | 整页 | 铺满窗口，适合「这条内容自己就是一页」（快捷键面板默认这个） |
+
+**哪些字段是「隔离三视面板」**（`Peek` 的三个使用者，改动时别漏）：
+
+| 字段 | 面板 | 位置 |
+| --- | --- | --- |
+| `grill` | 对齐确认单：逐题回答 + 备注 + 确认回写 | `components/fields/grill/panel/` |
+| `shortcut` | 键位库：键盘图、录入、导入导出 | `components/fields/shortcut/library/` |
+| `source` | 原始资料袋：左清单 / 中正文 | `components/fields/source/`（同目录） |
+
+其余「内容多」的字段用的是**就地展开**，不是三视面板：`table`（列设置弹层 + 表格本体）、
+`entrylist`（密集迷你表）、`md`（行内编辑器 + 图库）、`file`（选择/上传弹层）、`debug`（引用芯片）。
+
+> 判断一个字段要不要三视面板：**它是不是「一条独立内容」**（有内部导航、需要长时间停留）。
+> 是 → `Peek`；只是「一行/一表数据」→ 就地控件。
+
+---
+
+## 3. 注册表：为什么是表，不是 if/else
+
+一个类型在系统里有四张面孔，每张面孔都是**一把把键穷举的表**：
+
+| 表 | 键 | 值 | 漏一项的后果 |
+| --- | --- | --- | --- |
+| `FIELD_TYPES` | — | 类型清单（唯一来源） | 其它表会编译不过（`Record<FieldType, …>`） |
+| `FIELD_BEHAVIOR` | `FieldType` | 8 个钩子的行为体 | `tsc` 报缺属性 |
+| `FIELD_SEAL` | `FieldType` | `SealHook \| null`（显式 null = 没有类型级封装） | `tsc` 报缺属性 |
+| `FIELD_CONTROLS` | `FieldType` | 面板控件 | `tsc` 报缺属性 |
+
+三张 `Record` 是**编译期兜底**：加一种类型，少写任何一张表都编不过。
+运行时另有 `behaviorOf()` / `controlOf()` 兜底到 text —— 那是给**历史脏数据**（手改库、降级安装）
+留的活路，不是漏实现的许可。
+
+字段的 8 个钩子（全部必需，签名见 `src/shared/fields/types.ts` 的 `FieldBehavior`）：
+
+| 钩子 | 干什么 | 失败语义 |
+| --- | --- | --- |
+| `normalizeDef` | 校验/规范化字段定义 | 拒绝（抛 `badInput`） |
+| `coerce` | 写入归一（CLI/面板传进来的原始值 → 落盘形状） | 拒绝写入 |
+| `reveal` | 落盘值 → 读出去的形状（含子密文展示） | 降级，不抛 |
+| `refs` | 这个值引用了哪些附件 | 降级，跳坏项 |
+| `remap` | 导入时把附件 id 重映射到目标库 | 纯映射 |
+| `format` | 人读渲染（CLI / dump） | 返回 `null` = 交给通用兜底 |
+| `sensitive` | 是否按密文处理 | 不抛 |
+| `subFields` | 清单类字段的列（密文子值的判据） | 不抛 |
+| `cell`（能力声明，非钩子） | 能不能当表格列 | — |
+
+---
+
+## 4. 目录与文件命名规则
+
+**目录名 = `FIELD_TYPES` 的成员**，没有例外。三个 `fields/` 目录下不允许出现
+「功能目录」（曾经有 `shortcutLibrary/`、`grillPanel/`、`autoTextarea/`——它们都已归位）。
+
+允许出现在 `fields/` 顶层的**非目录文件**（白名单写死在测试里，新增要同步这份文档）：
+
+| 位置 | 文件 | 是什么 |
+| --- | --- | --- |
+| `shared/fields/` | `types.ts` | 词汇表（FIELD_TYPES / FieldDef / FieldValue / 钩子契约） |
+| | `structure.ts` | 组 = 字段的结构不变量（normalizeStructure / boardGroupsOf） |
+| `core/fields/` | `registry.ts` | `FIELD_BEHAVIOR` 表 + `behaviorOf` |
+| | `seal.ts` | `FIELD_SEAL` 表 + `sealOf` |
+| | `seal-common.ts` | 通用标量封装（`sealScalar`）与打码判定（`looksMasked`） |
+| | `common.ts` | 行为体的公共零件（不塞差异） |
+| | `policy.ts` | 填写策略、凭据键名启发式、新键类型推断（跨类型） |
+| | `templates.ts` / `seed.ts` / `diff.ts` / `lookup.ts` | 内置模板 / 播种 / 结构对账 / 按 id·标题找模板 |
+| `web/…/fields/` | `index.ts` | `FIELD_CONTROLS` 表 + `controlOf` |
+| | `types.ts` | 控件契约 `ControlProps` / `Control` |
+
+**类型目录内**的文件名约定：
+
+| 文件名 | 含义 | 例子 |
+| --- | --- | --- |
+| `index.ts` / `index.tsx` | 该层的入口（规格 / 行为 / 控件） | `core/fields/table/index.ts` |
+| `seal.ts` | 类型级写入封装（只有 debug / entrylist / table 有） | `core/fields/table/seal.ts` |
+| `builtin.ts` | 内置字段常量 + 补全规则（系统字段） | `core/fields/source/builtin.ts`、`ext/builtin.ts` |
+| `normalize.ts` | 值/资料的归一（纯规则，只有一份） | `core/fields/source/normalize.ts` |
+| `images.ts` | 正文图片引用扫描 | `core/fields/md/images.ts` |
+| `panel/` | 该字段的三视面板本体 | `fields/grill/panel/index.tsx` |
+| `library/` | 该字段的配套组件库 | `fields/shortcut/library/*` |
+| `compute.ts` / `formula.ts` / `schema.ts` / `text.ts` | 表格内核的四块（纯函数） | `shared/fields/table/` |
+| `inline.ts` / `smart.ts` / `source.ts` | md 的三件事：只读解析 / 裸地址 / 改写正文 | `shared/fields/md/` |
+
+导出名只有两个：**行为叫 `behavior`，封装叫 `seal`**（19 个类型一个面孔，
+不再是 `textBehavior` / `sealEntryList` 各叫各的；注册表用别名 import 保持表可读）。
+
+---
+
+## 5. 依赖方向（以及为什么不能反过来）
+
+```
+shared（零依赖） ← core ← modules ← runtime
+      ↑                                  ↑
+   web/frontend ─────────────────────────┘（只经 HTTP）
+```
+
+- **shared 不能 import core**：`tsconfig.web.json` 把 `src/shared/**` 全量纳入浏览器构建，
+  一旦拖进 `fs` / `crypto`，面板直接构建不出来。判断方法只有一句：
+  **把 shared 单独交给浏览器打包，能零 Node 依赖编译通过吗？**
+- **web 不能 import core / modules**：前后端是两个运行时。eslint 的
+  `no-restricted-imports` 管住这条，字段结构测试再扫一遍字段目录。
+- **core 不能 import modules / runtime / web**：core 是最底层。
+
+---
+
+## 6. 加一个字段类型：8 步（与 `docs/design-intent.md` §3.3 同一份清单）
+
+1. `src/shared/fields/types.ts`：`FIELD_TYPES` 加一项，补 `FieldDef` 判别联合与 `FieldValue`；
+2. `src/core/fields/<type>/index.ts`：写行为体，导出 `behavior`（8 个钩子一个都不能少）；
+3. `src/core/fields/<type>/seal.ts`（按需）：需要碰 vault/文件系统就写，并在 `core/fields/seal.ts` 注册；
+4. `src/web/frontend/components/fields/<type>/index.tsx`：写控件，在 `components/fields/index.ts` 注册；
+5. 需要跨端纯逻辑 → `src/shared/fields/<type>/`（零 Node 依赖）；
+6. 需要三视面板 → 用 `components/peek` 的 `Peek`，面板本体放该类型的 `panel/`；
+7. `src/shared/blockLayout.ts` 的 `WIDE_TYPES` / `DEFAULT_PX`（系统字段例外：`ext` 不渲染块）；
+8. 补测试：`tests/unit/fields.test.ts` 的 coerce/format 断言 + 契约测试的全类型往返。
+
+第 1 步之后，**第 2/4 步不补就编译不过**（两张 `Record`）。这是设计目标，不是副作用。
+
+---
+
+## 7. 系统字段（system field）
+
+`ext` 是唯一一个系统字段。它和普通字段的区别只有三条，但三条都要守住：
+
+1. **自动内置**：每个非空白条目模板由 `ensureExtBuiltin` 补上（`ext` + 包住它的 `extGroup`），
+   与「原始资料」袋同一条纪律——它属于**结构**，不是「模板里的一个可选字段」；
+2. **不参与填写**：面板不渲染（不占块）、不进完整度（既不欠「未填」，也不算「主动不填」）、
+   不进 `groupsForLayout`（版式里不留空面板）；
+3. **写入只走一条路**：面板拖块 → `PATCH /api/entries/:ref {layout}`，
+   或命令行 `entry update <条目> --layout @layout.json`（`--clear-layout` 清回默认编排）。
+
+它存的是**每条条目自己的**版式与顺序（`{v, layout?, order?, updatedAt}`），
+所以同一个栏目下的两条可以各摆各的——改一条不动全部。
+
+---
+
+## 8. 旧路径 → 新路径（这次重组的搬迁表）
+
+| 旧位置 | 新位置 |
+| --- | --- |
+| `src/core/fields/behaviors/<type>.ts` | `src/core/fields/<type>/index.ts`（导出 `behavior`） |
+| `src/core/fields/behaviors/common.ts` | `src/core/fields/common.ts` |
+| `src/core/fields/seal/<type>.ts` | `src/core/fields/<type>/seal.ts`（导出 `seal`） |
+| `src/core/fields/seal/index.ts` | `src/core/fields/seal.ts` |
+| `src/core/fields/seal/common.ts` | `src/core/fields/seal-common.ts` |
+| `src/core/fields/source-bag.ts` | `src/core/fields/source/builtin.ts` |
+| `src/core/fields/ext-field.ts` | `src/core/fields/ext/builtin.ts` |
+| `src/core/source.ts` | `src/core/fields/source/normalize.ts` |
+| `src/core/mdimages.ts` | `src/core/fields/md/images.ts` |
+| `src/shared/table.ts` + `src/shared/table/*` | `src/shared/fields/table/index.ts` + `…/table/*` |
+| `src/shared/grill.ts` | `src/shared/fields/grill/index.ts` |
+| `src/shared/shortcut.ts` | `src/shared/fields/shortcut/index.ts` |
+| `src/shared/entryExt.ts` | `src/shared/fields/ext/index.ts` |
+| `src/web/frontend/util/md{Inline,Smart,Source}.ts` | `src/shared/fields/md/{inline,smart,source}.ts` |
+| `…/components/fields/grillPanel/` | `…/components/fields/grill/panel/` |
+| `…/components/fields/shortcutLibrary/` | `…/components/fields/shortcut/library/` |
+| `…/components/fields/autoTextarea/` | `…/components/ui/autoTextarea.tsx`（跨字段共享零件，不是类型） |
+
+---
+
+## 9. 这套约定由什么兜住
+
+| 会怎么坏 | 谁拦 |
+| --- | --- |
+| 加了类型没写行为/控件 | `Record<FieldType, …>` 编译期报缺属性 |
+| 类型目录缺一层（写了 core 忘了 web） | `tests/unit/field-structure.test.mjs` 第 1 条 |
+| 「功能目录」以别名长回来（又是 shortcutLibrary） | 同上第 2 条（顶层只允许类型目录 + 白名单文件） |
+| 旧路径又被引用回来 | 同上第 3 条（旧路径必须不存在） |
+| shared 里混进 fs/crypto | 同上第 4 条 + 浏览器构建 |
+| 行为体有实现但注册表是 null（或反之） | 同上第 5/6 条 |
+| 控件偷懒直接 import core 读库 | 同上第 7 条 + eslint 边界规则 |
+| 文档过时 | 每个目录的 `index.ts` 头部注释写「为什么这样分」，本文只写约定与清单 |

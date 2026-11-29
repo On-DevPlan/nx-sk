@@ -7,7 +7,7 @@ import { badInput, blocked, conflict, notFound } from '../../core/errors.ts';
 import { ensureSourceBuiltin, findTemplate, getTemplate as getPreset, instantiateTemplate, mergeTemplate, normalizeStructure, templateNames, templateSummaries } from '../../core/fields.ts';
 import { boardGroupsOf } from '../../shared/fields/structure.ts';
 import { fieldsFromInput } from './structure.ts';
-import { computeTable } from '../../shared/table.ts';
+import { computeTable } from '../../shared/fields/table/index.ts';
 import { groupsForLayout, reconcileLayout } from '../../shared/blockLayout.ts';
 import { completeness, dumpTemplate } from '../../core/render.ts';
 import { sensitiveViewer } from '../../core/vault.ts';

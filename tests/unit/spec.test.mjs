@@ -7,7 +7,7 @@ await useTempHome();
 const { applySpec, argSpecsOf, cliPathsOf, compileRoute, compareRoutes, flagSpecsOf, usageOf } = await import('../../src/runtime/spec.ts');
 const { loadStore, migrationNote, normalize, STORE_VERSION } = await import('../../src/core/store.ts');
 const { FIELD_TYPES, seedEntries, seedTemplates } = await import('../../src/core/fields.ts');
-const { computeTable } = await import('../../src/shared/table.ts');
+const { computeTable } = await import('../../src/shared/fields/table/index.ts');
 
 const FAKE = {
   id: 'x.y',

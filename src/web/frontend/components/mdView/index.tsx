@@ -23,8 +23,8 @@ import Markdown from 'react-markdown';
 import type { Components, ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
-import { cleanHttpUrl, isHttpUrl, linkTextParts } from '../../util/mdInline.ts';
-import { remarkSmartLinks } from '../../util/mdSmart.ts';
+import { cleanHttpUrl, isHttpUrl, linkTextParts } from '../../../../shared/fields/md/inline.ts';
+import { remarkSmartLinks } from '../../../../shared/fields/md/smart.ts';
 
 // 顺序有讲究：gfm 先把 `https://…`、`www.…` 收走，smartLinks 只处理它剩下的裸 IP / 裸域名。
 //   gfm        —— 表格、任务列表、删除线、自动链接；

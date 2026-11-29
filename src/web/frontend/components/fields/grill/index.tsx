@@ -3,12 +3,12 @@
 // 为什么不做成一整块大表单：条目页是「一眼扫过」的台账，对齐单属于低频但深度的动作；
 // 入口只报「待确认 x/y / 已确认」，点开才进入 Peek（侧边 / 居中 / 整页，默认整页）。
 import { useEffect, useRef, useState } from 'react';
-import { grillProgress, parseGrill } from '../../../../../shared/grill.ts';
+import { grillProgress, parseGrill } from '../../../../../shared/fields/grill/index.ts';
 import type { GrillDoc } from '../../../../../shared/fields/types.ts';
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import type { ControlProps } from '../types.ts';
-import GrillPanel from '../grillPanel/index.tsx';
+import GrillPanel from './panel/index.tsx';
 
 function safeDoc(value: unknown): GrillDoc {
   try {

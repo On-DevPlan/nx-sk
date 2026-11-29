@@ -1,7 +1,7 @@
 // 字段策略与类型推断：填写策略、布尔词表、凭据键名启发式、新键类型推断。
 
-import { looksLikeSourceList } from '../source.ts';
-import { GRILL_SCHEMA } from '../../shared/grill.ts';
+import { looksLikeSourceList } from './source/normalize.ts';
+import { GRILL_SCHEMA } from '../../shared/fields/grill/index.ts';
 
 /**
  * 字段的**填写策略**——回答「这个字段值不值得填」，与 type 正交。

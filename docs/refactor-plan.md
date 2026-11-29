@@ -121,6 +121,9 @@
   `src/shared/**` 被 `tsconfig.web.json` 全量纳入且必须零依赖（浏览器要打包），而 `coerce` / `normalizeDef`
   需要 `core/errors` 的 `badInput`、`core/source` 的归一、`shared/table` 的强转。`src/shared/fields/types.ts`
   只保留词汇表与契约（零依赖，前后端都能 import），行为实现放服务端目录，分层不破。
+  > 后续（任务 #66）按「一个字段类型 = 三层同名目录」重排：行为体现在是
+  > `src/core/fields/<type>/index.ts`（导出 `behavior`），封装在 `<type>/seal.ts`。
+  > 见 [`docs/field-architecture.md`](./field-architecture.md)。上文的偏离结论不变，只是路径改名。
 - `TABLE_CELL_TYPES` **保留显式数组**，没有改成 `filter(cell)`：它的顺序会被 `shared/table.js` 的报错
   `join(' / ')` 给用户看，改了顺序就是改了可见文案。新增测试断言它与 `cell` 标记**集合一致**，防止漂移。
 - 已接入：`normalizeValue`（coerce）、`validateFieldDef`（normalizeDef）、`serializeEntry`（reveal + sensitive）、

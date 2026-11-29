@@ -3,7 +3,7 @@
 import type { FieldDef, FieldType } from '../../shared/fields/types.ts';
 import { freeGroupKey } from '../../shared/fields/structure.ts';
 import type { TemplateGroup } from '../store.ts';
-import { ensureSourceBuiltin } from './source-bag.ts';
+import { ensureSourceBuiltin } from './source/builtin.ts';
 import { ensureExtBuiltin } from './ext/builtin.ts';
 
 const f = (key: string, label: string, type: FieldType, group: string, extra: Record<string, unknown> = {}): FieldDef =>

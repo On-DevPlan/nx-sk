@@ -21,7 +21,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { TABLE_CELL_TYPES, computeTable, columnToDef, formatCellValue } from '../../../../../shared/table.ts';
+import { TABLE_CELL_TYPES, computeTable, columnToDef, formatCellValue } from '../../../../../shared/fields/table/index.ts';
 import { useStore } from '../../../store.tsx';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { reorderAt, useListDrag } from '../../listDrag/index.tsx';

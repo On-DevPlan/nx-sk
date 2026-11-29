@@ -7,9 +7,9 @@
 import { badInput } from '../../errors.ts';
 import { sanitizeExtDoc } from '../../../shared/fields/ext/index.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityRemap, noRefs, noSubFields } from '../behaviors/common.ts';
+import { identityRemap, noRefs, noSubFields } from '../common.ts';
 
-export const extBehavior: FieldBehavior = {
+export const behavior: FieldBehavior = {
   cell: false,
   // 版式与顺序都在**值**里，字段定义不需要校验任何键。
   normalizeDef: () => {},

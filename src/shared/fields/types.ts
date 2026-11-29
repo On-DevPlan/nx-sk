@@ -1,8 +1,12 @@
 // 字段类型的**唯一词汇表**。
 //
-// 这里是加一种字段类型时**必须**改的第一处；漏改其它地方由 tsc 兜住：
-//   - 后端行为：`core/fields/registry.ts` 的 `FIELD_BEHAVIOR: Record<FieldType, FieldBehavior>`
-//   - 面板控件：`components/fields/index.ts` 的 `FIELD_CONTROLS: Record<FieldType, Control>`
+// 这里是加一种字段类型时**必须**改的第一处；漏改其它地方由 tsc 兜住。
+// 一个类型 = **三层同名目录**（约定与理由见 docs/field-architecture.md）：
+//   - 规格（本层）：`src/shared/fields/<type>/`（零依赖的类型/纯函数，可选）
+//   - 后端行为：`src/core/fields/<type>/index.ts` 导出 `behavior`，
+//     注册表在 `src/core/fields/registry.ts` 的 `FIELD_BEHAVIOR: Record<FieldType, FieldBehavior>`
+//   - 面板控件：`src/web/frontend/components/fields/<type>/index.tsx`，
+//     注册表在 `src/web/frontend/components/fields/index.ts` 的 `FIELD_CONTROLS: Record<FieldType, Control>`
 //
 // 本文件必须保持**零依赖**：浏览器会打包 `src/shared/**`（见 tsconfig.web.json），
 // 一旦 import 了 fs/crypto，面板就构建不出来。所以这里只有类型与常量。
@@ -81,7 +85,7 @@ export interface TableTotal {
   precision?: number | string;
 }
 
-/** 可作表格列的标量类型（顺序见 shared/table.ts 的 TABLE_CELL_TYPES）。 */
+/** 可作表格列的标量类型（顺序见 shared/fields/table/ 的 TABLE_CELL_TYPES）。 */
 export type TableCellType = 'text' | 'textarea' | 'number' | 'bool' | 'select' | 'date' | 'month' | 'tags';
 
 /** 表格值：自描述文档。 */
@@ -320,7 +324,8 @@ export interface RefsOptions {
 /**
  * 写入时把敏感值封装成密文的上下文。
  *
- * 这个钩子**必须碰 vault 密钥**，所以类型放 `shared`、实现只放 `core/fields/seal/`。
+ * 这个钩子**必须碰 vault 密钥**，所以类型放 `shared`、实现只放 `core`：
+ * 通用标量封装在 `core/fields/seal-common.ts`，按类型的封装在 `core/fields/<type>/seal.ts`。
  * `template / def / raw / current` 都是历史数据的宽松形态（JSON），实现内部自行收窄。
  */
 export interface SealContext {

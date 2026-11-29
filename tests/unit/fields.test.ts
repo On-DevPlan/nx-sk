@@ -10,7 +10,7 @@ import { FIELD_TYPE_LABELS, FIELD_TYPES } from '../../src/shared/fields/types.ts
 import {
   FIELD_BEHAVIOR, FIELD_BEHAVIOR_HOOKS, assertFieldRegistry, behaviorOf,
 } from '../../src/core/fields/registry.ts';
-import { TABLE_CELL_TYPES } from '../../src/shared/table.ts';
+import { TABLE_CELL_TYPES } from '../../src/shared/fields/table/index.ts';
 
 test('注册表键集与 FIELD_TYPES 双向一致（多一个/少一个都红）', () => {
   assert.deepEqual(Object.keys(FIELD_BEHAVIOR).sort(), [...FIELD_TYPES].sort());

@@ -10,7 +10,7 @@ import { FILL_LABELS, fillPolicy, isExcludedField, isSensitiveField } from './fi
 import { isBlank, isPlainRow, isStoredEmpty } from './values.ts';
 import { displaySensitive } from './sensitive.ts';
 import { behaviorOf } from './fields/registry.ts';
-import { grillBrief } from './fields/behaviors/grill.ts';
+import { grillBrief } from './fields/grill/index.ts';
 import type { FieldDef, TableColumnDef } from '../shared/fields/types.ts';
 import type { SerializedEntry } from '../shared/model.ts';
 import type { EntryFieldView } from './store-shape.ts';

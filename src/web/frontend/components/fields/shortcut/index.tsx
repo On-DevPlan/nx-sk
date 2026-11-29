@@ -5,12 +5,12 @@
 // 组(group) → 条目(shortcut) → 按键(combo)。编辑直接写回字段值（onChange），
 // 与服务端 `core/fields/behaviors/shortcut.ts` 的归一一致。
 import { useState } from 'react';
-import { labelOfCode } from '../../../../../shared/shortcut.ts';
+import { labelOfCode } from '../../../../../shared/fields/shortcut/index.ts';
 import type { ShortcutGroup, ShortcutItem, ShortcutStroke } from '../../../../../shared/fields/types.ts';
 import { Peek, peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import type { ControlProps } from '../types.ts';
-import ShortcutLibrary from '../shortcutLibrary/index.tsx';
+import ShortcutLibrary from './library/index.tsx';
 
 /** 前后端通用的值在到达面板时可能还没经过 coerce（本地乐观更新），这里只做**不抛错**的读。 */
 function looseGroups(value: unknown): ShortcutGroup[] {

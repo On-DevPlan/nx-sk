@@ -7,7 +7,7 @@ import { badInput, conflict, notFound } from '../../core/errors.ts';
 import { SOURCE_FIELD, isSensitiveField } from '../../core/fields.ts';
 import { serializeEntry } from '../../core/render.ts';
 import { sensitiveViewer } from '../../core/vault.ts';
-import { computeTable, renderTableText } from '../../shared/table.ts';
+import { computeTable, renderTableText } from '../../shared/fields/table/index.ts';
 import { FIELD_TYPES, type FieldDef } from '../../shared/fields/types.ts';
 import { boardGroupsOf, structureOf } from '../../shared/fields/structure.ts';
 import { getEntry, renderEntryGet, updateEntry } from './crud.ts';

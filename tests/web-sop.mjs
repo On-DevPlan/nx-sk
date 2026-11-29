@@ -54,7 +54,9 @@ function startServer(port, home) {
   return { child, log };
 }
 
-async function waitUp(base, tries = 80) {
+// 40s 上限：`node --test` 会并行跑两个 web 用例，各自起一个 serve；
+// 刚 build 完（dist 冷、文件缓存冷）时首启可能十几秒，80 次 ×250ms 会误报「服务没起来」。
+async function waitUp(base, tries = 160) {
   for (let i = 0; i < tries; i += 1) {
     try {
       const r = await fetch(`${base}/api/templates`);
@@ -72,7 +74,8 @@ const skip = noPlaywright ? 'playwright-core 未安装（pnpm i 后再跑）' : 
 test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { skip, timeout: 240_000 }, async () => {
   const { chromium } = await import('playwright-core');
   const home = await mkdtemp(join(tmpdir(), 'nx-sk-web-'));
-  const port = 7900 + Math.floor(Math.random() * 90);
+  // 端口段与 web-grill 的 7970–7999 不重叠（两个文件由 `node --test` 并行跑）。
+  const port = 7900 + Math.floor(Math.random() * 70);
   const base = `http://127.0.0.1:${port}`;
   const { child, log } = startServer(port, home);
   let browser;
@@ -255,29 +258,40 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       assert.deepEqual(clipped, [], `这些块的内容被网格高度裁掉了: ${clipped.join(' ')}`);
     });
 
-    await step('组内拖块换序（版式落库）', async () => {
+    await step('组内拖块换序（版式落库：写进这一条自己的 ext 字段）', async () => {
       const panel = page.locator('.panel').filter({ has: page.locator('.blk-head') }).first();
       const heads = panel.locator('.blk .blk-head');
       const before = await panel.evaluate((p) => [...p.querySelectorAll('.blk')].map((b) => b.getAttribute('data-block')));
       assert.ok(before.length >= 2, `这一组只有 ${before.length} 块，无法换序`);
+      // 拖之前先记住条目模板的版式：拖块只该改**这一条**，模板那份是默认编排，不该被动。
+      const secBefore = await fetch(`${base}/api/templates/sop`).then((r) => r.json());
       await heads.nth(1).dragTo(heads.nth(0));
       await page.waitForTimeout(800);
       const after = await panel.evaluate((p) => [...p.querySelectorAll('.blk')].map((b) => b.getAttribute('data-block')));
       assert.notDeepEqual(after, before, '拖块头没有换序');
       await page.waitForTimeout(1600);
-      const sec = await fetch(`${base}/api/templates/sop`).then((r) => r.json());
+      const entryId = await page.evaluate(() => (location.hash.match(/entry=([^&]+)/) || [])[1]);
+      const ent = await fetch(`${base}/api/entries/${entryId}`).then((r) => r.json());
+      const extLayout = ent.data.ext?.layout;
+      assert.ok(extLayout, '这一条没有自己的版式（ext 字段里没有 layout）');
       // 在版式里找同时含这两块的那一组，按 y/x 排序后的首个应该是拖动后的第一块
-      const hit = Object.values(sec.data.layout.groups).find((g) => {
-        const items = Object.values(g.layouts)[0] || [];
+      const gid = Object.keys(extLayout.groups).find((gid) => {
+        const items = Object.values(extLayout.groups[gid].layouts)[0] || [];
         return items.some((i) => i.i === after[0]) && items.some((i) => i.i === after[1]);
       });
-      assert.ok(hit, '版式里找不到这一组');
+      assert.ok(gid, '这一条的版式里找不到这一组');
+      const hit = extLayout.groups[gid];
       // 拖拽只写**当前断点**（不同断点列宽不同，顺序各存各的），所以只要有一个断点
       // 的首块是拖动后的第一块，就算落库成功。
       const ordered = Object.values(hit.layouts)
         .map((items) => items.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x))[0]?.i)
         .filter(Boolean);
       assert.ok(ordered.includes(after[0]), `没有任何断点记下新顺序（首块: ${ordered.join(' / ')}）`);
+      // 顺序表也记下了同一份「谁在前」——不必再从坐标反推。
+      assert.equal(ent.data.ext.order?.groups?.[gid]?.[0], after[0], '顺序表里没有记下新顺序');
+      // 条目模板的版式没被动：改一条不动全部。
+      const secAfter = await fetch(`${base}/api/templates/sop`).then((r) => r.json());
+      assert.deepEqual(secAfter.data.layout, secBefore.data.layout, '条目模板的版式不该被这一条的拖动改掉');
     });
 
     await step('条目模板批量删除默认收起', async () => {

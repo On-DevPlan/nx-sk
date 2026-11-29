@@ -7,7 +7,7 @@ import { newId, nowIso } from '../../core/ids.ts';
 import { sensitiveViewer } from '../../core/vault.ts';
 import * as att from '../../core/attachments.ts';
 import { displayPath } from '../../core/paths.ts';
-import { computeTable } from '../../shared/table.ts';
+import { computeTable } from '../../shared/fields/table/index.ts';
 import { BLANK_TEMPLATE_ID } from '../../shared/tree.ts';
 import { nextSort, subtreeOf } from '../../core/tree.ts';
 import { structureOf } from '../../shared/fields/structure.ts';

@@ -10,7 +10,7 @@ import {
   grillProgress,
   grillSummary,
   parseGrill,
-} from '../../src/shared/grill.ts';
+} from '../../src/shared/fields/grill/index.ts';
 import { FIELD_BEHAVIOR } from '../../src/core/fields/registry.ts';
 import { inferFieldType } from '../../src/core/fields/policy.ts';
 

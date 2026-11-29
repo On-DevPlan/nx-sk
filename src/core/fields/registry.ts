@@ -10,27 +10,27 @@
 // 漏了由类型系统当场拦住。
 import { FIELD_TYPES } from '../../shared/fields/types.ts';
 import type { FieldBehavior, FieldType } from '../../shared/fields/types.ts';
-import { textBehavior } from './behaviors/text.ts';
-import { textareaBehavior } from './behaviors/textarea.ts';
-import { numberBehavior } from './behaviors/number.ts';
-import { dateBehavior } from './behaviors/date.ts';
-import { monthBehavior } from './behaviors/month.ts';
-import { boolBehavior } from './behaviors/bool.ts';
-import { selectBehavior } from './behaviors/select.ts';
-import { tagsBehavior } from './behaviors/tags.ts';
-import { entrylistBehavior } from './behaviors/entrylist.ts';
-import { tableBehavior } from './behaviors/table.ts';
-import { sourceBehavior } from './behaviors/source.ts';
-import { shortcutBehavior } from './behaviors/shortcut.ts';
-import { secretBehavior } from './behaviors/secret.ts';
-import { fileBehavior } from './behaviors/file.ts';
-import { mdBehavior } from './behaviors/md.ts';
-import { debugBehavior } from './behaviors/debug.ts';
-import { grillBehavior } from './behaviors/grill.ts';
-import { groupBehavior } from './behaviors/group.ts';
-// ext 是第一个按「一个类型一个目录」落地的类型（见 docs/field-architecture.md）：
-// 它的行为在 ./ext/index.ts，导出名先叫 extBehavior（其余类型仍按旧命名）。
-import { extBehavior } from './ext/index.ts';
+// 一个字段类型一个目录（src/core/fields/<type>/index.ts），每个目录导出的面都是 `behavior`。
+// 这里用别名 import 保持下面那张表可读——表是「类型 → 行为」的对照，不该被同名符号淹没。
+import { behavior as textBehavior } from './text/index.ts';
+import { behavior as textareaBehavior } from './textarea/index.ts';
+import { behavior as numberBehavior } from './number/index.ts';
+import { behavior as dateBehavior } from './date/index.ts';
+import { behavior as monthBehavior } from './month/index.ts';
+import { behavior as boolBehavior } from './bool/index.ts';
+import { behavior as selectBehavior } from './select/index.ts';
+import { behavior as tagsBehavior } from './tags/index.ts';
+import { behavior as entrylistBehavior } from './entrylist/index.ts';
+import { behavior as tableBehavior } from './table/index.ts';
+import { behavior as sourceBehavior } from './source/index.ts';
+import { behavior as shortcutBehavior } from './shortcut/index.ts';
+import { behavior as secretBehavior } from './secret/index.ts';
+import { behavior as fileBehavior } from './file/index.ts';
+import { behavior as mdBehavior } from './md/index.ts';
+import { behavior as debugBehavior } from './debug/index.ts';
+import { behavior as grillBehavior } from './grill/index.ts';
+import { behavior as extBehavior } from './ext/index.ts';
+import { behavior as groupBehavior } from './group/index.ts';
 
 export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   text: textBehavior,

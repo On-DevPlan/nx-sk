@@ -6,6 +6,35 @@
 
 **条目 `desc` 与 `nx-sk status`：默认条目上下文一条命令交付（Schema v10）。**
 
+### Changed（任务 #66 · 工程结构：一个字段类型 = 三层同名目录）
+
+- **目录重排（56 个文件搬迁）**：一个字段类型的实现现在只在**三个同名目录**里，
+  目录名永远等于 `FIELD_TYPES` 的成员：
+  - `src/shared/fields/<type>/` —— 零依赖的类型规格与纯函数（可选）；
+  - `src/core/fields/<type>/index.ts` —— 服务端行为（导出 `behavior`），需要封装时加 `seal.ts`；
+  - `src/web/frontend/components/fields/<type>/` —— 面板控件 + **它自己的**面板/库。
+
+  具体搬迁：`core/fields/behaviors/<type>.ts` → `core/fields/<type>/index.ts`；
+  `core/fields/seal/<type>.ts` → `core/fields/<type>/seal.ts`（注册表上移为 `core/fields/seal.ts`，
+  共用零件 `seal-common.ts`）；`shared/table*` → `shared/fields/table/`；
+  `shared/{grill,shortcut,entryExt}.ts` → `shared/fields/{grill,shortcut,ext}/`；
+  `core/{source,mdimages}.ts` → `core/fields/{source/normalize,md/images}.ts`；
+  `core/fields/{source-bag,ext-field}.ts` → `core/fields/{source,ext}/builtin.ts`；
+  `web/util/md{Inline,Smart,Source}.ts` → `shared/fields/md/{inline,smart,source}.ts`；
+  `fields/{grillPanel,shortcutLibrary}` → `fields/grill/panel`、`fields/shortcut/library`；
+  `fields/autoTextarea` → `components/ui/autoTextarea.tsx`（跨字段共享零件，不是类型）。
+- **导出名统一**：19 个类型目录的服务端面孔一律叫 `behavior`（封装叫 `seal`），
+  注册表用 `import { behavior as <type>Behavior }` 保持表可读——不再是 `textBehavior` / `sealEntryList` 各叫各的。
+- **结构一致性测试**（`tests/unit/field-structure.test.mjs`，7 条）：每个类型三层位置齐全、
+  `fields/` 顶层只允许类型目录 + 白名单注册表文件、旧路径不许长回来、shared 层零 Node 依赖、
+  目录导出的 `behavior` 就是注册表里那一项、`seal.ts` 与 `FIELD_SEAL` 一一对应、字段控件不许 import core。
+- **新增工程文档** `docs/field-architecture.md`：概念构成与命名（栏目/条目/台账/结构行/值行/分组/版式/
+  系统字段/资料袋/定位符）、三层目录约定与文件命名、依赖方向、注册表与 8 个钩子、
+  「隔离三视面板」（`side` / `center` / `fullpage`，使用者：grill / shortcut / source）、
+  加类型的 8 步清单、旧路径→新路径对照表。`docs/design-intent.md` §3.1/§3.1.1/§3.3 同步新路径。
+- 验证：单测 502 全绿（新增 7 条结构断言）、lint 0 error、`tsc -b` 干净、build 通过、
+  冒烟 149 项、真 Chrome `test:web` 2/2 全绿。
+
 ### Added（任务 #65 · 条目级 ext 字段：版式与排序落库）
 
 - **每个条目模板自带一个 `ext` 字段（系统字段）**，每条条目各持一份值：

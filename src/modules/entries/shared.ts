@@ -4,8 +4,8 @@ import { conflict, notFound } from '../../core/errors.ts';
 import { resolveEntry } from '../../core/locator.ts';
 import { SCALAR_FIELD_TYPES, findTemplate, inferFieldType, isSensitiveField, looksSecretish, templateNames } from '../../core/fields.ts';
 import { behaviorOf } from '../../core/fields/registry.ts';
-import { sealOf } from '../../core/fields/seal/index.ts';
-import { sealScalar } from '../../core/fields/seal/common.ts';
+import { sealOf } from '../../core/fields/seal.ts';
+import { sealScalar } from '../../core/fields/seal-common.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import { isGroupDef } from '../../shared/fields/structure.ts';
 

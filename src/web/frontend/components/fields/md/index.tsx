@@ -22,11 +22,11 @@ import { Icon } from '../../../asset/icon/index.tsx';
 import { copyText } from '../../ui/index.tsx';
 import { Lightbox } from '../../lightbox/index.tsx';
 import { MdView, imageRecord } from '../../mdView/index.tsx';
-import { imageRefs, linkCount } from '../../../util/mdInline.ts';
-import { smartStats } from '../../../util/mdSmart.ts';
-import { taskStats, toggleTaskAtLine } from '../../../util/mdSource.ts';
+import { imageRefs, linkCount } from '../../../../../shared/fields/md/inline.ts';
+import { smartStats } from '../../../../../shared/fields/md/smart.ts';
+import { taskStats, toggleTaskAtLine } from '../../../../../shared/fields/md/source.ts';
 import { useStore } from '../../../store.tsx';
-import { AutoTextarea } from '../autoTextarea/index.tsx';
+import { AutoTextarea } from '../../ui/autoTextarea.tsx';
 import type { ControlProps } from '../types.ts';
 
 /** 粘贴来的截图往往没有可用文件名。这个名字会进正文说明文字，也进附件库。 */

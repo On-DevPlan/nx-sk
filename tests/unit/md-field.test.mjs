@@ -10,7 +10,7 @@ import { useTempHome } from '../helpers.mjs';
 
 await useTempHome();
 
-const { mdImageIds, parseMdImages, rewriteMdImages } = await import('../../src/core/mdimages.ts');
+const { mdImageIds, parseMdImages, rewriteMdImages } = await import('../../src/core/fields/md/images.ts');
 const { FIELD_TYPES, FIELD_TYPE_LABELS, getTemplate } = await import('../../src/core/fields.ts');
 const templates = await import('../../src/modules/templates/service.ts');
 const entries = await import('../../src/modules/entries/service.ts');

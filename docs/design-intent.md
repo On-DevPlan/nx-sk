@@ -37,7 +37,7 @@
 ### 1.2 明确拒绝的做法
 
 - **富血值对象**（`TableValue` 类实例）：值必须能无损进出 JSON、能在加密边界上原样回传、能被 `template dump` 直读。类实例三个都破坏。
-- **动态 `registerField()` 插件 API**：字段类型是封闭集合（19 种），静态对象字面量可被静态分析、可被编译期穷举、不依赖 import 顺序。
+- **动态 `registerField()` 插件 API**：字段类型是封闭集合（19 种，见 `FIELD_TYPES`），静态对象字面量可被静态分析、可被编译期穷举、不依赖 import 顺序。
 - **为内部消费 codegen JSON Schema**：`validateFieldDef` 已是权威校验，`template dump` 已是 agent 可读结构；再生成一份只会产生第二个真相。
 
 ---
@@ -62,16 +62,26 @@
 
 ### 3.1 目录形态
 
+**一个字段类型 = 三层同名目录**（目录名 = `FIELD_TYPES` 的成员），
+完整约定、文件命名与依赖方向见 [`docs/field-architecture.md`](./field-architecture.md)。
+
 ```
-src/shared/fields/types.ts                      # 词汇表 + 契约（**零依赖**，前后端共用）
-src/core/fields/behaviors/<type>.ts             # 一种类型一个文件：行为实现（服务端）
-src/core/fields/behaviors/common.ts             # 多类型完全相同的零件（不塞差异）
-src/core/fields/registry.ts                     # FIELD_BEHAVIOR: Record<FieldType, FieldBehavior>
-src/core/fields/seal/index.ts                   # FIELD_SEAL: Record<FieldType, SealHook | null>
-src/core/fields/seal/<type>.ts                  # 需要 vault 密钥的封装实现（entrylist / table / secret）
-src/web/frontend/components/fields/<type>.tsx   # 一种类型一个控件
-src/web/frontend/components/fields/index.ts     # FIELD_CONTROLS: Record<FieldType, Control>
+src/shared/fields/types.ts                        # 词汇表 + 契约（**零依赖**，前后端共用）
+src/shared/fields/structure.ts                    # 组 = 字段的结构不变量
+src/shared/fields/<type>/index.ts                 # 跨端纯函数（可选：表格计算 / grill / shortcut / md / ext）
+src/core/fields/<type>/index.ts                   # 行为实现：导出 behavior（服务端）
+src/core/fields/<type>/seal.ts                    # 需要 vault 密钥的封装：导出 seal（仅 debug / entrylist / table）
+src/core/fields/common.ts                         # 多类型完全相同的零件（不塞差异）
+src/core/fields/registry.ts                       # FIELD_BEHAVIOR: Record<FieldType, FieldBehavior>
+src/core/fields/seal.ts                           # FIELD_SEAL: Record<FieldType, SealHook | null>
+src/core/fields/seal-common.ts                    # 通用标量封装 sealScalar + 打码判定 looksMasked
+src/web/frontend/components/fields/<type>/index.tsx  # 控件（+ 它自己的 panel/ library/ 等零件）
+src/web/frontend/components/fields/index.ts       # FIELD_CONTROLS: Record<FieldType, Control>
 ```
+
+**这四件套就是「字段」的全部零件**：规格（shared，可选）· 行为（core）· 封装（core，应需）
+· 控件（web）。三张 `Record` 表把「漏一个」变成编译错误；目录约定由
+`tests/unit/field-structure.test.mjs` 钉住（缺层、目录外散件、shared 混入 Node 依赖都会红）。
 
 **过渡态声明（已结束，留作验收依据）**：P2-B 时 `fields/source.tsx` 与 `fields/table.tsx` 只是
 **注册入口**——控件契约在这里，实现转发给 `sourcePanel.jsx` / `tableField.jsx`。**P3.5 已完成物理搬迁**：
@@ -91,11 +101,11 @@ P3.5 的验收标准（全部满足才算搬完）：
 ### 3.1.1 `shared` / `core` 边界（硬规则，不是建议）
 
 **`shared` 只放零依赖的词汇表与契约**：字段类型常量与标签、`FieldDef` / `FieldValue` / 钩子签名、
-以及不碰 IO 的纯函数（如 `shared/table.ts` 的单元格引擎）。`shared` 内**禁止** import `core/`、`modules/`、
+以及不碰 IO 的纯函数（如 `shared/fields/table/` 的表格内核）。`shared` 内**禁止** import `core/`、`modules/`、
 `runtime/`、`node:*`，也禁止触碰 `badInput`、`fs`、`crypto`、vault 密钥、store 读写。
 
-**任何需要 `badInput` / 原始资料归一（`core/source`）/ 表格强转与列校验（`core/fields/behaviors/table.ts`）/
-vault 密钥的实现，一律放在 `core`**（`core/fields/behaviors/`、`core/fields/seal/`）。理由：
+**任何需要 `badInput` / 原始资料归一（`core/fields/source/`）/ 表格强转与列校验（`core/fields/table/`）/
+vault 密钥的实现，一律放在 `core`**（`core/fields/<type>/`）。理由：
 `tsconfig.web.json` 会把 `src/shared/**` 全量纳入浏览器构建，那里一旦拖进 fs/crypto，面板直接构建失败；
 而这类实现必然要报错文案、要读 `source` / `table` 的规则，放在 `shared` 只会把服务端语义带进浏览器。
 
@@ -144,24 +154,23 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 ### 3.3 加一种字段类型的清单
 
 1. `src/shared/fields/types.ts` 的 `FIELD_TYPES` 加一项（同时更新 `FieldDef` 判别联合与 `FieldValue`）；
-2. `src/core/fields/behaviors/<type>.ts` 写行为体（8 个钩子一个都不能少）；
-3. 在 `src/core/fields/registry.ts` 的 `FIELD_BEHAVIOR` 注册一行；
-4. 若需要密钥/文件系统，写 `src/core/fields/seal/<type>.ts` 并在 `FIELD_SEAL` 注册（否则显式 `null`）；
-5. `src/web/frontend/components/fields/<type>.tsx` 写控件并在 `FIELD_CONTROLS` 注册；
-6. `src/shared/blockLayout.ts` 的 `WIDE_TYPES` / `DEFAULT_PX` 与 `components/fieldEditor.tsx` 的 wide 清单（两处都要改）；
+2. `src/core/fields/<type>/index.ts` 写行为体，导出 `behavior`（8 个钩子一个都不能少）；
+3. 在 `src/core/fields/registry.ts` 的 `FIELD_BEHAVIOR` 注册一行（`import { behavior as <type>Behavior }`）；
+4. 若需要密钥/文件系统，写 `src/core/fields/<type>/seal.ts` 导出 `seal` 并在 `FIELD_SEAL` 注册（否则显式 `null`）；
+5. `src/web/frontend/components/fields/<type>/index.tsx` 写控件并在 `FIELD_CONTROLS` 注册；
+6. `src/shared/blockLayout.ts` 的 `WIDE_TYPES` / `DEFAULT_PX`（两处都要改）；
+   **系统字段例外**：`ext` 这类字段不渲染块（`groupsForLayout` 会把它摘掉），所以不进这两处清单；
 7. demo 种子（`src/core/fields.ts`）补一条样例值，契约测试会遍历全部类型；
 8. 在 `tests/unit/fields.test.ts` 补 `coerce` / `format` 断言，按 B03 同步三份文档。
 
 第 1 步加完，第 3/4/5 步不补就**编译不过**。这是设计目标，不是副作用。
+「三层同名目录」的完整约定（含文件命名与可用零件）见 [`docs/field-architecture.md`](./field-architecture.md)；
+`tests/unit/field-structure.test.mjs` 会把「目录缺层 / 目录外散件 / shared 混入 Node 依赖」判红。
 
 **系统字段（system field）是一类特殊类型**：`ext` 是唯一一个——每个非空白条目模板由
 `ensureExtBuiltin`（`core/fields/ext/builtin.ts`）自动补上，值按条目各存一份，
 面板不渲染它（不占块、不进完整度、不进 `groupsForLayout`），写入只走 `entry update --layout`。
 加同类字段时记住这三条：**内置规则只写一处**、**读侧统一摘掉**、**完整度不统计**。
-
-`ext` 同时是第一个按「一个类型一个目录」落地的类型（`shared/fields/ext/`、
-`core/fields/ext/`、`components/fields/ext/`）；其余类型仍用旧的单文件布局，
-后续按同一约定逐步归位。
 
 ---
 

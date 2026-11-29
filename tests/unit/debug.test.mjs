@@ -5,7 +5,7 @@ import { useTempHome } from '../helpers.mjs';
 
 await useTempHome('nx-sk-debug-');
 
-const { debugBehavior } = await import('../../src/core/fields/behaviors/debug.ts');
+const { behavior: debugBehavior } = await import('../../src/core/fields/debug/index.ts');
 const { isBlank, isStoredEmpty } = await import('../../src/core/values.ts');
 const store = await import('../../src/core/store.ts');
 const templates = await import('../../src/modules/templates/service.ts');
