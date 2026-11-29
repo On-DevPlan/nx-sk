@@ -20,6 +20,7 @@ import { applyV4 } from './v4-apply.ts';
 import { applyV6 } from './v6-apply.ts';
 import { applyV7 } from './v7-apply.ts';
 import { applyV9 } from './v9-apply.ts';
+import { applyV11 } from './v11-apply.ts';
 
 /** 每条直接边 = 一次版本跃迁。`apply` 与 DDL 在同一个事务里执行（纯 SQL 表达不了的数据迁移用）。 */
 export interface MigrationStep {
@@ -41,6 +42,7 @@ export const DIRECT_EDGES: MigrationStep[] = [
   { from: 7, to: 8, file: 'v8.sql', title: 'KV 模板标记退役：删除 templates.kv；模板结构只剩字段 + 条目' },
   { from: 8, to: 9, file: 'v9.sql', title: '模板默认标签：templates.tags；模板创建条目时继承 tag，CLI 可按 tag 检索', apply: applyV9 },
   { from: 9, to: 10, file: 'v10.sql', title: '条目一句话说明：entries.description（desc）——默认条目上下文的辨识标签，不是字段' },
+  { from: 10, to: 11, file: 'v11.sql', title: '条目版式与排序：entries.ext（列）——这一条怎么显示，不是字段；ext 字段类型退役并搬数据', apply: applyV11 },
 ];
 
 const keyOf = (from: number, to: number) => `${from}->${to}`;

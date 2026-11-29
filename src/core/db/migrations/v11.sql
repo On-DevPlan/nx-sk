@@ -1,0 +1,11 @@
+-- v11（2026-11-29，任务 #69）：条目的版式与排序 = entries 的一列（ext）。
+--
+-- 为什么是 entries 的一列，而不是字段：
+--   · 版式（块在哪、多宽）与字段顺序是「这一条怎么显示」的元数据——不是可填的内容、
+--     不属于任何分组、不参与完整度、也不该在字段类型清单里占一个成员；
+--   · #65 曾把它做成「ext 系统字段」（entry_fields 行 + field_data 值）：读一条的布局
+--     要 join 两张表，字段下拉里还多出一个非内容类型，且每条都要为它物化一行；
+--   · 与 v10 的 description 同一条纪律：条目自身属性直接落列。
+--
+-- 数据搬运（ext 字段的值 → 这一列、清掉 ext/extGroup 结构行）在 v11-apply.ts。
+ALTER TABLE entries ADD COLUMN ext TEXT NOT NULL DEFAULT '';

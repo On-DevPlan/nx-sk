@@ -80,7 +80,7 @@ test('曾经散落各处的字段实现已归位（不许以旧路径长回来�
     'src/shared/table',                 // → shared/fields/table/
     'src/shared/grill.ts',              // → shared/fields/grill/index.ts
     'src/shared/shortcut.ts',           // → shared/fields/shortcut/index.ts
-    'src/shared/entryExt.ts',           // → shared/fields/ext/index.ts
+    'src/shared/fields/ext',            // v11：布局不再是字段 → shared/entryExt.ts（entries.ext 列）
     'src/core/source.ts',               // → core/fields/source/normalize.ts
     'src/core/mdimages.ts',             // → core/fields/md/images.ts
     'src/web/frontend/components/fields/grillPanel',      // → .../grill/panel/

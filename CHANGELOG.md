@@ -2,6 +2,24 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased]
+
+### Changed（任务 #69 · schema v11：版式与排序 = entries.ext 列，字段可拖进/拖出分组）
+
+- **布局不再是字段**：`ext` 从「条目模板自带的系统字段」改为 **`entries.ext` 列**（schema v11）。
+  与 v10 的 `description` 同一条纪律——它是「这一条怎么显示」的元数据，不属于任何分组、
+  不参与完整度、也不在字段类型清单里（`FIELD_TYPES` 19 → 18）。
+  迁移（v11-apply）把已有 ext 字段值搬进列、删掉 ext/extGroup 结构行与模板字典行。
+  读侧统一：`entry get --json` 的 `ext` / `layout` 直接来自列；`values.ext` 退役。
+- **字段可拖进/拖出分组**（#69）：正文板把一块拖到别的分组面板 = 改**这一条**的组字段 `keys`
+  （写时复制；模板与同模板其他条目不动），拖到「未归组」虚线投放区 = 移出所有分组
+  （该面板在有未归组字段时显示）。表单视图的字段标签行同样可拖。拖完布局与顺序
+  （`entries.ext` 的 `layout` / `order.groups`）自动重算落库。
+  新增 `entry.field-move`（CLI `entry field-move <条目> --key <字段> --to <组key|"">`，
+  HTTP `POST /api/entries/:id/field-move`）。
+- **页面按条目级分组渲染**：条目页现在是「单读一条」拿分组/结构（dump 只有模板视角），
+  「未归组」伪面板与条目级移组结果才会即时可见。
+
 ## [0.45.0] - 2026-11-29（任务 #63 / #2 / #3 / #5 / #8 / #9 · 安全整改）
 
 **条目 `desc` 与 `nx-sk status`：默认条目上下文一条命令交付（Schema v10）。**

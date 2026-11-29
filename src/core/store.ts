@@ -11,7 +11,7 @@
 // 导出 API 与 Store 对象形状保持不变（这是全后端的磁盘纪律边界，见各模块文件头注释）。
 import { dbFile } from './paths.ts';
 import { openAndBootstrap } from './db/bootstrap.ts';
-import { readStore, writeStore, upsertEntryFieldRows, propagateTemplateFields, setEntryFieldDetached, deleteEntryFieldRow, updateEntryFieldDef } from './db/repo.ts';
+import { readStore, writeStore, upsertEntryFieldRows, propagateTemplateFields, setEntryFieldDetached, deleteEntryFieldRow, updateEntryFieldDef, setEntryGroupKeys } from './db/repo.ts';
 import { pruneAllHistory, readEntryHistory, readFieldHistory, restoreFieldVersion } from './db/history.ts';
 import { setDefaultDb, tx } from './db/tx.ts';
 import { normalize, type Store, type EntryFieldView } from './store-shape.ts';
@@ -167,6 +167,12 @@ export async function detachEntryField(entryId: string, rowId: string, detached:
  * 条目结构行的属性更新（任务 #24：块头「⋯ → 编辑字段」）。
  * 与 detach/remove 同一口径：只写结构、rev 前进；调用方要新形状就重新 getEntry。
  */
+/** #69：改条目结构行里组字段的 keys（字段移入/移出组）。只写结构、rev 前进。 */
+export async function updateEntryGroupKeys(entryId: string, rowId: string, keys: string[]): Promise<boolean> {
+  const conn = ensureDb();
+  return tx((db) => setEntryGroupKeys(db, entryId, rowId, keys), { db: conn });
+}
+
 export async function updateEntryFieldRow(
   entryId: string, rowId: string, patch: { label?: string; hint?: string },
 ): Promise<boolean> {

@@ -47,14 +47,6 @@ export {
   blankTemplate,
 } from './fields/seed.ts';
 
-// 「条目扩展」内置字段（每条条目自己的版式与排序）。
-export {
-  EXT_FIELD,
-  EXT_GROUP,
-  EXT_GROUP_KEY,
-  ensureExtBuiltin,
-} from './fields/ext/builtin.ts';
-
 export {
   groupFields,
   fieldDrift,

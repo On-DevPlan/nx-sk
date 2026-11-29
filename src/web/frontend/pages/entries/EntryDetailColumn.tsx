@@ -31,6 +31,7 @@ export default function EntryDetailColumn({
   onRestoreField,
   onBoard,
   onPatchField,
+  onMoveField,
   onCommitField,
   onDiscard,
   onRemoveEntry,
@@ -56,6 +57,8 @@ export default function EntryDetailColumn({
   onRestoreField: (key: string, label: string) => void;
   onBoard: (next: BlockLayout) => void;
   onPatchField: (key: string, value: unknown) => void;
+  /** #69：把字段拖进另一组（跨面板落点）。 */
+  onMoveField: (key: string, toGroup: string) => void;
   /** 字段级直接回写（grill 确认按钮用；保存整份草稿）。 */
   onCommitField: (key: string, value: unknown) => Promise<boolean | undefined>;
   onDiscard: () => void;
@@ -180,6 +183,7 @@ export default function EntryDetailColumn({
             entryId={draft.id}
             onCommitField={onCommitField}
             fieldActions={fieldActions}
+            onMoveField={onMoveField}
           />
 
           <div className="rowgap pad entry-hints">

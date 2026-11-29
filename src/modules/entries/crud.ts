@@ -10,9 +10,9 @@ import { displayPath } from '../../core/paths.ts';
 import { computeTable } from '../../shared/fields/table/index.ts';
 import { BLANK_TEMPLATE_ID } from '../../shared/tree.ts';
 import { nextSort, subtreeOf } from '../../core/tree.ts';
-import { structureOf } from '../../shared/fields/structure.ts';
+import { isGroupDef, structureOf } from '../../shared/fields/structure.ts';
 import { groupsForLayout, reconcileLayout, sanitizeLayout } from '../../shared/blockLayout.ts';
-import { EXT_DOC_VERSION, EXT_FIELD_KEY, extOrderFromLayout, sanitizeExtDoc } from '../../shared/fields/ext/index.ts';
+import { EXT_DOC_VERSION, extOrderFromLayout, sanitizeExtDoc } from '../../shared/entryExt.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import {
   autoTitle, defsForEntry, isPlainRow, mergeInputs, mustFindTemplate,
@@ -136,14 +136,22 @@ export async function getEntry(ref: unknown, { mask, template }: { mask?: boolea
     ? ownRows.map((r) => r.spec as unknown as FieldDef)
     : sec.fields;
   // 分组清单 = **可渲染的面板**：ext（系统字段）没有块，它那一组因此是空的，不该下发。
-  const layoutGroups = groupsForLayout({ fields: allDefs.length ? allDefs : sec.fields });
+  // #69：**未归组**是合法状态（字段直接绑条目；组只是引用它的容器）——
+  // entryLayoutGroupsOf 会把没被任何组引用的叶子补一块「未归组」伪面板。
+  const allDefsFull = (allDefs.length ? allDefs : sec.fields) as unknown as FieldDef[];
+  const layoutGroups = entryLayoutGroupsOf(allDefsFull);
   const groups = layoutGroups.map((g) => ({ id: g.id, title: String(g.title) }));
-  const parentOf = structureOf((allDefs.length ? allDefs : sec.fields) as unknown as FieldDef[]).parentOf;
+  const parentOf = structureOf(allDefsFull).parentOf;
   // 无模板条目没有组字段：给一个「内容」根组，否则面板会把所有字段都过滤掉。
   const groupsView = groups.length || !defsForEntry(sec, ownRows).length ? groups : [{ id: 'root', title: '内容' }];
-  const entryDefs = defsForEntry(sec, ownRows).map((f) => ({ ...f, group: parentOf.get(f.key) || groupsView[0]?.id }));
+  const hasUngrouped = groupsView.some((g) => g.id === '__ungrouped__');
+  const entryDefs = defsForEntry(sec, ownRows).map((f) => ({
+    ...f,
+    group: parentOf.get(f.key) || (hasUngrouped ? '__ungrouped__' : groupsView[0]?.id),
+  }));
   // ext 字段（系统字段）：**这一条**自己的版式与字段排序。
-  const extDoc = sanitizeExtDoc(serialized.values?.[EXT_FIELD_KEY]);
+  // v11：版式与排序住在 entries.ext 列（条目自身属性，不是字段）。
+  const extDoc = sanitizeExtDoc((entry as { ext?: unknown }).ext);
   // 有效版式 = 本条目的 ext 版式（没有就用条目模板的默认编排），再按当前字段对齐一次。
   // 面板与 CLI 读到的都是它——所以「这条怎么摆」只有一个答案。
   const layout = reconcileLayout(extDoc?.layout ?? sec.layout, layoutGroups);
@@ -228,7 +236,7 @@ export async function addEntry({ template, parent, title, desc, set, data, tags,
 }
 
 /**
- * 版式 → ext 文档：**这一条**自己的版式 + 由版式推出的字段顺序。
+ * 版式 → ext 文档（entries.ext 列的值）：**这一条**自己的版式 + 由版式推出的字段顺序。
  *
  * 顺序与版式同源（顺序就是「谁在前」）：版式说「块在哪」，顺序说「谁在前」。
  * 两者一起落盘，读的人不必再从坐标反推顺序——窄屏折行时坐标会变，顺序不会。
@@ -251,8 +259,22 @@ function buildExtDoc(
   const allDefs = ownRows
     ? ownRows.map((r) => r.spec as unknown as FieldDef)
     : (sec.fields as unknown as FieldDef[]);
-  const groups = groupsForLayout({ fields: allDefs }) as Array<{ id: string; fields: Array<{ key: string }> }>;
+  const groups = entryLayoutGroupsOf(allDefs);
   return { v: EXT_DOC_VERSION, layout: l, order: extOrderFromLayout(l, groups), updatedAt: nowIso() };
+}
+
+/** 布局分组（含「未归组」伪面板）：getEntry / buildExtDoc / 字段移组共用同一口径。 */
+export function entryLayoutGroupsOf(
+  defs: readonly FieldDef[] | null | undefined,
+): Array<{ id: string; title: unknown; fields: Array<{ key: string }> }> {
+  const all = Array.isArray(defs) ? [...defs] : [];
+  const groups = groupsForLayout({ fields: all }) as Array<{ id: string; title: unknown; fields: Array<{ key: string }> }>;
+  const parentOf = structureOf(all).parentOf;
+  const ungrouped = all.filter((f) => !isGroupDef(f) && !parentOf.has(String(f.key)));
+  if (ungrouped.length) {
+    groups.push({ id: '__ungrouped__', title: '未归组', fields: ungrouped.map((f) => ({ key: String(f.key) })) });
+  }
+  return groups;
 }
 
 export async function updateEntry(ref: unknown, patch: Record<string, any> = {}) {
@@ -267,16 +289,17 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   const unset: string[] = patch.unset || [];
   const ownRows = entryStructures(store).get(target.id) || null;
 
-  // 版式（--layout / --clear-layout）：写进**这一条**自己的 ext 字段。
+  // 版式（--layout / --clear-layout）：写进**这一条**的 entries.ext 列。
   // 与字段值两条保存链分开——拖块只写版式，不会把没填完的值一起提交。
   const layoutGiven = patch.layout !== undefined;
   const clearLayout = patch['clear-layout'] === true;
+  let extWrite: ReturnType<typeof buildExtDoc> | undefined;
   if (layoutGiven || clearLayout) {
-    incoming[EXT_FIELD_KEY] = buildExtDoc(patch, sec, ownRows, clearLayout);
+    extWrite = buildExtDoc(patch, sec, ownRows, clearLayout);
   }
 
   const changedKeys = [...Object.keys(incoming), ...unset.map((k) => `-${k}`)];
-  if (!changedKeys.length && patch.title === undefined && patch.tags === undefined && patch.desc === undefined) {
+  if (!changedKeys.length && extWrite === undefined && patch.title === undefined && patch.tags === undefined && patch.desc === undefined) {
     throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --tags / --layout / --clear-layout');
   }
   // 先把 unset 的字段名解析出来（错别字要在写盘前就报掉）：条目自身行优先，再字典。
@@ -316,6 +339,8 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
     if (patch.title !== undefined) e.title = String(patch.title);
     // v10：--desc 是清空语义也要能表达：传空串 = 清掉说明。
     if (patch.desc !== undefined) e.desc = String(patch.desc ?? '').trim();
+    // v11：版式/排序写 entries.ext 列（null = 清回模板默认编排）
+    if (extWrite !== undefined) e.ext = extWrite;
     if (Array.isArray(patch.tags)) {
       e.tags = [...new Set(patch.tags.map(String).map((x) => x.trim()).filter(Boolean))];
     }
@@ -330,6 +355,8 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
     status: 'ok', id: finalEntry.id, title: finalEntry.title, desc: finalEntry.desc, template: finalEntry.template,
     // 报**解析后**的字段 key，而不是用户敲的中文标签——调用方/agent 拿它去对比字典
     changed: [...Object.keys(values), ...unsetKeys.map((k) => `-${k}`)],
+    // v11：版式/排序写的是 entries.ext 列（不是字段），单独标记改动
+    layoutChanged: extWrite !== undefined,
     newFields: newFields.map((f) => f.key),
     completeness: completeness(finalSec, finalEntry, entryStructures(after).get(finalEntry.id)),
   };

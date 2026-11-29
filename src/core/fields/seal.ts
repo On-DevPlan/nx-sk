@@ -37,8 +37,6 @@ export const FIELD_SEAL: Record<FieldType, SealHook | null> = {
   debug: sealDebug,
   // grill 本身不加密；若字段显式 sensitive，走通用标量封装。
   grill: null,
-  // ext 是条目自己的版式/排序：没有秘密，不加密。
-  ext: null,
   group: null,
 };
 

@@ -1,22 +1,17 @@
-// 条目级扩展元数据（`ext` 字段）：**这一条**自己的版式与字段排序。
+// 条目级扩展元数据：**这一条**自己的版式与字段排序。
 //
 // 为什么要有它：版式（谁在前、谁在后、多宽多高）是**显示关系**，不是字段字典的一部分。
 // 同一个条目模板下的每一条，内容不同、想摆的样子也不同——「张三的简历」与「李四的简历」
 // 该有不同的块序。把版式存在条目模板上，就等于让所有人共用一份编排（改一条动全部）。
-// 所以每条条目自带一个 `ext` 字段（系统字段），里面存自己的版式与顺序；
+// 所以每条条目自带一份 `ext`（entries.ext 列，schema v11），存自己的版式与顺序；
 // 条目模板的版式退回到「默认编排」的角色（新建条目时的起点，不是共享状态）。
 //
-// 与 table / grill 同一条纪律：**结构在值里**——版式与顺序都是这条条目自己的数据，
-// 字段定义只声明「有这么一个字段」，不复制一份结构。
+// `entries.ext` 列（schema v11）：它是**条目自身属性**，不是字段——
+// 与 v10 的 description 同一条纪律（不参与完整度、不属于分组、不在字段下拉里）。
+// 本文件只留纯函数：文档归一 / 顺序推导 / 组内排序。
 //
 // 本文件必须**零依赖**（浏览器会打包 src/shared/**）：只有纯函数与类型。
-import { sanitizeLayout, type BlockLayout, type GroupLayout } from '../../blockLayout.ts';
-
-/** ext 字段的 key（条目模板自带，条目各持一份值）。 */
-export const EXT_FIELD_KEY = 'ext';
-
-/** ext 字段的人读名。 */
-export const EXT_FIELD_LABEL = '条目扩展';
+import { sanitizeLayout, type BlockLayout, type GroupLayout } from './blockLayout.ts';
 
 /** ext 文档的版本。结构变了才加，读的时候按版本兜底。 */
 export const EXT_DOC_VERSION = 1;
@@ -37,11 +32,6 @@ export interface EntryExtDoc {
   /** 本条目的字段排序。 */
   order?: EntryExtOrder | null;
   updatedAt?: string;
-}
-
-/** 这个 key 是不是 ext 字段（面板据此把它藏起来——它是系统字段，不是一格可填的内容）。 */
-export function isExtFieldKey(key: unknown): boolean {
-  return String(key ?? '') === EXT_FIELD_KEY;
 }
 
 /** 排序归一：字段顺序 = 字符串数组（去重、保序）；分组顺序 = gid → 字符串数组。 */

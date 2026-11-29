@@ -180,6 +180,18 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
 /* 插入线：拖到某字段上/下缘 = 插到它前/后（与字段字典编辑器同一套语义） */
 .field.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .field.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+/* #69 跨组拖拽：从别的面板拖来 → 整块面板/分组高亮为落点（放下 = 字段移进这一组） */
+.panel.drop-into-group { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--hover); }
+.flow-group.drop-into-group { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--hover); border-radius: 6px; }
+/* #69 拖出分组：还没有「未归组」面板时，拖起字段临时出现虚线投放区（放下 = 移出分组） */
+.panel-ghost {
+  display: flex; align-items: center; gap: 10px;
+  margin: 8px 0; padding: 12px 14px;
+  border: 2px dashed var(--line-strong); border-radius: 8px;
+  color: var(--mid); background: var(--soft); opacity: .9;
+}
+.panel-ghost.drop-into-group { border-color: var(--accent); background: var(--hover); color: var(--ink); }
+.panel-ghost-title { font-weight: 600; }
 .field input, .field select, .field textarea { width: 100%; }
 .field.wide { grid-column: 1 / -1; }
 .group-title {

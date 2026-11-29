@@ -7,8 +7,9 @@ export {
   renderEntryChange, renderEntryGet, renderEntryList, renderEntryRemoveMany, updateEntry,
 } from './crud.ts';
 export {
-  addEntryField, fieldDictionary, getTable, removeEntryField, renderEntryAddField,
-  renderEntryRemoveField, renderEntryUpdateField, renderFields, renderTable, updateEntryFieldDef,
+  addEntryField, fieldDictionary, getTable, moveEntryField, removeEntryField, renderEntryAddField,
+  renderEntryFieldMove, renderEntryRemoveField, renderEntryUpdateField, renderFields, renderTable,
+  updateEntryFieldDef,
 } from './fields.ts';
 export {
   keyConsolidate, keyGet, keyList, keyRemove, keySet, keysLedger,

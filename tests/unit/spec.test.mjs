@@ -170,7 +170,7 @@ test('v1 → v3 迁移：密钥条目模板缩成单值字段，旧值不删，�
   const migrated = await loadStore();
   const sec = migrated.templates.find((x) => x.id === 'secret');
   assert.equal(migrated.version, STORE_VERSION, '迁移后版本号必须落到当前版本，否则每次读都会重跑');
-  assert.deepEqual(sec.fields.map((f) => f.key), ['key', 'value', 'source', 'sourceGroup', 'ext', 'extGroup'], '字典缩成一个 value 字段，并保留原始资料袋与条目扩展字段');
+  assert.deepEqual(sec.fields.map((f) => f.key), ['key', 'value', 'source', 'sourceGroup'], '字典缩成一个 value 字段，并保留原始资料袋（v11 起布局不再是字段）');
   assert.equal('kv' in sec, false, '模板对象里不再有 KV 特例字段');
   assert.equal(sec.titleField, null);
   assert.equal(sec.titleLabel, '条目名');

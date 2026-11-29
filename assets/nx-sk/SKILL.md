@@ -125,7 +125,7 @@ nx-sk template reorder job,projects         # 重排条目模板（面板拖动�
 | shortcut | 组 → 条目 → 按键 | 折叠条报组数/条数；`详细` 打开键位面板 |
 | grill | `{questions:[…], ack}` | AI 写问题，用户在 Web 三态子页面逐条答；`ack.status=acknowledged` 才算确认 |
 | source | 资料条目数组 | 每个条目模板自带的「原始资料」袋，不计完整度 |
-| ext | `{layout?, order?}` | 每个条目模板自带的「条目扩展」**系统字段**：这一条自己的版式与字段顺序，落库；`order.groups` 按分组字段 key 映射组内顺序（块布局与表单视图共用，两处都能拖） |
+| （条目属性）| `entries.ext` 列 | **不是字段**：这一条自己的版式与字段顺序（`{v, layout?, order?}`），落 entries 表的 ext 列；`order.groups` 按分组字段 key 映射组内顺序；块布局/表单视图都能拖，字段还能拖进/拖出分组（`entry field-move`） |
 | group | 无值（容器） | 分组**就是字段**：`keys` 引用成员；面板只渲染小标题 |
 
 **键名像凭据（密码/口令/密钥/账号/token/apiKey/accessKey/secretKey…）→ 自动登记成 `secret`**，

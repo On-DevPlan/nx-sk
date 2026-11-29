@@ -29,7 +29,6 @@ import { behavior as fileBehavior } from './file/index.ts';
 import { behavior as mdBehavior } from './md/index.ts';
 import { behavior as debugBehavior } from './debug/index.ts';
 import { behavior as grillBehavior } from './grill/index.ts';
-import { behavior as extBehavior } from './ext/index.ts';
 import { behavior as groupBehavior } from './group/index.ts';
 
 export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
@@ -50,7 +49,6 @@ export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   md: mdBehavior,
   debug: debugBehavior,
   grill: grillBehavior,
-  ext: extBehavior,
   group: groupBehavior,
 };
 

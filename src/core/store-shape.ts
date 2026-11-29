@@ -8,7 +8,6 @@
 // **只在首启导入旧 store.json 时生效**（输入 version < STORE_VERSION）；
 // 从 DB 读出来的形状 version 恒为 STORE_VERSION，那些迁移函数一条都不会跑。
 import { blankTemplate, ensureSourceBuiltin, seedEntries, seedTemplates } from './fields.ts';
-import { ensureExtBuiltin } from './fields/ext/builtin.ts';
 import { normalizeStructure } from '../shared/fields/structure.ts';
 import { normalizeFileRecord, type FileRecord } from './attachments.ts';
 import { sanitizeLayout } from '../shared/blockLayout.ts';
@@ -105,6 +104,8 @@ interface RawEntry {
   title?: unknown;
   /** v10：条目一句话说明（API 上的 `desc`）。 */
   desc?: unknown;
+  /** v11：版式与排序（entries.ext 列；store.json 里可能是 JSON 字符串）。 */
+  ext?: unknown;
   tags?: unknown;
   values?: unknown;
   createdAt?: unknown;
@@ -176,9 +177,7 @@ function normalizeTemplate(raw: RawTemplate | null | undefined): StoreTemplate |
   // 密钥的新形状只是一个名为 keys 的 entrylist 字段。
   out.fields = normalizeStructure(out.fields as any, { ensureRoot: !out.blank }) as typeof out.fields;
   out.fields = ensureSourceBuiltin(out.fields as any, { skip: out.blank }) as typeof out.fields;
-  // ext 字段（系统字段）：每条条目各持一份值——版式与排序是**这一条**的显示关系。
-  out.fields = ensureExtBuiltin(out.fields as any, { skip: out.blank }) as typeof out.fields;
-  // 袋与 ext 补完再修一次：它们的归属由各自的内置规则决定
+  // 袋补完再修一次：它的归属由内置规则决定（布局/排序是 entries.ext 列，不再是字段）
   out.fields = normalizeStructure(out.fields as any, { ensureRoot: !out.blank }) as typeof out.fields;
   return out;
 }
@@ -219,6 +218,17 @@ function foldLegacyGroups(raw: Record<string, unknown>): void {
   delete raw.groups;
 }
 
+/** entries.ext 的读入归一：对象原样、字符串尝试 JSON、坏值当 null（读侧另有 sanitize）。 */
+function parseExt(raw: unknown): unknown {
+  if (raw == null || raw === '') return null;
+  if (typeof raw !== 'string') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 function normalizeEntry(raw: RawEntry | null | undefined): StoreEntry | null {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
   return {
@@ -227,6 +237,8 @@ function normalizeEntry(raw: RawEntry | null | undefined): StoreEntry | null {
     title: String(raw.title || ''),
     // v10：desc 缺省空串（旧 store.json / 旧库都没有这个键）。
     desc: String(raw.desc ?? ''),
+    // v11：ext 是 JSON 文档（store.json 里可能是一串 JSON）；坏值当没有。
+    ext: parseExt(raw.ext),
     tags: Array.isArray(raw.tags) ? raw.tags.map(String) : [],
     values: raw.values && typeof raw.values === 'object' ? { ...(raw.values as Record<string, unknown>) } : {},
     parent: raw.parent == null || raw.parent === '' ? null : String(raw.parent),

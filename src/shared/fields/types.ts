@@ -10,13 +10,13 @@
 //
 // 本文件必须保持**零依赖**：浏览器会打包 `src/shared/**`（见 tsconfig.web.json），
 // 一旦 import 了 fs/crypto，面板就构建不出来。所以这里只有类型与常量。
-import type { EntryExtDoc as ExtDoc } from './ext/index.ts';
+import type { EntryExtDoc as ExtDoc } from '../entryExt.ts';
 
 /** 字段类型清单。**顺序是可见行为的一部分**（bootstrap 原样下发，面板下拉框照此排序）。 */
 export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
   'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'debug',
-  'grill', 'ext', 'group',
+  'grill', 'group',
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -45,7 +45,6 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   md: '图文（可贴图）',
   debug: '资源引用（可检索）',
   grill: 'Grill & Ack（对齐确认单）',
-  ext: '条目扩展（版式/排序，系统字段）',
   group: '分组（容器，引用其他字段）',
 };
 
@@ -266,10 +265,6 @@ export interface GrillFieldDef extends FieldDefBase {
  * 面板不渲染它、用户不填它（写入只有面板拖块与 `entry update --layout` 两条路）。
  * 值是一份 JSON 文档，结构在值里——字段定义不复制一份。
  */
-export interface ExtFieldDef extends FieldDefBase {
-  type: 'ext';
-}
-
 /**
  * group（分组容器）：值没有意义（`{}`/空），它引用**同条目模板里的其他字段 key**。
  *
@@ -284,7 +279,7 @@ export interface GroupFieldDef extends FieldDefBase {
   keys: string[];
 }
 
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | ExtFieldDef | GroupFieldDef;
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | GroupFieldDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =

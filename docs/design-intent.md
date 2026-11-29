@@ -37,7 +37,7 @@
 ### 1.2 明确拒绝的做法
 
 - **富血值对象**（`TableValue` 类实例）：值必须能无损进出 JSON、能在加密边界上原样回传、能被 `template dump` 直读。类实例三个都破坏。
-- **动态 `registerField()` 插件 API**：字段类型是封闭集合（19 种，见 `FIELD_TYPES`），静态对象字面量可被静态分析、可被编译期穷举、不依赖 import 顺序。
+- **动态 `registerField()` 插件 API**：字段类型是封闭集合（18 种，见 `FIELD_TYPES`；版式/排序住在 entries.ext 列，不是字段），静态对象字面量可被静态分析、可被编译期穷举、不依赖 import 顺序。
 - **为内部消费 codegen JSON Schema**：`validateFieldDef` 已是权威校验，`template dump` 已是 agent 可读结构；再生成一份只会产生第二个真相。
 
 ---

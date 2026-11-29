@@ -157,6 +157,24 @@ export default {
       render: (d: Parameters<typeof service.renderEntryUpdateField>[0]) => service.renderEntryUpdateField(d),
     },
     {
+      id: 'entry.field-move',
+      cli: ['entry', 'field-move'],
+      http: ['POST', '/api/entries/:ref/field-move'],
+      summary: '把条目里一个字段移入/移出分组（改这一条的组字段 keys；--to "" = 移出到「未归组」）；写时复制，布局与顺序同步',
+      args: [{ name: 'ref', required: false }],
+      flags: {
+        key: { type: 'string', required: true, hint: '要移动的字段 key' },
+        to: { type: 'string', hint: '目标分组 key；空串 = 移出到「未归组」' },
+        before: { type: 'string', hint: '插到目标组某个成员之前（缺省接尾）' },
+        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
+        'dry-run': { type: 'boolean' },
+      },
+      run: (ctx: {
+        ref?: string; key?: unknown; to?: unknown; before?: unknown; template?: string; 'dry-run'?: boolean;
+      } = {}) => service.moveEntryField(ctx.ref, ctx),
+      render: (d: Parameters<typeof service.renderEntryFieldMove>[0]) => service.renderEntryFieldMove(d),
+    },
+    {
       id: 'entry.history',
       cli: ['entry', 'history'],
       http: ['GET', '/api/entries/:ref/history'],

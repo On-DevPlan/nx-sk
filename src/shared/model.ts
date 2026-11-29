@@ -49,6 +49,8 @@ export interface Entry {
   title: string;
   /** v10：一句话说明——给 agent / 人认条目用，不是字段值，不参与完整度。 */
   desc: string;
+  /** v11：版式与排序（entries.ext 列）——这一条怎么显示；null = 用条目模板的默认编排。 */
+  ext?: unknown;
   tags: string[];
   values: Record<string, unknown>;
   /** folders 表：父条目；根节点为 null。 */

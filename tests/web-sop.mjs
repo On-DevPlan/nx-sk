@@ -258,7 +258,7 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       assert.deepEqual(clipped, [], `这些块的内容被网格高度裁掉了: ${clipped.join(' ')}`);
     });
 
-    await step('组内拖块换序（版式落库：写进这一条自己的 ext 字段）', async () => {
+    await step('组内拖块换序（版式落库：写进这一条自己的 entries.ext 列）', async () => {
       const panel = page.locator('.panel').filter({ has: page.locator('.blk-head') }).first();
       const heads = panel.locator('.blk .blk-head');
       const before = await panel.evaluate((p) => [...p.querySelectorAll('.blk')].map((b) => b.getAttribute('data-block')));
@@ -322,6 +322,49 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       const gridFirst = await page.locator('.panel').filter({ has: page.locator('.blk-head') }).first()
         .evaluate((p) => p.querySelector('.blk')?.getAttribute('data-block'));
       assert.equal(gridFirst, before[1], '切回块布局后首块不是表单视图拖出来的第一个');
+    });
+
+    await step('#69 跨组拖拽：字段拖进另一组 / 拖出到未归组（entries.ext 按组映射）', async () => {
+      const entryId3 = await page.evaluate(() => (location.hash.match(/entry=([^&]+)/) || [])[1]);
+      const getEnt = async () => (await fetch(`${base}/api/entries/${entryId3}`).then((r) => r.json())).data;
+      let ent = await getEnt();
+      // 两个有块的组（面板标题 = 组 title）
+      const panels = page.locator('.panel').filter({ has: page.locator('.blk-head') });
+      assert.ok((await panels.count()) >= 2, '需要至少两个有字段的组');
+      const panelA = panels.nth(0);
+      const panelB = panels.nth(1);
+      const titleA = (await panelA.locator('.panel-title').textContent())?.trim();
+      const titleB = (await panelB.locator('.panel-title').textContent())?.trim();
+      const gA = ent.groups.find((g) => g.title === titleA);
+      const gB = ent.groups.find((g) => g.title === titleB);
+      assert.ok(gA && gB, `找不到组：${titleA} / ${titleB}`);
+      const keyA = await panelA.locator('.blk').first().getAttribute('data-block');
+      assert.equal(ent.entryFields.find((f) => f.key === keyA).group, gA.id, '前置：首块属于 A 组');
+      // ① 拖进另一组（落点用面板标题行：整块面板的几何中心可能落在折叠/空白区）
+      await panelA.locator('.blk .blk-head').first().dragTo(panelB.locator('.panel-head'));
+      await page.waitForTimeout(1500);
+      ent = await getEnt();
+      assert.equal(ent.entryFields.find((f) => f.key === keyA).group, gB.id, '拖进另一组失败（组字段 keys 没改）');
+      assert.ok((ent.ext?.order?.groups?.[gB.id] || []).includes(keyA), 'entries.ext 顺序表没记下移入');
+      // ② 先造一个未归组字段（API），再把它拖回 B 组
+      // 选一个普通字段（排除内置原始资料袋与已移动的那个）
+      const keyC = ent.entryFields.find((f) => !['source', 'sourceGroup', keyA].includes(f.key))?.key;
+      const mvRes = await fetch(`${base}/api/entries/${entryId3}/field-move`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ key: keyC, to: '' }),
+      });
+      assert.equal(mvRes.status, 200, 'field-move 接口失败');
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForTimeout(800);
+      const ungroupedPanel = page.locator('.panel').filter({ hasText: '未归组' });
+      assert.ok(await ungroupedPanel.count(), '没有出现「未归组」面板');
+      assert.equal((await getEnt()).entryFields.find((f) => f.key === keyC).group, '__ungrouped__');
+      // 从未归组拖回 B 组（拖的是 keyC 那一块，不是「未归组里第一块」）
+      await ungroupedPanel.locator(`.blk[data-block="${keyC}"] .blk-head`).dragTo(panelB.locator('.panel-head'));
+      await page.waitForTimeout(1500);
+      ent = await getEnt();
+      assert.equal(ent.entryFields.find((f) => f.key === keyC).group, gB.id, '从未归组拖回组失败');
+      assert.ok(!(ent.ext?.order?.groups?.__ungrouped__ || []).includes(keyC), '顺序表里它不该还在未归组');
     });
 
     await step('条目模板批量删除默认收起', async () => {

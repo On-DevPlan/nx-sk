@@ -152,6 +152,8 @@ export function readStore(db: Conn): LoadedRaw {
     title: String(e.title ?? ''),
     // v10：一句话说明（desc）；旧库刚加列时全是空串。
     desc: String(e.description ?? ''),
+    // v11：版式与排序（这一条怎么显示）；空串 = 从没用过自己的版式。
+    ext: parseJson(e.ext, null),
     tags: (parseJson(e.tags, []) as unknown[]).map(String),
     values: valuesByEntry.get(String(e.id)) || {},
     parent: e.folder_parent == null ? null : String(e.folder_parent),
@@ -240,8 +242,8 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
       VALUES (:id, :title, :description, :order, :source, :blank, :titleField, :titleLabel, :tags, :layout, :createdAt, :updatedAt)`;
     const insField = `INSERT INTO template_fields (template_id, key, label, type, fill, hint, sensitive, sort, spec, default_value)
       VALUES (:templateId, :key, :label, :type, :fill, :hint, :sensitive, :sort, :spec, :defaultValue)`;
-    const insEntry = `INSERT INTO entries (id, template_id, title, description, tags, created_at, updated_at)
-      VALUES (:id, :templateId, :title, :desc, :tags, :createdAt, :updatedAt)`;
+    const insEntry = `INSERT INTO entries (id, template_id, title, description, ext, tags, created_at, updated_at)
+      VALUES (:id, :templateId, :title, :desc, :ext, :tags, :createdAt, :updatedAt)`;
     const insFolder = `INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (:entryId, :parentId, :sort, :at)`;
     const insSetting = 'INSERT INTO settings (key, value, updated_at) VALUES (:key, :value, :at)';
 
@@ -276,6 +278,8 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
       conn.run(insEntry, {
         id: e.id, templateId: e.template || BLANK_TEMPLATE_ID, title: e.title,
         desc: e.desc || '',
+        // v11：ext 是 JSON 文档；null 原样存 'null'（= 没自定义过版式）
+        ext: JSON.stringify(e.ext ?? null),
         tags: JSON.stringify(e.tags || []),
         createdAt: e.createdAt ?? null, updatedAt: e.updatedAt ?? null,
       });
@@ -547,6 +551,24 @@ export function setEntryFieldDetached(db: Conn, entryId: string, rowId: string, 
  * 「块头显示新名、引用浮层显示旧名」）。**不动条目模板字典**（写时复制纪律），
  * 值（field_data）也不碰。行不存在返回 false，调用方据此报 NOT_FOUND。
  */
+/**
+ * #69：改条目结构行里**组字段**的 spec.keys（字段移入/移出组 = 改组字段的引用值）。
+ *
+ * 与 updateEntryFieldDef 同一条纪律：只写这一条的结构行、rev 前进；
+ * 组字段没有值（field_data 不会为它落行），所以这里只动 spec。
+ */
+export function setEntryGroupKeys(db: Conn, entryId: string, rowId: string, keys: string[]): boolean {
+  return tx((conn) => {
+    const r = conn.get('SELECT spec FROM entry_fields WHERE id = :id AND entry_id = :entryId', { id: rowId, entryId });
+    if (!r) return false;
+    const spec = parseJson(r.spec, {}) as Record<string, unknown>;
+    spec.keys = keys;
+    conn.run('UPDATE entry_fields SET spec = :spec WHERE id = :id', { spec: JSON.stringify(spec), id: rowId });
+    setRev(conn, getRev(conn) + 1, nowIso());
+    return true;
+  }, { db, mode: 'IMMEDIATE' });
+}
+
 export function updateEntryFieldDef(
   db: Conn,
   entryId: string,

@@ -186,6 +186,8 @@ interface PanelProps {
   onReset: (gid: string) => void;
   /** 任务 #24：块头「⋯」菜单，原样透传给每个 Block。 */
   fieldActions?: FieldActions;
+  /** #69：板级拖拽状态（跨面板移组的落点判定；落点动作在 boardDrag.groupDrop 里） */
+  boardDrag?: BoardDragState;
 }
 
 /**
@@ -254,7 +256,23 @@ function repackedLayouts(
   return { ...(layouts || {}), [bp]: repacked };
 }
 
-function PanelGrid({ group, layoutGroup, draft, onPatch, ctx, onLayouts, fieldActions }: {
+interface BoardDragState {
+  /** 正在被拖的字段 key（跨面板移动用；null = 没在拖） */
+  key: string | null;
+  /** 源组 id */
+  from: string | null;
+  /** 当前悬停的目标组 id */
+  over: string | null;
+  start: (key: string, from: string) => void;
+  overGroup: (gid: string | null) => void;
+  end: () => void;
+  /** 组作为落点：悬停（返回 true = 接住这次 dragover；内部用 ref 判活，不依赖渲染时机） */
+  groupOver: (gid: string) => boolean;
+  /** 组作为落点：放下（返回 true = 已处理） */
+  groupDrop: (gid: string) => boolean;
+}
+
+function PanelGrid({ group, layoutGroup, draft, onPatch, ctx, onLayouts, fieldActions, boardDrag }: {
   group: BoardGroup;
   layoutGroup?: GroupLayout;
   draft: Record<string, unknown>;
@@ -262,6 +280,7 @@ function PanelGrid({ group, layoutGroup, draft, onPatch, ctx, onLayouts, fieldAc
   ctx: BoardContext;
   onLayouts: (gid: string, layouts: Record<string, GridItem[]>) => void;
   fieldActions?: FieldActions;
+  boardDrag?: BoardDragState;
 }) {
   const { width, containerRef, mounted } = useBodyWidth();
   const layouts = useMemo<Record<string, GridItem[]>>(() => layoutGroup?.layouts || {}, [layoutGroup]);
@@ -310,6 +329,23 @@ function PanelGrid({ group, layoutGroup, draft, onPatch, ctx, onLayouts, fieldAc
     .map((k) => group.fields.find((f) => f.key === k))
     .filter((f): f is FieldDef => Boolean(f));
 
+  /** 块头拖动：组内换序 + 通知板级状态（拖到别的面板 = 把字段移进那一组） */
+  const dragPropsFor = (i: number, key: string) => {
+    const p = fieldDrag.dragStartProps(i);
+    if (!boardDrag) return p;
+    return {
+      ...p,
+      onDragStart: (e: ReactDragEvent<HTMLElement>) => {
+        boardDrag.start(key, group.id);
+        p.onDragStart(e);
+      },
+      onDragEnd: () => {
+        p.onDragEnd();
+        boardDrag.end();
+      },
+    };
+  };
+
   return (
     <div className="panel-body" ref={containerRef}>
       {mounted ? (
@@ -339,7 +375,7 @@ function PanelGrid({ group, layoutGroup, draft, onPatch, ctx, onLayouts, fieldAc
                 onPatch={onPatch}
                 ctx={ctx}
                 onMeasure={onMeasure}
-                dragProps={fieldDrag.dragStartProps(i)}
+                dragProps={dragPropsFor(i, def.key)}
                 fieldActions={fieldActions}
               />
             </div>
@@ -359,12 +395,29 @@ function PanelGrid({ group, layoutGroup, draft, onPatch, ctx, onLayouts, fieldAc
  * 看起来就是「收起再展开，字段内容不见了」（#40）。
  * 把测量与网格一起放在「只在展开时挂载」的 PanelGrid 里，每次展开都会重新量宽。
  */
-function Panel({ group, layoutGroup, index, drag, draft, onPatch, ctx, onLayouts, onCollapse, onReset, fieldActions }: PanelProps) {
+function Panel({ group, layoutGroup, index, drag, draft, onPatch, ctx, onLayouts, onCollapse, onReset, fieldActions, boardDrag }: PanelProps) {
   const collapsed = layoutGroup?.collapsed === true;
+  // 跨面板落点：**始终挂住**，实际是否接住由 boardDrag.groupOver/Drop 用 ref 判活——
+  // 条件挂载会输给「dragstart 后一拍才渲染」的时序（自动化拖放尤其明显）。
+  const crossHighlight = !!(boardDrag && boardDrag.key && boardDrag.from && boardDrag.from !== group.id
+    && boardDrag.over === group.id);
   return (
     <div
-      className={`panel${collapsed ? ' collapsed' : ''}${drag.draggingIndex === index ? ' dragging' : ''}${drag.dropClass(index)}`}
+      className={`panel${collapsed ? ' collapsed' : ''}${drag.draggingIndex === index ? ' dragging' : ''}${drag.dropClass(index)}`
+        + (crossHighlight ? ' drop-into-group' : '')}
       {...drag.itemProps(index)}
+      onDragOver={boardDrag ? (e) => {
+        if (!boardDrag.groupOver(group.id)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      } : undefined}
+      onDrop={boardDrag ? (e) => {
+        if (!boardDrag.groupDrop(group.id)) return;
+        e.preventDefault();
+      } : undefined}
+      onDragLeave={boardDrag ? (e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) boardDrag.overGroup(null);
+      } : undefined}
     >
       {/* 面板标题行整条都是抓手（与块头同一套手感）；行内按钮不触发拖动 */}
       <header
@@ -395,6 +448,7 @@ function Panel({ group, layoutGroup, index, drag, draft, onPatch, ctx, onLayouts
           ctx={ctx}
           onLayouts={onLayouts}
           fieldActions={fieldActions}
+          boardDrag={boardDrag}
         />
       )}
     </div>
@@ -409,13 +463,14 @@ function Panel({ group, layoutGroup, index, drag, draft, onPatch, ctx, onLayouts
  * 把手 = **字段标签行**（`.flabel` 里没有输入框，不会跟选词打架，
  * 与块布局「整个块头就是抓手」同一套手感）。
  */
-function FlowGroup({ group, layoutGroup, draft, onPatch, ctx, onReorder }: {
+function FlowGroup({ group, layoutGroup, draft, onPatch, ctx, onReorder, boardDrag }: {
   group: BoardGroup;
   layoutGroup?: GroupLayout;
   draft: Record<string, unknown>;
   onPatch: (key: string, value: any) => void;
   ctx: BoardContext;
   onReorder: (from: number, insertAt: number) => void;
+  boardDrag?: BoardDragState;
 }) {
   const layouts = useMemo<Record<string, GridItem[]>>(() => layoutGroup?.layouts || {}, [layoutGroup]);
   const order = useMemo(() => orderKeysOf(group, layouts, 'lg'), [group, layouts]);
@@ -424,8 +479,39 @@ function FlowGroup({ group, layoutGroup, draft, onPatch, ctx, onReorder }: {
     .filter((f): f is FieldDef => Boolean(f));
   const drag = useListDrag(onReorder);
   const wideTypes = ['textarea', 'file', 'md', 'entrylist', 'table', 'source', 'shortcut', 'debug', 'grill'];
+  const labelDragProps = (i: number, key: string) => {
+    const p = drag.dragStartProps(i);
+    if (!boardDrag) return p;
+    return {
+      ...p,
+      onDragStart: (e: ReactDragEvent<HTMLElement>) => {
+        boardDrag.start(key, group.id);
+        p.onDragStart(e);
+      },
+      onDragEnd: () => {
+        p.onDragEnd();
+        boardDrag.end();
+      },
+    };
+  };
+  const crossHighlight = !!(boardDrag && boardDrag.key && boardDrag.from && boardDrag.from !== group.id
+    && boardDrag.over === group.id);
   return (
-    <>
+    <div
+      className={`flow-group${crossHighlight ? ' drop-into-group' : ''}`}
+      onDragOver={boardDrag ? (e) => {
+        if (!boardDrag.groupOver(group.id)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+      } : undefined}
+      onDrop={boardDrag ? (e) => {
+        if (!boardDrag.groupDrop(group.id)) return;
+        e.preventDefault();
+      } : undefined}
+      onDragLeave={boardDrag ? (e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) boardDrag.overGroup(null);
+      } : undefined}
+    >
       <div className="group-title">{group.title}</div>
       <div className="pad">
         <div className="grid">
@@ -438,8 +524,8 @@ function FlowGroup({ group, layoutGroup, draft, onPatch, ctx, onReorder }: {
             >
               <div
                 className="flabel flabel-drag"
-                title="按住这一行拖动：插到别的字段上方 / 下方"
-                {...drag.dragStartProps(i)}
+                title="按住这一行拖动：插到别的字段上方 / 下方；拖到别的分组 = 移进那一组"
+                {...labelDragProps(i, def.key)}
               >
                 <span>{def.label}</span>
                 {def.sensitive ? <span className="tag bad">密文</span> : null}
@@ -458,7 +544,7 @@ function FlowGroup({ group, layoutGroup, draft, onPatch, ctx, onReorder }: {
           ))}
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -477,6 +563,8 @@ export interface BlockBoardProps {
   onCommitField?: (key: string, value: unknown) => Promise<boolean | undefined>;
   /** 任务 #24：块头「⋯」菜单的三个动作（查看 / 编辑 / 删除）。未传则不渲染。 */
   fieldActions?: FieldActions;
+  /** #69：把字段移进另一组（跨面板/跨分组拖拽的落点动作）。不传 = 只能组内换序。 */
+  onMoveField?: (key: string, toGroup: string) => void;
 }
 
 /**
@@ -485,8 +573,54 @@ export interface BlockBoardProps {
  * 所以这里可以假定「每个字段在版式里都有一块」。
  */
 export default function BlockBoard({
-  groups, board, onBoard, draft, onPatch, templateTitle, entryTitle, templateId, entryId, onCommitField, fieldActions,
+  groups, board, onBoard, draft, onPatch, templateTitle, entryTitle, templateId, entryId, onCommitField, fieldActions, onMoveField,
 }: BlockBoardProps) {
+  // #69：板级拖拽状态——块头/标签行拖起时记「谁、从哪组」；别的面板 dragover 时记「悬停哪组」。
+  // 放下 = 把字段移进那一组（写这一条的组字段 keys）；组内换序仍走各面板自己的插入式排序。
+  // 落点判定读 ref（同步可读）：dragstart 的 setState 要等一拍渲染，
+  // 而 dragover/drop 可能紧接着就来——闭包里读 state 会判成「没在拖」。
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [dragFrom, setDragFrom] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<string | null>(null);
+  const liveDrag = useRef<{ key: string | null; from: string | null }>({ key: null, from: null });
+  const dragOverRef = useRef<string | null>(null);
+  const boardDragEndRef = useRef<() => void>(() => {});
+  const boardDrag = useMemo<BoardDragState>(() => ({
+    key: dragKey,
+    from: dragFrom,
+    over: dragOver,
+    start: (key, from) => {
+      liveDrag.current = { key, from };
+      setDragKey(key); setDragFrom(from); setDragOver(null);
+    },
+    overGroup: (gid) => setDragOver(gid),
+    end: () => {
+      liveDrag.current = { key: null, from: null };
+      setDragKey(null); setDragFrom(null); setDragOver(null);
+    },
+    groupOver: (gid) => {
+      const d = liveDrag.current;
+      if (!d.key || !onMoveField || d.from === gid) return false;
+      if (dragOverRef.current !== gid) setDragOver(gid);
+      return true;
+    },
+    groupDrop: (gid) => {
+      const d = liveDrag.current;
+      if (!d.key || !onMoveField || d.from === gid) return false;
+      const key = d.key;
+      boardDragEndRef.current();
+      onMoveField(key, gid);
+      return true;
+    },
+  }), [dragKey, dragFrom, dragOver, onMoveField]);
+  useEffect(() => { dragOverRef.current = dragOver; }, [dragOver]);
+  useEffect(() => { boardDragEndRef.current = boardDrag.end; }, [boardDrag]);
+  // 拖到窗口外松手（没触发任何 drop）也要复位，否则悬停高亮会挂住
+  useEffect(() => {
+    const onEnd = () => boardDrag.end();
+    document.addEventListener('dragend', onEnd);
+    return () => document.removeEventListener('dragend', onEnd);
+  }, [boardDrag]);
   const mode = board?.mode === 'flow' ? 'flow' : 'grid';
   const ctx = useMemo<BoardContext>(
     () => ({ templateTitle, entryTitle, templateId, entryId, onCommitField }),
@@ -530,6 +664,31 @@ export default function BlockBoard({
   };
   const toggleMode = () => onBoard({ ...board, mode: mode === 'grid' ? 'flow' : 'grid' });
 
+  // #69：拖出分组 = 拖到「未归组」。还没有未归组字段时，拖起字段会临时出现一块虚线投放区；
+  // 已经有未归组面板时它就在正常面板里（同一套落点）。
+  const UNGROUPED = '__ungrouped__';
+  const hasUngrouped = groups.some((g) => g.id === UNGROUPED);
+  const ghostDrop = !!onMoveField && !!boardDrag.key && !hasUngrouped;
+  const ghostHandlers = {
+    onDragOver: (e: ReactDragEvent<HTMLElement>) => {
+      if (!boardDrag.groupOver(UNGROUPED)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    },
+    onDrop: (e: ReactDragEvent<HTMLElement>) => {
+      if (boardDrag.groupDrop(UNGROUPED)) e.preventDefault();
+    },
+    onDragLeave: (e: ReactDragEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) boardDrag.overGroup(null);
+    },
+  };
+  const ghostZone = ghostDrop ? (
+    <div className={'panel panel-ghost' + (boardDrag.over === UNGROUPED ? ' drop-into-group' : '')} {...ghostHandlers}>
+      <span className="panel-ghost-title">未归组</span>
+      <span className="hint">拖到这里 = 把字段移出分组</span>
+    </div>
+  ) : null;
+
   return (
     <div className={`board mode-${mode}`}>
       {/* 提示不常驻：正文优先——操作说明收进「⋯」按钮的悬浮提示，不在页面上占一行 */}
@@ -546,7 +705,8 @@ export default function BlockBoard({
         </span>
       </div>
 
-      {mode === 'flow' ? ordered.map((g) => (
+      {mode === 'flow' ? <>
+        {ordered.map((g) => (
         <FlowGroup
           key={g.id}
           group={g}
@@ -554,13 +714,16 @@ export default function BlockBoard({
           draft={draft}
           onPatch={onPatch}
           ctx={ctx}
+          boardDrag={boardDrag}
           onReorder={(from, insertAt) => {
             // 顺序表只有一份：表单视图拖出来的顺序与块布局同源（写进这条条目的版式）
             const nextLayouts = repackedLayouts(g, board?.groups?.[g.id]?.layouts || {}, 'lg', from, insertAt);
             if (nextLayouts) setLayouts(g.id, nextLayouts);
           }}
         />
-      )) : ordered.map((g, i) => (
+        ))}
+        {ghostZone}
+      </> : ordered.map((g, i) => (
         <Panel
           key={g.id}
           group={g}
@@ -574,8 +737,10 @@ export default function BlockBoard({
           onCollapse={setCollapsed}
           onReset={resetGroup}
           fieldActions={fieldActions}
+          boardDrag={boardDrag}
         />
       ))}
+      {ghostZone}
       {!groups.length ? <div className="hint pad">还没有字段</div> : null}
     </div>
   );

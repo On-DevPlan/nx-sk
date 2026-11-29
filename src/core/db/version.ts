@@ -34,7 +34,7 @@
  * v10（2026-11-22，任务 #63）：条目一句话说明——entries.description（API 上的 `desc`）。
  * 默认条目 + `status` 上下文靠它让 agent 分清「这条是干什么的」；它不是字段，不进完整度。
  */
-export const CURRENT_SCHEMA_VERSION = 10;
+export const CURRENT_SCHEMA_VERSION = 11;
 
 /**
  * 运行时最低 Node 版本。

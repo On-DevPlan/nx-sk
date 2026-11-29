@@ -7,7 +7,7 @@ import type { BoardGroup } from '../../components/blockBoard/index.tsx';
 import { reconcileLayout, sameLayout } from '../../../../shared/blockLayout.ts';
 import type { BlockLayout } from '../../../../shared/blockLayout.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
-import { orderFieldsByGroup } from '../../../../shared/fields/ext/index.ts';
+import { orderFieldsByGroup } from '../../../../shared/entryExt.ts';
 import { copyText, entryRefText } from '../../util/entryRef.ts';
 import type { ViewProps } from '../../route/registry.ts';
 import EntryListColumn from './EntryListColumn.tsx';
@@ -116,12 +116,17 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
       // 0.43：条目是唯一内容节点，条目模板 dump 里不一定有它（folder / 无条目模板条目）。
       // 目标条目不在 dump 里时，按 id 单读一条，把它自己的字段结构带进来。
       const wanted0 = keepId || entryRef.current;
-      if (wanted0 && !d.entries.some((e) => e.id === wanted0)) {
+      if (wanted0) {
+        // 条目级结构（entryFields / groups / ext）一律以**单读一条**为准：
+        // dump 里的是模板视角，条目自己的分组（含「未归组」伪面板、移组结果）只有
+        // /api/entries/:id 才带得全——面板的组块必须按它渲染。
         const one = await api<TemplateDump['entries'][number] & {
           fields?: FieldDef[];
           groups?: Array<{ id: string; title: string }>;
         }>(`/api/entries/${encodeURIComponent(wanted0)}${mask ? '?mask=1' : ''}`);
-        d.entries = [one];
+        const at = d.entries.findIndex((e) => e.id === wanted0);
+        if (at >= 0) d.entries[at] = one;
+        else d.entries = [one, ...d.entries];
         if (one.fields?.length) d.fields = one.fields;
         if (one.groups?.length) d.groups = one.groups;
       }
@@ -188,16 +193,21 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     // v3：块渲染跟随**条目自身的字段行**（含条目内添加的扩展字段）；
     // 没有行数据（旧数据/兜底）才回退条目模板字典。
     const rawDefs = current?.entryFields?.length ? current.entryFields : data.fields;
-    // ext 是**系统字段**（这一条自己的版式与排序）：不是一格可填的内容，不进正文板。
-    const defs0 = rawDefs.filter((f) => f.type !== 'ext');
+    // 分组清单一律以**条目**下发的为准（getEntry 会补「未归组」伪面板与条目级移组结果）；
+    // 条目还没读到时才回退模板 dump 的分组。
+    const entryGroups = (current?.groups || []) as Array<{ id: string; title: string }>;
+    const groupsView = entryGroups.length
+      ? entryGroups
+      : data.groups.length
+        ? data.groups
+        : (rawDefs.length ? [{ id: 'root', title: '内容' }] : []);
     // 0.43 无条目模板 / folder 条目没有组字段：给一个「内容」根组，别把字段全过滤掉。
-    const defs = data.groups.length
-      ? defs0
-      : defs0.map((f) => ({ ...f, group: 'root' }));
-    const groupsView = data.groups.length ? data.groups : (defs.length ? [{ id: 'root', title: '内容' }] : []);
+    const defs = groupsView.length && groupsView[0].id !== 'root'
+      ? rawDefs
+      : rawDefs.map((f) => ({ ...f, group: 'root' }));
     // 条目 ext 里的**组内顺序**（group 字段 key → 字段顺序）：块布局按坐标排，
     // 表单视图没有坐标——两处都从这里取同一份顺序，拖过块之后切视图顺序不变。
-    const extGroupsOrder = (current?.values?.ext as { order?: { groups?: Record<string, string[]> } } | null)?.order?.groups;
+    const extGroupsOrder = (current?.ext as { order?: { groups?: Record<string, string[]> } } | null)?.order?.groups;
     return groupsView
       .map((g) => {
         const own = defs.filter((f) => (f as { group?: string }).group === g.id);
@@ -216,7 +226,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
   const boardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 本条目的版式（ext 字段里那份）；没有就回条目模板的默认编排。
   const entryLayout = useMemo<BlockLayout | null>(() => {
-    const doc = (current?.values?.ext || null) as { layout?: BlockLayout | null } | null;
+    const doc = (current?.ext || null) as { layout?: BlockLayout | null } | null;
     return (doc?.layout || null) as BlockLayout | null;
   }, [current]);
   const layoutSource = entryLayout || data?.layout || null;
@@ -244,6 +254,23 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
 
   const patchField = (key: string, value: unknown) => setDraft((d) => (d ? { ...d, values: { ...d.values, [key]: value } } : d));
 
+  // #69：把字段拖进另一组（含「未归组」）→ 改这一条的组字段 keys（服务端写时复制），
+  // 然后重读这条：分组、版式、顺序都是服务端重算后的那一份。
+  const moveField = guard(async (key: string, toGroup: string) => {
+    const id = current?.id || draft?.id;
+    if (!id) return;
+    const to = toGroup === '__ungrouped__' ? '' : toGroup;
+    await api(`/api/entries/${encodeURIComponent(id)}/field-move`, {
+      method: 'POST',
+      body: { key, to },
+    });
+    await load(id);
+    // 服务端已重算 ext（版式 + 顺序）：丢掉本地版式草稿，让新结果生效
+    boardTouched.current = false;
+    setBoard(null);
+    toast(to ? `已把「${key}」移进分组「${to}」` : `已把「${key}」移出分组（未归组）`);
+  });
+
   // 脏值判定的字段集合 = **本条目的结构行**（含条目内自建的扩展字段），
   // 不是条目模板字典。任务 #25 的真根因：只遍历 data.fields 时，扩展字段的改动
   // 永远不进 dirty → 保存按钮不出现、值也存不下去（debug 引用因此看着「不更新」）。
@@ -251,7 +278,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     if (!draft || !current) return { set: {} as Record<string, unknown>, titleChanged: false, descChanged: false, count: 0 };
     const set: Record<string, unknown> = {};
     // ext 是系统字段（版式/排序）：它有自己的一条保存链，不算进「N 处改动」。
-    const defs = (current.entryFields?.length ? current.entryFields : (data?.fields || [])).filter((f) => f.type !== 'ext');
+    const defs = current.entryFields?.length ? current.entryFields : (data?.fields || []);
     for (const f of defs) {
       if (norm(current.values[f.key]) !== norm(draft.values[f.key])) set[f.key] = draft.values[f.key];
     }
@@ -367,7 +394,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
   const commitField = guard(async (key: string, value: unknown) => {
     if (!draft || !current) return false;
     const nextValues = { ...draft.values, [key]: value };
-    const defs = (current.entryFields?.length ? current.entryFields : (data?.fields || [])).filter((f) => f.type !== 'ext');
+    const defs = current.entryFields?.length ? current.entryFields : (data?.fields || []);
     const set: Record<string, unknown> = {};
     for (const f of defs) {
       if (norm(current.values[f.key]) !== norm(nextValues[f.key])) set[f.key] = nextValues[f.key];
@@ -660,6 +687,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
           onRestoreField={restoreField}
           onBoard={applyBoard}
           onPatchField={patchField}
+          onMoveField={moveField}
           onCommitField={commitField}
           onDiscard={() => { if (draft) load(draft.id); }}
           onRemoveEntry={removeEntry}
