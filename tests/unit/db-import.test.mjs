@@ -75,7 +75,7 @@ test('不带 version 的 store.json：按 v1 处理，过 normalize 迁移并留
 
   const store = await loadStore();
   const sec = store.templates.find((x) => x.id === 'secret');
-  assert.deepEqual(sec.fields.map((f) => f.key).filter((k) => !['key', 'source', 'sourceGroup'].includes(k)), ['value'], '旧字典应被搬成单值字段');
+  assert.deepEqual(sec.fields.map((f) => f.key).filter((k) => !['key', 'source', 'sourceGroup', 'ext', 'extGroup'].includes(k)), ['value'], '旧字典应被搬成单值字段');
   assert.equal('kv' in sec, false, '不再有 KV 特殊标记');
   assert.equal(store.entries[0].values.value, 'sk-old');
 

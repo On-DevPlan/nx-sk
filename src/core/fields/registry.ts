@@ -28,6 +28,9 @@ import { mdBehavior } from './behaviors/md.ts';
 import { debugBehavior } from './behaviors/debug.ts';
 import { grillBehavior } from './behaviors/grill.ts';
 import { groupBehavior } from './behaviors/group.ts';
+// ext 是第一个按「一个类型一个目录」落地的类型（见 docs/field-architecture.md）：
+// 它的行为在 ./ext/index.ts，导出名先叫 extBehavior（其余类型仍按旧命名）。
+import { extBehavior } from './ext/index.ts';
 
 export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   text: textBehavior,
@@ -47,6 +50,7 @@ export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   md: mdBehavior,
   debug: debugBehavior,
   grill: grillBehavior,
+  ext: extBehavior,
   group: groupBehavior,
 };
 

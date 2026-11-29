@@ -92,8 +92,9 @@ test('completeness：给出已填数与未填字段清单', () => {
   const entry = { values: { name: '张三', phone: '13800000000', gender: '' } };
   const c = completeness(JOB, entry);
   assert.equal(c.filled, 2);
-  // optional/avoid 字段不计入分母，组字段是容器也不计入：计入数 + 排除数 = 有值的字段总数
-  assert.equal(c.total + c.excluded.length, JOB.fields.filter((f) => f.type !== 'group').length);
+  // optional/avoid 字段不计入分母，组字段（容器）与 ext（系统字段）也不计入：
+  // 计入数 + 排除数 = 有值的**普通**字段总数
+  assert.equal(c.total + c.excluded.length, JOB.fields.filter((f) => f.type !== 'group' && f.type !== 'ext').length);
   assert.ok(c.missing.some((m) => m.key === 'gender'));
   assert.deepEqual(c.missing.map((m) => m.key).includes('name'), false);
 });

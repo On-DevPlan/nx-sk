@@ -187,10 +187,12 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     // v3：块渲染跟随**条目自身的字段行**（含条目内添加的扩展字段）；
     // 没有行数据（旧数据/兜底）才回退条目模板字典。
     const rawDefs = current?.entryFields?.length ? current.entryFields : data.fields;
+    // ext 是**系统字段**（这一条自己的版式与排序）：不是一格可填的内容，不进正文板。
+    const defs0 = rawDefs.filter((f) => f.type !== 'ext');
     // 0.43 无条目模板 / folder 条目没有组字段：给一个「内容」根组，别把字段全过滤掉。
     const defs = data.groups.length
-      ? rawDefs
-      : rawDefs.map((f) => ({ ...f, group: 'root' }));
+      ? defs0
+      : defs0.map((f) => ({ ...f, group: 'root' }));
     const groupsView = data.groups.length ? data.groups : (defs.length ? [{ id: 'root', title: '内容' }] : []);
     return groupsView
       .map((g) => ({ ...g, fields: defs.filter((f) => (f as { group?: string }).group === g.id) }))
@@ -198,18 +200,26 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
   }, [data, current]);
 
   // —— 正文版式（块布局）——
-  // 版式是**显示关系**，存在 template.layout 里（与字段字典分开），所以有两条保存链：
-  // 拖块 / 改宽高 / 换面板顺序只写版式（防抖自动存），填字段仍然走「N 处改动 → 保存」。
-  // 这样拖一下版式不会把没填完的值一起提交，反过来改字段也不会打乱版式。
+  // 版式是**这一条**的显示关系，住在条目自己的 ext 字段里（不是条目模板上）：
+  // 同一个模板下的每一条内容不同、想摆的样子也不同，改一条不该动全部。
+  // 条目模板的版式退回「默认编排」的角色——没有自己的版式时就用它。
+  // 两条保存链：拖块只写版式（防抖自动存），填字段仍然走「N 处改动 → 保存」。
   const [board, setBoard] = useState<BlockLayout | null>(null);
   const boardTouched = useRef(false);
   const boardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => { boardTouched.current = false; setBoard(null); }, [templateId]);
+  // 本条目的版式（ext 字段里那份）；没有就回条目模板的默认编排。
+  const entryLayout = useMemo<BlockLayout | null>(() => {
+    const doc = (current?.values?.ext || null) as { layout?: BlockLayout | null } | null;
+    return (doc?.layout || null) as BlockLayout | null;
+  }, [current]);
+  const layoutSource = entryLayout || data?.layout || null;
+  // 换条目 = 换版式：上一条的编排不能留在这一条上。
+  useEffect(() => { boardTouched.current = false; setBoard(null); }, [templateId, draft?.id]);
   // 服务端读回来的版式已经按当前字段对齐过；只有当用户还没动过版式时才跟着刷新
   // （否则「保存字段」触发的重读会把刚拖好的版式弹回去）
-  useEffect(() => { if (!boardTouched.current && data?.layout) setBoard(data.layout); }, [data]);
+  useEffect(() => { if (!boardTouched.current && layoutSource) setBoard(layoutSource); }, [layoutSource]);
   useEffect(() => () => { if (boardTimer.current) clearTimeout(boardTimer.current); }, []);
-  const boardView = useMemo(() => reconcileLayout(board || data?.layout, groups), [board, data, groups]);
+  const boardView = useMemo(() => reconcileLayout(board || layoutSource, groups), [board, layoutSource, groups]);
   const applyBoard = (next: BlockLayout) => {
     if (sameLayout(next, boardView)) return;
     boardTouched.current = true;
@@ -217,8 +227,11 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     if (boardTimer.current) clearTimeout(boardTimer.current);
     boardTimer.current = setTimeout(guard(async () => {
       boardTimer.current = null;
-      await api(`/api/templates/${encodeURIComponent(templateId)}`, { method: 'PATCH', body: { layout: next } });
-      toast('版式已保存');
+      const id = current?.id || draft?.id;
+      if (!id) return;
+      // 写进**这一条**自己的 ext 字段（entry update --layout 的同一条入口）。
+      await api(`/api/entries/${encodeURIComponent(id)}`, { method: 'PATCH', body: { layout: next } });
+      toast('版式已保存（只影响这一条）');
     }), 700);
   };
 
@@ -230,7 +243,8 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
   const dirty = useMemo(() => {
     if (!draft || !current) return { set: {} as Record<string, unknown>, titleChanged: false, descChanged: false, count: 0 };
     const set: Record<string, unknown> = {};
-    const defs = current.entryFields?.length ? current.entryFields : (data?.fields || []);
+    // ext 是系统字段（版式/排序）：它有自己的一条保存链，不算进「N 处改动」。
+    const defs = (current.entryFields?.length ? current.entryFields : (data?.fields || [])).filter((f) => f.type !== 'ext');
     for (const f of defs) {
       if (norm(current.values[f.key]) !== norm(draft.values[f.key])) set[f.key] = draft.values[f.key];
     }
@@ -346,7 +360,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
   const commitField = guard(async (key: string, value: unknown) => {
     if (!draft || !current) return false;
     const nextValues = { ...draft.values, [key]: value };
-    const defs = current.entryFields?.length ? current.entryFields : (data?.fields || []);
+    const defs = (current.entryFields?.length ? current.entryFields : (data?.fields || [])).filter((f) => f.type !== 'ext');
     const set: Record<string, unknown> = {};
     for (const f of defs) {
       if (norm(current.values[f.key]) !== norm(nextValues[f.key])) set[f.key] = nextValues[f.key];

@@ -306,7 +306,7 @@ test('add-group：建分组；重复 id 冲突而不是覆盖', async () => {
   const r = await service.updateTemplate('structsec', { 'add-group': { id: 'g2', title: '二组' } });
   assert.equal(r.status, 'ok');
   const s = await service.getTemplate('structsec');
-  assert.deepEqual(s.groupList.map((g) => g.id), ['g1', 'g2', 'sourceGroup']);
+  assert.deepEqual(s.groupList.map((g) => g.id), ['g1', 'g2', 'sourceGroup', 'extGroup']);
   assert.equal(s.groupList.find((g) => g.id === 'g2').title, '二组');
   await assert.rejects(
     service.updateTemplate('structsec', { 'add-group': { id: 'g2', title: '又来' } }),

@@ -240,7 +240,8 @@ step('key remove 只删清单里的一行，不删承载条目',
 const kvShape = await cliJson(['entry', 'get', '密钥', '--template', 'secret']);
 step('承载条目仍在，只是 keys 字段被清空', kvShape.values.keys === null);
 const stillOne = await cliJson(['entry', 'fields', '--template', 'secret']);
-step('删行没有动字段结构', stillOne.templates[0].fields.length === 4);
+// 密钥模板的字段：keys + value + 原始资料袋（source/sourceGroup）+ 条目扩展（ext/extGroup）。
+step('删行没有动字段结构', stillOne.templates[0].fields.length === 6);
 
 const set1 = await cliJson(['key', 'set', 'SMOKE_KEY', 'sk-smoke-1234567890abcdef']);
 step('key set 创建', set1.status === 'ok' && set1.created === true && set1.name === 'SMOKE_KEY');
@@ -586,6 +587,31 @@ step('删字段后版式自愈（不留孤儿块）', apiRmLayoutField.status ==
 const cliClearLayout = await cliJson(['template', 'update', 'job', '--clear-layout']);
 const layoutCleared = (await cliJson(['template', 'get', 'job'])).layout.groups.basic.layouts.lg;
 step('CLI --clear-layout 回到默认编排', cliClearLayout.changed.includes('layout') && layoutCleared[0].w === 6 && layoutCleared[0].y === 0);
+
+// ── 条目自己的版式（ext 字段）：面板拖块写的是**这一条**，不是条目模板 ──
+// 版式与排序住在条目自己的 ext 字段里（落库），同模板的另一条不受影响。
+const extEntry = await j('/api/entries', { method: 'POST', body: { template: 'job', title: '版式条目', set: { name: '甲' } } });
+const extId = extEntry.body.data.id;
+const extPatch = await j(`/api/entries/${extId}`, {
+  method: 'PATCH',
+  body: { layout: { mode: 'grid', panels: ['basic'], groups: { basic: { layouts: { lg: [{ i: 'name', x: 0, y: 0, w: 4, h: 2 }] } } } } },
+});
+step('PATCH 写条目自己的版式（写进 ext 字段）', extPatch.status === 200 && extPatch.body.data.changed.includes('ext'));
+const extGet = await j(`/api/entries/${extId}`);
+step('条目读回自己的 ext 版式与顺序', !!extGet.body.data.ext
+  && extGet.body.data.ext.order.groups.basic[0] === 'name'
+  && extGet.body.data.ext.layout.groups.basic.layouts.lg[0].w === 4);
+step('ext 是系统字段：不进完整度、未填清单里没有它',
+  !extGet.body.data.missing.some((m) => m.key === 'ext') && extGet.body.data.fieldTypes.ext === 'ext');
+const extOther = await j('/api/entries', { method: 'POST', body: { template: 'job', title: '版式条目二', set: { name: '乙' } } });
+step('同模板的另一条不被牵连（改一条不动全部）',
+  (await j(`/api/entries/${extOther.body.data.id}`)).body.data.ext === null);
+const extClear = await cliJson(['entry', 'update', extId, '--clear-layout']);
+step('CLI --clear-layout 清掉这一条自己的版式', extClear.changed.includes('ext')
+  && (await j(`/api/entries/${extId}`)).body.data.ext === null);
+// 这两条是本段自己造的，删掉——后面的断言要按「job 模板里只有两条」数。
+await j(`/api/entries/${extId}`, { method: 'DELETE' });
+await j(`/api/entries/${extOther.body.data.id}`, { method: 'DELETE' });
 
 const apiNotFound = await j('/api/entries/不存在的东西');
 step('不存在的条目报 404 NOT_FOUND', apiNotFound.status === 404 && apiNotFound.body.code === 'NOT_FOUND');

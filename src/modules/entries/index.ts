@@ -109,6 +109,8 @@ export default {
         title: { type: 'string' },
         desc: { type: 'string', hint: '一句话说明（空串 = 清空）' },
         tags: { type: 'array' },
+        layout: { type: 'json', hint: '这一条自己的版式（块布局 JSON）：{"mode":"grid|flow","panels":["分组key"],"groups":{"分组key":{"collapsed":false,"layouts":{"lg":[{"i":"字段key","x":0,"y":0,"w":6,"h":2}]}}}}。存进本条目的 ext 字段，与字段值两条保存链分开' },
+        'clear-layout': { type: 'boolean', hint: '清掉这一条自己的版式，回到条目模板的默认编排' },
         template: { type: 'string' },
         'dry-run': { type: 'boolean' },
       },

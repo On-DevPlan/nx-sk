@@ -231,7 +231,9 @@ export function completeness(
     ? ownRows.filter((r) => r.templateFieldId != null && !isDetachedField(r)).map((r) => r.spec as unknown as ReadField)
     : template?.fields || [];
   // 组字段是**容器**不是值：它没有可填的内容，不能进分母（否则一个空组能凭空把完成度拉低）。
-  const valued = fields.filter((d) => !isGroupDef(d) && d.type !== 'group');
+  // ext 是**系统字段**（这一条自己的版式与顺序）：它不是「该填的格子」，
+  // 既不该进分母，也不该被算成「主动不填」——那个清单说的是用户自己的取舍。
+  const valued = fields.filter((d) => !isGroupDef(d) && d.type !== 'group' && d.type !== 'ext');
   const counted = valued.filter((d) => !isExcludedField(d));
   const excluded = valued.filter((d) => isExcludedField(d));
   const missing: ReadField[] = [];

@@ -27,6 +27,7 @@ import { MdControl } from './md/index.tsx';
 import { GroupControl } from './group/index.tsx';
 import { DebugControl } from './debug/index.tsx';
 import { GrillControl } from './grill/index.tsx';
+import { ExtControl } from './ext/index.tsx';
 
 export const FIELD_CONTROLS: Record<FieldType, Control> = {
   text: TextControl,
@@ -47,6 +48,7 @@ export const FIELD_CONTROLS: Record<FieldType, Control> = {
   group: GroupControl,
   debug: DebugControl,
   grill: GrillControl,
+  ext: ExtControl,
 };
 
 /**

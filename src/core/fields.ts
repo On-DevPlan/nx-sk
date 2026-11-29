@@ -1,13 +1,13 @@
 // 字段字典：条目模板的字段模板是**数据**，不是代码分支。
 // agent 与面板都从同一份声明渲染，所以「CLI 能填的字段」与「面板能填的字段」不可能分叉。
 //
-// type 取值：text | textarea | number | date | month | bool | select | tags | entrylist | table | source | secret | file | md
-//
-// 实现按职责拆在 ./fields/ 下（templates / policy / diff / lookup / seed / source-bag），
-// 这里只做转出，对外 API 与老的 `from '../core/fields.ts'` 导入点完全不变。
+// type 取值见 src/shared/fields/types.ts 的 FIELD_TYPES。
+// 实现按职责拆在 ./fields/ 下（templates / policy / diff / lookup / seed / registry / seal）；
+// ext 是第一个按「一个类型一个目录」落地的类型（./fields/ext/）。
+// 这里只做**转出**，对外 API 与老的 `from './fields.ts'` 导入点完全不变。
 
 // 类型清单与标签的**唯一来源**在 src/shared/fields/types.ts（前后端共用）。
-// 这里只做转出，保证老的 `from '../core/fields.ts'` 导入点不用改。
+// 这里只做转出，保证老的 `from './fields.ts'` 导入点不用改。
 export { FIELD_TYPES, FIELD_TYPE_LABELS } from '../shared/fields/types.ts';
 
 export {
@@ -33,15 +33,24 @@ export {
   instantiateTemplate,
 } from './fields/templates.ts';
 
+// 「原始资料」袋的内置字段（由 seed 转出；每个条目模板自带）。
 export {
-  SOURCE_GROUP_KEY,
   SOURCE_FIELD,
   SOURCE_GROUP,
+  SOURCE_GROUP_KEY,
   ensureSourceBuiltin,
   seedTemplates,
   seedEntries,
   blankTemplate,
 } from './fields/seed.ts';
+
+// 「条目扩展」内置字段（每条条目自己的版式与排序）。
+export {
+  EXT_FIELD,
+  EXT_GROUP,
+  EXT_GROUP_KEY,
+  ensureExtBuiltin,
+} from './fields/ext/builtin.ts';
 
 export {
   groupFields,

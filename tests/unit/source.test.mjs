@@ -208,8 +208,8 @@ test('存量条目模板缺 source 时 normalize 读一次即自愈', async () =
 
   const store = await templates.listTemplates();
   const sec = store.templates.find((s) => s.id === 'oldsec');
-  assert.equal(sec.fields, 4, '归一后自带 source 字段（main 组 + a + 原始资料组 + source）');
-  assert.equal(sec.groups, 2, '归一后自带「原始资料」组');
+  assert.equal(sec.fields, 6, '归一后自带 source 与 ext 字段（main 组 + a + 原始资料组 + source + 条目扩展组 + ext）');
+  assert.equal(sec.groups, 3, '归一后自带「原始资料」组与「条目扩展」组');
 });
 
 

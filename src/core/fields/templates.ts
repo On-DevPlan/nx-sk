@@ -4,6 +4,7 @@ import type { FieldDef, FieldType } from '../../shared/fields/types.ts';
 import { freeGroupKey } from '../../shared/fields/structure.ts';
 import type { TemplateGroup } from '../store.ts';
 import { ensureSourceBuiltin } from './source-bag.ts';
+import { ensureExtBuiltin } from './ext/builtin.ts';
 
 const f = (key: string, label: string, type: FieldType, group: string, extra: Record<string, unknown> = {}): FieldDef =>
   // 模板是数据：这里只做形状声明，类型在编译期收口（extra 的键随字段类型而变，不建议逐个枚举）
@@ -585,9 +586,9 @@ interface TemplateOverrides {
 export function instantiateTemplate(templateId: unknown, overrides: TemplateOverrides = {}) {
   const t = getTemplate(templateId);
   if (!t) return null;
-  // 模板作者态 → 字段字典（组字段 + 普通字段），再补「原始资料」袋。
+  // 模板作者态 → 字段字典（组字段 + 普通字段），再补「原始资料」袋与「条目扩展」字段。
   const baseFields = templateFieldDefs(t);
-  const fields = ensureSourceBuiltin(baseFields);
+  const fields = ensureExtBuiltin(ensureSourceBuiltin(baseFields));
   return {
     id: overrides.id,
     title: overrides.title || t.label,

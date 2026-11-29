@@ -2,17 +2,17 @@
 //
 // 这里是加一种字段类型时**必须**改的第一处；漏改其它地方由 tsc 兜住：
 //   - 后端行为：`core/fields/registry.ts` 的 `FIELD_BEHAVIOR: Record<FieldType, FieldBehavior>`
-//   - 面板控件：`components/fields/index.tsx` 的 `FIELD_CONTROLS: Record<FieldType, Control>`
+//   - 面板控件：`components/fields/index.ts` 的 `FIELD_CONTROLS: Record<FieldType, Control>`
 //
 // 本文件必须保持**零依赖**：浏览器会打包 `src/shared/**`（见 tsconfig.web.json），
-// 一旦 import 了 fs/crypto，面板就构建不出来。所以这里只有类型与常量，
-// 任何行为实现都放在 `core/fields/behaviors/`（服务端）与 `components/fields/`（面板）。
+// 一旦 import 了 fs/crypto，面板就构建不出来。所以这里只有类型与常量。
+import type { EntryExtDoc as ExtDoc } from './ext/index.ts';
 
 /** 字段类型清单。**顺序是可见行为的一部分**（bootstrap 原样下发，面板下拉框照此排序）。 */
 export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
   'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'debug',
-  'grill', 'group',
+  'grill', 'ext', 'group',
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -41,6 +41,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   md: '图文（可贴图）',
   debug: '资源引用（可检索）',
   grill: 'Grill & Ack（对齐确认单）',
+  ext: '条目扩展（版式/排序，系统字段）',
   group: '分组（容器，引用其他字段）',
 };
 
@@ -80,7 +81,7 @@ export interface TableTotal {
   precision?: number | string;
 }
 
-/** 可作表格列的标量类型（顺序见 shared/table.js 的 TABLE_CELL_TYPES）。 */
+/** 可作表格列的标量类型（顺序见 shared/table.ts 的 TABLE_CELL_TYPES）。 */
 export type TableCellType = 'text' | 'textarea' | 'number' | 'bool' | 'select' | 'date' | 'month' | 'tags';
 
 /** 表格值：自描述文档。 */
@@ -255,6 +256,17 @@ export interface GrillFieldDef extends FieldDefBase {
 }
 
 /**
+ * ext（条目扩展）：值 = 这一条条目自己的**版式与字段排序**（见 shared/entryExt.ts）。
+ *
+ * 它是**系统字段**：每个条目模板自带一个，每条条目各持一份值；
+ * 面板不渲染它、用户不填它（写入只有面板拖块与 `entry update --layout` 两条路）。
+ * 值是一份 JSON 文档，结构在值里——字段定义不复制一份。
+ */
+export interface ExtFieldDef extends FieldDefBase {
+  type: 'ext';
+}
+
+/**
  * group（分组容器）：值没有意义（`{}`/空），它引用**同条目模板里的其他字段 key**。
  *
  * 设计取舍：成员本身仍然是一条独立的字段（值按 key 存、可以单独参与完整度/序列化），
@@ -268,7 +280,7 @@ export interface GroupFieldDef extends FieldDefBase {
   keys: string[];
 }
 
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | GroupFieldDef;
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | ExtFieldDef | GroupFieldDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =
@@ -282,6 +294,7 @@ export type FieldValue =
   | TableDoc
   | RefDoc
   | GrillDoc
+  | ExtDoc
   | ShortcutGroup[]
   | SourceItem[];
 

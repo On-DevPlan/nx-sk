@@ -1,4 +1,4 @@
-import { entryStructures, loadStore, mutateStore, upsertEntryFields, type StoreEntry, type StoreTemplate } from '../../core/store.ts';
+import { entryStructures, loadStore, mutateStore, upsertEntryFields, type EntryFieldView, type StoreEntry, type StoreTemplate } from '../../core/store.ts';
 import { badInput, conflict, notFound } from '../../core/errors.ts';
 import { isSensitiveField } from '../../core/fields.ts';
 import { behaviorOf } from '../../core/fields/registry.ts';
@@ -10,7 +10,9 @@ import { displayPath } from '../../core/paths.ts';
 import { computeTable } from '../../shared/table.ts';
 import { BLANK_TEMPLATE_ID } from '../../shared/tree.ts';
 import { nextSort, subtreeOf } from '../../core/tree.ts';
-import { boardGroupsOf, structureOf } from '../../shared/fields/structure.ts';
+import { structureOf } from '../../shared/fields/structure.ts';
+import { groupsForLayout, reconcileLayout, sanitizeLayout } from '../../shared/blockLayout.ts';
+import { EXT_DOC_VERSION, EXT_FIELD_KEY, extOrderFromLayout, sanitizeExtDoc } from '../../shared/fields/ext/index.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import {
   autoTitle, defsForEntry, isPlainRow, mergeInputs, mustFindTemplate,
@@ -133,11 +135,18 @@ export async function getEntry(ref: unknown, { mask, template }: { mask?: boolea
   const allDefs = ownRows
     ? ownRows.map((r) => r.spec as unknown as FieldDef)
     : sec.fields;
-  const groups = boardGroupsOf((allDefs.length ? allDefs : sec.fields) as any).map((g) => ({ id: g.id, title: String(g.title) }));
+  // 分组清单 = **可渲染的面板**：ext（系统字段）没有块，它那一组因此是空的，不该下发。
+  const layoutGroups = groupsForLayout({ fields: allDefs.length ? allDefs : sec.fields });
+  const groups = layoutGroups.map((g) => ({ id: g.id, title: String(g.title) }));
   const parentOf = structureOf((allDefs.length ? allDefs : sec.fields) as unknown as FieldDef[]).parentOf;
   // 无模板条目没有组字段：给一个「内容」根组，否则面板会把所有字段都过滤掉。
   const groupsView = groups.length || !defsForEntry(sec, ownRows).length ? groups : [{ id: 'root', title: '内容' }];
   const entryDefs = defsForEntry(sec, ownRows).map((f) => ({ ...f, group: parentOf.get(f.key) || groupsView[0]?.id }));
+  // ext 字段（系统字段）：**这一条**自己的版式与字段排序。
+  const extDoc = sanitizeExtDoc(serialized.values?.[EXT_FIELD_KEY]);
+  // 有效版式 = 本条目的 ext 版式（没有就用条目模板的默认编排），再按当前字段对齐一次。
+  // 面板与 CLI 读到的都是它——所以「这条怎么摆」只有一个答案。
+  const layout = reconcileLayout(extDoc?.layout ?? sec.layout, layoutGroups);
   return {
     ...serialized,
     templateTitle: sec.title,
@@ -147,6 +156,9 @@ export async function getEntry(ref: unknown, { mask, template }: { mask?: boolea
     // 面板按 entryFields 渲染块（含扩展字段）；模板被删/无模板时它就是自身的全部结构。
     entryFields: entryDefs,
     groups: groupsView,
+    // 本条目的扩展元数据（版式 + 顺序）：null = 还没自定义过，用条目模板的默认编排。
+    ext: extDoc,
+    layout,
     mask: !!mask, files, fieldTypes, entrylistFields, tables,
   };
 }
@@ -215,6 +227,34 @@ export async function addEntry({ template, parent, title, desc, set, data, tags,
   };
 }
 
+/**
+ * 版式 → ext 文档：**这一条**自己的版式 + 由版式推出的字段顺序。
+ *
+ * 顺序与版式同源（顺序就是「谁在前」）：版式说「块在哪」，顺序说「谁在前」。
+ * 两者一起落盘，读的人不必再从坐标反推顺序——窄屏折行时坐标会变，顺序不会。
+ * `--clear-layout` 返回 null = 回到条目模板的默认编排。
+ */
+function buildExtDoc(
+  patch: Record<string, any>,
+  sec: StoreTemplate,
+  ownRows: EntryFieldView[] | null,
+  clear: boolean,
+): unknown {
+  if (clear) return null;
+  const l = sanitizeLayout(patch.layout);
+  if (!l) {
+    throw badInput('--layout 需要版式 JSON 对象：{"mode":"grid|flow","panels":["分组key"],'
+      + '"groups":{"分组key":{"collapsed":false,"layouts":{"lg":[{"i":"字段key","x":0,"y":0,"w":6,"h":2}]}}}}');
+  }
+  // 分组从**条目自身的结构**推（写时复制：条目内加的字段也在自己的组里）。
+  // groupsForLayout 会把 ext（系统字段）摘掉——它不是可摆的块，顺序表里不该有它。
+  const allDefs = ownRows
+    ? ownRows.map((r) => r.spec as unknown as FieldDef)
+    : (sec.fields as unknown as FieldDef[]);
+  const groups = groupsForLayout({ fields: allDefs }) as Array<{ id: string; fields: Array<{ key: string }> }>;
+  return { v: EXT_DOC_VERSION, layout: l, order: extOrderFromLayout(l, groups), updatedAt: nowIso() };
+}
+
 export async function updateEntry(ref: unknown, patch: Record<string, any> = {}) {
   // TODO(P4): patch 是 CLI/HTTP 原样传入的键值集合（set/unset/title/tags/...），逐键校验在下方 errors 里
   const dryRun = patch['dry-run'];
@@ -225,12 +265,20 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
     || mustFindTemplate(store, BLANK_TEMPLATE_ID);
   const incoming = mergeInputs(patch.set, patch.data);
   const unset: string[] = patch.unset || [];
+  const ownRows = entryStructures(store).get(target.id) || null;
+
+  // 版式（--layout / --clear-layout）：写进**这一条**自己的 ext 字段。
+  // 与字段值两条保存链分开——拖块只写版式，不会把没填完的值一起提交。
+  const layoutGiven = patch.layout !== undefined;
+  const clearLayout = patch['clear-layout'] === true;
+  if (layoutGiven || clearLayout) {
+    incoming[EXT_FIELD_KEY] = buildExtDoc(patch, sec, ownRows, clearLayout);
+  }
 
   const changedKeys = [...Object.keys(incoming), ...unset.map((k) => `-${k}`)];
   if (!changedKeys.length && patch.title === undefined && patch.tags === undefined && patch.desc === undefined) {
-    throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --tags');
+    throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --tags / --layout / --clear-layout');
   }
-  const ownRows = entryStructures(store).get(target.id) || null;
   // 先把 unset 的字段名解析出来（错别字要在写盘前就报掉）：条目自身行优先，再字典。
   const unsetKeys: string[] = [];
   for (const k of unset) {

@@ -8,6 +8,7 @@
 // **只在首启导入旧 store.json 时生效**（输入 version < STORE_VERSION）；
 // 从 DB 读出来的形状 version 恒为 STORE_VERSION，那些迁移函数一条都不会跑。
 import { blankTemplate, ensureSourceBuiltin, seedEntries, seedTemplates } from './fields.ts';
+import { ensureExtBuiltin } from './fields/ext/builtin.ts';
 import { normalizeStructure } from '../shared/fields/structure.ts';
 import { normalizeFileRecord, type FileRecord } from './attachments.ts';
 import { sanitizeLayout } from '../shared/blockLayout.ts';
@@ -168,12 +169,16 @@ function normalizeTemplate(raw: RawTemplate | null | undefined): StoreTemplate |
   // 0.42：条目模板不变量只剩三条，全部收在字段字典上（唯一结构 = fields）：
   //   ① 每个普通字段恰好归属一个组（孤儿入根组）② 组声明的成员必须存在、不成环
   //   ③ 每个非空白条目模板自带「原始资料」袋（source 字段 + 包住它的组字段）
-  // 前两条由 normalizeStructure 统一修（面板/后端共用同一份实现），第三条见 ensureSourceBuiltin。
+  //   ④ 每个非空白条目模板自带「条目扩展」字段（ext：这一条自己的版式与排序）
+  // 前两条由 normalizeStructure 统一修（面板/后端共用同一份实现），第三、四条见
+  // ensureSourceBuiltin / ensureExtBuiltin。
   // 0.44：KV 模板标记退役——旧库里 kv:true 的模板也按普通模板归一（旧键条目保留为普通条目），
   // 密钥的新形状只是一个名为 keys 的 entrylist 字段。
   out.fields = normalizeStructure(out.fields as any, { ensureRoot: !out.blank }) as typeof out.fields;
   out.fields = ensureSourceBuiltin(out.fields as any, { skip: out.blank }) as typeof out.fields;
-  // 袋补完再修一次：source 字段的归属由 ensureSourceBuiltin 决定
+  // ext 字段（系统字段）：每条条目各持一份值——版式与排序是**这一条**的显示关系。
+  out.fields = ensureExtBuiltin(out.fields as any, { skip: out.blank }) as typeof out.fields;
+  // 袋与 ext 补完再修一次：它们的归属由各自的内置规则决定
   out.fields = normalizeStructure(out.fields as any, { ensureRoot: !out.blank }) as typeof out.fields;
   return out;
 }

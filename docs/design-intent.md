@@ -37,7 +37,7 @@
 ### 1.2 明确拒绝的做法
 
 - **富血值对象**（`TableValue` 类实例）：值必须能无损进出 JSON、能在加密边界上原样回传、能被 `template dump` 直读。类实例三个都破坏。
-- **动态 `registerField()` 插件 API**：字段类型是封闭集合（15 种），静态对象字面量可被静态分析、可被编译期穷举、不依赖 import 顺序。
+- **动态 `registerField()` 插件 API**：字段类型是封闭集合（19 种），静态对象字面量可被静态分析、可被编译期穷举、不依赖 import 顺序。
 - **为内部消费 codegen JSON Schema**：`validateFieldDef` 已是权威校验，`template dump` 已是 agent 可读结构；再生成一份只会产生第二个真相。
 
 ---
@@ -153,6 +153,15 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 8. 在 `tests/unit/fields.test.ts` 补 `coerce` / `format` 断言，按 B03 同步三份文档。
 
 第 1 步加完，第 3/4/5 步不补就**编译不过**。这是设计目标，不是副作用。
+
+**系统字段（system field）是一类特殊类型**：`ext` 是唯一一个——每个非空白条目模板由
+`ensureExtBuiltin`（`core/fields/ext/builtin.ts`）自动补上，值按条目各存一份，
+面板不渲染它（不占块、不进完整度、不进 `groupsForLayout`），写入只走 `entry update --layout`。
+加同类字段时记住这三条：**内置规则只写一处**、**读侧统一摘掉**、**完整度不统计**。
+
+`ext` 同时是第一个按「一个类型一个目录」落地的类型（`shared/fields/ext/`、
+`core/fields/ext/`、`components/fields/ext/`）；其余类型仍用旧的单文件布局，
+后续按同一约定逐步归位。
 
 ---
 

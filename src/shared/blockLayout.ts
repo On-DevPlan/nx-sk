@@ -271,7 +271,9 @@ export function groupsForLayout(
 ): Array<{ id: string; title: unknown; fields: unknown[] }> {
   const fields = Array.isArray(template?.fields) ? template.fields : [];
   return boardGroupsOf(fields as Array<{ key: string; type?: string; keys?: unknown; label?: string }>)
-    .map((g) => ({ id: g.id, title: g.title, fields: g.fields as unknown[] }))
+    // ext（条目扩展）是**系统字段**：它没有可渲染的块（面板把它藏起来），
+    // 所以版式里也不该为它留位——否则每条条目都会多一个空面板。
+    .map((g) => ({ id: g.id, title: g.title, fields: (g.fields as Array<{ type?: string }>).filter((f) => f.type !== 'ext') }))
     // 空分组在面板上不出现（没有块可摆），版式里也不该占位
     .filter((g) => g.fields.length);
 }
