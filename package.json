@@ -1,6 +1,6 @@
 {
   "name": "nx-sk",
-  "version": "0.45.0",
+  "version": "0.46.0",
   "description": "nx-sk · 本机个人资源管理器（server-cli-web 骨架）：条目模板化存储个人信息与大模型密钥，CLI 与 Web 同源，敏感字段密文落盘。",
   "type": "module",
   "bin": {
