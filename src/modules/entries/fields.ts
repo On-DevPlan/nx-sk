@@ -9,7 +9,7 @@ import { serializeEntry } from '../../core/render.ts';
 import { sensitiveViewer } from '../../core/vault.ts';
 import { computeTable, renderTableText } from '../../shared/fields/table/index.ts';
 import { FIELD_TYPES, type FieldDef } from '../../shared/fields/types.ts';
-import { boardGroupsOf, isGroupDef, structureOf } from '../../shared/fields/structure.ts';
+import { FLAT_SECTION_ID, LEGACY_FLAT_SECTION_ID, boardGroupsOf, isGroupDef, structureOf } from '../../shared/fields/structure.ts';
 import { reconcileLayout } from '../../shared/blockLayout.ts';
 import { entryLayoutGroupsOf, getEntry, renderEntryGet, updateEntry } from './crud.ts';
 import { defsForEntry, mustFindTemplate, resolveEntry, resolveEntryOr } from './shared.ts';
@@ -267,8 +267,8 @@ export async function updateEntryFieldDef(ref: unknown, ctx: {
  *
  * 口径（与用户对齐过的模型）：group 也是一个字段、所有字段直接绑在条目上——
  * 「字段属于哪个组」不是条目上的第二个结构，而是组字段的引用值（spec.keys）。
- * 所以移入 = 目标组 keys 里加它，移出 = 源组 keys 里删它；`--to ""`（或 __ungrouped__）
- * = 移出后**不属于任何组**（正文板显示在「未归组」面板里）。
+ * 所以移入 = 目标组 keys 里加它，移出 = 源组 keys 里删它；`--to ""`（或 __flat__）
+ * = 移出后**不属于任何组**（正文板显示在平铺区——那里是正常布局，不是一个叫「未分组」的容器）。
  *
  * 写时复制：只动这一条的结构行；条目连行都没有（旧数据）时先把模板字典物化成行。
  * 移完顺手重算这一条的 ext（版式 + 按组映射的顺序表）——布局顺序与分组归属同源落盘。
@@ -279,7 +279,7 @@ export async function moveEntryField(ref: unknown, ctx: {
   const fieldKey = String(ctx.key ?? '').trim();
   if (!fieldKey) throw badInput('缺少 --key <字段 key>（要移动哪个字段）');
   const rawTo = ctx.to === undefined || ctx.to === null ? '' : String(ctx.to).trim();
-  const to = rawTo === '__ungrouped__' ? '' : rawTo;
+  const to = rawTo === FLAT_SECTION_ID || rawTo === LEGACY_FLAT_SECTION_ID ? '' : rawTo;
   const before = ctx.before === undefined ? '' : String(ctx.before).trim();
 
   let store = await loadStore();

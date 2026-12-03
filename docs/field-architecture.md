@@ -58,11 +58,20 @@
 | 条目 | `Entry` | **值 + 身份**：id / 标题 / 一句话说明 desc / 标签 / 父子 / 值 | `store.entries` |
 | 结构行 | `entry_fields` | 写时复制的载体：每个条目持自己的字段行；模板只是模板 | SQLite 表 |
 | 值行 | `field_data` | 每个字段的值（JSON 文本；敏感值是密文） | SQLite 表 |
-| 分组 | `type: 'group'` 的字段 | **组就是字段**：容器 + 成员清单 `keys`，没有第二份 groups 数组 | 字段台账里 |
-| 版式 | `layout` | 显示关系：面板顺序、每块坐标/宽高、折叠态 | 条目 `ext` 字段（或模板默认编排） |
+| 分组 | `type: 'group'` 的字段 | **组就是字段，只是一个提供特殊 UI 的容器字段**（成员清单 `keys`）；**字段可以在组里，也可以不在任何组里** | 字段台账里 |
+| 版式 | `layout` | 显示关系：面板顺序、每块坐标/宽高、折叠态 | 条目的 `ext` 列（`entries.ext`） |
+| 平铺区 | `FLAT_SECTION_ID` = `__flat__` | **不属于任何组的字段**那部分正文——**正常布局**，不是一种特殊状态 | 版式与顺序里的一个归档桶（不是组） |
 | 系统字段 | `ext` | 每条条目自己的版式与字段顺序，落库；面板不渲染、不进完整度 | 每个条目模板自带 |
-| 资料袋 | `source` | 「先乱入、后整理」的暂存区，内容原样保留 | 每个条目模板自带 |
+| 资料袋 | `source` | 「先乱入、后整理」的暂存区，内容原样保留；**它不占组**（袋子自己就是一块 UI） | 每个条目模板自带 |
 | 资源定位符 | `locator` | `nx-sk://entry|field|file|template/…`：跨条目的稳定引用 | `src/shared/locator.ts` |
+
+> **分组不是字段的「上级」，只是一种字段。** 一个字段完全可以直接散在正文里、不属于任何组；
+> 组只决定「这几个字段要不要被一个带标题的容器括起来」。
+> **没有组才是正常布局**——加字段直接落在正文（平铺区）里，不用先选一个组；
+> 想给某几个字段加个标题时，才建一个组把它们括起来。
+> 旧模型里那个自动合成的「未分组」根组已经拆掉（`normalizeStructure` 不再合成，
+> 老库里的那个读一次即解散），「未归组」伪面板也换成了**没有标题的平铺区**
+> （存储桶 `__flat__`，旧桶名 `__ungrouped__` 读时并入）。
 
 ### 1.1 两组容易混的名字
 
@@ -79,13 +88,19 @@
 
 | 视图 | 代码 | 什么时候用 |
 | --- | --- | --- |
-| 块面板 | `components/blockBoard`（grid 模式） | 默认。一个分组一块**面板**，一个字段一个**块**；拖块头换序、拖左右边缘改宽、高度跟内容走 |
+| 块面板 | `components/blockBoard`（grid 模式） | 默认。字段以**块**为单位铺在正文上；组（可选）提供一个带标题的容器把若干块括在一起；拖块头换序、拖左右边缘改宽、高度跟内容走 |
 | 表单视图 | 同上（flow 模式） | 长文/表格字段多时逐项填；单列流式，不分栏 |
 
 两个词在这里有固定所指：
 
-- **面板（panel）= 一个分组**（`type: 'group'` 的字段）。面板标题行是抓手，可折叠、可换序。
-- **块（block）= 一个字段**。块头（把手 + 标签 + 字段 key + ⋯ 菜单）+ 块体（真正的控件）。
+- **块（block）= 一个字段**。块头（把手 + 标签 + 字段 key + ⋯ 菜单）+ 块体（真正的控件）。**每个字段都有块。**
+- **面板（panel）= 一个组字段给的容器**（`type: 'group'`）。面板标题行是抓手，可折叠、可换序。
+  它是**可选的 UI**：字段不在任何组里也照常有块，只是没有那层容器。
+
+> **平铺区不是一种结构，是「没有组」这件事的落点。**
+> 正文板上它是**没有标题行**的一块（`.panel.panel-flat`）：不折叠、不换序，
+> 字段直接铺在上面——这才是日常布局（加字段就落这儿）。
+> 组只在「这几个字段想被一个标题括起来」时才需要。
 
 ### 2.1 三视面板（peek）：特殊字段的「隔离版式」
 
@@ -98,13 +113,17 @@
 | `center` | 居中预览 | 带遮罩，焦点锁在面板内（Esc 关闭，Tab 不跑到背后） |
 | `fullpage` | 整页 | 铺满窗口，适合「这条内容自己就是一页」（快捷键面板默认这个） |
 
+> **主页面只负责呈现，主要操作逻辑在 peek 页面**——这是三视面板的分工：
+> 条目正文里那个字段只是一块**入口**（一个小按钮 / 一条折叠条），
+> 真正的编辑、录入、确认都在 peek 的三视外壳里完成。
+
 **哪些字段是「隔离三视面板」**（`Peek` 的三个使用者，改动时别漏）：
 
-| 字段 | 面板 | 位置 |
-| --- | --- | --- |
-| `grill` | 对齐确认单：逐题回答 + 备注 + 确认回写 | `components/fields/grill/panel/` |
-| `shortcut` | 键位库：键盘图、录入、导入导出 | `components/fields/shortcut/library/` |
-| `source` | 原始资料袋：左清单 / 中正文 | `components/fields/source/`（同目录） |
+| 字段 | 面板 | 主页面上的样子 | 位置 |
+| --- | --- | --- | --- |
+| `grill` | 对齐确认单：逐题回答 + 备注 + 确认回写 | 一个小状态按钮 | `components/fields/grill/panel/` |
+| `shortcut` | 键位库：键盘图、录入、导入导出 | 折叠条只报组数/条数 | `components/fields/shortcut/library/` |
+| `source` | 原始资料袋：左清单 / 中正文 | 底部一条折叠条 | `components/fields/source/`（同目录） |
 
 其余「内容多」的字段用的是**就地展开**，不是三视面板：`table`（列设置弹层 + 表格本体）、
 `entrylist`（密集迷你表）、`md`（行内编辑器 + 图库）、`file`（选择/上传弹层）、`debug`（引用芯片）。
@@ -216,19 +235,30 @@ shared（零依赖） ← core ← modules ← runtime
 
 ---
 
-## 7. 系统字段（system field）
+## 7. 内置字段与「不是字段的东西」
 
-`ext` 是唯一一个系统字段。它和普通字段的区别只有三条，但三条都要守住：
+**版式与顺序不是字段**（schema v11）：它们住在条目自己的 `entries.ext` 列里——
+它是**条目自身属性**，与 `entries.description`（desc）同一条纪律：
+不进 `values`、不参与完整度、不在字段下拉框里、不属于任何分组。
 
-1. **自动内置**：每个非空白条目模板由 `ensureExtBuiltin` 补上（`ext` + 包住它的 `extGroup`），
-   与「原始资料」袋同一条纪律——它属于**结构**，不是「模板里的一个可选字段」；
-2. **不参与填写**：面板不渲染（不占块）、不进完整度（既不欠「未填」，也不算「主动不填」）、
-   不进 `groupsForLayout`（版式里不留空面板）；
-3. **写入只走一条路**：面板拖块 → `PATCH /api/entries/:ref {layout}`，
-   或命令行 `entry update <条目> --layout @layout.json`（`--clear-layout` 清回默认编排）。
+| 东西 | 是什么 | 住在哪 | 谁维护 |
+| --- | --- | --- | --- |
+| 版式 + 顺序 | 这一条自己的块坐标、面板顺序、字段顺序 | `entries.ext` 列 | 面板拖块 / `entry update --layout` |
+| 「原始资料」袋 | 每个非空白条目模板自带的**内置字段**（不占组） | 字段台账 + 每条条目一行 | `ensureSourceBuiltin`（`core/fields/source/builtin.ts`） |
+| 条目 desc | 一句话说明（不是字段） | `entries.description` 列 | `entry update --desc` |
 
-它存的是**每条条目自己的**版式与顺序（`{v, layout?, order?, updatedAt}`），
-所以同一个栏目下的两条可以各摆各的——改一条不动全部。
+内置字段的三条纪律（加同类字段时照抄）：
+
+1. **内置规则只写一处**：`ensureSourceBuiltin` 是唯一造它的地方，
+   读路径（`normalizeTemplate`）与写路径（`addTemplate` / `updateTemplate`）都调它——
+   规则不可能有第二份，也就不会「读出来补一次、写回去又变一次」。
+2. **读侧统一摘掉**：旧的容器字段（合成的「未分组」根组、`sourceGroup`）在读侧解散
+   （`isLegacyContainerDef` + `dissolveLegacyContainers` + `entryStructures` 过滤），
+   面板与 CLI 看到的都是新形状。
+3. **不参与填写**：内置字段不进完整度（既不欠「未填」，也不算「主动不填」）、
+   不占组（袋子自己就是一块 UI）。
+
+版式与顺序住在 ext 列里，所以同一个栏目下的两条可以各摆各的——**改一条不动全部**。
 
 ---
 
@@ -242,13 +272,13 @@ shared（零依赖） ← core ← modules ← runtime
 | `src/core/fields/seal/index.ts` | `src/core/fields/seal.ts` |
 | `src/core/fields/seal/common.ts` | `src/core/fields/seal-common.ts` |
 | `src/core/fields/source-bag.ts` | `src/core/fields/source/builtin.ts` |
-| `src/core/fields/ext-field.ts` | `src/core/fields/ext/builtin.ts` |
+| `src/core/fields/ext-field.ts` | （已撤销：ext 不再是字段，改住 `entries.ext` 列，见 §7） |
 | `src/core/source.ts` | `src/core/fields/source/normalize.ts` |
 | `src/core/mdimages.ts` | `src/core/fields/md/images.ts` |
 | `src/shared/table.ts` + `src/shared/table/*` | `src/shared/fields/table/index.ts` + `…/table/*` |
 | `src/shared/grill.ts` | `src/shared/fields/grill/index.ts` |
 | `src/shared/shortcut.ts` | `src/shared/fields/shortcut/index.ts` |
-| `src/shared/entryExt.ts` | `src/shared/fields/ext/index.ts` |
+| `src/shared/entryExt.ts` | （仍在原位：ext 文档不是字段类型，是条目自身的属性） |
 | `src/web/frontend/util/md{Inline,Smart,Source}.ts` | `src/shared/fields/md/{inline,smart,source}.ts` |
 | `…/components/fields/grillPanel/` | `…/components/fields/grill/panel/` |
 | `…/components/fields/shortcutLibrary/` | `…/components/fields/shortcut/library/` |

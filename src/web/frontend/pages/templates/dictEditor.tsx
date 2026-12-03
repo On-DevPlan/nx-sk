@@ -537,21 +537,27 @@ interface GroupPanel { id: string; title: string; def: FieldRow; rows: FieldRow[
 /**
  * 字段字典 → 分组面板清单。
  *
- * `fieldList` 的读出口（modules/templates/common.ts 的 fieldListOf（后端））已经把「组字段 +
- * 按 keys 顺序的成员」摊平成一条线，所以这里只需按**顶层组字段**切段：
- * 每一段 = 一个面板；段外的普通字段 = 「未归组」（手改数据才可能出现）。
- * 组字段自己绝不能被当成孤儿——它就是分组本身（旧算法在这一步多造出一个假面板）。
+ * **按归属分派，不按位置相邻**：字段的 `group` 属性说了算（后端 fieldList 已给全）。
+ * 组是**可选的** UI 容器——字段可以不属于任何组（那是「平铺区」，正常状态），
+ * 所以「组字段后面紧跟的字段」不等于「它的成员」：尾部没有组的字段会被误吞进最后一个组
+ * （「原始资料」袋就会这样被吞进某个组，面板上看着像它属于那个组）。
+ * 组字段自己绝不能被当成孤儿——它就是分组本身。
  */
 function groupPanelsOf(fields: FieldRow[]): GroupPanel[] {
   const out: GroupPanel[] = [];
-  let cur: GroupPanel | null = null;
+  const byId = new Map<string, GroupPanel>();
   for (const f of fields) {
     if (f.type === 'group' && !f.group) {
-      cur = { id: f.key, title: f.label || f.key, def: f, rows: [] };
-      out.push(cur);
-      continue;
+      const p: GroupPanel = { id: f.key, title: f.label || f.key, def: f, rows: [] };
+      out.push(p);
+      byId.set(f.key, p);
     }
-    if (cur) cur.rows.push(f);
+  }
+  for (const f of fields) {
+    if (f.type === 'group' && !f.group) continue; // 组字段自己 = 面板
+    const gid = (f as { group?: string }).group;
+    const p = gid ? byId.get(gid) : null;
+    if (p) p.rows.push(f);
   }
   return out;
 }

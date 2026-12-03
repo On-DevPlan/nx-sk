@@ -173,12 +173,14 @@ function normalizeTemplate(raw: RawTemplate | null | undefined): StoreTemplate |
   //   ④ 每个非空白条目模板自带「条目扩展」字段（ext：这一条自己的版式与排序）
   // 前两条由 normalizeStructure 统一修（面板/后端共用同一份实现），第三、四条见
   // ensureSourceBuiltin / ensureExtBuiltin。
+  // 0.45+：**组是可选的 UI 容器**——没有组接管的普通字段保持无组（平铺区），
+  // 不再被塞进合成的「未分组」根组（见 normalizeStructure 的规则 4/6）。
   // 0.44：KV 模板标记退役——旧库里 kv:true 的模板也按普通模板归一（旧键条目保留为普通条目），
   // 密钥的新形状只是一个名为 keys 的 entrylist 字段。
-  out.fields = normalizeStructure(out.fields as any, { ensureRoot: !out.blank }) as typeof out.fields;
+  out.fields = normalizeStructure(out.fields as any) as typeof out.fields;
   out.fields = ensureSourceBuiltin(out.fields as any, { skip: out.blank }) as typeof out.fields;
   // 袋补完再修一次：它的归属由内置规则决定（布局/排序是 entries.ext 列，不再是字段）
-  out.fields = normalizeStructure(out.fields as any, { ensureRoot: !out.blank }) as typeof out.fields;
+  out.fields = normalizeStructure(out.fields as any) as typeof out.fields;
   return out;
 }
 

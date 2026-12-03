@@ -18,7 +18,7 @@
 //
 // 0.42：分组不再是条目模板上的数组，而是字段字典里 type='group' 的字段；
 // 本文件只从 fields 推导（boardGroupsOf），不认第二种结构。
-import { boardGroupsOf } from './fields/structure.ts';
+import { FLAT_SECTION_ID, LEGACY_FLAT_SECTION_ID, boardGroupsOf } from './fields/structure.ts';
 
 /** 版式 JSON 的版本。结构变了才加，读的时候按版本兜底。 */
 export const LAYOUT_VERSION = 1;
@@ -187,7 +187,8 @@ export function sanitizeLayout(raw: unknown): BlockLayout | null {
   const groups: Record<string, GroupLayout> = {};
   const srcGroups = r.groups && typeof r.groups === 'object' && !Array.isArray(r.groups) ? r.groups as Record<string, unknown> : {};
   for (const [gid, g] of Object.entries(srcGroups)) {
-    const id = String(gid || '').trim();
+    // 旧模型的「未归组」桶读进来时并进**平铺区**（组是可选的 UI 容器，平铺区才是正常布局）。
+    const id = gid === LEGACY_FLAT_SECTION_ID ? FLAT_SECTION_ID : String(gid || '').trim();
     if (!id || !g || typeof g !== 'object') continue;
     const gg = g as { collapsed?: unknown; layouts?: unknown };
     const layouts: Record<string, GridItem[]> = {};

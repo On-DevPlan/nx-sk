@@ -168,7 +168,11 @@ test('groupFields：按字段顺序产出分组，组字段不算成员，不丢
   const groups = groupFields(JOB.fields);
   const total = groups.reduce((n, g) => n + g.fields.length, 0);
   const leaves = JOB.fields.filter((f) => f.type !== 'group').length;
-  assert.equal(total, leaves, '每个普通字段恰好归一个组，组字段自己是容器不计入');
+  // 组是**可选的** UI 容器：普通字段要么归一个组，要么平铺在正文里（不丢字段）。
+  const inGroup = new Set(groups.flatMap((g) => g.fields.map((f) => f.key)));
+  const loose = JOB.fields.filter((f) => f.type !== 'group' && !inGroup.has(f.key));
+  assert.equal(total + loose.length, leaves, '每个普通字段要么归一个组，要么平铺');
+  assert.deepEqual(loose.map((f) => f.key), ['source'], '只有原始资料袋是平铺的（它不占组）');
   assert.equal(groups[0].id, 'basic');
 });
 
@@ -185,15 +189,25 @@ test('密钥模板是普通条目模板：一个密钥列表字段，子列值�
 // —— 结构不变量（servers 条目模板事故回归）——
 // 过去「分组声明 ⊇ 字段引用」是两份数据要对账；0.42 起组就是字段，
 // 这份不变量由 normalizeStructure 一家收口（读路径与写路径共用）。
-test('normalizeStructure：没有组字段时合成根组，把所有普通字段收编进去', () => {
+test('normalizeStructure：没有组接管的字段保持无组（组是可选的 UI 容器，不合成根组）', () => {
   const out = normalizeStructure([
     { key: 'host', label: '公网IP' },
     { key: 'note', label: '备注' },
   ]);
-  assert.deepEqual(out.map((f) => f.key), ['root', 'host', 'note']);
-  assert.deepEqual(groupKeysOf(out[0]), ['host', 'note']);
+  assert.deepEqual(out.map((f) => f.key), ['host', 'note'], '不该凭空多出一个组字段');
+  assert.equal(out.filter((f) => f.type === 'group').length, 0);
   // 幂等：再跑一遍不产生变化
   assert.deepEqual(normalizeStructure(out), out);
+});
+
+test('normalizeStructure：旧模型合成的「未分组」根组解散，成员回到无组', () => {
+  const out = normalizeStructure([
+    { key: 'root', label: '未分组', type: 'group', keys: ['host', 'note'] },
+    { key: 'host', label: '公网IP' },
+    { key: 'note', label: '备注' },
+  ]);
+  assert.deepEqual(out.map((f) => f.key), ['host', 'note'], '旧根组被解散');
+  assert.equal(out.filter((f) => f.type === 'group').length, 0, '成员不再挂在任何组下');
 });
 
 test('normalizeStructure：组声明里不存在/自己的成员被剪掉，重复归属先到先得', () => {
@@ -220,10 +234,10 @@ test('normalizeTemplate 收口自愈：老形状（groups + field.group）读一
   // 组折成字段（旧分组 id 就是组字段 key），外貌与「原始资料」袋一致
   const groupKeys = sec.fields.filter((f) => f.type === 'group').map((f) => f.key);
   assert.ok(groupKeys.includes('basic'), JSON.stringify(groupKeys));
-  assert.ok(groupKeys.includes('sourceGroup'));
   assert.ok(!('groups' in sec), '存储里不再有 groups');
   assert.equal(sec.fields.find((f) => f.key === 'host').group, undefined, '字段定义里不再有 group');
-  // 自带的「原始资料」袋也一并补齐
+  // 自带的「原始资料」袋也一并补齐（它不占组）
   assert.ok(sec.fields.some((f) => f.type === 'source' && f.key === 'source'));
+  assert.ok(!sec.fields.some((f) => f.key === 'sourceGroup'), '袋子不占组：不该有 sourceGroup 容器');
 });
 

@@ -44,7 +44,7 @@ test('移组：a 从一组挪到二组（组字段 keys 改的是这一条自己
   assert.ok(g1.keys.includes('a'), '模板字典的 g1 不该被条目级移动改掉');
 });
 
-test('移出：b --to "" → 未归组（groups 里多一块「未归组」面板，entries.ext 顺序表也有）', async () => {
+test('移出：b --to "" → 不属于任何组（平铺区，正常布局，不是「未分组」伪面板）', async () => {
   await makeTemplate('mv2');
   await entries.addEntry({ template: 'mv2', title: '移出条目' });
   const list = await entries.listEntries({ template: 'mv2' });
@@ -52,15 +52,14 @@ test('移出：b --to "" → 未归组（groups 里多一块「未归组」面�
   const got = await entries.moveEntryField(id, { key: 'b', to: '' });
   assert.equal(got.moved, true);
   assert.equal(got.to, '');
-  assert.equal(groupOf(got, 'b'), '__ungrouped__', '未归组字段归到伪面板');
-  const g = got.groups.find((x) => x.id === '__ungrouped__');
-  assert.ok(g, 'groups 里应有「未归组」面板');
+  assert.equal(groupOf(got, 'b'), undefined, '移出后不归任何组（面板把它当平铺区）');
+  assert.equal(got.groups.some((x) => x.id === '__ungrouped__'), false, '没有「未归组」伪面板这个东西');
   const order = got.ext?.order?.groups || {};
-  assert.ok(order.__ungrouped__?.includes('b'), 'entries.ext 顺序表应把 b 记进未归组');
-  // 再移回一组：伪面板消失
+  assert.ok(order.__flat__?.includes('b'), 'entries.ext 顺序表应把 b 记进平铺区');
+  // 再移回一组：平铺区里不再有它
   const back = await entries.moveEntryField(id, { key: 'b', to: 'g1' });
-  assert.equal(back.groups.some((x) => x.id === '__ungrouped__'), false, '没有未归组字段时不该有伪面板');
   assert.equal(groupOf(back, 'b'), 'g1');
+  assert.ok(!(back.ext?.order?.groups?.__flat__ || []).includes('b'), '移回组后平铺区里不该还有它');
 });
 
 test('幂等 / 校验：同组移动 skipped；未知目标组与组容器都拒绝', async () => {

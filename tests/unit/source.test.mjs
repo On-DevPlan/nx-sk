@@ -24,9 +24,11 @@ test('每个模板实例化后都自带「原始资料」袋', () => {
     assert.ok(src, `${id} 应有 source 字段`);
     assert.equal(src.key, 'source');
     assert.equal(src.fill, 'optional', '暂存区不该计入完整度');
+    // 袋子**不占组**：它自己就是一块 UI（底部折叠条 → 右侧抽屉），用不着再套一层容器。
     const srcGroup = inst.fields.find((f) => f.type === 'group' && String(f.key) === 'sourceGroup');
-    assert.ok(srcGroup, `${id} 应有「原始资料」组字段`);
-    assert.deepEqual(srcGroup.keys, ['source'], '袋子组成员就是 source');
+    assert.equal(srcGroup, undefined, `${id} 不该有「原始资料」组字段（袋子不占组）`);
+    const inGroup = inst.fields.filter((f) => f.type === 'group' && Array.isArray(f.keys) && f.keys.includes('source'));
+    assert.equal(inGroup.length, 0, 'source 不该挂在任何组下');
   }
 });
 
@@ -103,7 +105,7 @@ test('自定义条目模板（带 --fields/--groups）也自带 source 袋；sou
   assert.ok(src, '自定义条目模板自带 source 字段（--fields 不会把袋冲掉）');
   assert.equal(src.key, 'source');
   assert.equal(src.fill, 'optional');
-  assert.ok(got.groupList.some((g) => g.id === 'sourceGroup'), '分组也自带');
+  assert.ok(!got.groupList.some((g) => g.id === 'sourceGroup'), '袋子不占组：不该有 sourceGroup 容器');
 
   // ensure：都已自带，幂等（added 为空，cus 记为已有）
   const r = await entries.ensureSourceFields();
@@ -208,9 +210,9 @@ test('存量条目模板缺 source 时 normalize 读一次即自愈', async () =
 
   const store = await templates.listTemplates();
   const sec = store.templates.find((s) => s.id === 'oldsec');
-  // v11：ext 不再是字段（版式/排序住在 entries.ext 列）——只剩「原始资料」组
-  assert.equal(sec.fields, 4, '归一后自带 source 字段（main 组 + a + 原始资料组 + source）');
-  assert.equal(sec.groups, 2, '归一后自带「原始资料」组');
+  // v11：ext 不再是字段（版式/排序住在 entries.ext 列）；袋子也不占组。
+  assert.equal(sec.fields, 3, '归一后自带 source 字段（main 组 + a + source）');
+  assert.equal(sec.groups, 1, '只剩用户声明的组（袋子不占组）');
 });
 
 

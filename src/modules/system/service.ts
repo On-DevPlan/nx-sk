@@ -4,7 +4,7 @@ import { constants } from 'node:fs';
 import { APP_LABEL, APP_NAME, ENV_HOME, ENV_PASSPHRASE, ENV_STORE, ENV_STORE_DB, VERSION, appHome, dbFile, displayPath } from '../../core/paths.ts';
 import { loadStore, corruptNote, migrationNote, storePathInUse } from '../../core/store.ts';
 import { vaultStatus } from '../../core/vault.ts';
-import { FIELD_TYPES, FIELD_TYPE_LABELS, SOURCE_FIELD, SOURCE_GROUP, templateSummaries } from '../../core/fields.ts';
+import { FIELD_TYPES, FIELD_TYPE_LABELS, SOURCE_FIELD, templateSummaries } from '../../core/fields.ts';
 import { blocked } from '../../core/errors.ts';
 import { compileRoute, usageOf } from '../../runtime/spec.ts';
 import { buildTree } from '../../core/tree.ts';
@@ -60,9 +60,9 @@ export async function bootstrapInfo() {
     fieldTypes: FIELD_TYPES,
     // 类型的中文名，只给面板下拉框用（渲染成「图文（可贴图）（md）」）
     fieldTypeLabels: FIELD_TYPE_LABELS,
-    // 每个条目模板自带的「原始资料」分组与字段：面板要在结构上把它们标成**不可删**
-    // （删了下回读又会被补回来，等于删了个寂寞）。常量在 core/fields.js，这里只做下发。
-    builtin: { group: SOURCE_GROUP.key, field: SOURCE_FIELD.key },
+    // 每个条目模板自带的「原始资料」字段：面板要在结构上把它标成**不可删**
+    // （删了下回读又会被补回来，等于删了个寂寞）。它**不占组**——袋子自己就是一块 UI。
+    builtin: { group: '', field: SOURCE_FIELD.key },
     corrupt: corruptNote(),
     migration: migrationNote(),
     commands,

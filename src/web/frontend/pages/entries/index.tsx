@@ -8,6 +8,7 @@ import { reconcileLayout, sameLayout } from '../../../../shared/blockLayout.ts';
 import type { BlockLayout } from '../../../../shared/blockLayout.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import { orderFieldsByGroup } from '../../../../shared/entryExt.ts';
+import { FLAT_SECTION_ID } from '../../../../shared/fields/structure.ts';
 import { copyText, entryRefText } from '../../util/entryRef.ts';
 import type { ViewProps } from '../../route/registry.ts';
 import EntryListColumn from './EntryListColumn.tsx';
@@ -65,7 +66,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
   const [dragDepth, setDragDepth] = useState(0);
   const mask = !!ui.mask;
 
-  // —— 左右栏拖宽：条目列表 ↔ 内容 ——
+  // —— 左右栏拖宽：条目列表  内容 ——
   // 宽度持久化在 ui.listW（patchUi 对新键照存）。拖动过程只改**本地** state，
   // 松手才落盘——否则每次 mousemove 都会经 context 重渲染整个表单树。
   const colsRef = useRef<HTMLDivElement>(null);
@@ -162,7 +163,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     const hit = data.entries.find((e) => e.id === entryWanted);
     if (hit) setDraft({ id: hit.id, title: hit.title, desc: hit.desc || '', values: { ...hit.values } });
   }, [entryWanted, data, draft?.id]);
-  // #18：侧栏点了「字段」结果 → 进本条目后把对应块滚进视口并短暂高亮。
+  // #18：侧栏点了「字段」结果  进本条目后把对应块滚进视口并短暂高亮。
   // ui.focus 由 App 的 onOpenEntry 写入；消费一次立刻清空（切条目/重进不该再闪）。
   const focusKey = String(ui.focus || '');
   useEffect(() => {
@@ -193,34 +194,44 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     // v3：块渲染跟随**条目自身的字段行**（含条目内添加的扩展字段）；
     // 没有行数据（旧数据/兜底）才回退条目模板字典。
     const rawDefs = current?.entryFields?.length ? current.entryFields : data.fields;
-    // 分组清单一律以**条目**下发的为准（getEntry 会补「未归组」伪面板与条目级移组结果）；
+    // 分组清单一律以**条目**下发的为准（条目级移组结果）；
     // 条目还没读到时才回退模板 dump 的分组。
     const entryGroups = (current?.groups || []) as Array<{ id: string; title: string }>;
-    const groupsView = entryGroups.length
-      ? entryGroups
-      : data.groups.length
-        ? data.groups
-        : (rawDefs.length ? [{ id: 'root', title: '内容' }] : []);
-    // 0.43 无条目模板 / folder 条目没有组字段：给一个「内容」根组，别把字段全过滤掉。
-    const defs = groupsView.length && groupsView[0].id !== 'root'
-      ? rawDefs
-      : rawDefs.map((f) => ({ ...f, group: 'root' }));
-    // 条目 ext 里的**组内顺序**（group 字段 key → 字段顺序）：块布局按坐标排，
+    const groupsView = entryGroups.length ? entryGroups : data.groups;
+    // **组是可选的 UI 容器**：字段的归属要么是某个声明的组，要么「没有」——
+    // 没有的那部分就是**平铺区**（正文里直接铺开，不是一个叫「未分组」的伪面板）。
+    const byGroup = new Map<string, FieldDef[]>();
+    const flat: FieldDef[] = [];
+    for (const f of rawDefs) {
+      const gid = (f as { group?: string }).group;
+      if (!gid) { flat.push(f); continue; }
+      byGroup.set(gid, [...(byGroup.get(gid) || []), f]);
+    }
+    // 条目 ext 里的**组内顺序**（group 字段 key  字段顺序）：块布局按坐标排，
     // 表单视图没有坐标——两处都从这里取同一份顺序，拖过块之后切视图顺序不变。
     const extGroupsOrder = (current?.ext as { order?: { groups?: Record<string, string[]> } } | null)?.order?.groups;
-    return groupsView
+    const sections = groupsView
       .map((g) => {
-        const own = defs.filter((f) => (f as { group?: string }).group === g.id);
+        const own = byGroup.get(g.id) || [];
         return { ...g, fields: orderFieldsByGroup(own, extGroupsOrder?.[g.id]) };
       })
       .filter((g) => g.fields.length);
+    // 平铺区放在最后（它是「没有组」的那部分，不是组，不参与换序）。
+    if (flat.length) {
+      sections.push({
+        id: FLAT_SECTION_ID,
+        title: '',
+        fields: orderFieldsByGroup(flat, extGroupsOrder?.[FLAT_SECTION_ID]),
+      });
+    }
+    return sections;
   }, [data, current]);
 
   // —— 正文版式（块布局）——
   // 版式是**这一条**的显示关系，住在条目自己的 ext 字段里（不是条目模板上）：
   // 同一个模板下的每一条内容不同、想摆的样子也不同，改一条不该动全部。
   // 条目模板的版式退回「默认编排」的角色——没有自己的版式时就用它。
-  // 两条保存链：拖块只写版式（防抖自动存），填字段仍然走「N 处改动 → 保存」。
+  // 两条保存链：拖块只写版式（防抖自动存），填字段仍然走「N 处改动  保存」。
   const [board, setBoard] = useState<BlockLayout | null>(null);
   const boardTouched = useRef(false);
   const boardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -254,7 +265,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
 
   const patchField = (key: string, value: unknown) => setDraft((d) => (d ? { ...d, values: { ...d.values, [key]: value } } : d));
 
-  // #69：把字段拖进另一组（含「未归组」）→ 改这一条的组字段 keys（服务端写时复制），
+  // #69：把字段拖进另一组（含「未归组」） 改这一条的组字段 keys（服务端写时复制），
   // 然后重读这条：分组、版式、顺序都是服务端重算后的那一份。
   // #70：默认条目（工作区条目）——设为 / 取消默认；置顶条在内容区头部（App 的 PinBar）。
   const defaultEntryId = String((boot?.settings as { defaultEntry?: unknown } | undefined)?.defaultEntry ?? '').trim();
@@ -270,7 +281,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
   const moveField = guard(async (key: string, toGroup: string) => {
     const id = current?.id || draft?.id;
     if (!id) return;
-    const to = toGroup === '__ungrouped__' ? '' : toGroup;
+    const to = toGroup === FLAT_SECTION_ID ? '' : toGroup;
     await api(`/api/entries/${encodeURIComponent(id)}/field-move`, {
       method: 'POST',
       body: { key, to },
@@ -284,7 +295,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
 
   // 脏值判定的字段集合 = **本条目的结构行**（含条目内自建的扩展字段），
   // 不是条目模板字典。任务 #25 的真根因：只遍历 data.fields 时，扩展字段的改动
-  // 永远不进 dirty → 保存按钮不出现、值也存不下去（debug 引用因此看着「不更新」）。
+  // 永远不进 dirty  保存按钮不出现、值也存不下去（debug 引用因此看着「不更新」）。
   const dirty = useMemo(() => {
     if (!draft || !current) return { set: {} as Record<string, unknown>, titleChanged: false, descChanged: false, count: 0 };
     const set: Record<string, unknown> = {};

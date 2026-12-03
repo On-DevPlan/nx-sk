@@ -240,9 +240,9 @@ step('key remove 只删清单里的一行，不删承载条目',
 const kvShape = await cliJson(['entry', 'get', '密钥', '--template', 'secret']);
 step('承载条目仍在，只是 keys 字段被清空', kvShape.values.keys === null);
 const stillOne = await cliJson(['entry', 'fields', '--template', 'secret']);
-// 密钥模板的字段：keys + value + 原始资料袋（source/sourceGroup）。
+// 密钥模板的字段：keys + value + 原始资料袋（source；它不占组，袋子自己就是一块 UI）。
 // v11 起布局/排序是 entries.ext 列，不再是字段——这里不再有 ext/extGroup。
-step('删行没有动字段结构', stillOne.templates[0].fields.length === 4);
+step('删行没有动字段结构', stillOne.templates[0].fields.length === 3);
 
 const set1 = await cliJson(['key', 'set', 'SMOKE_KEY', 'sk-smoke-1234567890abcdef']);
 step('key set 创建', set1.status === 'ok' && set1.created === true && set1.name === 'SMOKE_KEY');

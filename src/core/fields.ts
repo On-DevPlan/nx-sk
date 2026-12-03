@@ -33,11 +33,10 @@ export {
   instantiateTemplate,
 } from './fields/templates.ts';
 
-// 「原始资料」袋的内置字段（每个条目模板自带；实现与类型目录同层）。
+// 「原始资料」袋的内置字段（每个条目模板自带；它不占组，袋子自己就是一块 UI）。
 export {
   SOURCE_FIELD,
-  SOURCE_GROUP,
-  SOURCE_GROUP_KEY,
+  LEGACY_SOURCE_GROUP_KEY,
   ensureSourceBuiltin,
 } from './fields/source/builtin.ts';
 

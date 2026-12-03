@@ -12,6 +12,7 @@
 //
 // 本文件必须**零依赖**（浏览器会打包 src/shared/**）：只有纯函数与类型。
 import { sanitizeLayout, type BlockLayout, type GroupLayout } from './blockLayout.ts';
+import { FLAT_SECTION_ID, LEGACY_FLAT_SECTION_ID } from './fields/structure.ts';
 
 /** ext 文档的版本。结构变了才加，读的时候按版本兜底。 */
 export const EXT_DOC_VERSION = 1;
@@ -34,7 +35,12 @@ export interface EntryExtDoc {
   updatedAt?: string;
 }
 
-/** 排序归一：字段顺序 = 字符串数组（去重、保序）；分组顺序 = gid → 字符串数组。 */
+/**
+ * 排序归一：字段顺序 = 字符串数组（去重、保序）；分组顺序 = gid → 字符串数组。
+ *
+ * 旧模型的「未归组」桶（`__ungrouped__`）读进来时并进**平铺区**（`__flat__`）——
+ * 组是可选的 UI 容器，平铺区才是正常布局，不该在数据里留一个「未归组」的概念。
+ */
 export function sanitizeExtOrder(raw: unknown): EntryExtOrder | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as { fields?: unknown; groups?: unknown };
@@ -50,14 +56,14 @@ export function sanitizeExtOrder(raw: unknown): EntryExtOrder | null {
   if (r.groups && typeof r.groups === 'object' && !Array.isArray(r.groups)) {
     const groups: Record<string, string[]> = {};
     for (const [gid, list] of Object.entries(r.groups as Record<string, unknown>)) {
-      const id = String(gid || '').trim();
+      const id = gid === LEGACY_FLAT_SECTION_ID ? FLAT_SECTION_ID : String(gid || '').trim();
       if (!id || !Array.isArray(list)) continue;
       const keys: string[] = [];
       for (const x of list) {
         const s = String(x ?? '').trim();
         if (s && !keys.includes(s)) keys.push(s);
       }
-      if (keys.length) groups[id] = keys;
+      if (keys.length) groups[id] = [...(groups[id] || []), ...keys.filter((k) => !groups[id]?.includes(k))];
     }
     if (Object.keys(groups).length) out.groups = groups;
   }

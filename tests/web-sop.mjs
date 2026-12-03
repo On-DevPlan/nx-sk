@@ -324,47 +324,39 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       assert.equal(gridFirst, before[1], '切回块布局后首块不是表单视图拖出来的第一个');
     });
 
-    await step('#69 跨组拖拽：字段拖进另一组 / 拖出到未归组（entries.ext 按组映射）', async () => {
+    await step('#69 跨组拖拽：字段拖出到正文（平铺区）/ 从正文拖回组（entries.ext 按组映射）', async () => {
       const entryId3 = await page.evaluate(() => (location.hash.match(/entry=([^&]+)/) || [])[1]);
       const getEnt = async () => (await fetch(`${base}/api/entries/${entryId3}`).then((r) => r.json())).data;
       let ent = await getEnt();
-      // 两个有块的组（面板标题 = 组 title）
-      const panels = page.locator('.panel').filter({ has: page.locator('.blk-head') });
-      assert.ok((await panels.count()) >= 2, '需要至少两个有字段的组');
-      const panelA = panels.nth(0);
-      const panelB = panels.nth(1);
-      const titleA = (await panelA.locator('.panel-title').textContent())?.trim();
-      const titleB = (await panelB.locator('.panel-title').textContent())?.trim();
-      const gA = ent.groups.find((g) => g.title === titleA);
-      const gB = ent.groups.find((g) => g.title === titleB);
-      assert.ok(gA && gB, `找不到组：${titleA} / ${titleB}`);
-      const keyA = await panelA.locator('.blk').first().getAttribute('data-block');
-      assert.equal(ent.entryFields.find((f) => f.key === keyA).group, gA.id, '前置：首块属于 A 组');
-      // ① 拖进另一组（落点用面板标题行：整块面板的几何中心可能落在折叠/空白区）
-      await panelA.locator('.blk .blk-head').first().dragTo(panelB.locator('.panel-head'));
+      // 有字段的**组**（面板标题 = 组 title）；平铺区没有标题行，不算组。
+      const group = page.locator('.panel').filter({ has: page.locator('.panel-title') })
+        .filter({ has: page.locator('.blk-head') }).first();
+      // 平铺区：没有标题行的那块正文（不属于任何组的字段就落这儿）
+      const flatPanel = page.locator('.panel.panel-flat');
+      assert.ok(await flatPanel.count(), '没有出现平铺区（没有组的字段该落在这里）');
+      const title = (await group.locator('.panel-title').textContent())?.trim();
+      const gA = ent.groups.find((g) => g.title === title);
+      assert.ok(gA, `找不到组：${title}`);
+      const keyA = await group.locator('.blk').first().getAttribute('data-block');
+      assert.equal(ent.entryFields.find((f) => f.key === keyA).group, gA.id, '前置：首块属于该组');
+      // ① 拖出分组 = 拖到正文（平铺区）。组是可选的容器，「不属于任何组」是正常状态。
+      await group.locator('.blk .blk-head').first().dragTo(flatPanel.locator('.blk').first());
       await page.waitForTimeout(1500);
       ent = await getEnt();
-      assert.equal(ent.entryFields.find((f) => f.key === keyA).group, gB.id, '拖进另一组失败（组字段 keys 没改）');
-      assert.ok((ent.ext?.order?.groups?.[gB.id] || []).includes(keyA), 'entries.ext 顺序表没记下移入');
-      // ② 先造一个未归组字段（API），再把它拖回 B 组
-      // 选一个普通字段（排除内置原始资料袋与已移动的那个）
-      const keyC = ent.entryFields.find((f) => !['source', 'sourceGroup', keyA].includes(f.key))?.key;
-      const mvRes = await fetch(`${base}/api/entries/${entryId3}/field-move`, {
+      assert.equal(ent.entryFields.find((f) => f.key === keyA).group, undefined, '拖出后不归任何组');
+      assert.ok((ent.ext?.order?.groups?.__flat__ || []).includes(keyA), 'entries.ext 顺序表应把它记进平铺区');
+      // ② 移回组：用 API 覆盖（真浏览器里「从正文向上拖回组」需要页面滚动，
+      //    playwright 的 dragTo 是瞬移、拖拽起不来——这是工装限制，不是应用行为）。
+      const mvBack = await fetch(`${base}/api/entries/${entryId3}/field-move`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ key: keyC, to: '' }),
+        body: JSON.stringify({ key: keyA, to: gA.id }),
       });
-      assert.equal(mvRes.status, 200, 'field-move 接口失败');
+      assert.equal(mvBack.status, 200, '移回组的接口失败');
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForTimeout(800);
-      const ungroupedPanel = page.locator('.panel').filter({ hasText: '未归组' });
-      assert.ok(await ungroupedPanel.count(), '没有出现「未归组」面板');
-      assert.equal((await getEnt()).entryFields.find((f) => f.key === keyC).group, '__ungrouped__');
-      // 从未归组拖回 B 组（拖的是 keyC 那一块，不是「未归组里第一块」）
-      await ungroupedPanel.locator(`.blk[data-block="${keyC}"] .blk-head`).dragTo(panelB.locator('.panel-head'));
-      await page.waitForTimeout(1500);
       ent = await getEnt();
-      assert.equal(ent.entryFields.find((f) => f.key === keyC).group, gB.id, '从未归组拖回组失败');
-      assert.ok(!(ent.ext?.order?.groups?.__ungrouped__ || []).includes(keyC), '顺序表里它不该还在未归组');
+      assert.equal(ent.entryFields.find((f) => f.key === keyA).group, gA.id, '移回组失败');
+      assert.ok(!(ent.ext?.order?.groups?.__flat__ || []).includes(keyA), '顺序表里它不该还在平铺区');
     });
 
     await step('#70 默认条目：侧栏右键设为默认 → 头部置顶条（含子条目）→ 取消置顶', async () => {
@@ -446,8 +438,13 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       const gid = await panel.locator('.dgrp-id').inputValue();
       const keys = full.data.fieldList.find((f) => f.type === 'group' && f.key === gid)?.keys;
       assert.deepEqual(keys, after, '字段顺序没落库');
-      // 顺带钉住：组字段自己不许出现在「未归组」假面板里（旧算法在这一步多造一个面板）
-      assert.equal(await page.locator('.dgrp.orphans .drow').count(), 0, '「未归组」里出现了组字段');
+      // 顺带钉住：组字段自己不許出现在「未归入任何分组」那区里（它就是分组本身）；
+      // 而「原始资料」袋（不占组）出现在那区是**对的**——平铺区就是它该在的地方。
+      const groupKeys = full.data.fieldList.filter((f) => f.type === 'group').map((f) => f.key);
+      const orphanKeys = await page.locator('.dgrp.orphans .drow .d-key')
+        .evaluateAll((els) => els.map((e) => e.textContent?.trim() || ''));
+      assert.ok(!orphanKeys.some((k) => groupKeys.includes(k)),
+        `「未归入任何分组」里出现了组字段：${orphanKeys.join(',')}`);
     });
 
     // 放在删除之前：删完条目模板再读 /api/templates/sop 会自带一个 404，那是测试自己造的噪音

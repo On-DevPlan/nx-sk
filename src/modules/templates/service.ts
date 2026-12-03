@@ -144,11 +144,11 @@ export async function addTemplate({ id, title, preset, description, order, field
   if (Array.isArray(groups) || Array.isArray(fields)) {
     draft.fields = fieldsFromInput(Array.isArray(fields) ? fields : draft.fields, Array.isArray(groups) ? groups : null);
   }
-  // 结构不变量（每个普通字段恰好归属一组；组声明只留存在的成员）+ 「每个结构自带」的
+  // 结构不变量（组声明只留存在的成员；没有组接管的字段保持无组）+ 「每个结构自带」的
   // 「原始资料」袋（每个非空白条目模板都自带：杂乱资料先原样入袋，再按字段字典整理）。
-  draft.fields = normalizeStructure(draft.fields as any, { ensureRoot: true }) as typeof draft.fields;
+  draft.fields = normalizeStructure(draft.fields as any) as typeof draft.fields;
   draft.fields = ensureSourceBuiltin(draft.fields as any) as typeof draft.fields;
-  draft.fields = normalizeStructure(draft.fields as any, { ensureRoot: true }) as typeof draft.fields;
+  draft.fields = normalizeStructure(draft.fields as any) as typeof draft.fields;
   draft.createdAt = nowIso();
   draft.updatedAt = draft.createdAt;
 
@@ -183,7 +183,7 @@ export async function syncTemplate(ref: unknown, { 'dry-run': dryRun }: { 'dry-r
     if (!tpl) throw badInput(`条目模板记录了预置来源 ${target.template}，但该预置已不存在（可能被重命名或移除）。`);
     ({ fields, addedGroups, addedFields, changedFields } = mergeTemplate(target, tpl));
     // 合并完再收口一次：模板新加的字段要落进合适的组（组是字段，归一化会补 keys）
-    fields = normalizeStructure(fields as any, { ensureRoot: true }) as typeof fields;
+    fields = normalizeStructure(fields as any) as typeof fields;
   }
 
   // ── 阶段 2：条目模板字典 → 存量条目结构行 ──

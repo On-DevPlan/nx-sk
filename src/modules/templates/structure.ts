@@ -15,13 +15,16 @@ export const groupDefOf = (key: string, label: string, keys: string[] = []): Fie
  *
  * 输入层保留历史写法（`--groups [{id,title}]` + 字段里的 `group`），落成字典时
  * 一律折成「组字段（keys=成员）+ 普通字段」，所以存储里永远只有一种结构。
+ *
+ * **没写 `group` 的字段保持无组**（平铺区）：组是可选的 UI 容器，不该再给无组字段
+ * 兜底一个「第一个组」——那会让「原始资料」袋这类平铺字段莫名钻回某个组里。
  */
-export function fieldsFromInput(rawFields: unknown[], rawGroups: unknown[] | null | undefined, fallbackGroup?: string): FieldDef[] {
+export function fieldsFromInput(rawFields: unknown[], rawGroups: unknown[] | null | undefined): FieldDef[] {
   const groupsIn = Array.isArray(rawGroups) ? rawGroups.map(validateGroupDef) : [];
   const members = new Map<string, string[]>(groupsIn.map((g) => [g.key, [] as string[]]));
   const plain: FieldDef[] = [];
   for (const raw of rawFields) {
-    const parsed = validateFieldDef(raw, { allowGroup: fallbackGroup || groupsIn[0]?.key || 'root' });
+    const parsed = validateFieldDef(raw);
     const group = (parsed as FieldDef & { group?: string }).group;
     const { group: _drop, ...def } = parsed as FieldDef & { group?: string };
     plain.push(def as FieldDef);

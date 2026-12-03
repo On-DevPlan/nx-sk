@@ -10,7 +10,7 @@ import { displayPath } from '../../core/paths.ts';
 import { computeTable } from '../../shared/fields/table/index.ts';
 import { BLANK_TEMPLATE_ID } from '../../shared/tree.ts';
 import { nextSort, subtreeOf } from '../../core/tree.ts';
-import { isGroupDef, structureOf } from '../../shared/fields/structure.ts';
+import { FLAT_SECTION_ID, isGroupDef, structureOf } from '../../shared/fields/structure.ts';
 import { groupsForLayout, reconcileLayout, sanitizeLayout } from '../../shared/blockLayout.ts';
 import { EXT_DOC_VERSION, extOrderFromLayout, sanitizeExtDoc } from '../../shared/entryExt.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
@@ -140,14 +140,15 @@ export async function getEntry(ref: unknown, { mask, template }: { mask?: boolea
   // entryLayoutGroupsOf 会把没被任何组引用的叶子补一块「未归组」伪面板。
   const allDefsFull = (allDefs.length ? allDefs : sec.fields) as unknown as FieldDef[];
   const layoutGroups = entryLayoutGroupsOf(allDefsFull);
-  const groups = layoutGroups.map((g) => ({ id: g.id, title: String(g.title) }));
+  // 下发的是**声明的组**（平铺区不是组，面板自己从「没有 group 的字段」推出它）。
+  const groups = layoutGroups
+    .filter((g) => g.id !== FLAT_SECTION_ID)
+    .map((g) => ({ id: g.id, title: String(g.title) }));
   const parentOf = structureOf(allDefsFull).parentOf;
-  // 无模板条目没有组字段：给一个「内容」根组，否则面板会把所有字段都过滤掉。
-  const groupsView = groups.length || !defsForEntry(sec, ownRows).length ? groups : [{ id: 'root', title: '内容' }];
-  const hasUngrouped = groupsView.some((g) => g.id === '__ungrouped__');
+  // 字段的归属：声明的组 id，或**没有**（平铺区）。不再给无组字段硬塞一个根组。
   const entryDefs = defsForEntry(sec, ownRows).map((f) => ({
     ...f,
-    group: parentOf.get(f.key) || (hasUngrouped ? '__ungrouped__' : groupsView[0]?.id),
+    group: parentOf.get(f.key) || undefined,
   }));
   // ext 字段（系统字段）：**这一条**自己的版式与字段排序。
   // v11：版式与排序住在 entries.ext 列（条目自身属性，不是字段）。
@@ -163,7 +164,8 @@ export async function getEntry(ref: unknown, { mask, template }: { mask?: boolea
     fields: entryDefs,
     // 面板按 entryFields 渲染块（含扩展字段）；模板被删/无模板时它就是自身的全部结构。
     entryFields: entryDefs,
-    groups: groupsView,
+    // 声明的组（平铺区不是组：没有 group 的字段就是平铺区，面板自己推）。
+    groups,
     // 本条目的扩展元数据（版式 + 顺序）：null = 还没自定义过，用条目模板的默认编排。
     ext: extDoc,
     layout,
@@ -263,16 +265,22 @@ function buildExtDoc(
   return { v: EXT_DOC_VERSION, layout: l, order: extOrderFromLayout(l, groups), updatedAt: nowIso() };
 }
 
-/** 布局分组（含「未归组」伪面板）：getEntry / buildExtDoc / 字段移组共用同一口径。 */
+/**
+ * 布局分组（版式与顺序的归档桶）：声明的组 + **平铺区**。
+ *
+ * 平铺区 = 不属于任何组的字段。组是可选的 UI 容器，所以「没有组」是**正常布局**，
+ * 不是一种特殊状态——它只是块坐标与顺序的一个归档桶（`FLAT_SECTION_ID`），
+ * 面板上不画它的标题。getEntry / buildExtDoc / 字段移组共用同一口径。
+ */
 export function entryLayoutGroupsOf(
   defs: readonly FieldDef[] | null | undefined,
 ): Array<{ id: string; title: unknown; fields: Array<{ key: string }> }> {
   const all = Array.isArray(defs) ? [...defs] : [];
   const groups = groupsForLayout({ fields: all }) as Array<{ id: string; title: unknown; fields: Array<{ key: string }> }>;
   const parentOf = structureOf(all).parentOf;
-  const ungrouped = all.filter((f) => !isGroupDef(f) && !parentOf.has(String(f.key)));
-  if (ungrouped.length) {
-    groups.push({ id: '__ungrouped__', title: '未归组', fields: ungrouped.map((f) => ({ key: String(f.key) })) });
+  const loose = all.filter((f) => !isGroupDef(f) && !parentOf.has(String(f.key)));
+  if (loose.length) {
+    groups.push({ id: FLAT_SECTION_ID, title: '', fields: loose.map((f) => ({ key: String(f.key) })) });
   }
   return groups;
 }

@@ -8,7 +8,7 @@
 import { loadStore, mutateStore, type StoreTemplate } from '../../core/store.ts';
 import { assertFieldKey, assertSafeId } from '../../core/paths.ts';
 import { badInput, blocked, conflict, notFound } from '../../core/errors.ts';
-import { FILL_POLICIES, SOURCE_GROUP_KEY, normalizeStructure } from '../../core/fields.ts';
+import { FILL_POLICIES, normalizeStructure } from '../../core/fields.ts';
 import { groupsForLayout, reconcileLayout, sanitizeLayout, sameLayout } from '../../shared/blockLayout.ts';
 import { isGroupDef } from '../../shared/fields/structure.ts';
 import { nowIso } from '../../core/ids.ts';
@@ -51,7 +51,7 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
 
   // ── 字段字典的起点：整体替换（--fields/--groups）优先，否则用现有字典 ──
   let nextFields: FieldDef[] = patch.fields !== undefined
-    ? fieldsFromInput(Array.isArray(patch.fields) ? patch.fields : [], patch.groups, target.fields[0]?.key)
+    ? fieldsFromInput(Array.isArray(patch.fields) ? patch.fields : [], patch.groups)
     : [...target.fields];
   if (patch.fields === undefined && patch.groups !== undefined) {
     // 只换分组声明：已有的组按 key 对齐改名/重排，其它字段归属保持不变
@@ -208,7 +208,7 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
     for (const raw of list) {
       const g = validateGroupDef(raw, nextFields.filter(isGroupDef).length);
       if (groupFieldOf(nextFields, g.key)) throw conflict(`分组已存在: ${g.key}（改名用 --rename-group，不要重建）`);
-      nextFields = addGroupField(nextFields, { key: g.key, label: g.label }, { before: SOURCE_GROUP_KEY });
+      nextFields = addGroupField(nextFields, { key: g.key, label: g.label });
       ops.push(`新增分组 ${g.key}（${g.label}）`);
     }
   }
@@ -261,9 +261,6 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
     for (const raw of ids) {
       const id = String(raw ?? '').trim();
       if (!id) continue;
-      if (id === SOURCE_GROUP_KEY) {
-        throw badInput(`「原始资料」是每个条目模板自带的内置分组（删了下回读又会补回来），不给删。`);
-      }
       if (!groupFieldOf(nextFields, id)) throw notFound(`分组不存在: ${id}`);
       const inUse = membersOf(nextFields, id);
       if (inUse.length) {
@@ -275,9 +272,10 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
     }
   }
 
-  // 收口：结构不变量在这一处修（组声明只留存在的成员、每个普通字段恰好归属一组、
-  // 孤儿入根组）。写路径与读路径（normalizeTemplate）调的是同一个函数。
-  nextFields = normalizeStructure(nextFields as Array<FieldDef & { keys?: unknown }>, { ensureRoot: true }) as FieldDef[];
+  // 收口：结构不变量在这一处修（组声明只留存在的成员、重复归属只留首个；
+  // 没有组接管的字段保持无组——组是可选的 UI 容器，不是字段的必要归属）。
+  // 写路径与读路径（normalizeTemplate）调的是同一个函数。
+  nextFields = normalizeStructure(nextFields as Array<FieldDef & { keys?: unknown }>) as FieldDef[];
   if (patch.fields !== undefined || patch.groups !== undefined || addField !== undefined
     || patch['remove-field'] !== undefined || setField !== undefined || patch['move-field'] !== undefined
     || addGroup !== undefined || renameGroup !== undefined || moveGroup !== undefined || removeGroup !== undefined) {

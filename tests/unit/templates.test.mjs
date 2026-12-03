@@ -306,7 +306,7 @@ test('add-group：建分组；重复 id 冲突而不是覆盖', async () => {
   const r = await service.updateTemplate('structsec', { 'add-group': { id: 'g2', title: '二组' } });
   assert.equal(r.status, 'ok');
   const s = await service.getTemplate('structsec');
-  assert.deepEqual(s.groupList.map((g) => g.id), ['g1', 'g2', 'sourceGroup']);
+  assert.deepEqual(s.groupList.map((g) => g.id), ['g1', 'g2'], '分组只有用户声明的那些（袋子不占组）');
   assert.equal(s.groupList.find((g) => g.id === 'g2').title, '二组');
   await assert.rejects(
     service.updateTemplate('structsec', { 'add-group': { id: 'g2', title: '又来' } }),
@@ -342,12 +342,11 @@ test('move-group：换顺序；已在头尾时报清楚', async () => {
   await assert.rejects(service.updateTemplate('structsec', { 'move-group': { id: 'nope', dir: 'down' } }), /分组不存在/);
 });
 
-test('remove-group：非空分组拦下来并报出字段；内置「原始资料」不给删；空组可删', async () => {
+test('remove-group：非空分组拦下来并报出字段；不存在的组也报错；空组可删', async () => {
   await assert.rejects(
     service.updateTemplate('structsec', { 'remove-group': 'reach' }),
     /分组 reach 里还有 1 个字段：b/,
   );
-  await assert.rejects(service.updateTemplate('structsec', { 'remove-group': 'sourceGroup' }), /内置分组/);
   await assert.rejects(service.updateTemplate('structsec', { 'remove-group': 'nope' }), /分组不存在/);
 
   // 搬走字段后就能删了
@@ -395,10 +394,10 @@ test('renderTemplateChange：结构改动按条打印，而不是只说「fields
   assert.match(out, /字段 phone：分组 contact → reach/);
 });
 
-test('bootstrap 下发 builtin：面板据此把「原始资料」标成不可删', async () => {
+test('bootstrap 下发 builtin：面板据此把「原始资料」标成不可删（它不占组）', async () => {
   const { bootstrapInfo } = await import('../../src/modules/system/service.ts');
   const boot = await bootstrapInfo();
-  assert.equal(boot.builtin.group, 'sourceGroup');
+  assert.equal(boot.builtin.group, '', '袋子不占组：没有内置分组');
   assert.equal(boot.builtin.field, 'source');
 });
 

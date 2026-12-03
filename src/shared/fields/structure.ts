@@ -4,8 +4,10 @@
 //   · 条目模板只有 `fields[]` 这一种结构，没有 `groups[]`；
 //   · 每个字段也不带 `group`；「组」是 type='group' 的一条字段，用 `keys` 引用
 //     同条目模板里的其他字段 key（可以是标量字段，也可以嵌套另一个组字段）；
-//   · 每个非 group 字段**恰好**归属一个组——这条不变量由 normalizeStructure() 收口，
-//     读路径（core/store-shape 的 normalizeTemplate）与写入路径共用同一份实现。
+//   · **组是可选的 UI 容器**：字段不必属于任何组，组只决定「这几个字段要不要被一个带标题的容器括起来」。
+//     实现上为了让版式有挂载点，normalizeStructure() 会把无组字段收进一个**自动补的「未分组」容器**
+//     （ensureRoot）——那是显示层的落点，不是「字段必须属于组」的语义要求。
+//     日常使用里这个「未分组」容器往往是最主要的那一个。
 //
 // 本文件必须保持**零依赖**：后端（core/fields/*）与面板（components/blockBoard 等）共用，
 // 一旦 import 了 fs / node 内置模块，浏览器就打包不出来。这里只有纯函数。
@@ -27,7 +29,23 @@ export interface StructureView {
   parentOf: Map<string, string>;
   /** 顶层组 key（顺序 = 字段字典里出现的顺序）。 */
   roots: string[];
+  /** **不属于任何组**的普通字段 key（平铺区；顺序 = 字段字典顺序）。 */
+  loose: string[];
 }
+
+/**
+ * 平铺区（不属于任何组的字段）的**保留 id**。
+ *
+ * 它只是**版式与顺序的存储桶**，不是一个组：面板不画它的标题，也不把它算进
+ * 「这个条目模板有几个组」。存在的理由只有一个——块坐标与顺序总得有个归档的地方。
+ */
+export const FLAT_SECTION_ID = '__flat__';
+
+/**
+ * 旧模型留下的桶名（v11 早期叫「未归组」）：读的时候并进平铺区。
+ * 留着是为了别把老库里已存的版式/顺序整份作废。
+ */
+export const LEGACY_FLAT_SECTION_ID = '__ungrouped__';
 
 /** 这条定义是不是组字段（判据只此一处）。 */
 export function isGroupDef(def: unknown): def is GroupLike & { type: 'group'; keys: string[] } {
@@ -76,7 +94,47 @@ export function structureOf(defs: ReadonlyArray<{ key: string; type?: string; ke
     for (const m of members) if (!parentOf.has(m)) parentOf.set(m, key);
   }
   for (const key of groups.keys()) if (!parentOf.has(key)) roots.push(key);
-  return { groups, parentOf, roots };
+  // 平铺区：不属于任何组的普通字段（组是可选的 UI 容器，字段不必属于任何组）。
+  const loose = list
+    .filter((d) => !isGroupDef(d) && !parentOf.has(String(d.key)))
+    .map((d) => String(d.key));
+  return { groups, parentOf, roots, loose };
+}
+
+/**
+ * 旧模型留下的两个容器字段：合成的「未分组」根组（key=`root`、label=`未分组`）
+ * 与原始资料的组容器（key=`sourceGroup`）。
+ *
+ * 它们都是「结构里多出来的一层」：现在组是可选的 UI 容器，字段默认平铺在正文里，
+ * 袋子自己就是一块 UI——所以这两个容器一律解散，成员回到平铺区。
+ */
+export function isLegacyContainerDef(def: { key?: unknown; type?: unknown; label?: unknown } | null | undefined): boolean {
+  if (!def || def.type !== 'group') return false;
+  const key = String(def.key ?? '');
+  if (key === 'sourceGroup') return true;
+  return key === 'root' && String(def.label ?? '') === '未分组';
+}
+
+/**
+ * 解散旧模型留下的容器字段（见 `isLegacyContainerDef`）。
+ *
+ * 旧版本会把「没有被任何组接管的字段」收进一个叫「未分组」的根组，还给原始资料袋
+ * 套了一层同名的组容器。于是每个模板都多出一块容器，把「大多数字段本来就不属于组」
+ * 变成了一种**结构**。现在组是可选的 UI 容器：这些字段回到**平铺区**（正文里直接铺开）。
+ */
+export function dissolveLegacyContainers<T extends { key: string; type?: string; keys?: unknown; label?: string }>(
+  defs: T[] | null | undefined,
+): T[] {
+  const list = Array.isArray(defs) ? defs : [];
+  const gone = new Set(list.filter(isLegacyContainerDef).map((d) => String(d.key)));
+  if (!gone.size) return list;
+  return list
+    .filter((d) => !gone.has(String(d.key)))
+    .map((d) => {
+      if (!isGroupDef(d)) return d;
+      const keys = groupKeysOf(d).filter((k) => !gone.has(k));
+      return { ...d, keys } as unknown as T;
+    });
 }
 
 /**
@@ -85,14 +143,12 @@ export function structureOf(defs: ReadonlyArray<{ key: string; type?: string; ke
  *  1. key 去重（先出现的赢）；
  *  2. 组声明的成员必须存在、不能是自己；重复归属只留首个（按字段字典顺序从前往后）；
  *  3. 成环的引用剪掉（DFS 时把回边丢弃）；
- *  4. 没有任何组接管的普通字段 → 归到根组 `root`（没有根组就合成一个，放在最前）；
- *  5. 组字段的 `keys` 按修复结果写回（保证存储里只有这一份结构）。
- *
- * `ensureRoot: false` 用于空白模板（`__blank__`）——它只是一个占位，不需要面板分组。
+ *  4. 没有任何组接管的普通字段 → **保持无组**（平铺区；组是可选的 UI 容器）；
+ *  5. 组字段的 `keys` 按修复结果写回（保证存储里只有这一份结构）；
+ *  6. 旧模型自动合成的「未分组」根组解散（成员回到平铺区）。
  */
 export function normalizeStructure<T extends { key: string; type?: string; keys?: unknown; label?: string }>(
   defs: T[] | null | undefined,
-  { ensureRoot = true, rootKey = 'root', rootLabel = '未分组' }: { ensureRoot?: boolean; rootKey?: string; rootLabel?: string } = {},
 ): T[] {
   const src = Array.isArray(defs) ? defs : [];
   // ── 1. key 去重 ──
@@ -142,39 +198,20 @@ export function normalizeStructure<T extends { key: string; type?: string; keys?
     }
   }
 
-  // ── 4. 孤儿归根组 ──
+  // ── 4. 孤儿保持无组 ──
+  // 组是**可选的 UI 容器**：没有组接管的普通字段就平铺在正文里（平铺区），
+  // 不再被塞进一个合成的「未分组」根组——那会把「大多数字段本来就不属于组」
+  // 变成一种结构，让面板凭空多出一块容器。
   const members = new Map<string, string[]>(groupDefs.map((g) => [String(g.key), [] as string[]]));
-  const roots = [...members.keys()].filter((k) => !parentOf.has(k));
-  let rootKeyFinal = rootKey;
-  const orphanFields = out.filter((d) => !parentOf.has(String(d.key)) && !isGroupDef(d)).map((d) => String(d.key));
-  if (ensureRoot && orphanFields.length) {
-    if (roots.includes(rootKey)) {
-      rootKeyFinal = rootKey;
-    } else {
-      // 没有可用的根组（或 root 已被当成别的字段 key）：合成一个，放在字典最前。
-      let n = 2;
-      rootKeyFinal = rootKey;
-      while (fieldKeys.has(rootKeyFinal)) {
-        rootKeyFinal = `${rootKey}${n}`;
-        n += 1;
-      }
-      out.unshift({ key: rootKeyFinal, label: rootLabel, type: 'group', keys: [] } as unknown as T);
-      fieldKeys.add(rootKeyFinal);
-      members.set(rootKeyFinal, []);
-      roots.unshift(rootKeyFinal);
-    }
-    for (const k of orphanFields) {
-      parentOf.set(k, rootKeyFinal);
-      members.get(rootKeyFinal)!.push(k);
-    }
-  }
 
   // ── 5. 写回 keys（members 由 parentOf 重建，顺序沿用字段字典顺序） ──
   for (const [child, parent] of parentOf) {
     if (!members.has(parent)) members.set(parent, []);
     if (!members.get(parent)!.includes(child)) members.get(parent)!.push(child);
   }
-  return out.map((d) => (isGroupDef(d) ? ({ ...d, keys: members.get(String(d.key)) || [] } as unknown as T) : d));
+  const withKeys = out.map((d) => (isGroupDef(d) ? ({ ...d, keys: members.get(String(d.key)) || [] } as unknown as T) : d));
+  // ── 6. 旧模型合成的「未分组」根组解散（成员回到平铺区） ──
+  return dissolveLegacyContainers(withKeys);
 }
 
 /**

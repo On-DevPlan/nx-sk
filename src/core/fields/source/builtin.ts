@@ -1,4 +1,4 @@
-// 「原始资料」袋：内置字段/分组常量与唯一的补全规则（最底层，不依赖其它片段）。
+// 「原始资料」袋：内置字段常量与唯一的补全规则（最底层，不依赖其它片段）。
 
 /**
  * 「原始资料」字段：**每个条目模板都自带一个**的乱入袋。
@@ -14,9 +14,9 @@
  *     完整度是「你真正该填什么」的导航，混进暂存区就废了。
  *   - **不放密文**：整袋加密会让「看清单」都要密钥。敏感内容另去「密钥」条目模板。
  *
- * 0.42：袋子本身也变成一个**组字段**（type='group'）——它包着 source 一条字段，
- * 于是「原始资料」既是字段值，又是面板上的一块，不需要条目模板级的分组声明。
- * 组字段的 key 不能与 source 字段的 key 重名（字段 key 全条目模板唯一），故用 `sourceGroup`。
+ * 0.45+：**它不占组**。袋自己就是一块 UI（底部折叠条 → 右侧抽屉），
+ * 用不着再套一层「原始资料」组容器——组是给「几个字段想被一个标题括起来」用的，
+ * 袋子不属于这一类。旧模型里的 `sourceGroup` 会被解散，成员回到平铺区。
  */
 export const SOURCE_FIELD = Object.freeze({
   key: 'source',
@@ -26,10 +26,8 @@ export const SOURCE_FIELD = Object.freeze({
   hint: '杂乱资料先原样丢进来（粘贴文字 / 拖文件），之后由 agent 或人按字段字典整理进上面的字段',
 } as const);
 
-/** 原始资料袋的**组字段 key**（内部标识；用户看到的只有 label）。 */
-export const SOURCE_GROUP_KEY = 'sourceGroup';
-
-export const SOURCE_GROUP = Object.freeze({ key: SOURCE_GROUP_KEY, label: '原始资料', title: '原始资料' } as const);
+/** 旧模型给袋子套的那层组容器（key）。留着只为解散它。 */
+export const LEGACY_SOURCE_GROUP_KEY = 'sourceGroup';
 
 /**
  * 「原始资料」字段的**唯一内置规则**：每个有内容的条目模板都自带 source 袋，缺了就补。
@@ -46,24 +44,13 @@ export function ensureSourceBuiltin<F extends { key: string; type?: string; keys
 ): F[] {
   const out: F[] = [...(fields || [])];
   if (skip === true) return out;
-  const hasField = out.some((f) => String(f.key) === SOURCE_FIELD.key);
-  if (!hasField) out.push({ ...SOURCE_FIELD } as unknown as F);
-  // 组字段缺失就补在末尾（与历史「袋在最后」的显示顺序一致）。
-  if (!out.some((f) => String(f.key) === SOURCE_GROUP_KEY)) {
-    out.push({ key: SOURCE_GROUP_KEY, label: SOURCE_GROUP.label, type: 'group', keys: [SOURCE_FIELD.key] } as unknown as F);
-    return out;
-  }
-  // 组在、但 source 字段被挪进了别的组：把它收回袋里（袋是 source 字段唯一的家）。
-  return out.map((f) => {
-    if (String(f.key) !== SOURCE_GROUP_KEY) {
-      if (Array.isArray((f as { keys?: unknown }).keys)) {
-        const keys = ((f as { keys?: string[] }).keys || []).filter((k) => k !== SOURCE_FIELD.key);
-        return { ...f, keys } as F;
-      }
-      return f;
-    }
-    const keys = Array.isArray((f as { keys?: unknown }).keys) ? ((f as { keys?: string[] }).keys || []).map(String) : [];
-    return { ...f, keys: keys.includes(SOURCE_FIELD.key) ? keys : [...keys, SOURCE_FIELD.key] } as F;
-  });
+  if (!out.some((f) => String(f.key) === SOURCE_FIELD.key)) out.push({ ...SOURCE_FIELD } as unknown as F);
+  // 袋不占组：从任何组的 keys 里把它摘掉（旧模型把它塞在 sourceGroup 里）。
+  return out
+    .filter((f) => String(f.key) !== LEGACY_SOURCE_GROUP_KEY)
+    .map((f) => {
+      if (!Array.isArray((f as { keys?: unknown }).keys)) return f;
+      const keys = ((f as { keys?: string[] }).keys || []).filter((k) => k !== SOURCE_FIELD.key);
+      return { ...f, keys } as F;
+    });
 }
-
