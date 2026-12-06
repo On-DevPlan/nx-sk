@@ -182,10 +182,15 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
       true,
       '字段定位符没有把焦点放到对应块',
     );
-    // 悬浮寄存框里的 locator 文本本身也可点开
-    await page.locator('[data-block="debug"] .dbg-chip').first().hover();
+    // 悬浮寄存框里的 locator 文本本身也可点开（hover 偶发受重渲染影响，允许重试）
+    const debugChip = page.locator('[data-block="debug"] .dbg-chip').first();
     const dockLoc = page.locator('.dbg-dock-loc');
-    await dockLoc.waitFor({ timeout: 10_000 });
+    await waitUntil(async () => {
+      if (await dockLoc.isVisible().catch(() => false)) return true;
+      await debugChip.hover();
+      await page.waitForTimeout(200);
+      return dockLoc.isVisible().catch(() => false);
+    }, 10_000);
     assert.equal((await dockLoc.innerText()).trim(), `nx-sk://entry/${target.id}`);
     await dockLoc.click();
     await waitEntry(target.id);
