@@ -224,24 +224,21 @@ pnpm typecheck && node --test tests/unit/fields.test.ts && node tests/smoke.mjs
 pnpm test
 ```
 
-## 12. 特例：`group`（结构型字段，0.42）
+## 12. 特例：容器行（结构型，v13）
 
-`group` 是**唯一一种「没有值」的字段类型**，它不走上面那套标量钩子，加它/改它时按这四条核对：
+`group` 已不再是字段类型；层级是结构树里的 `kind/parent/sort`，容器只是「有子节点的行」。
 
 | 环节 | 必须成立 | 在哪 |
 | --- | --- | --- |
-| 结构 | 组字段是容器：`keys` 是成员清单，成员可以是字段也可以是另一个组 | `src/shared/fields/structure.ts`（`isGroupDef` / `groupKeysOf` / `structureOf` / `normalizeStructure`） |
-| 行为 | `cell:false`、`coerce→null`、`reveal` 原样、`refs→[]`、`sensitive:false`、`noSubFields` | `src/core/fields/behaviors/group.ts`（已在 `FIELD_BEHAVIOR` / `FIELD_SEAL` 注册） |
-| 完整度 | **不计数**（容器没有可填的值） | `src/core/render.ts` 的 `completeness()` 先滤掉组字段 |
-| 面板 | 渲染成一行小标题（`GroupControl`），不是输入框；`FIELD_CONTROLS` 里必须有 `group` 键 | `src/web/frontend/components/fields/group.tsx` + `fields/index.ts` |
+| 结构 | 每行自带 `parent` / `sort`；容器行 `kind='container'`、`props` 带 layout/title | `src/shared/structureTree.ts` + `src/shared/defTree.ts`（`normalizeDefTree`） |
+| 完整度 | **不计数**（容器没有可填的值） | `src/core/render.ts` 的 `completeness()` 按 kind 过滤 |
+| 面板 | 按结构树渲染（块壳 + stack/row） | `src/web/frontend/components/blockShell/` |
 
-**改组的正确姿势**：不要给字段加 `group` 键，也不要另写一份 groups 数组。所有结构变更走
-`src/modules/templates/structure.ts` 的算子（`moveMemberTo` / `moveWithinGroup` / `addGroupField` /
-`renameGroupField` / `removeGroupField`），它们只改组字段的 `keys`，字段本身不动。
+**改结构的正确姿势**：所有结构变更走 `src/modules/templates/structure.ts` 或
+`src/shared/structureTree.ts` 的树算子（move / add / set / remove / restore / dissolve）；
+不要再引入 `type:'group'` + `keys` 的旧形状。
 
-**读侧**：`fieldListOf()`（`src/modules/templates/common.ts`）与 `dumpSection` 会在字段上补
-**派生的** `group`（归属）并展开成「组 → 成员」的显示顺序。面板依赖这个派生键，
-但它**不落盘**——别在写入路径里把它当存储字段。
+**读侧**：`getTemplate` 的 `fieldList` 就是结构树本身；台账 `groups` 直读容器行。
 
 
 

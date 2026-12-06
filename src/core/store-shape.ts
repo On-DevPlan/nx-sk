@@ -173,18 +173,14 @@ function normalizeTemplate(raw: RawTemplate | null | undefined): StoreTemplate |
     createdAt: (raw.createdAt as string | null) || null,
     updatedAt: (raw.updatedAt as string | null) || null,
   };
-  // 0.42：条目模板不变量只剩三条，全部收在字段字典上（唯一结构 = fields）：
-  //   ① 每个普通字段恰好归属一个组（孤儿入根组）② 组声明的成员必须存在、不成环
-  //   ③ 每个非空白条目模板自带「原始资料」袋（source 字段 + 包住它的组字段）
-  //   ④ 每个非空白条目模板自带「条目扩展」字段（ext：这一条自己的版式与排序）
-  // 前两条由 normalizeStructure 统一修（面板/后端共用同一份实现），第三、四条见
-  // ensureSourceBuiltin / ensureExtBuiltin。
-  // 0.45+：**组是可选的 UI 容器**——没有组接管的普通字段保持无组（平铺区），
-  // 不再被塞进合成的「未分组」根组（见 normalizeStructure 的规则 4/6）。
+  // v13：条目模板的结构只有一份——`fields` 结构树（kind/parent/sort）；旧的 group+keys
+  // 在这一步折一次，之后运行时不认旧形状。不变量：
+  //   ① 每个节点的 parent 必须指向存在的容器行；② 无环；
+  //   ③ 每个非空白条目模板自带「原始资料」袋（source 字段，挂根）。
+  // 前两条由 normalizeDefTree 统一修（面板/后端共用同一份实现），第三条见
+  // ensureSourceBuiltin。
   // 0.44：KV 模板标记退役——旧库里 kv:true 的模板也按普通模板归一（旧键条目保留为普通条目），
   // 密钥的新形状只是一个名为 keys 的 entrylist 字段。
-  // v13：模板字典是结构树（kind/parent/sort）。旧的 group+keys 在这一步折一次，
-  // 之后运行时不认旧形状。
   out.fields = normalizeDefTree(out.fields as any) as typeof out.fields;
   out.fields = ensureSourceBuiltin(out.fields as any, { skip: out.blank }) as typeof out.fields;
   out.fields = normalizeDefTree(out.fields as any) as typeof out.fields;

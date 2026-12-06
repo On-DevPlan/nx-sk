@@ -65,7 +65,7 @@ npx eslint . && npx vite build && node --test && node tests/smoke.mjs
 2. **结构是数据**：分组、字段字典、版式都是 store 里的数据，改它们一律走 `template update` 那批 action；
    前端不许硬编码「某个条目模板有某个字段」。
 3. **归一化收口在 `src/core/store-shape.ts`**：任何新字段/新结构都要在这里被读时修正（老数据必须能读），
-   而不是让各页面各自兜底。组的层级规则只有一份实现：`src/shared/fields/structure.ts`。
+   而不是让各页面各自兜底。结构树的层级规则只有一份实现：`src/shared/defTree.ts`（`normalizeDefTree`）。
 4. **测试门禁**：`consistency.test.mjs` 钉死「模块目录 ↔ 后端注册表 ↔ 前端 VIEWS ↔ 视图里的 /api」四张表，
    并禁止面板源码里出现 emoji（注释里也不行）。
 5. **单文件行数预算**：`eslint-rules/line-budget.js` 按三档卡（600 提醒 / 800 要审批 / 1000 硬上限），

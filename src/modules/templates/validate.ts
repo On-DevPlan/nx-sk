@@ -8,9 +8,10 @@ import type { FieldDef } from '../../shared/fields/types.ts';
 /**
  * 字段定义校验（唯一写入点）。
  *
- * 0.42：定义里**没有 group**——归属由组字段的 keys 表达，所以这里只校验字段本身；
- * 调用方拿到 `{ def, group }`，`group` 是输入里 `group` 键声明的归属（没写 = undefined，
- * 由 normalizeStructure 归到根组）。`keys` 是组字段的成员声明，由 group 的 behavior 收口。
+ * v13：**归属是结构树里的 parent**，所以这里只校验字段本身；
+ * 调用方拿到 `{ def, group }`，`group` 是输入里 `group` 键声明的归属（旧的作者态写法，
+ * 没写 = undefined，由 normalizeDefTree 折成树）。`keys` 只属于历史 group 形状，
+ * 新写入不再产生它。
  */
 export function validateFieldDef(raw: any, { allowGroup }: { allowGroup?: string } = {}) {
   // TODO(P4): raw 是 CLI/HTTP 传入的 JSON 字段定义，逐键收窄在 behaviorOf(type).normalizeDef 里

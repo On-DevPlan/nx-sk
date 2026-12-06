@@ -17,7 +17,6 @@ import type { EntryFieldView } from './store-shape.ts';
 import { isDetachedField } from './store-shape.ts';
 // 版式（块布局）的对齐规则也只有一份：读出去之前先按当前字段自愈一遍，
 // 面板与 CLI 才看到同一份「现在实际怎么摆」。
-import { isGroupDef } from '../shared/fields/structure.ts';
 import { defsToTree, isContainerDef } from '../shared/defTree.ts';
 export { isBlank, isStoredEmpty } from './values.ts';
 export { displaySensitive } from './sensitive.ts';
@@ -59,7 +58,7 @@ export interface TemplateLike {
   titleLabel: string;
   // v9：模板默认标签；旧草稿/测试夹具可能没有，读取侧按空数组处理。
   tags?: string[] | null;
-  // 0.42：分组不是条目模板级字段——组是 `fields` 里 type='group' 的一条（keys 引用成员）。
+  // v13：模板字典是结构树（kind/parent/sort），容器行不是字段类型。
   layout?: unknown;
   fields: ReadField[];
 }
@@ -154,7 +153,7 @@ export function serializeEntry(
   const fallbackGroup = template.fields.find((f) => isContainerDef(f))?.key;
   // 容器不是「一行字段」：它没有值、不该出现在表单/读侧。标题由 `groups` 下发。
   const defs: ReadField[] = rawDefs
-    .filter((d) => !isContainerDef(d) && !isGroupDef(d as unknown as FieldDef))
+    .filter((d) => !isContainerDef(d))
     .map((d) => ({
       ...d,
       group: parentOfKey.get(String(d.key)) || fallbackGroup,
@@ -233,11 +232,11 @@ export function completeness(
 ) {
   const fields: ReadField[] = ownRows
     ? ownRows.filter((r) => r.kind !== 'container' && r.templateFieldId != null && !isDetachedField(r)).map((r) => r.spec as unknown as ReadField)
-    : (template?.fields || []).filter((d) => !isContainerDef(d) && !isGroupDef(d as unknown as FieldDef));
-  // 组字段是**容器**不是值：它没有可填的内容，不能进分母（否则一个空组能凭空把完成度拉低）。
+    : (template?.fields || []).filter((d) => !isContainerDef(d));
+  // 容器行是**结构**不是值：它没有可填的内容，不能进分母（否则一个空容器能凭空把完成度拉低）。
   // ext 是**系统字段**（这一条自己的版式与顺序）：它不是「该填的格子」，
   // 既不该进分母，也不该被算成「主动不填」——那个清单说的是用户自己的取舍。
-  const valued = fields.filter((d) => !isGroupDef(d) && d.type !== 'group');
+  const valued = fields;
   const counted = valued.filter((d) => !isExcludedField(d));
   const excluded = valued.filter((d) => isExcludedField(d));
   const missing: ReadField[] = [];

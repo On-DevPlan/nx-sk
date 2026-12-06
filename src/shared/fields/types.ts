@@ -145,9 +145,8 @@ interface FieldDefBase {
   key: string;
   label: string;
   type: FieldType;
-  // 0.42：字段不再带 `group`——「组」本身就是一个字段（type='group'），
-  // 通过 GroupFieldDef.keys 引用同条目模板里的其他字段。层级这条信息只住在字段之间，
-  // 不再有「条目模板上的 groups 数组」这第二份结构（见 shared/fields/structure.ts）。
+  // v13：字段不再带 `group`——层级是结构树里的 parent/sort，容器行
+  // （kind='container'）只是有子节点的行，不是字段类型。
   hint?: string;
   sensitive?: boolean;
   fill?: FillPolicy;

@@ -32,8 +32,8 @@ export interface Template {
   blank?: boolean;
   titleField: string | null;
   titleLabel: string;
-  // 0.42：模板不再有 `groups[]`——「组」是 fields 里 type='group' 的一条字段，
-  // 用 `keys` 引用同模板其他字段。层级只有这一份结构，见 shared/fields/structure.ts。
+  // v13：模板字典是结构树（kind/parent/sort）。容器行不是字段类型，归属与顺序
+  // 都写在每一行自己身上（见 shared/defTree.ts 与 docs/block-tree.md）。
   fields: FieldDef[];
   createdAt: string | null;
   updatedAt: string | null;

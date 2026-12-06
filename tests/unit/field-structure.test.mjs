@@ -68,8 +68,8 @@ test('三个 fields 目录下只允许类型目录（注册表文件显式登记
   ], 'core/fields 顶层的非类型文件变了：请同步 docs/field-architecture.md 与这条白名单');
   assert.deepEqual(files('src/web/frontend/components/fields').sort(), ['index.ts', 'types.ts'],
     'components/fields 顶层只留控件注册表与控件契约');
-  assert.deepEqual(files('src/shared/fields').sort(), ['structure.ts', 'types.ts'],
-    'shared/fields 顶层只留词汇表与结构不变量');
+  assert.deepEqual(files('src/shared/fields').sort(), ['types.ts'],
+    'shared/fields 顶层只留词汇表');
 });
 
 test('曾经散落各处的字段实现已归位（不许以旧路径长回来）', () => {
@@ -83,6 +83,7 @@ test('曾经散落各处的字段实现已归位（不许以旧路径长回来�
     'src/shared/fields/ext',            // v11：布局不再是字段（entries.ext 列；v12 起整个 ext 退役）
     'src/shared/blockLayout.ts',        // v12：网格版式 → 结构树（stack/row 容器）
     'src/shared/entryExt.ts',           // v12：entries.ext 的 layout/order 退役
+    'src/shared/fields/structure.ts',   // v13：group 扁平模型退役，结构树是唯一真相
     'src/core/source.ts',               // → core/fields/source/normalize.ts
     'src/core/mdimages.ts',             // → core/fields/md/images.ts
     'src/web/frontend/components/fields/grillPanel',      // → .../grill/panel/

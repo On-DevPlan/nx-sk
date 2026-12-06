@@ -16,7 +16,6 @@ import { writeEntryTree } from './db/entry-tree.ts';
 import { pruneAllHistory, readEntryHistory, readFieldHistory, restoreFieldVersion } from './db/history.ts';
 import { setDefaultDb, tx } from './db/tx.ts';
 import { normalize, type Store, type EntryFieldView } from './store-shape.ts';
-import { isLegacyContainerDef } from '../shared/fields/structure.ts';
 import type { Conn } from './db/driver.ts';
 import type { FieldDef } from '../shared/fields/types.ts';
 import type { TreeRow } from '../shared/structureTree.ts';
@@ -47,20 +46,13 @@ const revOf = new WeakMap<object, number>();
 const structuresOf = new WeakMap<object, Map<string, EntryFieldView[]>>();
 
 /**
- * 取某个 Store 对象的条目结构行（entryId → 按 position 排序的行）。没有记账返回空表。
+ * 取某个 Store 对象的条目结构行（entryId → 按 sort 排序的行）。没有记账返回空表。
  *
- * 旧模型留下的容器行（合成的「未分组」根组、原始资料的组容器）在读侧**过滤掉**：
- * 组是可选的 UI 容器，那些字段本来就属于平铺区，不该再挂在一个旧容器名下。
+ * v12 起结构树的唯一真相是行自己的 kind/parent/sort；旧模型合成的容器
+ * （「未分组」根组、资料袋组）在迁移里已经解散，读侧不再兜底认旧形状。
  */
 export function entryStructures(store: Store): Map<string, EntryFieldView[]> {
-  const raw = structuresOf.get(store);
-  if (!raw) return new Map();
-  const out = new Map<string, EntryFieldView[]>();
-  for (const [id, rows] of raw) {
-    const kept = rows.filter((r) => !isLegacyContainerDef(r.spec as { key?: unknown; type?: unknown; label?: unknown } | undefined));
-    out.set(id, kept.length === rows.length ? rows : kept);
-  }
-  return out;
+  return new Map(structuresOf.get(store) ?? []);
 }
 
 /**

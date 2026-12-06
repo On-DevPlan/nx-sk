@@ -22,6 +22,21 @@ export interface DefNode {
   [k: string]: unknown;
 }
 
+/**
+ * 容器 key 的可用名字：定义与容器共用一个 key 空间（同一张表主键是 (模板, key)），
+ * 旧数据里「组 key == 成员字段 key」（如 `education` 组里有 `education` 字段）必须改名。
+ *
+ * 规则：能直接用就用；撞了就加 `Group`（再撞加序号）。`source` → `sourceGroup`
+ * 正好与内置资料袋的 key 对齐，迁移后不会多出一条空容器。
+ */
+export function freeGroupKey(base: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(base)) return base;
+  let cand = `${base}Group`;
+  let n = 2;
+  while (taken.has(cand)) { cand = `${base}Group${n}`; n += 1; }
+  return cand;
+}
+
 /** 这一项是不是容器行（v13 判据；旧的 type='group' 只在归一化入口认一次）。 */
 export function isContainerDef(def: unknown): boolean {
   const d = def as { kind?: unknown; type?: unknown } | null | undefined;

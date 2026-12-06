@@ -69,9 +69,8 @@
 > 组只决定「这几个字段要不要被一个带标题的容器括起来」。
 > **没有组才是正常布局**——加字段直接落在正文（平铺区）里，不用先选一个组；
 > 想给某几个字段加个标题时，才建一个组把它们括起来。
-> 旧模型里那个自动合成的「未分组」根组已经拆掉（`normalizeStructure` 不再合成，
-> 老库里的那个读一次即解散），「未归组」伪面板也换成了**没有标题的平铺区**
-> （存储桶 `__flat__`，旧桶名 `__ungrouped__` 读时并入）。
+> 旧模型里那个自动合成的「未分组」根组已在 v12/v13 迁移里解散；
+> 正文编排的唯一真相是结构树（容器行 + `parent`/`sort`），没有版式 JSON、也没有伪面板桶。
 
 ### 1.1 两组容易混的名字
 
@@ -174,7 +173,7 @@
 | 位置 | 文件 | 是什么 |
 | --- | --- | --- |
 | `shared/fields/` | `types.ts` | 词汇表（FIELD_TYPES / FieldDef / FieldValue / 钩子契约） |
-| | `structure.ts` | 组 = 字段的结构不变量（normalizeStructure / boardGroupsOf） |
+| `shared/` | `defTree.ts` | 模板字典 ↔ 结构树（kind/parent/sort）与唯一归一入口 `normalizeDefTree` |
 | `core/fields/` | `registry.ts` | `FIELD_BEHAVIOR` 表 + `behaviorOf` |
 | | `seal.ts` | `FIELD_SEAL` 表 + `sealOf` |
 | | `seal-common.ts` | 通用标量封装（`sealScalar`）与打码判定（`looksMasked`） |
@@ -253,9 +252,8 @@ shared（零依赖） ← core ← modules ← runtime
 1. **内置规则只写一处**：`ensureSourceBuiltin` 是唯一造它的地方，
    读路径（`normalizeTemplate`）与写路径（`addTemplate` / `updateTemplate`）都调它——
    规则不可能有第二份，也就不会「读出来补一次、写回去又变一次」。
-2. **读侧统一摘掉**：旧的容器字段（合成的「未分组」根组、`sourceGroup`）在读侧解散
-   （`isLegacyContainerDef` + `dissolveLegacyContainers` + `entryStructures` 过滤），
-   面板与 CLI 看到的都是新形状。
+2. **读侧统一摘掉**：旧的容器行（合成的「未分组」根组、`sourceGroup`）在 v12/v13
+   迁移里解散；运行时只认结构树，不再有 `isLegacyContainerDef` 之类的读侧兜底。
 3. **不参与填写**：内置字段不进完整度（既不欠「未填」，也不算「主动不填」）、
    不占组（袋子自己就是一块 UI）。
 

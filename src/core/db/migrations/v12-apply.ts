@@ -11,14 +11,14 @@
 //   4. 清空 entries.ext 的 layout / order（列保留）。
 //
 // 另外解散两个**旧模型合成的容器**（`sourceGroup` / `root`+「未分组」）：它们不是用户
-// 建的分组，成员本来就该平铺在正文里。迁移里一并拆掉，读侧就不用再靠 isLegacyContainerDef
+// 建的分组，成员本来就该平铺在正文里。迁移里一并拆掉，读侧就不用再兜一层旧容器判断。
 // 兜一层「看不见的父」。
 //
 // 回填完做一致性断言（字段一个不少、parent 指向存在的行、无环）——断言失败直接抛错，
 // 让整个迁移回滚，而不是把坏树落进库里。
 import type { Conn, Row } from '../driver.ts';
 
-/** 旧模型的「未分组」根组与资料袋组容器：只留在这里用于解散（与 shared/fields/structure.ts 同名常量同义）。 */
+/** 旧模型的「未分组」根组与资料袋组容器：只留在这里用于解散（与 source/builtin.ts 同义）。 */
 const LEGACY_SOURCE_GROUP_KEY = 'sourceGroup';
 const LEGACY_ROOT_KEY = 'root';
 const LEGACY_ROOT_LABEL = '未分组';
@@ -106,7 +106,7 @@ function backfillEntry(db: Conn, entryId: string, ext: ExtDoc | null): { fieldsB
   const containers = infos.filter((i) => i.type === 'group');
   const legacy = new Set(containers.filter((i) => isLegacyContainer(i.key, i.label)).map((i) => i.key));
 
-  // ── 归属：组字段 spec.keys 的引用（与 normalizeStructure 同口径：存在、非自己、先到先得）──
+  // ── 归属：组字段 spec.keys 的引用（与 normalizeDefTree 同口径：存在、非自己、先到先得）──
   const parentOf = new Map<string, string>();
   for (const g of containers) {
     if (legacy.has(g.key)) continue;

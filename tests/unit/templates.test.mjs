@@ -6,7 +6,12 @@ await useTempHome();
 
 const service = await import('../../src/modules/templates/service.ts');
 const { mergeTemplate } = await import('../../src/core/fields.ts');
-const { boardGroupsOf, groupKeysOf } = await import('../../src/shared/fields/structure.ts');
+const { defsToTree, normalizeDefTree } = await import('../../src/shared/defTree.ts');
+const treeOf = (fields) => defsToTree(normalizeDefTree(fields));
+const containersAtRoot = (fields) => treeOf(fields)
+  .filter((r) => r.kind === 'container' && r.parent === null)
+  .map((r) => ({ id: r.key, title: String(r.props.title || r.label) }));
+const childKeys = (fields, parent) => treeOf(fields).filter((r) => r.parent === parent).map((r) => r.key);
 const { renderTemplateChange } = await service;
 
 // 回归：`removed` 在两条路径上**形状不同**——removeTemplate 给的是对象
@@ -112,9 +117,9 @@ test('mergeTemplate 只增不改：补进缺失字段、保留已有定义与自
   // 新字段被补进来（组也是字段，所以新增组 b 自己也在 addedFields 里）
   assert.deepEqual(r.addedFields, ['b', 'f2']);
   assert.deepEqual(r.addedGroups, ['b']);
-  // 分组：模板顺序优先（a、b），条目模板已有的沿用自身标题，自定义分组 z 附在后面
-  assert.deepEqual(boardGroupsOf(r.fields).map((g) => g.id), ['a', 'b', 'z']);
-  assert.equal(boardGroupsOf(r.fields)[0].title, '自定义标题A');
+  // 容器：模板顺序优先（a、b），条目模板已有的沿用自身标题，自定义容器 z 附在后面
+  assert.deepEqual(containersAtRoot(r.fields).map((g) => g.id), ['a', 'b', 'z']);
+  assert.equal(containersAtRoot(r.fields)[0].title, '自定义标题A');
 });
 
 test('mergeTemplate 字段插到「模板序前驱」之后，不会被甩到末尾', () => {
@@ -134,9 +139,9 @@ test('mergeTemplate 字段插到「模板序前驱」之后，不会被甩到末
     ],
   };
   const r = mergeTemplate(entryTemplate, preset);
-  // 字典顺序：组字段在前，成员按合并后的 keys 顺序（新增的 x2 被并进 g 的 keys）
+  // 字典顺序：容器在前，成员按合并后的顺序（新增的 x2 被并进 g 的孩子）
   assert.deepEqual(r.fields.map((f) => f.key), ['g', 'x1', 'x2', 'x3']);
-  assert.deepEqual(groupKeysOf(r.fields.find((f) => f.key === 'g')), ['x1', 'x2', 'x3']);
+  assert.deepEqual(childKeys(r.fields, 'g'), ['x1', 'x2', 'x3']);
 });
 
 test('template sync 把模板新增的 file 字段/分组补给老条目模板，且可重复执行', async () => {

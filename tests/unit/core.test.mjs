@@ -8,10 +8,13 @@ const { decryptValue, deriveKey, encryptValue, isCipherBlob, keyId, maskValue, n
 const { resolveVaultKey, vaultStatus } = await import('../../src/core/vault.ts');
 const { completeness, displaySensitive, dumpTemplate, formatValue, serializeEntry } = await import('../../src/core/render.ts');
 const { findTemplate, groupFields, instantiateTemplate, isSensitiveField } = await import('../../src/core/fields.ts');
-const { normalizeStructure, groupKeysOf } = await import('../../src/shared/fields/structure.ts');
+const { normalizeDefTree } = await import('../../src/shared/defTree.ts');
 
-const SEC = instantiateTemplate('secret', { id: 'secret', title: '密钥' });
-const JOB = instantiateTemplate('job', { id: 'job', title: '求职' });
+// 运行时只认结构树：instantiateTemplate 产出的是作者态（group + keys），
+// 这里先归一次，模拟落库前/读库后的形状。
+const asTree = (t) => ({ ...t, fields: normalizeDefTree(t.fields) });
+const SEC = asTree(instantiateTemplate('secret', { id: 'secret', title: '密钥' }));
+const JOB = asTree(instantiateTemplate('job', { id: 'job', title: '求职' }));
 
 test('加密往返：明文不出现在密文里，解密拿回原值', () => {
   const key = newKey();
@@ -94,7 +97,9 @@ test('completeness：给出已填数与未填字段清单', () => {
   assert.equal(c.filled, 2);
   // optional/avoid 字段不计入分母，组字段（容器）与 ext（系统字段）也不计入：
   // 计入数 + 排除数 = 有值的**普通**字段总数
-  assert.equal(c.total + c.excluded.length, JOB.fields.filter((f) => f.type !== 'group' && f.type !== 'ext').length);
+  // optional/avoid 字段不计入分母，容器行与 ext（系统字段）也不计入：
+  // 计入数 + 排除数 = 有值的**普通**字段总数
+  assert.equal(c.total + c.excluded.length, JOB.fields.filter((f) => f.type !== 'container' && f.type !== 'ext').length);
   assert.ok(c.missing.some((m) => m.key === 'gender'));
   assert.deepEqual(c.missing.map((m) => m.key).includes('name'), false);
 });
@@ -164,15 +169,15 @@ test('findTemplate：id 与标题都能定位，未命中返回 null', () => {
   assert.equal(findTemplate(store, '不存在'), null);
 });
 
-test('groupFields：按字段顺序产出分组，组字段不算成员，不丢字段', () => {
+test('groupFields：按结构树产出容器，容器行不算成员，不丢字段', () => {
   const groups = groupFields(JOB.fields);
   const total = groups.reduce((n, g) => n + g.fields.length, 0);
-  const leaves = JOB.fields.filter((f) => f.type !== 'group').length;
-  // 组是**可选的** UI 容器：普通字段要么归一个组，要么平铺在正文里（不丢字段）。
+  const leaves = JOB.fields.filter((f) => f.type !== 'container').length;
+  // 容器是**可选的** UI 容器：普通字段要么归一个容器，要么平铺在正文里（不丢字段）。
   const inGroup = new Set(groups.flatMap((g) => g.fields.map((f) => f.key)));
-  const loose = JOB.fields.filter((f) => f.type !== 'group' && !inGroup.has(f.key));
-  assert.equal(total + loose.length, leaves, '每个普通字段要么归一个组，要么平铺');
-  assert.deepEqual(loose.map((f) => f.key), ['source'], '只有原始资料袋是平铺的（它不占组）');
+  const loose = JOB.fields.filter((f) => f.type !== 'container' && !inGroup.has(f.key));
+  assert.equal(total + loose.length, leaves, '每个普通字段要么归一个容器，要么平铺');
+  assert.deepEqual(loose.map((f) => f.key), ['source'], '只有原始资料袋是平铺的（它不占容器）');
   assert.equal(groups[0].id, 'basic');
 });
 
@@ -187,37 +192,47 @@ test('密钥模板是普通条目模板：一个密钥列表字段，子列值�
 });
 
 // —— 结构不变量（servers 条目模板事故回归）——
-// 过去「分组声明 ⊇ 字段引用」是两份数据要对账；0.42 起组就是字段，
-// 这份不变量由 normalizeStructure 一家收口（读路径与写路径共用）。
-test('normalizeStructure：没有组接管的字段保持无组（组是可选的 UI 容器，不合成根组）', () => {
-  const out = normalizeStructure([
+// v13：结构树是唯一真相（kind/parent/sort），归一由 normalizeDefTree 一家收口。
+test('normalizeDefTree：没有容器的字段保持根级（不合成根容器）', () => {
+  const out = normalizeDefTree([
     { key: 'host', label: '公网IP' },
     { key: 'note', label: '备注' },
   ]);
-  assert.deepEqual(out.map((f) => f.key), ['host', 'note'], '不该凭空多出一个组字段');
-  assert.equal(out.filter((f) => f.type === 'group').length, 0);
+  assert.deepEqual(out.map((f) => f.key), ['host', 'note'], '不该凭空多出一个容器行');
+  assert.equal(out.filter((f) => f.kind === 'container').length, 0);
+  assert.deepEqual(out.map((f) => f.parent), [null, null], '没有容器时字段挂在根上');
   // 幂等：再跑一遍不产生变化
-  assert.deepEqual(normalizeStructure(out), out);
+  assert.deepEqual(normalizeDefTree(out), out);
 });
 
-test('normalizeStructure：旧模型合成的「未分组」根组解散，成员回到无组', () => {
-  const out = normalizeStructure([
-    { key: 'root', label: '未分组', type: 'group', keys: ['host', 'note'] },
-    { key: 'host', label: '公网IP' },
-    { key: 'note', label: '备注' },
+test('normalizeDefTree：旧形状 group + keys 折成容器行，归属写在孩子的 parent 上', () => {
+  const out = normalizeDefTree([
+    { key: 'basic', label: '基本信息', type: 'group', keys: ['host', 'note'] },
+    { key: 'host', label: '公网IP', type: 'text' },
+    { key: 'note', label: '备注', type: 'text' },
   ]);
-  assert.deepEqual(out.map((f) => f.key), ['host', 'note'], '旧根组被解散');
-  assert.equal(out.filter((f) => f.type === 'group').length, 0, '成员不再挂在任何组下');
+  const basic = out.find((f) => f.key === 'basic');
+  assert.equal(basic.kind, 'container', '旧组字段折成容器行');
+  assert.equal('keys' in basic, false, '容器不再存 keys（归属在孩子的 parent 上）');
+  assert.equal(out.find((f) => f.key === 'host').parent, 'basic');
+  assert.equal(out.find((f) => f.key === 'note').parent, 'basic');
+  assert.deepEqual(normalizeDefTree(out), out, '归一必须幂等');
 });
 
-test('normalizeStructure：组声明里不存在/自己的成员被剪掉，重复归属先到先得', () => {
-  const out = normalizeStructure([
+test('normalizeDefTree：不存在/自己的成员被剪掉，重复归属先到先得', () => {
+  const out = normalizeDefTree([
     { key: 'a', type: 'group', keys: ['x', 'a', 'ghost'] },
     { key: 'b', type: 'group', keys: ['x'] },
     { key: 'x', type: 'text' },
   ]);
-  assert.deepEqual(groupKeysOf(out.find((f) => f.key === 'a')), ['x'], '自引用与不存在的成员被剪掉');
-  assert.deepEqual(groupKeysOf(out.find((f) => f.key === 'b')), [], '同一个字段只归一个组');
+  assert.equal(out.find((f) => f.key === 'x').parent, 'a', '重复归属只留首个');
+  assert.equal(out.find((f) => f.key === 'a').parent, null, '容器不能拿自己当父');
+  assert.equal(out.some((f) => f.key === 'ghost'), false, '不存在的成员被剪掉');
+  assert.deepEqual(
+    out.filter((f) => f.parent === 'b').map((f) => f.key),
+    [],
+    '同一个字段只归一个容器',
+  );
 });
 
 test('normalizeTemplate 收口自愈：老形状（groups + field.group）读一次就折成组字段', async () => {

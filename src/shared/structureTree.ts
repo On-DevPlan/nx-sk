@@ -295,7 +295,7 @@ function groupKeysOf(def: unknown): string[] {
  * 从一份**扁平字段定义**（旧形状：组字段 spec.keys 引用成员）推导树。
  *
  * 用途只有两处：迁移回填（v12）与「新条目按模板字典实例化」。
- * 结构以 `structureOf` 为准（它已经做了成员存在性检查、重复归属只留首个、断环）——
+ * 成员存在性、重复归属只留首个、断环的规则与 `normalizeDefTree` 同口径——
  * 这里不重写那套规则，只把结果摊成 parent/sort。
  */
 export function buildTreeFromDefs(defs: readonly FieldDef[] | null | undefined): TreeRow[] {
@@ -303,7 +303,7 @@ export function buildTreeFromDefs(defs: readonly FieldDef[] | null | undefined):
   const byKey = new Map(list.map((d) => [String(d.key), d as unknown as Record<string, unknown>]));
   const groupKeys = new Set(list.filter((d) => String(d.type) === 'group').map((d) => String(d.key)));
   const parentOf = new Map<string, string>();
-  // 每个组声明的成员（存在、不是自己、只认第一个归属）——与 normalizeStructure 同口径。
+  // 每个组声明的成员（存在、不是自己、只认第一个归属）——与 normalizeDefTree 同口径。
   for (const d of list) {
     if (String(d.type) !== 'group') continue;
     const keys = Array.isArray((d as unknown as { keys?: unknown }).keys)

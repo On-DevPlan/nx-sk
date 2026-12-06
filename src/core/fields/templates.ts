@@ -1,7 +1,7 @@
 // 字段模板数据：`template add --preset` 与面板「新建条目模板」共用同一份字段/分组声明。
 
 import type { FieldDef, FieldType } from '../../shared/fields/types.ts';
-import { freeGroupKey } from '../../shared/fields/structure.ts';
+import { freeGroupKey } from '../../shared/defTree.ts';
 import type { TemplateGroup } from '../store.ts';
 import { ensureSourceBuiltin } from './source/builtin.ts';
 

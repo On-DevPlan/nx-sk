@@ -1,8 +1,8 @@
 # 条目底层：值 + 结构树（设计 v3）
 
-> 状态：**已基本完成**（2026-12-04，schema v12/v13 / 任务 #76–#81）。
-> 剩余尾巴见文末「实现现状」（fields/structure.ts 的删除待迁移层改造）。取代
-> `docs/ui-modular-drag.md` 里「group 是字段 + 版式 JSON + 网格」那一套。
+> 状态：**已完成**（2026-12-04，schema v12/v13 / 任务 #76–#83）。
+> 旧 group 模型文件 `shared/fields/structure.ts` 已删除，迁移层与读侧都只认结构树。
+> 取代 `docs/ui-modular-drag.md` 里「group 是字段 + 版式 JSON + 网格」那一套。
 >
 > 决策三条：
 > 1. **group 不再是字段类型**。条目 = 值 + 一棵有序的**结构树**；容器只是「有子节点的行」。
@@ -165,7 +165,7 @@ nx-sk entry block-restore --key K
 ## 七、会删掉什么
 
 - `shared/blockLayout.ts` 整套（版式 JSON、reconcile、repack、snap、grow、panels、断点）
-- `shared/entryExt.ts` 的 layout/order；`shared/fields/structure.ts` 的 group 推导；`core/fields/group/`、`components/fields/group/`
+- `shared/entryExt.ts` 的 layout/order；`shared/fields/structure.ts` 的 group 推导（已删除）；`core/fields/group/`、`components/fields/group/`
 - `FLAT_SECTION_ID` / `__ungrouped__`、空组兜底、嵌套组补丁（`boardTree.ts`）
 - `react-grid-layout` 依赖与 `blockBoard/grid.tsx`；`field-move` 的 keys + hint 逻辑
 
@@ -203,10 +203,15 @@ nx-sk entry block-restore --key K
 - **已删除**：`src/shared/boardTree.ts`、`blockBoard/grid.tsx`、`GroupShell.tsx`、
   `dnd/context.tsx`（更早）、`react-grid-layout` 依赖、`entry field-move` 别名。
 
-第 3 步余项（已作为任务 #82 排入队列）：
+第 3 步收尾（任务 #83，已完成）：
 
-- `src/shared/fields/structure.ts` 仍在服务迁移层（v6/v12-apply）与少数读侧过滤（isGroupDef）；
-  迁移改用 `normalizeDefTree` 后删除。
+- `src/shared/fields/structure.ts` 已删除；`freeGroupKey` 移入 `src/shared/defTree.ts`。
+- 迁移层 v6-apply 只用到 `freeGroupKey`（实现逐字保留，回填结果不变）；v12/v13-apply
+  本来就是自包含的树回填，不依赖旧文件。
+- `core/render.ts` 的字段过滤只认 `isContainerDef`；`core/store.ts` 读侧不再兜底旧容器。
+- 测试：`normalizeStructure` 用例改为 `normalizeDefTree`；`field-structure` 的 gone 清单
+  登记 `src/shared/fields/structure.ts`；db-v12 / db-v13 的真实库副本回填对照保持全绿。
+- `grep -rn "fields/structure" src` 为空。
 
 第 3 步已完成的部分（任务 #80 schema v13、#81 编辑器与版式退役）：
 

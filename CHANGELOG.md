@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+### Changed（任务 #83 · 旧 group 模型收尾：删除 shared/fields/structure.ts）
+
+- **删除最后一个旧模型文件** `src/shared/fields/structure.ts`（`isGroupDef` / `structureOf` /
+  `boardGroupsOf` / `normalizeStructure` / `FLAT_SECTION_ID`）。运行时只认结构树
+  （`kind / parent / sort` + `normalizeDefTree`）；`freeGroupKey` 移入 `src/shared/defTree.ts`
+  （v6 迁移与模板种子共用）。
+- `core/render.ts` 的字段过滤只认 `isContainerDef`；`core/store.ts` 读侧不再兜底旧容器
+  （旧模型合成的容器已在 v12/v13 迁移里解散）。
+- 测试：`normalizeStructure` 的用例改为 `normalizeDefTree`；`field-structure` 的 gone 清单
+  登记该文件；db-v12 / db-v13 的真实库副本回填对照与幂等测试保持全绿。
+
 ### Changed（任务 #81 · 模板编辑器按树渲染 + 网格版式退役，破坏性）
 
 - **模板编辑器按结构树渲染**：面板 = 顶层容器行，行 = 全部后代（嵌套容器行带「容器」徽标
@@ -18,7 +29,7 @@
   `templates.layout` 列保留、恒写 null。
 - **写前归一**：`writeStore` 事务开头把所有模板字典收成规范树——种子/导入的 legacy
   「group + keys」不会再把容器物化成普通字段行。
-- 仍未做（#82）：`shared/fields/structure.ts` 的最终删除（迁移层 v6/v12-apply 还在用）。
+- 旧模型清理（#83）：`shared/fields/structure.ts` 已删除，迁移层与读侧不再引用它。
 
 ### Changed（任务 #80 · 模板字典结构树，schema v13，破坏性）
 

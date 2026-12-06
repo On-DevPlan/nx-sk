@@ -32,7 +32,7 @@ export const LEGACY_SOURCE_GROUP_KEY = 'sourceGroup';
 /**
  * 「原始资料」字段的**唯一内置规则**：每个有内容的条目模板都自带 source 袋，缺了就补。
  *
- * 与 `normalizeStructure` 同属「条目模板不变量」，三处入口（instantiateTemplate /
+ * 与 `normalizeDefTree` 同属「条目模板不变量」，三处入口（instantiateTemplate /
  * addTemplate / normalizeTemplate）都只调它，内置规则不可能有第二份——
  * 这正是「每个结构自带」的含义：不是模板里的一个可选字段，而是**结构本身的一部分**。
  *

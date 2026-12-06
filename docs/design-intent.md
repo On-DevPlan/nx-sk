@@ -67,7 +67,7 @@
 
 ```
 src/shared/fields/types.ts                        # 词汇表 + 契约（**零依赖**，前后端共用）
-src/shared/fields/structure.ts                    # 组 = 字段的结构不变量
+src/shared/defTree.ts                             # 模板字典 ↔ 结构树（kind/parent/sort）与归一
 src/shared/fields/<type>/index.ts                 # 跨端纯函数（可选：表格计算 / grill / shortcut / md / ext）
 src/core/fields/<type>/index.ts                   # 行为实现：导出 behavior（服务端）
 src/core/fields/<type>/seal.ts                    # 需要 vault 密钥的封装：导出 seal（仅 debug / entrylist / table）

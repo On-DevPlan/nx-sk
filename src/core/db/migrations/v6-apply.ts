@@ -15,7 +15,7 @@
 //
 // 列名全部显式写出：SELECT * 的位置耦合会在将来加列时静默错位。
 import { nowIso } from '../../ids.ts';
-import { freeGroupKey } from '../../../shared/fields/structure.ts';
+import { freeGroupKey } from '../../../shared/defTree.ts';
 import type { Conn, Row } from '../driver.ts';
 
 /** 搬运计数写进 meta.migrate_v6（裸 SQL：import migrator 会形成循环依赖）。 */
