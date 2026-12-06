@@ -173,6 +173,7 @@ test('v15：复用 v7 时代的同名 folder 条目，不再复制出一条同�
   assert.equal(sameTitle.length, 1, `模板标题应只有一条条目，实际 ${sameTitle.map((e) => e.id).join(', ')}`);
   const converted = sameTitle[0];
   assert.equal(converted.id, 'e_folder', '应复用 v7 的 folder 条目，而不是新建 e_tpl_t1');
+  assert.equal(converted.desc, '说明一', '模板说明应写进复用的条目');
   const rows = entryStructures(store).get('e_folder') || [];
   assert.ok(rows.some((r) => r.key === 'a'), '模板结构应写进复用的条目');
   assert.equal(store.entries.find((e) => e.id === 'e_old')?.parent, 'e_folder', '旧条目应仍挂在它下面');
