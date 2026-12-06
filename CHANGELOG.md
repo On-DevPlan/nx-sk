@@ -17,7 +17,7 @@
   新建条目 = 空白或从现有条目复制结构。
 - **删除的能力**：模板级 ZIP 导出/导入与 transfer 模块整块删除（用户裁决「大胆删」）；
   一批（约 35 个）依赖模板模块/种子模板的旧单测删除，覆盖缺口见任务报告。
-- 迁移：新增 `tests/unit/db-v15.test.mjs`；`pnpm test` 199 单测 / 28 冒烟 / 4 套 web 全绿。
+- 迁移：新增 `tests/unit/db-v15.test.mjs`；`pnpm test` 全绿（unit / 28 冒烟 / 4 套 web）。
 
 ### Added（任务 #86 · 条目文档模式，schema v14）
 

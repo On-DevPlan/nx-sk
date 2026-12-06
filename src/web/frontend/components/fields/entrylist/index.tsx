@@ -26,7 +26,7 @@ export function EntryListControl({ def, value, onChange }: ControlProps) {
   const rowDrag = useListDrag((from: number, insertAt: number) => onChange(reorderAt(rows, from, insertAt)));
 
   if (!subs.length) {
-    return <span className="hint">清单没有声明列：用 template update 给字段补 fields 子字段。</span>;
+    return <span className="hint">清单没有声明列：用「添加字段」给这个字段补列定义。</span>;
   }
 
   return (
