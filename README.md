@@ -219,8 +219,8 @@ nx-sk key list                            # 所有键（默认原文）
 nx-sk key remove OPENAI_KEY               # 删除，写前自动留快照
 ```
 
-状态与条目模板一样：`key *` 只是 `entry *` 的语法糖（同模块、同一批 service 函数），
-默认作用在 `secret` 模板的 `keys` 字段上；旧的「一条一键」单值模板仍可按 `--template` 读写。
+`key *` 只是 `entry *` 的语法糖（同模块、同一批 service 函数）：它找/建一个带 `keys`
+结构清单字段的承载条目；可用 `--entry <条目>` 指定，没有时第一次 `key set` 自动建。
 
 旧库如果还是「一个密钥一个条目」，可以一次性合并成一个 `keys` 清单条目（先备份；`--dry-run` 只算不改）：
 
@@ -234,26 +234,26 @@ nx-sk key consolidate             # 落到一个承载条目；重复跑是幂�
 
 ### 凭据自动化：账号密码跟着场景走，直接渲染成配置文件
 
-**密钥条目模板只放跨场景通用的 key**（`OPENAI_KEY` 这种要 `export` 给各种工具用的）。
-**一个场景的账号密码写在那个场景自己的条目模板里** —— 场景换了凭据就换，取的时候一眼知道是谁的。
+**承载 `keys` 的条目只放跨场景通用的 key**（`OPENAI_KEY` 这种要 `export` 给各种工具用的）。
+**一个场景的账号密码写在那个场景自己的条目里** —— 场景换了凭据就换，取的时候一眼知道是谁的。
 
 ```bash
 # 键名像凭据（密码 / 口令 / 密钥 / 账号 / token / apiKey…）→ 自动登记成**密文字段**
 # 不必先声明 schema，也不必绕路；落盘是 AES-256-GCM 密文，读出来默认原文
-nx-sk entry update "阿里云" --template deploy --set 账号=ops@example.com --set 密码='P@ss…'
+nx-sk entry update "阿里云" --set 账号=ops@example.com --set 密码='P@ss…'
 
 # 一个场景多组账号 → 结构清单（密码 / 令牌列密文落盘；列名用 key 或中文标签都认）
-nx-sk entry update "阿里云" --template deploy --data '{"凭据清单":[{"名称":"registry","账号":"ci","令牌":"tok-…"}]}'
+nx-sk entry update "阿里云" --data '{"凭据清单":[{"名称":"registry","账号":"ci","令牌":"tok-…"}]}'
 
-# 跨条目模板对账：所有条目模板里的链接 / 账号 / 密码 / 令牌 / 镜像
+# 跨条目对账：所有条目里的链接 / 账号 / 密码 / 令牌 / 镜像
 nx-sk entry keys --reveal
 
 # 出成品配置：取真值 → 替换模板里的 ${VAR} → 落盘
-nx-sk entry get "阿里云" --template deploy --json > /tmp/e.json
+nx-sk entry get "阿里云" --json > /tmp/e.json
 node assets/nx-sk/scripts/render-config.js /tmp/e.json ./docker-compose.local.yml
 ```
 
-`deploy` 预置自带「凭据清单」字段；`content` 里只写 `${VAR}` 占位（那份正文是要进 git 的**模板**），
+`content` 里只写 `${VAR}` 占位（那份正文是要进 git 的**模板**），
 真值放在**凭据清单**里（**场景数据**，密文落盘）—— 模板与实例本来就是两种东西。
 
 **安全边界只有三个出口**：① 推送到 git / 上传云端；② 打进日志或交给第三方；
