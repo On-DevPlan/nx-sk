@@ -143,6 +143,10 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     const borderOf = (sel) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).borderTopColor);
     assert.match(await borderOf('[data-block="debug"] .dbg-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'debug doc chip 不该有外框');
     assert.match(await borderOf('[data-block="grill"] .grill-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'grill doc chip 不该有外框');
+    // inline 控件不被拉成一整行；grill 的标签恰好是 key 时退回「对齐确认」
+    const dateWidth = await page.locator('[data-block="date"] input').evaluate((el) => el.getBoundingClientRect().width);
+    assert.ok(dateWidth < 300, `doc 日期输入仍被拉满：${dateWidth}px`);
+    assert.ok((await page.locator('[data-block="grill"] .grill-chip-title').innerText()).includes('对齐确认'), 'grill 在 doc 下露出了字段 key');
 
     // #90：点 debug 格子的定位符 = 直接在面板里打开被引用条目（不是只复制）
     const chip = page.locator('[data-block="debug"] .dbg-chip').first();
