@@ -29,7 +29,8 @@
 - 条目头在 doc 模式下收敛：标题放大、说明去框、完整度等小字提示退场。
 - 复杂字段的 doc 适配：md 工具栏/图片库隐藏、图片按 380px 文档内预览；file 引用行、
   table / entrylist / shortcut 外层去边框（内部数据线保留）；每个字段类型的适配见
-  `docs/doc-mode.md`。
+  `docs/doc-mode.md`。实现上每个 `FIELD_TYPE` 一个独立 `doc.ts` 组件，
+  由 `fields/doc.ts` 的 `Record<FieldType, Control>` 分发（单向依赖，漏适配 tsc/单测报红）。
 - 回归：新增 `tests/web-doc.mjs`（无字段名 / 无边框 / hover 把手 / 添加块 / 切回卡片）。
 
 ### Changed（任务 #85 · 条目模板页只列条目模板）
