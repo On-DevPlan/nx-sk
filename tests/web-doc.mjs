@@ -158,6 +158,18 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
     const converted = await api(`/api/entries/${created.id}`);
     assert.equal(converted.structure.find((n) => n.key === block.key)?.type, 'table', '块类型没有转换');
 
+    // 窄屏：文档栏不产生横向滚动，手柄沟槽收缩
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.waitForTimeout(300);
+    const narrow = await page.evaluate(() => ({
+      scrollW: document.documentElement.scrollWidth,
+      innerW: window.innerWidth,
+      boardW: document.querySelector('.board-doc')?.getBoundingClientRect().width ?? 0,
+    }));
+    assert.ok(narrow.scrollW <= narrow.innerW + 1, `窄屏出现横向滚动：${narrow.scrollW} > ${narrow.innerW}`);
+    assert.ok(narrow.boardW <= narrow.innerW, `文档栏比视口宽：${narrow.boardW} > ${narrow.innerW}`);
+    await page.setViewportSize({ width: 1440, height: 950 });
+
     // 切回卡片：同一份结构仍在
     await page.getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '切换为卡片视图' }).click();
