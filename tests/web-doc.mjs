@@ -169,6 +169,17 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
     const converted = await api(`/api/entries/${created.id}`);
     assert.equal(converted.structure.find((n) => n.key === block.key)?.type, 'text', '块类型没有转换');
 
+    // 空块 Backspace 删除：新加的块为空且光标在开头，按一次应删掉
+    const beforeBk = await page.locator('.board-doc .blk').count();
+    await page.locator('.doc-add-tail').click();
+    await page.waitForTimeout(700);
+    assert.equal(await page.locator('.board-doc .blk').count(), beforeBk + 1, '添加块没有新增');
+    const emptyField = page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').last();
+    await emptyField.click();
+    await emptyField.press('Backspace');
+    await page.waitForTimeout(700);
+    assert.equal(await page.locator('.board-doc .blk').count(), beforeBk, '空块 Backspace 没有删除');
+
     // 窄屏：文档栏不产生横向滚动
     await page.setViewportSize({ width: 390, height: 800 });
     await page.waitForTimeout(300);
