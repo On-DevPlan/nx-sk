@@ -1883,9 +1883,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .board-doc .blk-head,
 .board-doc .panel-head {
   position: absolute;
-  left: -46px;
+  left: -52px;
   top: 2px;
-  width: 42px;
+  width: 48px;
   min-height: 24px;
   padding: 0 2px;
   opacity: 0;
