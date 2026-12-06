@@ -14,6 +14,7 @@ import { DragProvider, useDragState, useDroppable, type DropEdge } from '../../d
 import type { DragPayload } from '../../dnd/payload.ts';
 import { MoreMenu } from '../menu/index.tsx';
 import { FieldControl } from '../fieldEditor/index.tsx';
+import { DocFieldControl } from '../fields/doc/index.tsx';
 import BlockShell from '../blockShell/BlockShell.tsx';
 import RowColumns from '../blockShell/RowColumns.tsx';
 import type { FieldActions, KeyMove } from '../blockShell/types.ts';
@@ -213,7 +214,9 @@ function BlockBoardInner({
         docEmpty={isBlankValue(draft[node.key])}
       >
         {def ? (
-          <FieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
+          variant === 'doc'
+            ? <DocFieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
+            : <FieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
         ) : (
           <div className="hint pad">这个字段的定义没读到（刷新一次试试）</div>
         )}

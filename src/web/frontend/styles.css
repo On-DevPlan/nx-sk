@@ -2080,3 +2080,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .board-doc .entrylist,
 .board-doc .shortcut-field { border: 0; background: transparent; }
 .board-doc .md-inline { max-height: 380px; border-radius: 4px; }
+/* 字段级 doc 适配层：每个字段有自己的 doc class / layout，统一去卡片 */
+.doc-field { display: block; min-width: 0; }
+.doc-field[data-doc-layout="paragraph"] textarea { resize: none; min-height: 1.7em; overflow: hidden; field-sizing: content; }
+.doc-field[data-doc-layout="grid"] .tablefield,
+.doc-field[data-doc-layout="grid"] .entrylist { border: 0; background: transparent; }
+.doc-field[data-doc-layout="list"] .file-preview { border: 0; background: transparent; padding: 2px 0; }
+.doc-field[data-doc-layout="peek"] .source-strip,
+.doc-field[data-doc-layout="peek"] .shortcut-field { border: 0; background: transparent; }
