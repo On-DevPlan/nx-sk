@@ -449,6 +449,9 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   overflow: hidden;
   background: var(--paper);
 }
+/* 深链 `#/files?file=<id>` 定位到的卡片：短暂 accent 轮廓，不改变常驻观感。 */
+.file-card-focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.file-focus-hint { align-items: center; }
 .file-thumb {
   display: flex;
   align-items: center;
@@ -1612,6 +1615,16 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .dbg-chip:hover { background: var(--hover); }
 .dbg-chip.dead { color: var(--mid); border-style: dashed; }
+.dbg-chip.error { color: var(--danger); border-style: dashed; }
+/* 格子的可点主体：真正的 <button>（× 是它的兄弟按钮，不再嵌套）。 */
+.dbg-chip-open {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0;
+  padding: 0; margin: 0; border: 0; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.dbg-chip-open:focus-visible,
+.dbg-chip-x:focus-visible,
+.dbg-dock-loc:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 /* #21 内联数据板 + #24 验收反馈：格子主文本就是被引用位置的**内容**（不是字段名/类型标签），
    次文本只放量词（完整度 / 字节 / 条目数） */
 .dbg-chip-main {
@@ -1654,7 +1667,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   display: flex; align-items: center; gap: 8px;
   padding: 7px 10px; border-bottom: var(--border); font-size: 12px;
 }
-.dbg-dock-loc { color: var(--mid); font-size: 10px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+.dbg-dock-loc {
+  color: var(--mid); font-size: 10px; max-width: 300px; overflow: hidden; text-overflow: ellipsis;
+  background: none; border: 0; padding: 0; cursor: pointer;
+}
+.dbg-dock-loc:hover { color: var(--ink); text-decoration: underline; }
 .dbg-dock-body { padding: 10px; overflow: auto; }
 .dbg-dock-lines { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
 .dbg-dock-lines .dbg-preview-value {
@@ -2088,3 +2105,10 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .doc-field[data-doc-layout="list"] .file-preview { border: 0; background: transparent; padding: 2px 0; }
 .doc-field[data-doc-layout="peek"] .source-strip,
 .doc-field[data-doc-layout="peek"] .shortcut-field { border: 0; background: transparent; }
+/* panel 布局（debug 引用 / grill 确认单）：doc 下也遵守「无边框」，hover/focus 才浮出轮廓。 */
+.doc-field[data-doc-layout="panel"] .dbg-chip,
+.doc-field[data-doc-layout="panel"] .grill-chip { border-color: transparent; }
+.doc-field[data-doc-layout="panel"] .dbg-chip:hover,
+.doc-field[data-doc-layout="panel"] .dbg-chip:focus-within,
+.doc-field[data-doc-layout="panel"] .grill-chip:hover,
+.doc-field[data-doc-layout="panel"] .grill-chip:focus-visible { border-color: var(--line); }

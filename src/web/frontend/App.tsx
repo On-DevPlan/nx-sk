@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, LazyExoticComponent, ReactNode } from 'react';
 import { ConfigProvider } from 'antd';
 import type { ThemeConfig } from 'antd';
@@ -13,6 +13,7 @@ import { normalizeViewId, resolveActiveView } from './route/activeView.ts';
 import AppSidebar from './components/appSidebar/index.tsx';
 import PinBar from './components/pinBar/index.tsx';
 import { ENTRY_VIEW_ID, entryHash } from './util/entryRef.ts';
+import { requestNavigate } from './util/navigateGuard.ts';
 
 /**
  * 规范深链：`#/entries?entry=<id>`（或工具页 `#/settings`）。
@@ -91,6 +92,7 @@ export default function App() {
   const { boot, bootError, ui, patchUi, reload, toast, dialog } = useStore();
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [createBusy, setCreateBusy] = useState(false);
+  const createPending = useRef(false);
   const toggleCollapsed = useCallback(() => {
     setCollapsed((prev) => {
       const next = !prev;
@@ -117,8 +119,11 @@ export default function App() {
     const from = routeFromHash();
     patchUi({ view: from.view, ...(from.entry ? { entry: from.entry } : {}) });
     // 旧模板深链归一到规范地址（replaceState，不新增历史）。
+    // 工具页允许带自己的查询参数（如 `#/files?file=<id>`）：只归一 path，不吞掉 ?file=。
     const canonical = from.entry ? entryHash(from.entry) : `#/${from.view}`;
-    if (window.location.hash && window.location.hash !== canonical) {
+    const rawPath = (window.location.hash || '').replace(/^#/, '').split('?')[0];
+    const pathDrift = rawPath !== `/${from.view}`;
+    if (window.location.hash && (from.entry ? window.location.hash !== canonical : pathDrift)) {
       window.history.replaceState(null, '', canonical);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,16 +138,23 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on);
   }, [patchUi]);
 
-  /** 打开一条条目（侧栏 / 置顶条共用）：路由 + ui.entry 一起走，focus 清空。 */
+  /** 打开一条条目（侧栏 / 置顶条共用）：路由 + ui.entry 一起走，focus 清空。
+   *  走 requestNavigate：条目页有未保存草稿时可先保存/取消。 */
   const openEntry = useCallback((eid: string) => {
-    patchUi({ view: ENTRY_VIEW_ID, entry: eid, focus: '' });
-    window.location.hash = entryHash(eid);
-  }, [patchUi]);
+    if (eid === ui.entry && currentId === ENTRY_VIEW_ID) return;
+    requestNavigate(() => {
+      patchUi({ view: ENTRY_VIEW_ID, entry: eid, focus: '' });
+      window.location.hash = entryHash(eid);
+    });
+  }, [currentId, patchUi, ui.entry]);
 
   const go = useCallback((id: string) => {
-    patchUi({ view: id });
-    window.location.hash = `#/${id}`;
-  }, [patchUi]);
+    if (id === currentId) return;
+    requestNavigate(() => {
+      patchUi({ view: id });
+      window.location.hash = `#/${id}`;
+    });
+  }, [currentId, patchUi]);
 
   const refreshAll = useCallback(() => {
     void reload();
@@ -194,25 +206,32 @@ export default function App() {
 
   // 新建条目 = 直接落一条空标题草稿并打开：不再先弹窗问名字/模板，
   // 把「写一条」的成本压到一次点击；默认呈现方式读设置 defaultViewMode。
-  const openAddEntry = useCallback(async (parent: string | null) => {
-    if (createBusy) return;
+  const openAddEntry = useCallback((parent: string | null) => {
+    if (createBusy || createPending.current) return;
+    // 先占住按钮态（连点不会建两条），被守卫取消/保存失败时再放开。
+    createPending.current = true;
     setCreateBusy(true);
-    try {
-      const mode = boot?.settings?.defaultViewMode === 'doc' ? 'doc' : 'card';
-      const body: { parent?: string; title: string; draft: boolean; 'view-mode': string } = {
-        title: '', draft: true, 'view-mode': mode,
-      };
-      if (parent) body.parent = parent;
-      const created = await api<{ id: string; title: string; parent?: string | null }>('/api/entries', { method: 'POST', body });
-      patchUi({ view: ENTRY_VIEW_ID, entry: created.id, focus: '' });
-      window.location.hash = entryHash(created.id);
-      toast('已新建草稿：输入标题即可');
-      await reload();
-    } catch (e) {
-      toast((e as Error)?.message || String(e), 'bad');
-    } finally {
-      setCreateBusy(false);
-    }
+    const release = () => { createPending.current = false; setCreateBusy(false); };
+    requestNavigate(() => {
+      void (async () => {
+        try {
+          const mode = boot?.settings?.defaultViewMode === 'doc' ? 'doc' : 'card';
+          const body: { parent?: string; title: string; draft: boolean; 'view-mode': string } = {
+            title: '', draft: true, 'view-mode': mode,
+          };
+          if (parent) body.parent = parent;
+          const created = await api<{ id: string; title: string; parent?: string | null }>('/api/entries', { method: 'POST', body });
+          patchUi({ view: ENTRY_VIEW_ID, entry: created.id, focus: '' });
+          window.location.hash = entryHash(created.id);
+          toast('已新建草稿：输入标题即可');
+          await reload();
+        } catch (e) {
+          toast((e as Error)?.message || String(e), 'bad');
+        } finally {
+          release();
+        }
+      })();
+    }, release);
   }, [boot, createBusy, patchUi, reload, toast]);
 
   // #67：侧栏右键「删除条目」——文件夹语义，删一条会带走整棵子树，必须先确认。
@@ -256,9 +275,15 @@ export default function App() {
             onMoveEntry={moveEntry}
             onRemoveEntry={removeEntryById}
             onOpenEntry={(eid, focus) => {
+              if (eid === ui.entry && currentId === ENTRY_VIEW_ID) {
+                if (focus) patchUi({ focus });
+                return;
+              }
               if (focus) {
-                patchUi({ view: ENTRY_VIEW_ID, entry: eid, focus });
-                window.location.hash = entryHash(eid);
+                requestNavigate(() => {
+                  patchUi({ view: ENTRY_VIEW_ID, entry: eid, focus });
+                  window.location.hash = entryHash(eid);
+                });
               } else {
                 openEntry(eid);
               }

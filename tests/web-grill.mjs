@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { freePort } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(ROOT, 'bin', 'nx-sk.mjs');
@@ -62,9 +63,8 @@ const skip = noPlaywright ? 'playwright-core 未安装（pnpm i 后再跑）' : 
 test('web grill SOP：JSON → 小按钮 → 三态子页面 → 确认回写 → agent 读 ack', { skip, timeout: 240_000 }, async () => {
   const { chromium } = await import('playwright-core');
   const home = await mkdtemp(join(tmpdir(), 'nx-sk-grill-'));
-  // 端口段与 web-sop 的 7900–7969 **不重叠**：`node --test` 会并行跑这两个文件，
-  // 撞端口时先起的那个会占住端口、另一个的 serve 直接退出，报「fetch failed」。
-  const port = 7970 + Math.floor(Math.random() * 30);
+  // 端口由内核分配：`node --test` 并行跑多个 web 文件时不会撞端口。
+  const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const { child, log } = startServer(port, home);
   let browser;

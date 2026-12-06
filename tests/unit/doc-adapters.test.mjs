@@ -32,3 +32,16 @@ test('每个类型的 doc 组件绑定自己的控件（不是复制粘贴错行
     assert.match(src, /data-doc-layout/, `${type}/doc.ts 缺 doc layout`);
   }
 });
+
+test('docs/field-notion-ux.md 覆盖每种字段的场景与 Notion 对照', () => {
+  const doc = readFileSync(new URL('../../docs/field-notion-ux.md', import.meta.url), 'utf8');
+  const sections = doc.split(/^## \d+\. /m).slice(1);
+  assert.equal(sections.length, FIELD_TYPES.length, '字段小节数量应与 FIELD_TYPES 一致');
+  for (const type of FIELD_TYPES) {
+    const section = sections.find((s) => s.startsWith(`\`${type}\``));
+    assert.ok(section, `${type} 缺场景/Notion 对照小节`);
+    for (const part of ['**实际场景**', '**如果在 Notion 当中存在，应该的用户体验形态是**', '**nx-sk 的形态**', '**两种模式**', '**适配理由**']) {
+      assert.ok(section.includes(part), `${type} 缺「${part}」`);
+    }
+  }
+});

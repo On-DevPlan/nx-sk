@@ -4,6 +4,35 @@
 
 ## [Unreleased]
 
+### Changed（任务 #90 · 定位符点击直达）
+
+- **debug 引用的定位符 = 入口，不再只是剪贴板文本**：点格子直接在面板里打开被引用位置——
+  条目 locator 打开条目页；字段 locator 打开条目页并把对应块滚到视口、聚焦高亮；
+  附件 locator 进附件中心并深链定位（`#/files?file=<id>`，目标卡片自动滚入并短暂高亮）。
+  悬浮寄存框里的 locator 文本也可点，并新增「打开」按钮。
+- **点击时重新解析**：每次点击都走一次 `resolve-batch`（坏链是 `ok:false`，不是 HTTP 404），
+  失效引用 / 退役模板 locator 一律退回复制，不会在加载竞态里先跳到不存在的条目。
+- **网络失败 ≠ 引用失效**：`resolveOne` 区分 `false`（明确 NOT_FOUND）与 `'error'`（请求失败）；
+  后者保留上一轮结果、chip 标「解析失败」而不是 dead，点击只复制，dock 提供重试。
+- **离页守卫**：侧栏 / 条目列表 / 工具页 tab / 新建条目 / 复制为新条目 / debug 的跨条目与附件
+  跳转统一走 `requestNavigate`；有未保存草稿时先弹「保存并打开 / 取消」，栏内字段定位符
+  （目标就是本条目）不触发。`save()` 返回是否成功（失败时由 guard 显示 toast 并返回 undefined），
+  失败不跳转、草稿留在原页。浏览器地址栏 / 后退属于浏览器原生导航，本轮不拦截。空标题目标
+  chip 退回「（无标题）」。当前 tab / 当前条目短路，不会弹无意义守卫。
+- 格子改为主体 `<button>` + 兄弟 × 按钮（不再 button 套 button），Enter/Space 只触发主体、
+  × 的键盘删除不再冒泡去打开；补 `:focus-visible` 轮廓。doc 模式下 debug / grill 的 chip
+  也遵守无边框（hover/focus 才浮出轮廓），与「doc 像正文」的约束一致。
+- Playwright 回归扩展：新建被引用条目、debug 引用指向它，真实点击 `.dbg-chip` 后断言 URL 与标题
+  都切到目标条目；字段 locator 断言焦点落到对应块；寄存框 locator 文本也能点开；附件 locator
+  深链并定位卡片；跨条目脏草稿弹守卫（取消不跳、保存后跳且值落库、PATCH 500 时留在原页）；
+  失效引用点击不导航（含**延迟 resolve 未完成就点击**的竞态）、× 的 Enter 只删除引用、
+  网络 aborted 时不标 dead；空标题引用显示「（无标题）」。另加空值条目（只有 17 种字段结构、
+  没有任何值）在 doc/card 两种模式下不得出现 `undefined` / `null` 字面量，以及真实 UI
+  「＋ 添加字段 → 改值 → 保存」路径。
+- web 测试统一用内核分配的空闲端口（`tests/helpers.mjs#freePort`），不再撞上残留服务。
+- 新增 [`docs/field-notion-ux.md`](./docs/field-notion-ux.md)：17 种字段各自的真实场景、**「如果在
+  Notion 当中存在，应该的用户体验形态是……」** 对照，以及 nx-sk 两种模式下的形态与适配理由。
+
 ### Changed（任务 #89 · 新建即草稿 + 全字段 CRUD 走查 + 克制配色）
 
 - **新建条目 = 一键空标题草稿**：点击「新建条目」直接落一条空标题 draft 并打开，标题输入框失焦即

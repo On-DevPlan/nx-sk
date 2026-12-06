@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { freePort } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(ROOT, 'bin', 'nx-sk.mjs');
@@ -26,7 +27,7 @@ async function waitUp(base) {
 test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/delete + 模式切换', { skip, timeout: 240_000 }, async () => {
   const { chromium } = await import('playwright-core');
   const home = await mkdtemp(join(tmpdir(), 'nx-sk-all-fields-'));
-  const port = 7860 + Math.floor(Math.random() * 20);
+  const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const env = { ...process.env, NX_SK_HOME: home, NX_SK_STORE_DB: join(home, 'nxsk.db') };
   delete env.NX_SK_PASSPHRASE;
@@ -47,10 +48,15 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     return j.data;
   });
 
+
+  const mark = (name) => process.stdout.write(`  · ${name}
+`);
   try {
     await waitUp(base);
     const created = await api('/api/entries', 'POST', { title: '全字段用例', 'view-mode': 'doc' });
     const id = created.id;
+    // #90：debug 引用点击 = 在 UI 里打开目标（不再只是复制定位符）
+    const target = await api('/api/entries', 'POST', { title: '被引用目标', 'view-mode': 'doc' });
 
     const blocks = [
       { key: 'text', type: 'text' },
@@ -85,7 +91,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
       entrylist: [{ name: 'n1', value: 'v1' }],
       table: { columns: [{ key: 'a', label: 'A', type: 'text' }, { key: 'n', label: 'N', type: 'number' }], rows: [{ a: 'x', n: 2 }] },
       shortcut: [{ name: '常用', shortcuts: [{ keys: 'Ctrl+K', desc: '命令' }] }],
-      debug: [],
+      debug: { v: 1, refs: [`nx-sk://entry/${target.id}`, `nx-sk://field/${id}/text`] },
       grill: { questions: [{ id: 'q1', text: 'Q?' }] },
       source: [{ kind: 'text', text: '原始一段' }],
     };
@@ -119,7 +125,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} @ ${m.location().url}`); });
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
     const boardText = await page.locator('.board-doc').innerText();
@@ -133,6 +139,215 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
     assert.notEqual(accent.toLowerCase(), '#2563eb', '强调色不应还是高饱和亮蓝');
 
+    // #90：doc 模式下引用 / 确认单 chip 也遵守无边框（与字段文档一致）
+    const borderOf = (sel) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).borderTopColor);
+    assert.match(await borderOf('[data-block="debug"] .dbg-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'debug doc chip 不该有外框');
+    assert.match(await borderOf('[data-block="grill"] .grill-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'grill doc chip 不该有外框');
+
+    // #90：点 debug 格子的定位符 = 直接在面板里打开被引用条目（不是只复制）
+    const chip = page.locator('[data-block="debug"] .dbg-chip').first();
+    await chip.waitFor({ timeout: 15_000 });
+    assert.equal(await chip.getAttribute('data-locator'), `nx-sk://entry/${target.id}`);
+    await chip.click();
+    await page.waitForTimeout(900);
+    assert.ok(page.url().includes(`entry=${target.id}`), `点定位符没有打开目标条目：${page.url()}`);
+    assert.equal(await page.locator('.entry-title-input').inputValue(), '被引用目标', '打开的不是被引用条目');
+    // 回到全字段条目：字段定位符应打开条目并聚焦对应块
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
+    await page.locator(`[data-locator="nx-sk://field/${id}/text"]`).click();
+    await page.waitForTimeout(700);
+    assert.ok(page.url().includes(`entry=${id}`), `字段定位符打开错了条目：${page.url()}`);
+    assert.equal(
+      await page.evaluate(() => Boolean(document.activeElement?.closest?.('[data-block="text"]'))),
+      true,
+      '字段定位符没有把焦点放到对应块',
+    );
+    // 悬浮寄存框里的 locator 文本本身也可点开
+    await page.locator('[data-block="debug"] .dbg-chip').first().hover();
+    const dockLoc = page.locator('.dbg-dock-loc');
+    await dockLoc.waitFor({ timeout: 10_000 });
+    assert.equal((await dockLoc.innerText()).trim(), `nx-sk://entry/${target.id}`);
+    await dockLoc.click();
+    await page.waitForTimeout(700);
+    assert.ok(page.url().includes(`entry=${target.id}`), '寄存框 locator 没有打开目标条目');
+    // 回到全字段条目继续后面的断言
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
+
+    mark('附件深链');
+    // 附件定位符：深链到附件中心并定位到这一条（不再只是落到列表第一页）
+    const attachment = await api('/api/files', 'POST', {
+      content: `data:text/plain;base64,${Buffer.from('hello ref').toString('base64')}`,
+      name: '参考附件.txt',
+    });
+    // 直接深链打开也要保留 ?file=（App 归一化不能吞掉工具页查询参数）
+    await page.goto(`${base}/#/files?file=${attachment.id}`, { waitUntil: 'networkidle' });
+    await page.locator(`.file-card[data-file-id="${attachment.id}"]`).waitFor({ timeout: 15_000 });
+    assert.ok(page.url().includes(`file=${attachment.id}`), `深链刷新后 ?file= 被吞了：${page.url()}`);
+    await api(`/api/entries/${id}`, 'PATCH', {
+      set: { debug: { v: 1, refs: [
+        `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/text`, `nx-sk://file/${attachment.id}`,
+      ] } },
+    });
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
+    await page.locator(`[data-locator="nx-sk://file/${attachment.id}"]`).click();
+    await page.waitForTimeout(900);
+    assert.ok(page.url().includes(`file=${attachment.id}`), `附件定位符没进深链：${page.url()}`);
+    const focusedCard = page.locator(`.file-card[data-file-id="${attachment.id}"]`);
+    assert.equal(await focusedCard.count(), 1, '附件中心没定位到目标附件');
+    assert.ok((await focusedCard.innerText()).includes('参考附件.txt'), '定位到的附件不对');
+
+    mark('草稿守卫');
+    // 未保存草稿守卫：点跨条目定位符先提示，保存后才跳转
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
+    await page.locator('[data-block="text"] textarea').fill('dirty-guard');
+    await page.waitForTimeout(300);
+    await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
+    await page.locator('.dialog').waitFor({ timeout: 10_000 });
+    assert.ok((await page.locator('.dialog').innerText()).includes('未保存'), '跨条目跳转没有提示未保存');
+    await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
+    await page.waitForTimeout(300);
+    assert.ok(page.url().includes(`entry=${id}`), '取消后不应跳转');
+    assert.equal(await page.locator('[data-block="text"] textarea').inputValue(), 'dirty-guard');
+    await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
+    await page.locator('.dialog').waitFor({ timeout: 10_000 });
+    await page.locator('.dialog').getByRole('button', { name: '保存并打开', exact: true }).click();
+    await page.waitForTimeout(1000);
+    assert.ok(page.url().includes(`entry=${target.id}`), '保存后没有打开目标条目');
+    assert.equal((await api(`/api/entries/${id}`)).values.text, 'dirty-guard', '守卫没有先保存草稿');
+
+    mark('失效竞态');
+    // 失效引用：解析后不导航（点击时重新 resolve，不会先跳到不存在的条目）
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
+    await api(`/api/entries/${id}`, 'PATCH', {
+      set: { debug: { v: 1, refs: [
+        `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/text`, `nx-sk://entry/e_missing_dead`,
+      ] } },
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    // 解析未完成就点击：旧实现会读缓存 undefined 直接导航；新实现 await 解析后复制。
+    await page.route('**/api/resources/resolve-batch', async (route) => {
+      await new Promise((r) => setTimeout(r, 1200));
+      await route.continue();
+    });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const deadChip = page.locator('[data-locator="nx-sk://entry/e_missing_dead"]');
+    await deadChip.waitFor({ state: 'attached', timeout: 10_000 });
+    await deadChip.click();
+    await page.waitForTimeout(300);
+    assert.ok(page.url().includes(`entry=${id}`), '解析未完成时点击不应导航（缓存 undefined 竞态）');
+    await page.waitForTimeout(1200);
+    assert.ok((await deadChip.getAttribute('class') || '').includes('dead'), '失效引用没有标灰');
+    await page.unroute('**/api/resources/resolve-batch');
+    await deadChip.click();
+    await page.waitForTimeout(700);
+    assert.ok(page.url().includes(`entry=${id}`), '失效引用不应导航到不存在的条目');
+    // × 是兄弟按钮：键盘 Enter 只删除引用，不应冒泡去打开
+    await page.locator('[data-locator="nx-sk://entry/e_missing_dead"] .dbg-chip-x').focus();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('[data-locator="nx-sk://entry/e_missing_dead"]').count(), 0, '键盘没有删除引用');
+    assert.ok(page.url().includes(`entry=${id}`), '按 × 的 Enter 不应打开引用');
+    await page.getByRole('button', { name: '放弃改动' }).click();
+    await page.waitForTimeout(400);
+
+    mark('网络失败');
+    // 网络失败 ≠ 引用失效：不标 dead，点击不导航，dock 明确说解析失败
+    await page.route('**/api/resources/resolve-batch', (route) => route.abort());
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const liveChip = page.locator(`[data-locator="nx-sk://entry/${target.id}"]`);
+    await liveChip.waitFor({ state: 'attached', timeout: 10_000 });
+    await liveChip.hover();
+    await page.waitForTimeout(600);
+    const liveClass = (await liveChip.getAttribute('class') || '');
+    assert.ok(liveClass.includes('error'), `网络失败没有标成 error：${liveClass}`);
+    assert.equal(liveClass.includes('dead'), false, '网络失败不应把引用判成失效');
+    assert.ok((await page.locator('.dbg-dock').innerText()).includes('解析失败'), 'dock 没说明解析失败');
+    await liveChip.click();
+    await page.waitForTimeout(500);
+    assert.ok(page.url().includes(`entry=${id}`), '解析失败时点击不应导航');
+    await page.unroute('**/api/resources/resolve-batch');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
+
+    mark('保存失败');
+    // 保存失败（PATCH 500）：守卫不得跳转，草稿留在原页
+    await page.route(`**/api/entries/${id}`, (route) => (
+      route.request().method() === 'PATCH'
+        ? route.fulfill({
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ok: false, error: '模拟保存失败' }),
+        })
+        : route.continue()
+    ));
+    await page.locator('[data-block="text"] textarea').fill('save-fail');
+    await page.waitForTimeout(300);
+    await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
+    await page.locator('.dialog').waitFor({ timeout: 10_000 });
+    await page.locator('.dialog').getByRole('button', { name: '保存并打开', exact: true }).click();
+    await page.waitForTimeout(900);
+    assert.ok(page.url().includes(`entry=${id}`), '保存失败后不应跳转');
+    assert.equal(await page.locator('[data-block="text"] textarea').inputValue(), 'save-fail', '保存失败后草稿不应丢');
+    await page.unroute(`**/api/entries/${id}`);
+    await page.getByRole('button', { name: '放弃改动' }).click();
+    await page.waitForTimeout(400);
+
+    mark('空标题');
+    // 空标题目标：chip 主体不能是空白（退回「（无标题）」）
+    const untitled = await api('/api/entries', 'POST', { title: '', draft: true, 'view-mode': 'doc' });
+    await api(`/api/entries/${id}`, 'PATCH', { set: { debug: { v: 1, refs: [
+      `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/text`, `nx-sk://entry/${untitled.id}`,
+    ] } } });
+    await page.reload({ waitUntil: 'networkidle' });
+    const untitledChip = page.locator(`[data-locator="nx-sk://entry/${untitled.id}"]`);
+    await untitledChip.waitFor({ timeout: 10_000 });
+    await page.waitForTimeout(500);
+    assert.ok((await untitledChip.innerText()).includes('（无标题）'), '空标题引用渲染成了空白 chip');
+
+    // 侧栏换条目也走同一守卫（不是只保护 debug 入口）
+    mark('侧栏守卫');
+    await page.locator('[data-block="text"] textarea').fill('sidebar-dirty');
+    await page.waitForTimeout(300);
+    await page.locator(`.sb-row[data-entry-id="${target.id}"]`).click();
+    await page.locator('.dialog').waitFor({ timeout: 10_000 });
+    assert.ok((await page.locator('.dialog').innerText()).includes('未保存'), '侧栏换条目没有提示未保存');
+    await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
+    await page.waitForTimeout(300);
+    assert.ok(page.url().includes(`entry=${id}`), '侧栏取消后不应跳转');
+    await page.getByRole('button', { name: '放弃改动' }).click();
+    await page.waitForTimeout(400);
+
+    // 工具页 tab / 新建条目同样走守卫
+    mark('工具页守卫');
+    await page.locator('[data-block="text"] textarea').fill('tool-tab-dirty');
+    await page.waitForTimeout(300);
+    await page.locator('.sb-tool').filter({ hasText: '附件' }).first().click();
+    await page.locator('.dialog').waitFor({ timeout: 10_000 });
+    await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
+    await page.waitForTimeout(300);
+    assert.ok(page.url().includes(`entry=${id}`), '工具页 tab 取消后不应跳转');
+    await page.getByRole('button', { name: '放弃改动' }).click();
+    await page.waitForTimeout(400);
+
+    mark('新建守卫');
+    const beforeNew = (await api('/api/entries')).entries.length;
+    await page.locator('[data-block="text"] textarea').fill('new-guard-dirty');
+    await page.waitForTimeout(300);
+    await page.locator('.sb-new-btn').first().click();
+    await page.locator('.dialog').waitFor({ timeout: 10_000 });
+    await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
+    await page.waitForTimeout(400);
+    assert.equal((await api('/api/entries')).entries.length, beforeNew, '取消新建后不应产生孤儿草稿');
+    assert.ok(page.url().includes(`entry=${id}`), '取消新建后应留在原条目');
+    await page.getByRole('button', { name: '放弃改动' }).click();
+    await page.waitForTimeout(400);
+
+    mark('模式切换');
     await page.getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '切换为卡片视图' }).click();
     await page.waitForTimeout(900);
@@ -142,11 +357,19 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.waitForTimeout(900);
     assert.ok(await page.locator('.board-doc').count() > 0, '没有切回文档模式');
 
+    mark('新建草稿');
     // 新建 = 空标题草稿，标题可实时输入并保存
     const draft = await api('/api/entries', 'POST', { title: '', draft: true, 'view-mode': 'doc' });
     assert.equal(draft.title, '');
     await page.goto(`${base}/#/entries?entry=${draft.id}`, { waitUntil: 'networkidle' });
     await page.locator('.entry-title-input').waitFor({ timeout: 15_000 });
+    // hash-only 导航不会重载文档：等条目页真的换成 draft，再读标题（旧条目可能还挂在 DOM 上）
+    await page.waitForFunction(
+      (eid) => location.hash.includes(`entry=${eid}`)
+        && document.querySelector('.entry-title-input')?.value === '',
+      draft.id,
+      { timeout: 15_000 },
+    );
     assert.equal(await page.locator('.entry-title-input').inputValue(), '', '新建草稿标题应为空');
     assert.equal(/undefined/.test(await page.locator('.board-doc').innerText()), false, '空草稿 doc 正文出现 undefined');
     await page.locator('.entry-title-input').fill('实时标题');
@@ -154,6 +377,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.waitForTimeout(900);
     assert.equal((await api(`/api/entries/${draft.id}`)).title, '实时标题');
 
+    mark('一键新建');
     // 设置默认布局 → 面板「新建条目」一键生成空标题草稿，且采用设置的默认模式
     await api('/api/settings', 'PATCH', { set: { defaultViewMode: 'doc' } });
     const settingsNow = await api('/api/settings');
@@ -168,13 +392,53 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     assert.equal(oneClick.title, '', '一键新建应是空标题草稿');
     assert.equal(oneClick.viewMode, 'doc', '一键新建应采用设置里的默认布局');
 
+    mark('空值模式');
+    // 空值场景：#90 截图里扩展字段曾整行渲染 null / undefined。
+    // 新建一条只有结构、没有任何值的条目，doc 正文不得出现这两个字面量。
+    const empty = await api('/api/entries', 'POST', { title: '空值全字段', 'view-mode': 'doc' });
+    for (const b of blocks) await api(`/api/entries/${empty.id}/blocks`, 'POST', b);
+    await page.goto(`${base}/#/entries?entry=${empty.id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
+    await page.waitForTimeout(600);
+    const emptyText = await page.locator('.board-doc').innerText();
+    assert.equal(/\bundefined\b/.test(emptyText), false, `空值 doc 出现 undefined：${emptyText.slice(0, 500)}`);
+    assert.equal(/\bnull\b/.test(emptyText), false, `空值 doc 出现 null：${emptyText.slice(0, 500)}`);
+    // card 模式同样不得把空值渲染成 undefined / null
+    await api(`/api/entries/${empty.id}`, 'PATCH', { 'view-mode': 'card' });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.board-tree').waitFor({ timeout: 15_000 });
+    const emptyCardText = await page.locator('.board-tree').innerText();
+    assert.equal(/\bundefined\b/.test(emptyCardText), false, `空值 card 出现 undefined：${emptyCardText.slice(0, 500)}`);
+    assert.equal(/\bnull\b/.test(emptyCardText), false, `空值 card 出现 null：${emptyCardText.slice(0, 500)}`);
+
+    mark('UI 加字段');
+    // 真实 UI 路径：条目内「＋ 添加字段」建扩展字段 → 改值 → 保存
+    await page.getByRole('button', { name: /添加字段/ }).first().click();
+    const dlg = page.locator('.dialog');
+    await dlg.locator('input').nth(0).fill('ui_ext');
+    await dlg.locator('input').nth(1).fill('UI 扩展');
+    await dlg.locator('select').first().selectOption('number');
+    await dlg.locator('input').nth(2).fill('7');
+    await dlg.getByRole('button', { name: '添加', exact: true }).click();
+    await page.locator('[data-block="ui_ext"]').waitFor({ timeout: 15_000 });
+    const added = await api(`/api/entries/${empty.id}`);
+    assert.equal(added.values.ui_ext, 7, 'UI 添加扩展字段/初值没落库');
+    await page.locator('[data-block="ui_ext"] input').first().fill('9');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await page.waitForTimeout(800);
+    assert.equal((await api(`/api/entries/${empty.id}`)).values.ui_ext, 9, 'UI 改扩展字段没落库');
+
+    mark('删除块');
     // 删除所有块：结构行应消失（字段归档）
     for (const b of blocks) await api(`/api/entries/${id}/blocks/${b.key}`, 'DELETE');
     const afterDelete = await api(`/api/entries/${id}`);
     for (const b of ['text', 'number', 'entrylist', 'table', 'secret']) {
       assert.equal(afterDelete.structure.some((n) => n.key === b), false, `${b} 删除后仍在结构里`);
     }
-    assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
+    // 本用例故意注入了 aborted resolve 与 PATCH 500 两条失败路径，浏览器会把它们记成
+    // 资源加载错误；除此之外不允许有任何页面/控制台错误。
+    const unexpectedErrors = errors.filter((e) => !/ERR_FAILED|status of 500/.test(e));
+    assert.deepEqual(unexpectedErrors, [], `浏览器报错：${unexpectedErrors.join(' | ')}`);
   } catch (e) {
     throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);
   } finally {

@@ -6,6 +6,8 @@ import { useStore, REFRESH_EVENT } from '../../store.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
 import { copyText, entryRefText, ENTRY_VIEW_ID, entryHash } from '../../util/entryRef.ts';
+import { NAVIGATE_REQUEST, requestNavigate } from '../../util/navigateGuard.ts';
+import type { NavigateRequestDetail } from '../../util/navigateGuard.ts';
 import type { BlockMove, BlockView } from '../../components/blockBoard/index.tsx';
 import type { ViewProps } from '../../route/registry.ts';
 import { Tag } from '../../components/ui/index.tsx';
@@ -234,7 +236,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     setDetail((d) => (d ? { ...d, title } : d));
     await reload();
   });
-  const cloneEntry = guard(async () => {
+  const doCloneEntry = guard(async () => {
     const id = entryIdOf();
     if (!id) return;
     const created = await api<{ id: string }>('/api/entries', {
@@ -247,6 +249,8 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     await load(created.id);
     await reload();
   });
+  // 复制会切走当前条目：先过导航守卫，避免悄悄丢草稿。
+  const cloneEntry = () => requestNavigate(() => { void doCloneEntry(); });
   const addBlockAfter = guard(async (key: string | null, type = 'text') => {
     const id = entryIdOf();
     if (!id) return;
@@ -308,9 +312,9 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     return { set, titleChanged, descChanged, count: Object.keys(set).length + (titleChanged ? 1 : 0) + (descChanged ? 1 : 0) };
   }, [draft, current]);
 
-  const save = guard(async () => {
-    if (!draft || !current) return;
-    if (!dirty.count) { toast('没有改动'); return; }
+  const save = guard(async (): Promise<boolean> => {
+    if (!draft || !current) return false;
+    if (!dirty.count) { toast('没有改动'); return true; }
     const body: { set: Record<string, unknown>; title?: string; desc?: string } = { set: dirty.set };
     if (dirty.titleChanged) body.title = draft.title;
     if (dirty.descChanged) body.desc = draft.desc;
@@ -318,7 +322,37 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     toast(`已保存 ${dirty.count} 处改动`);
     await load(draft.id);
     await reload();
+    return true;
   });
+
+  // 引用格子 / 深链跳转前先过守卫：当前条目有未保存改动时，先落盘再离开。
+  // 栏内字段 locator（目标就是本条目）不会触发 requestNavigate，因此不会打扰。
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  // 监听器常驻：脏值在事件发生的那一刻再读，避免「刚输入就点导航」时 effect 还没挂上。
+  const dirtyRef = useRef(dirty.count);
+  dirtyRef.current = dirty.count;
+  useEffect(() => {
+    const onNavigate = (e: Event) => {
+      const count = dirtyRef.current;
+      if (!count) return;
+      const ev = e as CustomEvent<NavigateRequestDetail>;
+      ev.preventDefault();
+      void (async () => {
+        const go = await dialog({
+          message: `当前条目有 ${count} 处改动未保存，要保存后再打开吗？`,
+          detail: '选择「保存并打开」会先落盘再跳转；选择「取消」留在本页，可手动「放弃改动」。',
+          confirmText: '保存并打开',
+          cancelText: '取消',
+        });
+        if (!go) { ev.detail.cancel?.(); return; }
+        const saved = await saveRef.current();
+        if (saved) ev.detail.run(); else ev.detail.cancel?.();
+      })();
+    };
+    window.addEventListener(NAVIGATE_REQUEST, onNavigate);
+    return () => window.removeEventListener(NAVIGATE_REQUEST, onNavigate);
+  }, [dialog]);
 
   const saveTags = guard(async (tags: string[]) => {
     if (!tagEdit || !current) return;
@@ -530,9 +564,12 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
             draftId={draft?.id}
             dragging={draggingCol}
             onPick={(e) => {
-              patchUi({ entry: e.id });
-              syncEntryHash(e.id);
-              void loadEntry(e.id);
+              if (e.id === draft?.id) return;
+              requestNavigate(() => {
+                patchUi({ entry: e.id });
+                syncEntryHash(e.id);
+                void loadEntry(e.id);
+              });
             }}
             onCopyRef={copyEntryRef}
             onStartDrag={startColDrag}

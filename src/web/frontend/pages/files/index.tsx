@@ -66,6 +66,13 @@ const refText = (u: FileRefRow) => `${u.entryTitle || '（无名）'} / ${u.fiel
 // 面板每页 24 个；CLI 不传 limit，仍是全量。
 const PAGE_SIZE = 24;
 
+/** 深链 `#/files?file=<id>`：debug 的附件定位符直接定位到某一条附件。 */
+function readFocusFile(): string {
+  const m = /[?&]file=([^&]+)/.exec(window.location.hash);
+  if (!m) return '';
+  try { return decodeURIComponent(m[1]); } catch { return ''; }
+}
+
 /**
  * 附件工作台：统一**展示与库存管理**（上传 / 本机路径导入、预览、下载、编辑、还原、删除）。
  *
@@ -78,6 +85,7 @@ export default function FilesView() {
   const [err, setErr] = useState<string | null>(null);
   const [filter, setFilter] = useState(''); // '' 全部 | 'none' 未引用
   const [q, setQ] = useState('');
+  const [focusFile, setFocusFile] = useState(readFocusFile);
   const [dragOver, setDragOver] = useState(false);
   const [page, setPage] = useState(0);
   const [modal, setModal] = useState<ModalState | null>(null);
@@ -87,6 +95,7 @@ export default function FilesView() {
   const load = useCallback(async () => {
     try {
       const params = new URLSearchParams();
+      if (focusFile) params.set('file', focusFile);
       if (filter) params.set('entry', filter);
       if (q) params.set('q', q);
       params.set('limit', String(PAGE_SIZE));
@@ -99,10 +108,36 @@ export default function FilesView() {
       setErr((e as Error).message);
       setData(null);
     }
-  }, [filter, q, page]);
+  }, [filter, q, page, focusFile]);
 
   // 换筛选/搜索时回到第一页，否则会停在一个不存在的页码上
-  useEffect(() => { setPage(0); }, [filter, q]);
+  useEffect(() => { setPage(0); }, [filter, q, focusFile]);
+
+  // 深链变化（比如从条目里的附件定位符再次跳过来）时同步定位目标。
+  useEffect(() => {
+    const on = () => setFocusFile(readFocusFile());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+
+  // 定位到的卡片滚进来并短暂高亮，避免用户在长列表里错过。
+  useEffect(() => {
+    if (!focusFile || !data) return undefined;
+    const el = Array.from(document.querySelectorAll<HTMLElement>('.file-card'))
+      .find((x) => x.dataset.fileId === focusFile);
+    if (!el) return undefined;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('file-card-focus');
+    const timer = setTimeout(() => el.classList.remove('file-card-focus'), 2400);
+    return () => clearTimeout(timer);
+  }, [focusFile, data]);
+
+  /** 离开定位态：清掉 hash 里的 file，回到完整附件列表。 */
+  const clearFocus = () => {
+    if (!focusFile) return;
+    setFocusFile('');
+    window.history.replaceState(null, '', '#/files');
+  };
   // 删到当前页空了：退回最后一页，而不是显示「还没有附件」
   useEffect(() => {
     if (data?.page && page > 0 && data.files.length === 0 && data.page.total > 0) {
@@ -275,6 +310,8 @@ export default function FilesView() {
   }
   if (!data) return <div className="pad muted">加载中…</div>;
 
+  const focusedName = focusFile ? (data.files.find((f) => f.id === focusFile)?.name || '') : '';
+
   return (
     <div
       className={`files-page ${dragOver ? 'drag-over' : ''}`}
@@ -297,7 +334,7 @@ export default function FilesView() {
           style={{ width: 260 }}
           placeholder="搜索名称 / 备注 / 标签 / 引用它的条目"
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => { clearFocus(); setQ(e.target.value); }}
         />
         <button className="btn small" onClick={() => pickerRef.current?.click()}>上传文件</button>
         <MoreMenu label="更多附件操作" items={toolItems} />
@@ -312,20 +349,30 @@ export default function FilesView() {
 
       {/* 附件不按模板分栏：只有「全部 / 未引用」与搜索；要找某条目的附件，直接搜条目名 */}
       <div className="rowgap pad file-filters">
-        <button className={`tab small ${!filter ? 'active' : ''}`} onClick={() => setFilter('')}>
+        <button className={`tab small ${!filter ? 'active' : ''}`} onClick={() => { clearFocus(); setFilter(''); }}>
           全部<span className="count">{data.total}</span>
         </button>
-        <button className={`tab small ${filter === 'none' ? 'active' : ''}`} onClick={() => setFilter('none')}>
+        <button className={`tab small ${filter === 'none' ? 'active' : ''}`} onClick={() => { clearFocus(); setFilter('none'); }}>
           未引用<span className="count">{data.unlinked}</span>
         </button>
       </div>
+
+      {focusFile ? (
+        <div className="rowgap pad file-focus-hint">
+          <span className="tag">已定位</span>
+          <strong className="nowrap">{focusedName || '附件'}</strong>
+          {focusedName ? null : <span className="bad">不存在或已删除</span>}
+          <span className="grow" />
+          <button type="button" className="btn small ghost" onClick={clearFocus}>显示全部附件</button>
+        </div>
+      ) : null}
 
       {dragOver ? <div className="drop-hint">松开鼠标，文件直接导入附件库</div> : null}
 
       {data.files.length ? (
         <div className="file-grid pad">
           {data.files.map((file) => (
-            <div key={file.id} className="file-card">
+            <div key={file.id} className="file-card" data-file-id={file.id}>
               <a className="file-thumb" href={file.url} target="_blank" rel="noreferrer" title="在浏览器中预览">
                 {file.isImage
                   ? <img src={file.url} alt={file.name} loading="lazy" />

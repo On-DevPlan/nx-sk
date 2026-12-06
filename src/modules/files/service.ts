@@ -32,14 +32,16 @@ function assertCategory(cat: unknown) {
  * 列附件。组织方式由**条目**驱动：`entries` 给出「哪些条目在引用附件」，
  * `entry` 参数按条目过滤（`none` = 只列没有任何条目引用的）。
  */
-export async function listFiles({ category, q, entry, limit = 0, offset = 0 }: {
-  category?: string; q?: string; entry?: string; limit?: number; offset?: number;
+export async function listFiles({ category, q, entry, file, limit = 0, offset = 0 }: {
+  category?: string; q?: string; entry?: string; file?: string; limit?: number; offset?: number;
 } = {}) {
   const store = await loadStore();
   const structures = entryStructures(store);
   assertCategory(category);
   const withRefs = store.files.map((rec) => ({ rec, usedBy: fileReferences(store, rec, structures) }));
   let list = withRefs;
+  // 深链定位（debug 的 nx-sk://file/<id>）：只出这一条，避免用户到了附件中心还要翻页找。
+  if (file) list = list.filter((x) => x.rec.id === file);
   if (category) list = list.filter((x) => x.rec.category === category);
   if (entry === 'none' || entry === 'unlinked') {
     list = list.filter((x) => !x.usedBy.length);

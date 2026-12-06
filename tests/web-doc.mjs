@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { freePort } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(ROOT, 'bin', 'nx-sk.mjs');
@@ -57,8 +58,8 @@ const skip = noPlaywright ? 'playwright-core 未安装（pnpm i 后再跑）' : 
 test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜杠转换 / 切回卡片', { skip, timeout: 240_000 }, async () => {
   const { chromium } = await import('playwright-core');
   const home = await mkdtemp(join(tmpdir(), 'nx-sk-doc-web-'));
-  // 端口段 7800–7819：与 web-tree(7860–7889) / web-sop(7900–7969) / web-grill(7970–7999) 不重叠
-  const port = 7800 + Math.floor(Math.random() * 20);
+  // 端口由内核分配：并行跑多个 web 套件时不会互相撞车，也不会撞上残留服务。
+  const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const { child, log } = startServer(port, home);
   let browser;

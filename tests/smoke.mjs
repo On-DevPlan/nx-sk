@@ -7,6 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { freePort } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(ROOT, 'bin', 'nx-sk.mjs');
@@ -125,7 +126,7 @@ step('help 由声明生成且不再有模板命令组', help.out.includes('entry
 // ── 2. HTTP ───────────────────────────────────────────────
 process.stdout.write('\n[2] HTTP\n');
 
-const port = 7900 + Math.floor(Math.random() * 90);
+const port = await freePort();
 const server = spawn(NODE, [BIN, 'serve', '--port', String(port), '--no-open'], {
   env, cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
 });

@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { freePort } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(ROOT, 'bin', 'nx-sk.mjs');
@@ -57,7 +58,7 @@ const skip = noPlaywright ? 'playwright-core 未安装（pnpm i 后再跑）' : 
 test('web SOP：条目 / 字段 / 保存 / 删除', { skip, timeout: 240_000 }, async () => {
   const { chromium } = await import('playwright-core');
   const home = await mkdtemp(join(tmpdir(), 'nx-sk-web-'));
-  const port = 7900 + Math.floor(Math.random() * 70);
+  const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const { child, log } = startServer(port, home);
   let browser;

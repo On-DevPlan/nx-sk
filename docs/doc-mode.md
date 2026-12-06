@@ -9,8 +9,8 @@
 - `entries.view_mode`（v14）：`card`（默认）或 `doc`。
 - 两种模式**共用同一份数据**：`entry_fields` 结构树（`kind / parent / sort`）+
   `field_data` 值。切换模式不改结构、不改值、不迁移数据。
-- 新建条目时在弹窗里选择；条目头「更多」里可随时切换（PATCH `view-mode`）。
-- ZIP 导出/导入的条目形状带 `viewMode`，老包缺省按 `card`。
+- 新建条目读设置 `defaultViewMode`（默认 card）直接建草稿；条目头「更多」里可随时切换（PATCH `view-mode`）。
+- 每种字段的真实场景与 Notion 对照见 [`field-notion-ux.md`](./field-notion-ux.md)。
 
 ## 二、渲染规则（doc）
 

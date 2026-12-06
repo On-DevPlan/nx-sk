@@ -4,7 +4,8 @@
 //   1. **格子（chip）= 内联数据板**：每个引用一格，显示被引用资源的标题 +
 //      **绑定位置的实时值**（字段值 / 条目完整度 / 附件字节——resolve-batch 一次取回，
 //      任何一次 reload 都会刷新）；resolve 不到 = 引用失效 → 显示 locator 原文并标灰。
-//      点格子 = 复制 locator（粘给 agent 即可定位）；× = 移除该引用。
+//      点格子 = **在面板里打开被引用位置**（条目/字段 → 条目页，字段还会聚焦对应块；
+//      附件 → 附件中心）。失效引用退回复制 locator；复制仍可从底部寄存框里拿。
 //      引用只允许**数据位置**（条目/条目-字段/附件）：结构引用在写入点就被拒（#21）。
 //   2. **悬浮预览**：鼠标停在格子上 → 浮层直接预览被引用内容（形态沿用 peek 外壳
 //      的头部三件套：标题 / 副题 / 类型；密文值在 resolve 出口就已打码）。
@@ -22,8 +23,10 @@ import { createPortal } from 'react-dom';
 import { api } from '../../../api/client.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { useStore } from '../../../store.tsx';
-import { copyText } from '../../../util/entryRef.ts';
+import { copyText, ENTRY_VIEW_ID, entryHash } from '../../../util/entryRef.ts';
+import { requestNavigate } from '../../../util/navigateGuard.ts';
 import { controlOf } from '../index.ts';
+import { parseLocator } from '../../../../../shared/locator.ts';
 import type { ControlProps } from '../types.ts';
 
 /** resolve 出口返回的摘要（面板只读这些键）。 */
@@ -34,6 +37,8 @@ interface ResolveInfo {
   title?: string;
   [k: string]: unknown;
 }
+/** 解析结果：false = 明确不存在（坏链）；'error' = 网络/服务失败，不能判死。 */
+type ResolveState = ResolveInfo | false | 'error';
 interface SearchHit {
   locator: string;
   kind: string;
@@ -65,7 +70,7 @@ function valueText(v: unknown): string {
 /**
  * 内联数据板（#21 + #24 验收反馈「内联值要具体内容，不要字段标签」）：
  * 格子主文本 = **被引用位置的实时内容**，不是它的名字/类型。
- *   field → 字段值（空值给「（空）」）；entry → 条目名；file → 文件名；template → 条目模板标题。
+ *   field → 字段值（空值给「（空）」）；entry → 条目名（空标题给「（无标题）」）；file → 文件名。
  * 次文本 = 只有「内容之外还需要一句量词」时才给（条目完整度 / 附件字节 / 条目数）。
  */
 function chipMain(r: ResolveInfo): string {
@@ -77,7 +82,7 @@ function chipMain(r: ResolveInfo): string {
   }
   const title = String(r.title ?? '').trim();
   if (title) return title;
-  return r.kind === 'file' ? String(r.name ?? '') : '';
+  return r.kind === 'file' ? String(r.name ?? '') : r.kind === 'entry' ? '（无标题）' : '';
 }
 
 function chipSub(r: ResolveInfo): string {
@@ -122,13 +127,13 @@ function previewLines(r: ResolveInfo): ReactNode[] {
   return lines;
 }
 
-export function DebugControl({ value, onChange }: ControlProps) {
-  const { toast, boot } = useStore() as any;
+export function DebugControl({ value, onChange, ctx }: ControlProps) {
+  const { toast, boot, patchUi } = useStore() as any;
   const refs = useMemo(() => readRefs(value), [value]);
   const refsKey = refs.join('\n');
   const warnings: string[] = Array.isArray((value as any)?.warnings) ? (value as any).warnings : [];
-  /** locator → resolve 摘要；`false` = 解析失败（引用已失效）。 */
-  const [resolved, setResolved] = useState<Record<string, ResolveInfo | false>>({});
+  /** locator → resolve 摘要；`false` = 明确不存在（坏链），`'error'` = 请求失败（不判死）。 */
+  const [resolved, setResolved] = useState<Record<string, ResolveState>>({});
   // 悬浮预览 = 底部寄存框（#25）：`locator` 决定加载谁，位置固定在视口底部——
   // 不再跟着鼠标飘（块体被网格锁着，飘窗既容易出视口，也放不下「整块」）。
   const [dock, setDock] = useState<{ locator: string } | null>(null);
@@ -136,7 +141,6 @@ export function DebugControl({ value, onChange }: ControlProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickQ, setPickQ] = useState('');
   const [pickHits, setPickHits] = useState<SearchHit[]>([]);
-  const chipRefs = useRef<Record<string, HTMLElement | null>>({});
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   // **内联数据板**（#21 + #23）：一次批量解析全部引用；refs 变、boot 变（保存后的
@@ -147,7 +151,7 @@ export function DebugControl({ value, onChange }: ControlProps) {
     void api<{ items: Array<{ locator: string; ok: boolean; info?: ResolveInfo }> }>(
       '/api/resources/resolve-batch', { method: 'POST', body: { refs } },
     ).then((d) => {
-      const next: Record<string, ResolveInfo | false> = {};
+      const next: Record<string, ResolveState> = {};
       for (const x of d.items) next[x.locator] = x.ok && x.info ? x.info : false;
       for (const r of refs) if (next[r] === undefined) next[r] = false;
       setResolved(next);
@@ -157,14 +161,23 @@ export function DebugControl({ value, onChange }: ControlProps) {
 
   useEffect(() => { refreshAll(); }, [refreshAll, boot]);
 
-  // #23：单查一个引用——悬浮每次都问一遍「现在那是什么值」，不求元素级推送，
-  // 但鼠标一停、格子与浮层必须是实时值。
-  const refreshOne = useCallback(async (loc: string) => {
+  // #23：单查一个引用——悬浮/点击都问一遍「现在那是什么值」，不求元素级推送，
+  // 但鼠标一停、格子与浮层必须是实时值。返回值供点击导航判断存在性。
+  const resolveOne = useCallback(async (loc: string): Promise<ResolveState> => {
     try {
-      const info = await api<ResolveInfo>(`/api/resources/resolve?loc=${encodeURIComponent(loc)}`);
+      // 走 batch 而不是 GET resolve：坏链在 batch 里是 `ok:false`（HTTP 200），
+      // 不会在浏览器控制台留下一条 404 —— 引用失效是正常业务态，不是网络错误。
+      const d = await api<{ items: Array<{ locator: string; ok: boolean; info?: ResolveInfo }> }>(
+        '/api/resources/resolve-batch', { method: 'POST', body: { refs: [loc] } },
+      );
+      const hit = d.items.find((x) => x.locator === loc);
+      const info = hit && hit.ok && hit.info ? hit.info : false;
       setResolved((prev) => ({ ...prev, [loc]: info }));
+      return info;
     } catch {
-      setResolved((prev) => ({ ...prev, [loc]: false }));
+      // 网络/服务失败 ≠ 引用失效：已有结果原样保留，没有结果才标成 'error'。
+      setResolved((prev) => (prev[loc] === undefined ? { ...prev, [loc]: 'error' } : prev));
+      return 'error';
     }
   }, []);
 
@@ -211,7 +224,7 @@ export function DebugControl({ value, onChange }: ControlProps) {
   const openDock = (loc: string) => {
     cancelClose();
     setDock({ locator: loc });
-    void refreshOne(loc);
+    void resolveOne(loc);
   };
 
   const removeRef = (loc: string) => {
@@ -224,6 +237,37 @@ export function DebugControl({ value, onChange }: ControlProps) {
     const ok = await copyText(loc);
     toast(ok ? `已复制定位符：${loc}` : '复制失败：浏览器拒绝了剪贴板访问', ok ? 'ok' : 'bad');
   }, [toast]);
+
+  /** 点定位符 = 在面板里直接打开它指向的数据位置（不再只是复制）。
+   *  点击时**重新 resolve 一次**：失效链、还在加载中的链都不会被导航到空白页。 */
+  const openLoc = async (loc: string) => {
+    const p = parseLocator(loc);
+    if (!p) { await copyLoc(loc); return; }
+    const info = await resolveOne(loc);
+    if (info === false || info === 'error') { await copyLoc(loc); return; }
+    if ((p.kind === 'entry' || p.kind === 'field') && p.entryId) {
+      const entryId = p.entryId;
+      const go = () => {
+        patchUi({ view: ENTRY_VIEW_ID, entry: entryId, focus: p.kind === 'field' ? (p.key || '') : '' });
+        window.location.hash = entryHash(entryId);
+        setDock(null);
+      };
+      // 栏内字段 locator（目标就是本条目）不算离开页面，不需要草稿守卫。
+      if (String(ctx?.entryId || '') === entryId) go();
+      else requestNavigate(go);
+      return;
+    }
+    if (p.kind === 'file' && p.fileId) {
+      const fileId = p.fileId;
+      requestNavigate(() => {
+        patchUi({ view: 'files' });
+        window.location.hash = `#/files?file=${encodeURIComponent(fileId)}`;
+        setDock(null);
+      });
+      return;
+    }
+    await copyLoc(loc);
+  };
 
   const addRef = (loc: string) => {
     if (!loc || refs.includes(loc)) return;
@@ -268,22 +312,39 @@ export function DebugControl({ value, onChange }: ControlProps) {
           {refs.map((loc) => {
             const info = resolved[loc];
             const dead = info === false;
-            const main = info && !dead ? chipMain(info) : loc;
-            const sub = info && !dead ? chipSub(info) : '';
+            const errored = info === 'error';
+            const data = info && typeof info === 'object' ? info : null;
+            const main = data ? chipMain(data) : loc;
+            const sub = data ? chipSub(data) : '';
+            const parts = parseLocator(loc);
+            const openable = !parts?.templateId
+              && (parts?.kind === 'entry' || parts?.kind === 'field' || parts?.kind === 'file');
             return (
               <span
                 key={loc}
-                ref={(el) => { chipRefs.current[loc] = el; }}
-                className={`dbg-chip${dead ? ' dead' : ''}`}
+                className={`dbg-chip${dead ? ' dead' : ''}${errored ? ' error' : ''}`}
                 data-locator={loc}
-                title={dead ? `引用已失效：${loc}` : `${loc}\n（点击复制定位符）`}
                 onMouseEnter={() => openDock(loc)}
                 onMouseLeave={scheduleClose}
-                onClick={() => copyLoc(loc)}
               >
-                <span className="dbg-chip-main nowrap">{main}</span>
-                {sub ? <span className="dbg-chip-sub nowrap">{sub}</span> : null}
-                {dead ? <span className="dbg-chip-sub">已失效</span> : null}
+                {/* 主体是独立按钮：× 不再是 button 里套 button，键盘 Enter/Space 也不会被外层劫持。 */}
+                <button
+                  type="button"
+                  className="dbg-chip-open"
+                  title={dead
+                    ? `引用已失效：${loc}\n（点击退回复制）`
+                    : errored ? `${loc}\n（解析失败，点击复制定位符）`
+                      : openable ? `${loc}\n（点击打开；悬停预览）` : `${loc}\n（模板定位符已退役，点击复制）`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (dead || errored) void copyLoc(loc); else void openLoc(loc);
+                  }}
+                >
+                  <span className="dbg-chip-main nowrap">{main}</span>
+                  {sub ? <span className="dbg-chip-sub nowrap">{sub}</span> : null}
+                  {dead ? <span className="dbg-chip-sub">已失效</span> : null}
+                  {errored ? <span className="dbg-chip-sub">解析失败</span> : null}
+                </button>
                 <button
                   type="button"
                   className="dbg-chip-x"
@@ -298,7 +359,7 @@ export function DebugControl({ value, onChange }: ControlProps) {
       ) : <span className="hint">还没有引用。</span>}
       {warnings.length ? <div className="hint">引用已忽略 {warnings.length} 条：{warnings.slice(0, 3).join('　')}</div> : null}
 
-      <div className="dbg-add-row" title="格子内联显示内容；悬浮底部预览整块；点格子复制定位符">
+      <div className="dbg-add-row" title="格子内联显示内容；悬浮底部预览整块；点格子在面板里打开">
         <button type="button" className="btn small icon-btn" onClick={() => setPickerOpen((v) => !v)} title="引用资源（检索条目/字段/附件）" aria-label="引用资源"><Icon name="search" size="sm" /></button>
       </div>
 
@@ -348,22 +409,39 @@ export function DebugControl({ value, onChange }: ControlProps) {
               <>
                 <span className="tag">{KIND_LABEL[String(dockInfo.kind)] || String(dockInfo.kind)}</span>
                 <strong className="nowrap">{String(dockInfo.title || dock.locator)}</strong>
-                <span className="dbg-dock-loc mono nowrap" title={dock.locator}>{dock.locator}</span>
+                <button
+                  type="button"
+                  className="dbg-dock-loc mono nowrap"
+                  title={`${dock.locator}\n（点击打开）`}
+                  onClick={() => void openLoc(dock.locator)}
+                >{dock.locator}</button>
               </>
             ) : (
               <>
-                <strong className="nowrap">{dockInfo === false ? '引用已失效' : '加载中…'}</strong>
-                <span className="dbg-dock-loc mono nowrap">{dock.locator}</span>
+                <strong className="nowrap">{dockInfo === false ? '引用已失效' : dockInfo === 'error' ? '解析失败' : '加载中…'}</strong>
+                <button
+                  type="button"
+                  className="dbg-dock-loc mono nowrap"
+                  title={`${dock.locator}\n（点击${dockInfo === false ? '复制' : dockInfo === 'error' ? '重试' : '打开'}）`}
+                  onClick={() => (dockInfo === false ? void copyLoc(dock.locator) : void openLoc(dock.locator))}
+                >{dock.locator}</button>
               </>
             )}
             <span className="right rowgap">
-              <button type="button" className="btn small ghost" onClick={() => copyLoc(dock.locator)}>复制定位符</button>
+              {dockInfo === false ? null : dockInfo === 'error' ? (
+                <button type="button" className="btn small ghost" onClick={() => void openLoc(dock.locator)}>重试</button>
+              ) : (
+                <button type="button" className="btn small ghost" onClick={() => void openLoc(dock.locator)}>打开</button>
+              )}
+              <button type="button" className="btn small ghost" onClick={() => void copyLoc(dock.locator)}>复制定位符</button>
               <button type="button" className="btn small ghost" onClick={() => setDock(null)}>关闭</button>
             </span>
           </div>
           <div className="dbg-dock-body">
             {dockInfo === false ? (
               <div className="hint">这个定位符解不到资源（可能已被删除，或引用的条目字段已移除）。</div>
+            ) : dockInfo === 'error' ? (
+              <div className="hint">解析失败（服务未响应或网络中断），不是引用失效；可重试或复制定位符。</div>
             ) : dockInfo ? (
               <DockContent info={dockInfo} />
             ) : <div className="hint">正在取当前值…</div>}
