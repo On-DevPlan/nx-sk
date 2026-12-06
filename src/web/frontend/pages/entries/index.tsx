@@ -241,7 +241,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     if (!id) return;
     const created = await api<{ id: string }>('/api/entries', {
       method: 'POST',
-      body: { from: id, title: `${current?.title || draft?.title || '未命名'} 副本`, 'view-mode': current?.viewMode || 'card' },
+      body: { from: id, title: `${draft?.title || current?.title || '未命名'} 副本`, 'view-mode': current?.viewMode || 'card' },
     });
     toast('已复制结构为新条目');
     patchUi({ view: ENTRY_VIEW_ID, entry: created.id, focus: '' });
