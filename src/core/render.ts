@@ -70,6 +70,8 @@ export interface TemplateLike {
 export interface EntryLike {
   id: string;
   template: string;
+  /** v14：呈现方式（card / doc）；缺省按 card。 */
+  viewMode?: string;
   title: string;
   /** v10：一句话说明；旧夹具/旧草稿可能没有。 */
   desc?: string;
@@ -186,6 +188,8 @@ export function serializeEntry(
   return {
     id: entry.id,
     template: entry.template,
+    // v14：呈现方式（card / doc）；旧对象缺省 card。
+    viewMode: (entry as { viewMode?: string }).viewMode === 'doc' ? 'doc' : 'card',
     title: entry.title,
     // v10：desc 是条目自身的属性（不是字段），面板/CLI/导出都从这一处拿。
     desc: entry.desc || '',

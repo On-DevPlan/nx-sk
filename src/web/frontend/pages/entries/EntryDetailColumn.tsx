@@ -36,6 +36,9 @@ export default function EntryDetailColumn({
   onRemoveBlock,
   onAddPreset,
   boardNotice,
+  viewMode,
+  onSetViewMode,
+  onAddBlockAfter,
   isDefaultEntry,
   onToggleDefault,
   onCommitField,
@@ -73,6 +76,12 @@ export default function EntryDetailColumn({
   onAddPreset: (kind: 'quad' | 'stack') => void;
   /** 正文顶部的提示（如服务端没下发结构树）。 */
   boardNotice?: string;
+  /** v14：呈现方式（card / doc）。 */
+  viewMode: 'card' | 'doc';
+  /** 切换呈现方式（落库，不丢值）。 */
+  onSetViewMode: () => void;
+  /** doc：在某块下方加一个块（key = null 表示文档末尾）。 */
+  onAddBlockAfter: (key: string | null) => void;
   /** #70：当前条目是不是默认条目（决定菜单文案：设为 / 取消默认） */
   isDefaultEntry: boolean;
   /** #70：设为 / 取消默认条目（默认条目与其子条目会置顶到内容区头部） */
@@ -89,7 +98,7 @@ export default function EntryDetailColumn({
       {!draft ? (
         <div className="card"><Empty>左边选一条，或新建一条</Empty></div>
       ) : (
-        <div className="card">
+        <div className={`card${viewMode === 'doc' ? ' entry-doc' : ''}`}>
           {/* 顶栏固定在窗口右上角：长条目模板滚到一半也能看见「保存」——
               否则改完一个字段要翻到表单最底点保存，翻页越多越容易漏保存。 */}
           {/* 任务 #29：面包屑只留窗口顶栏那一条，这里不再重复「条目模板 › 条目」；
@@ -112,6 +121,7 @@ export default function EntryDetailColumn({
                 { key: 'copy', icon: 'copy', label: '复制条目定位', onClick: () => onCopyRef(current || draft) },
                 { key: 'default', label: isDefaultEntry ? '取消默认条目（取消置顶）' : '设为默认条目（置顶）', onClick: onToggleDefault },
                 { key: 'history', icon: 'history', label: '变化历史', onClick: onOpenHistory },
+                { key: 'mode', label: viewMode === 'doc' ? '切换为卡片视图' : '切换为文档视图', onClick: onSetViewMode },
                 { key: 'template', icon: 'save', label: '存为模板', onClick: onSaveAsTemplate },
                 'divider',
                 { key: 'remove', icon: 'x', label: '删除条目', danger: true, onClick: onRemoveEntry },
@@ -195,6 +205,8 @@ export default function EntryDetailColumn({
             fieldDefs={fieldDefs}
             draft={draft.values}
             onPatch={onPatchField}
+            variant={viewMode}
+            onAddAfter={onAddBlockAfter}
             templateTitle={data.template.title}
             entryTitle={current?.title || draft.title}
             templateId={templateId}

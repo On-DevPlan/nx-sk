@@ -113,6 +113,8 @@ interface RawEntry {
   desc?: unknown;
   /** v11：版式与排序（entries.ext 列；store.json 里可能是 JSON 字符串）。 */
   ext?: unknown;
+  /** v14：呈现方式（card / doc）。 */
+  viewMode?: unknown;
   tags?: unknown;
   values?: unknown;
   createdAt?: unknown;
@@ -242,6 +244,8 @@ function normalizeEntry(raw: RawEntry | null | undefined): StoreEntry | null {
     title: String(raw.title || ''),
     // v10：desc 缺省空串（旧 store.json / 旧库都没有这个键）。
     desc: String(raw.desc ?? ''),
+    // v14：呈现方式；老数据 / 手搓对象缺省 card。
+    viewMode: raw.viewMode === 'doc' ? 'doc' : 'card',
     // v11：ext 是 JSON 文档（store.json 里可能是一串 JSON）；坏值当没有。
     ext: parseExt(raw.ext),
     tags: Array.isArray(raw.tags) ? raw.tags.map(String) : [],

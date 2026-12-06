@@ -1,0 +1,139 @@
+// 文档模式（任务 #86 / schema v14）：一个条目 = 一篇文档。
+//
+// 钉的是「文档不是表单」这条产品约束：
+//   · 字段名 / key / 提示不出现，块之间没有常驻边框；
+//   · 左侧把手 hover 才浮出，底部「添加块」能续一块；
+//   · 切回卡片模式后，结构树与值都不丢（同一个 structure + values）。
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const BIN = join(ROOT, 'bin', 'nx-sk.mjs');
+
+function chromePath() {
+  const fromEnv = process.env.NX_SK_CHROME;
+  if (fromEnv) return existsSync(fromEnv) ? fromEnv : null;
+  const cands = process.platform === 'win32'
+    ? ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe']
+    : ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
+  return cands.find((p) => existsSync(p)) || null;
+}
+
+async function havePlaywright() {
+  try { await import('playwright-core'); return true; } catch { return false; }
+}
+
+function startServer(port, home) {
+  const env = { ...process.env, NX_SK_HOME: home, NX_SK_STORE_DB: join(home, 'nxsk.db') };
+  delete env.NX_SK_PASSPHRASE;
+  const child = spawn(process.execPath, [BIN, 'serve', '--port', String(port), '--no-open'], { env, cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  const log = [];
+  child.stdout.on('data', (c) => log.push(String(c)));
+  child.stderr.on('data', (c) => log.push(String(c)));
+  return { child, log };
+}
+
+async function waitUp(base, tries = 160) {
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      const r = await fetch(`${base}/api/templates`);
+      if (r.ok) return await r.json();
+    } catch { /* 还没起来 */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`服务没起来: ${base}`);
+}
+
+const noPlaywright = !(await havePlaywright());
+const noChrome = !chromePath();
+const skip = noPlaywright ? 'playwright-core 未安装（pnpm i 后再跑）' : (noChrome ? '本机没有 Chrome（用 NX_SK_CHROME 指定）' : false);
+
+test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切回卡片', { skip, timeout: 240_000 }, async () => {
+  const { chromium } = await import('playwright-core');
+  const home = await mkdtemp(join(tmpdir(), 'nx-sk-doc-web-'));
+  // 端口段与 web-sop / web-grill / web-tree 不重叠
+  const port = 7880 + Math.floor(Math.random() * 20);
+  const base = `http://127.0.0.1:${port}`;
+  const { child, log } = startServer(port, home);
+  let browser;
+  let page;
+
+  const api = (path, method = 'GET', body) => fetch(`${base}${path}`, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  }).then(async (r) => {
+    const j = await r.json();
+    if (!j.ok) throw new Error(`${method} ${path}: ${j.error}`);
+    return j.data;
+  });
+
+  try {
+    await waitUp(base);
+    const created = await api('/api/entries', 'POST', {
+      template: 'demo', title: '文档模式用例', 'view-mode': 'doc',
+      set: { name: '文档模式用例' },
+    });
+    assert.equal(created.viewMode, 'doc', '创建时应接受 view-mode=doc');
+
+    browser = await chromium.launch({ executablePath: chromePath(), headless: true });
+    page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+
+    await page.goto(`${base}/#/demo?entry=${created.id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
+
+    const info = await page.evaluate(() => {
+      const blk = document.querySelector('.board-doc .blk');
+      const label = blk?.querySelector('.blk-label');
+      const head = blk?.querySelector('.blk-head');
+      return {
+        blocks: document.querySelectorAll('.board-doc .blk').length,
+        labelDisplay: label ? getComputedStyle(label).display : 'none',
+        shadow: blk ? getComputedStyle(blk).boxShadow : '',
+        headOpacity: head ? getComputedStyle(head).opacity : '',
+        addTail: !!document.querySelector('.doc-add-tail'),
+        entryDoc: !!document.querySelector('.entry-doc'),
+      };
+    });
+    assert.ok(info.blocks > 0, '文档模式没有渲染出块');
+    assert.equal(info.labelDisplay, 'none', '文档模式不该显示字段名');
+    assert.equal(info.shadow, 'none', '文档模式的块不该有常驻边框/阴影');
+    assert.equal(info.headOpacity, '0', '把手应默认隐藏，hover 才出现');
+    assert.equal(info.addTail, true, '底部应有「添加块」');
+    assert.equal(info.entryDoc, true, '条目头应进入文档化排版');
+
+    // 续一块：结构里多一行，页面多一块
+    const before = info.blocks;
+    await page.locator('.doc-add-tail').click();
+    await page.waitForTimeout(900);
+    assert.equal(await page.locator('.board-doc .blk').count(), before + 1, '「添加块」没有新增块');
+    const entry = await api(`/api/entries/${created.id}`);
+    assert.ok(entry.structure.some((n) => String(n.key).startsWith('blk_')), '新块没有落进结构树');
+
+    // 切回卡片：同一份结构仍在
+    await page.getByRole('button', { name: '更多条目操作' }).click();
+    await page.getByRole('menuitem', { name: '切换为卡片视图' }).click();
+    await page.waitForTimeout(900);
+    assert.equal(await page.locator('.board-doc').count(), 0, '切回卡片后仍是文档模式');
+    assert.ok(await page.locator('.board-bar').count() > 0, '卡片模式没有出现正文工具条');
+    const after = await api(`/api/entries/${created.id}`);
+    assert.equal(after.viewMode, 'card', 'viewMode 没有落库');
+
+    assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
+  } catch (e) {
+    if (!log.length) throw e;
+    throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);
+  } finally {
+    if (browser) await browser.close();
+    child.kill();
+  }
+});

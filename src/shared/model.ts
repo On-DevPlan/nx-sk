@@ -39,6 +39,9 @@ export interface Template {
   updatedAt: string | null;
 }
 
+/** 条目的呈现方式：card = 卡片/块版式；doc = 整页文档式（v14）。 */
+export type EntryViewMode = 'card' | 'doc';
+
 /** 条目。 */
 export interface Entry {
   id: string;
@@ -49,6 +52,8 @@ export interface Entry {
   desc: string;
   /** v11：版式与排序（entries.ext 列）——这一条怎么显示；null = 用条目模板的默认编排。 */
   ext?: unknown;
+  /** v14：呈现方式（card / doc）。旧条目缺省 = card。 */
+  viewMode?: EntryViewMode;
   tags: string[];
   values: Record<string, unknown>;
   /** folders 表：父条目；根节点为 null。 */
@@ -63,6 +68,8 @@ export interface Entry {
 export interface SerializedEntry {
   id: string;
   template: string;
+  /** v14：条目的呈现方式（card 卡片块 / doc 整页文档）。 */
+  viewMode?: EntryViewMode;
   title: string;
   /** v10：一句话说明（旧数据/未设置时为空串）。 */
   desc?: string;

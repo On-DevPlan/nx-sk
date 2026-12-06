@@ -1856,3 +1856,122 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .panel-col { flex-grow: 0 !important; }
   .ratio-handle { display: none; }
 }
+
+/* ── v14 文档模式（entries.view_mode = doc）───────────────────────────────
+   一个条目 = 一篇文档：正文区是一条 760px 的阅读栏，字段名 / key / 提示 /
+   块边框全部退场；只有 hover 到某一块时，左侧才浮出「+ / 把手 / 菜单」。
+   结构树的拖拽与键盘语义完全复用卡片模式（同一套 engine + /blocks/move）。 */
+.board-doc {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 4px 0 96px;
+}
+.board-doc .board-tree { display: flex; flex-direction: column; gap: 2px; }
+.board-doc .blk,
+.board-doc .panel {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+.board-doc .blk:hover,
+.board-doc .panel:hover,
+.board-doc .panel.nested { box-shadow: none; }
+.board-doc .blk-head,
+.board-doc .panel-head {
+  position: absolute;
+  left: -38px;
+  top: 2px;
+  width: 34px;
+  min-height: 24px;
+  padding: 0;
+  opacity: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 6px;
+  transition: opacity .12s;
+}
+.board-doc .blk:hover > .blk-head,
+.board-doc .panel:hover > .panel-head,
+.board-doc .blk-head:focus-within,
+.board-doc .panel-head:focus-within { opacity: 1; }
+.board-doc .blk-head:hover,
+.board-doc .panel-head:hover { background: var(--hover); }
+.board-doc .doc-head-inner { display: flex; align-items: center; gap: 0; width: 100%; justify-content: center; }
+.board-doc .doc-grip {
+  color: var(--soft-2); font-size: 9px; letter-spacing: -3px; line-height: 1;
+  cursor: grab; user-select: none; padding: 0 1px;
+}
+.board-doc .doc-plus {
+  border: 0; background: none; padding: 0 2px; color: var(--soft-2);
+  font-size: 15px; line-height: 1; cursor: pointer; border-radius: 4px;
+}
+.board-doc .doc-plus:hover { background: var(--hover); color: var(--ink); }
+.board-doc .doc-menu-btn { opacity: 0; }
+.board-doc .blk-head:hover .doc-menu-btn,
+.board-doc .panel-head:hover .doc-menu-btn { opacity: 1; }
+/* 文档里不出现字段名、key、填写提示与各类小标签 */
+.board-doc .blk-label,
+.board-doc .blk-hint,
+.board-doc .blk-key,
+.board-doc .blk-head .tag,
+.board-doc .panel-head .tag { display: none; }
+.board-doc .blk-body {
+  overflow: visible;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.board-doc .panel-body { padding: 0; }
+.board-doc .panel-cols { padding: 0; }
+.board-doc .blk-body input,
+.board-doc .blk-body textarea,
+.board-doc .blk-body select {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 3px 0 !important;
+  border-radius: 0 !important;
+}
+.board-doc .blk-body input:focus,
+.board-doc .blk-body textarea:focus,
+.board-doc .blk-body select:focus {
+  outline: none !important;
+  box-shadow: inset 0 -1px 0 var(--accent) !important;
+}
+.board-doc .blk-body textarea { resize: vertical; }
+.board-doc .doc-section-title {
+  margin: 22px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  color: var(--mid);
+}
+.board-doc .doc-add-tail {
+  align-self: flex-start;
+  margin: 10px 0 0;
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  color: var(--soft-2);
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 6px;
+  opacity: .5;
+  transition: opacity .12s, color .12s;
+}
+.board-doc .doc-add-tail:hover { opacity: 1; color: var(--ink); background: var(--hover); }
+.board-doc .doc-add-plus { font-size: 14px; margin-right: 4px; }
+/* 文档模式的条目头也克制：小字标签退场，标题就是标题 */
+.entry-doc .entry-title-label { display: none; }
+.entry-doc .entry-title-input { font-size: 26px; font-weight: 650; letter-spacing: -.2px; }
+.entry-doc .entry-desc-input {
+  border: 0; background: transparent; padding: 2px 0; color: var(--mid);
+}
+.entry-doc .entry-desc-input:focus { outline: none; box-shadow: inset 0 -1px 0 var(--accent); }
+.entry-doc .entry-hints { display: none; }
+.entry-doc .add-field-bar { opacity: .35; transition: opacity .12s; }
+.entry-doc .add-field-bar:hover { opacity: 1; }
+.entry-doc .card { border: 0; box-shadow: none; }

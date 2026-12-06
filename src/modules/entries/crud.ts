@@ -167,7 +167,7 @@ export async function getEntry(ref: unknown, { mask, template }: { mask?: boolea
   };
 }
 
-export async function addEntry({ template, parent, title, desc, set, data, tags, 'dry-run': dryRun }: {
+export async function addEntry({ template, parent, title, desc, set, data, tags, viewMode, 'view-mode': viewModeKebab, 'dry-run': dryRun }: {
   template?: string;
   parent?: string;
   title?: unknown;
@@ -175,6 +175,8 @@ export async function addEntry({ template, parent, title, desc, set, data, tags,
   set?: unknown;
   data?: unknown;
   tags?: unknown;
+  viewMode?: unknown;
+  'view-mode'?: unknown;
   'dry-run'?: boolean;
 } = {}) {
   const store = await loadStore();
@@ -209,8 +211,10 @@ export async function addEntry({ template, parent, title, desc, set, data, tags,
   const givenTags = Array.isArray(tags) ? tags.map(String).map((x) => x.trim()).filter(Boolean) : [];
   // 模板默认 tag 跟着条目走；条目自己的 --tags 是追加，不覆盖模板语义。
   const finalTags = [...new Set([...(sec.tags || []), ...givenTags])];
+  const mode: 'card' | 'doc' = (viewMode ?? viewModeKebab) === 'doc' ? 'doc' : 'card';
   const entry = {
     id: newId('e'), template: sec.id, title: finalTitle, desc: String(desc ?? '').trim(), tags: finalTags,
+    viewMode: mode,
     parent: parentId, sort: nextSort(store, parentId),
     values, createdAt: nowIso(), updatedAt: nowIso(),
   };
@@ -226,6 +230,7 @@ export async function addEntry({ template, parent, title, desc, set, data, tags,
   if (newFields.length) await upsertEntryFields(entry.id, newFields);
   return {
     status: 'ok', created: true, id: entry.id, title: entry.title, desc: entry.desc, template: sec.id,
+    viewMode: mode,
     parent: parentId,
     completeness: completeness(sec, entry), createdFields: newFields.map((f) => f.key),
   };
@@ -242,10 +247,15 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   const incoming = mergeInputs(patch.set, patch.data);
   const unset: string[] = patch.unset || [];
   const ownRows = entryStructures(store).get(target.id) || null;
+  // v14：呈现方式（card / doc）。只认这两个值，别的一律当没传（避免脏对象写坏列）。
+  const viewModePatch = patch.viewMode ?? patch['view-mode'];
+  const nextViewMode: 'card' | 'doc' | undefined = viewModePatch === 'doc' ? 'doc'
+    : viewModePatch === 'card' ? 'card' : undefined;
 
   const changedKeys = [...Object.keys(incoming), ...unset.map((k) => `-${k}`)];
-  if (!changedKeys.length && patch.title === undefined && patch.tags === undefined && patch.desc === undefined) {
-    throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --tags');
+  if (!changedKeys.length && patch.title === undefined && patch.tags === undefined
+    && patch.desc === undefined && nextViewMode === undefined) {
+    throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --view-mode / --tags');
   }
   // 先把 unset 的字段名解析出来（错别字要在写盘前就报掉）：条目自身行优先，再字典。
   const unsetKeys: string[] = [];
@@ -284,6 +294,7 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
     if (patch.title !== undefined) e.title = String(patch.title);
     // v10：--desc 是清空语义也要能表达：传空串 = 清掉说明。
     if (patch.desc !== undefined) e.desc = String(patch.desc ?? '').trim();
+    if (nextViewMode !== undefined) e.viewMode = nextViewMode;
     if (Array.isArray(patch.tags)) {
       e.tags = [...new Set(patch.tags.map(String).map((x) => x.trim()).filter(Boolean))];
     }
@@ -296,8 +307,9 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   const finalSec = after.templates.find((x) => x.id === finalEntry.template)!;
   return {
     status: 'ok', id: finalEntry.id, title: finalEntry.title, desc: finalEntry.desc, template: finalEntry.template,
+    viewMode: finalEntry.viewMode === 'doc' ? 'doc' : 'card',
     // 报**解析后**的字段 key，而不是用户敲的中文标签——调用方/agent 拿它去对比字典
-    changed: [...Object.keys(values), ...unsetKeys.map((k) => `-${k}`)],
+    changed: [...Object.keys(values), ...unsetKeys.map((k) => `-${k}`), ...(nextViewMode ? ['viewMode'] : [])],
     newFields: newFields.map((f) => f.key),
     completeness: completeness(finalSec, finalEntry, entryStructures(after).get(finalEntry.id)),
   };

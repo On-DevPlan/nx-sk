@@ -174,6 +174,8 @@ export function readStore(db: Conn): LoadedRaw {
     title: String(e.title ?? ''),
     // v10：一句话说明（desc）；旧库刚加列时全是空串。
     desc: String(e.description ?? ''),
+    // v14：呈现方式（card 卡片块 / doc 整页文档）。
+    viewMode: e.view_mode === 'doc' ? 'doc' : 'card',
     // v11：版式与排序（这一条怎么显示）；空串 = 从没用过自己的版式。
     ext: parseJson(e.ext, null),
     tags: (parseJson(e.tags, []) as unknown[]).map(String),
@@ -271,8 +273,8 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
       VALUES (:id, :title, :description, :order, :source, :blank, :titleField, :titleLabel, :tags, :layout, :createdAt, :updatedAt)`;
     const insField = `INSERT INTO template_fields (template_id, key, label, type, fill, hint, sensitive, sort, spec, default_value, kind, parent)
       VALUES (:templateId, :key, :label, :type, :fill, :hint, :sensitive, :sort, :spec, :defaultValue, :kind, :parent)`;
-    const insEntry = `INSERT INTO entries (id, template_id, title, description, ext, tags, created_at, updated_at)
-      VALUES (:id, :templateId, :title, :desc, :ext, :tags, :createdAt, :updatedAt)`;
+    const insEntry = `INSERT INTO entries (id, template_id, title, description, ext, view_mode, tags, created_at, updated_at)
+      VALUES (:id, :templateId, :title, :desc, :ext, :viewMode, :tags, :createdAt, :updatedAt)`;
     const insFolder = `INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (:entryId, :parentId, :sort, :at)`;
     const insSetting = 'INSERT INTO settings (key, value, updated_at) VALUES (:key, :value, :at)';
 
@@ -316,6 +318,8 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
         desc: e.desc || '',
         // v11：ext 是 JSON 文档；null 原样存 'null'（= 没自定义过版式）
         ext: JSON.stringify(e.ext ?? null),
+        // v14：呈现方式；未知值收敛成 card（写入侧已校验，这里兜底脏对象）。
+        viewMode: e.viewMode === 'doc' ? 'doc' : 'card',
         tags: JSON.stringify(e.tags || []),
         createdAt: e.createdAt ?? null, updatedAt: e.updatedAt ?? null,
       });

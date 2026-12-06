@@ -58,6 +58,10 @@ export interface BlockBoardProps {
   onRemoveBlock: (key: string) => void;
   /** 预设：四象限 / 纵向容器。 */
   onAddPreset?: (kind: 'quad' | 'stack') => void;
+  /** v14：card = 卡片块版式；doc = 整页文档式（无标题/无边框，hover 才有把手）。 */
+  variant?: 'card' | 'doc';
+  /** doc：在某块下方加一个新块（key 为 null = 文档末尾）。 */
+  onAddAfter?: (key: string | null) => void;
   /** 顶部提示（如：服务端是旧进程，没有下发结构树）。 */
   notice?: string;
 }
@@ -73,6 +77,7 @@ export default function BlockBoard(props: BlockBoardProps) {
 function BlockBoardInner({
   structure, fieldDefs, draft, onPatch, templateTitle, entryTitle, templateId, entryId, onCommitField,
   fieldActions, onMove, onSetBlock, onRemoveBlock, onAddPreset, notice,
+  variant = 'card', onAddAfter,
 }: BlockBoardProps) {
   const { payload } = useDragState();
   const ctx = useMemo<BoardContext>(
@@ -164,6 +169,7 @@ function BlockBoardInner({
         <BlockShell
           key={node.key}
           node={node}
+          doc={variant === 'doc'}
           accept={(p) => accept(p, node.key)}
           onDropOn={(p, edge) => dropOn(p, node, edge)}
           onDropInto={(p) => onMove(p.key, { to: node.key })}
@@ -171,6 +177,7 @@ function BlockBoardInner({
           onToggle={() => onSetBlock(node.key, { collapsed: !(node.props?.collapsed === true) })}
           onRename={(title) => onSetBlock(node.key, { title })}
           onRemove={() => onRemoveBlock(node.key)}
+          onAddAfter={onAddAfter ? () => onAddAfter(node.key) : undefined}
         >
           {isRow ? (
             <RowColumns
@@ -188,10 +195,12 @@ function BlockBoardInner({
         key={node.key}
         node={node}
         def={def}
+        doc={variant === 'doc'}
         actions={fieldActions}
         accept={(p) => accept(p, node.key)}
         onDropOn={(p, edge) => dropOn(p, node, edge)}
         onKey={(dir) => keyMove(node, dir)}
+        onAddAfter={onAddAfter ? () => onAddAfter(node.key) : undefined}
       >
         {def ? (
           <FieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
@@ -210,27 +219,34 @@ function BlockBoardInner({
   });
 
   return (
-    <div className={`board${payload ? ' is-dragging' : ''}`} {...rootDrop.targetProps}>
-      <div className="board-bar">
-        {notice
-          ? <span className="tag bad" title={notice}>{notice}</span>
-          : <span className="hint">拖块头：上/下缘换序，左右缘并排，拖到容器里归位；Tab 缩进 / Shift+Tab 提升</span>}
-        <span className="right rowgap">
-          {onAddPreset ? (
-            <MoreMenu
-              label="插入容器"
-              title="插入预设结构（容器只是排版，不影响字段值）"
-              items={[
-                { key: 'quad', label: '插入四象限（2×2）', onClick: () => onAddPreset('quad') },
-                { key: 'stack', label: '插入纵向小节', onClick: () => onAddPreset('stack') },
-              ]}
-            />
-          ) : null}
-        </span>
-      </div>
+    <div className={`board${variant === 'doc' ? ' board-doc' : ''}${payload ? ' is-dragging' : ''}`} {...rootDrop.targetProps}>
+      {variant === 'card' ? (
+        <div className="board-bar">
+          {notice
+            ? <span className="tag bad" title={notice}>{notice}</span>
+            : <span className="hint">拖块头：上/下缘换序，左右缘并排，拖到容器里归位；Tab 缩进 / Shift+Tab 提升</span>}
+          <span className="right rowgap">
+            {onAddPreset ? (
+              <MoreMenu
+                label="插入容器"
+                title="插入预设结构（容器只是排版，不影响字段值）"
+                items={[
+                  { key: 'quad', label: '插入四象限（2×2）', onClick: () => onAddPreset('quad') },
+                  { key: 'stack', label: '插入纵向小节', onClick: () => onAddPreset('stack') },
+                ]}
+              />
+            ) : null}
+          </span>
+        </div>
+      ) : null}
       <div className="board-tree">
         {childrenOf(null).map(renderNode)}
         {!structure.length ? <div className="hint pad">还没有字段</div> : null}
+        {variant === 'doc' && onAddAfter ? (
+          <button type="button" className="doc-add-tail" onClick={() => onAddAfter(null)}>
+            <span className="doc-add-plus">+</span> 添加块
+          </button>
+        ) : null}
       </div>
     </div>
   );

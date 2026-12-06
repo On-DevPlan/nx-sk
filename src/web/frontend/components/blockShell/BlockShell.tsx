@@ -40,6 +40,10 @@ export interface BlockShellProps {
   children?: ReactNode;
   /** 行容器里这一列的额外 class（比例由父层给）。 */
   className?: string;
+  /** v14：整页文档式——不显示字段名/key/提示，块之间无边框，把手 hover 才出现。 */
+  doc?: boolean;
+  /** doc：在这一块下方加一个块（null 的语义由调用方定）。 */
+  onAddAfter?: () => void;
 }
 
 // Alt+↑↓ 换序，Alt+←→ 与相邻兄弟并排（Tab / Shift+Tab 另走 indent/outdent）。
@@ -60,6 +64,7 @@ function HeadTags({ def }: { def?: FieldDef }) {
 
 export default function BlockShell({
   node, def, actions, accept, onDropOn, onDropInto, onKey, onToggle, onRename, onRemove, children, className = '',
+  doc = false, onAddAfter,
 }: BlockShellProps) {
   const isContainer = node.kind === 'container';
   const title = node.props?.title || node.label || node.key;
@@ -116,8 +121,8 @@ export default function BlockShell({
         : edge === 'right' ? ' drop-right' : '';
   const rootCls = isContainer
     ? `panel${node.props?.layout === 'row' ? ' panel-row' : ' panel-stack'}${collapsed ? ' collapsed' : ''}`
-      + `${dragging ? ' dragging' : ''}${into.isInnermost ? ' drop-into-group' : ''}${dropCls}${className ? ` ${className}` : ''}`
-    : `blk${dragging ? ' dragging' : ''}${dropCls}${className ? ` ${className}` : ''}`;
+      + `${dragging ? ' dragging' : ''}${into.isInnermost ? ' drop-into-group' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`
+    : `blk${dragging ? ' dragging' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`;
 
   return (
     <div className={rootCls} data-block={node.key} data-kind={node.kind} data-depth={node.depth} {...side.targetProps}>
@@ -134,7 +139,48 @@ export default function BlockShell({
           ? '按住拖动：上/下缘换序，左/右缘并排，拖到别的容器 = 放进去；Tab 缩进，Shift+Tab 提升'
           : '按住拖动：插到块的上/下缘，或拖到块的左右缘并排；Alt+↑↓ 换序，Tab 缩进，Shift+Tab 提升'}
       >
-        {isContainer ? (
+        {doc ? (
+          <div className="doc-head-inner">
+            {onAddAfter ? (
+              <button
+                type="button"
+                className="doc-plus"
+                title="在下方添加块"
+                aria-label="在下方添加块"
+                onClick={(e) => { e.stopPropagation(); onAddAfter(); }}
+              >+</button>
+            ) : null}
+            <span className="doc-grip" aria-hidden>⋮⋮</span>
+            {!isContainer && actions && def ? (
+              <MoreMenu
+                label={`字段操作 ${def.label}`}
+                buttonClass="doc-menu-btn"
+                items={[
+                  { key: 'view', icon: 'eye', label: '查看字段', onClick: () => actions.view(def.key, def) },
+                  { key: 'history', icon: 'history', label: '变化历史…', onClick: () => actions.history(def.key, def) },
+                  { key: 'edit', icon: 'pencil', label: '编辑字段属性…', onClick: () => actions.edit(def.key, def) },
+                  'divider',
+                  {
+                    key: 'remove', icon: 'x', danger: true,
+                    label: def.template === false ? '删除扩展字段' : '从本条目移除',
+                    onClick: () => actions.remove(def.key, def),
+                  },
+                ]}
+              />
+            ) : null}
+            {isContainer && onRemove ? (
+              <MoreMenu
+                label={`容器操作 ${title}`}
+                buttonClass="doc-menu-btn"
+                items={[
+                  { key: 'collapse', icon: 'eye', label: collapsed ? '展开' : '折叠', onClick: () => onToggle?.() },
+                  'divider',
+                  { key: 'remove', icon: 'x', danger: true, label: '删除容器（子块提升一层）', onClick: onRemove },
+                ]}
+              />
+            ) : null}
+          </div>
+        ) : isContainer ? (
           <>
             <button
               type="button"
@@ -205,8 +251,9 @@ export default function BlockShell({
             className={node.props?.layout === 'row' ? 'panel-cols' : 'panel-body'}
             {...(onDropInto ? into.targetProps : {})}
           >
+            {doc && title ? <div className="doc-section-title">{title}</div> : null}
             {children}
-            {onDropInto && node.props?.layout !== 'row'
+            {onDropInto && !doc && node.props?.layout !== 'row'
               ? <div className="panel-empty hint">拖到这里 = 放进这个容器</div>
               : null}
           </div>

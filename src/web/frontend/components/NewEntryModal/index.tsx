@@ -13,6 +13,8 @@ export interface NewEntryForm {
   template: string;
   /** 条目名称（也会写进模板的 titleField，如果有）。 */
   title: string;
+  /** v14：创建后的呈现方式——card 卡片块 / doc 整页文档。 */
+  viewMode: 'card' | 'doc';
 }
 
 export default function NewEntryModal({
@@ -81,6 +83,19 @@ export default function NewEntryModal({
             </div>
           </div>
           <div className="field">
+            <div className="flabel"><span>呈现方式</span><span className="fkey">建完也能切换</span></div>
+            <div className="fctrl">
+              <select
+                value={form.viewMode}
+                onChange={(e) => onChange({ ...form, viewMode: e.target.value === 'doc' ? 'doc' : 'card' })}
+                disabled={busy}
+              >
+                <option value="card">卡片块（字段各自一块，带标题）</option>
+                <option value="doc">整页文档（像一篇文档，无字段名与边框）</option>
+              </select>
+            </div>
+          </div>
+          <div className="field">
             <div className="flabel"><span>{titleLabel}</span><span className="fkey">条目名称</span></div>
             <div className="fctrl">
               <input
@@ -100,6 +115,7 @@ export default function NewEntryModal({
             : selected
               ? <>「<b>{selected.title}</b>」会深拷贝 {selected.fields} 个字段作为初始结构{selected.description ? `；${selected.description}` : ''}。创建后条目独立演化，改模板不会回刷它。</>
               : '选中的条目模板已不在当前列表里，请重新选择。'}
+          {' '}文档模式不显示字段名与边框，适合把一条内容当成连续的一篇来写。
         </div>
       </div>
     </Modal>

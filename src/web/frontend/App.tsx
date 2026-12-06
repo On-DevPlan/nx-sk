@@ -226,7 +226,7 @@ export default function App() {
   // 任务 #49：新建条目统一走一个弹窗——父级只决定目录位置，模板选择在创建时机显式决定。
   // 子条目默认空白，不再继承父条目的模板；根条目也默认空白，需要结构时再选模板。
   const openAddEntry = useCallback((parent: string | null, defaultTemplate = BLANK_TEMPLATE_ID) => {
-    setCreateForm({ parent, template: defaultTemplate, title: '' });
+    setCreateForm({ parent, template: defaultTemplate, title: '', viewMode: 'card' });
   }, []);
 
   const createEntry = useCallback(async () => {
@@ -241,8 +241,8 @@ export default function App() {
         );
       const sec = dump?.template;
       const name = createForm.title.trim();
-      const body: { template?: string; parent?: string; title: string; set?: Record<string, string> } = {
-        template: tid, title: name,
+      const body: { template?: string; parent?: string; title: string; 'view-mode'?: string; set?: Record<string, string> } = {
+        template: tid, title: name, 'view-mode': createForm.viewMode,
       };
       if (createForm.parent) body.parent = createForm.parent;
       if (sec?.titleField) body.set = { [sec.titleField]: name };

@@ -239,6 +239,31 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, { method: 'DELETE' });
     await load(id);
   });
+  /** v14：切换呈现方式（card ⇄ doc）。 */
+  const setViewMode = guard(async () => {
+    const id = entryIdOf();
+    if (!id) return;
+    const next = current?.viewMode === 'doc' ? 'card' : 'doc';
+    await api(`/api/entries/${encodeURIComponent(id)}`, { method: 'PATCH', body: { 'view-mode': next } });
+    await load(id);
+    await reload();
+  });
+  /** v14 doc 模式：在某块下方续一个 markdown 文本块（key = null = 文档末尾）。 */
+  const addBlockAfter = guard(async (key: string | null) => {
+    const id = entryIdOf();
+    if (!id) return;
+    const node = key ? structure.find((n) => n.key === key) : null;
+    const parent = node?.parent ?? null;
+    const siblings = structure.filter((n) => n.parent === parent).sort((a, b) => a.sort - b.sort);
+    const at = key ? siblings.findIndex((n) => n.key === key) : -1;
+    const before = at >= 0 ? siblings[at + 1]?.key : undefined;
+    const blockKey = `blk_${Date.now().toString(36)}`;
+    // 变量 body：同一路径同时挂 block-add / block-move 两个 action，字面量扫描会认错
+    const body = { key: blockKey, type: 'md', label: '文本', parent: parent ?? undefined, before };
+    await api(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
+    await load(id);
+    patchUi({ focus: blockKey });
+  });
   /** 预设结构：四象限（row + 两个 stack + 四块空文本）/ 纵向小节。 */
   const addPreset = guard(async (kind: 'quad' | 'stack') => {
     const id = entryIdOf();
@@ -703,6 +728,9 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
           boardNotice={current && !(current.structure && current.structure.length)
             ? '服务端没有下发结构树：面板连的是旧进程（重启 nx-sk serve 后会恢复容器与编排）'
             : undefined}
+          viewMode={current?.viewMode === 'doc' ? 'doc' : 'card'}
+          onSetViewMode={setViewMode}
+          onAddBlockAfter={addBlockAfter}
           isDefaultEntry={!!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id)}
           onToggleDefault={toggleDefaultEntry}
           onCommitField={commitField}

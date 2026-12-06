@@ -76,6 +76,8 @@ test('template dump：字段字典 + 条目 + 完整度', async () => {
       'completeness', 'createdAt', 'desc', 'detachedFields', 'entryFields', 'excluded', 'id', 'missing',
       // v12：条目自己的结构树（面板按它渲染正文）
       'structure', 'template',
+      // v14：条目呈现方式（card / doc）
+      'viewMode',
       ...(e.tables ? ['tables'] : []), 'tags', 'title', 'updatedAt', 'values',
     ].sort());
     assert.deepEqual(Object.keys(e.values).sort(), fieldKeys, 'values 的键集必须恒等于字段字典');

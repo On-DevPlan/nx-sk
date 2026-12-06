@@ -47,6 +47,7 @@ export const DIRECT_EDGES: MigrationStep[] = [
   { from: 10, to: 11, file: 'v11.sql', title: '条目版式与排序：entries.ext（列）——这一条怎么显示，不是字段；ext 字段类型退役并搬数据', apply: applyV11 },
   { from: 11, to: 12, file: 'v12.sql', title: '条目结构树：entry_fields 加 kind/parent/sort（归属与顺序收敛到行上），group 字段折成容器行', apply: applyV12 },
   { from: 12, to: 13, file: 'v13.sql', title: '模板字典结构树：template_fields 加 kind/parent（sort 改作兄弟序），group 字段折成容器行', apply: applyV13 },
+  { from: 13, to: 14, file: 'v14.sql', title: '条目呈现方式：entries.view_mode（card 卡片块 / doc 整页文档），旧条目默认 card' },
 ];
 
 const keyOf = (from: number, to: number) => `${from}->${to}`;
