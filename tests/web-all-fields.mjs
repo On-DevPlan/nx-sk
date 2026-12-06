@@ -123,6 +123,19 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     // 面板：doc 模式不出现 undefined；切 card 再切回
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
     page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+    // 条件等待：替代「固定睡 900ms 再断言」，慢 CI 下不抖。
+    const waitUntil = async (fn, timeout = 10_000) => {
+      const end = Date.now() + timeout;
+      let last;
+      while (Date.now() < end) {
+        try { if (await fn()) return; } catch (e) { last = e; }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw last || new Error('等待条件超时');
+    };
+    const waitEntry = (eid) => page.waitForFunction(
+      (x) => location.hash.includes(`entry=${x}`), eid, { timeout: 15_000 },
+    );
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} @ ${m.location().url}`); });
@@ -134,7 +147,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     // 面板里改一个字段并保存（UI 侧 update），保存链路与 CLI/API 同源
     await page.locator('[data-block="text"] textarea').fill('ui-hello');
     await page.getByRole('button', { name: '保存', exact: true }).click();
-    await page.waitForTimeout(900);
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).values.text === 'ui-hello');
     assert.equal((await api(`/api/entries/${id}`)).values.text, 'ui-hello', 'UI 改字段没落库');
     const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
     assert.notEqual(accent.toLowerCase(), '#2563eb', '强调色不应还是高饱和亮蓝');
@@ -153,14 +166,15 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await chip.waitFor({ timeout: 15_000 });
     assert.equal(await chip.getAttribute('data-locator'), `nx-sk://entry/${target.id}`);
     await chip.click();
-    await page.waitForTimeout(900);
+    await waitEntry(target.id);
+    await page.waitForFunction((t) => document.querySelector('.entry-title-input')?.value === t, '被引用目标', { timeout: 15_000 });
     assert.ok(page.url().includes(`entry=${target.id}`), `点定位符没有打开目标条目：${page.url()}`);
     assert.equal(await page.locator('.entry-title-input').inputValue(), '被引用目标', '打开的不是被引用条目');
     // 回到全字段条目：字段定位符应打开条目并聚焦对应块
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
     await page.locator(`[data-locator="nx-sk://field/${id}/text"]`).click();
-    await page.waitForTimeout(700);
+    await waitUntil(() => page.evaluate(() => Boolean(document.activeElement?.closest?.('[data-block="text"]'))));
     assert.ok(page.url().includes(`entry=${id}`), `字段定位符打开错了条目：${page.url()}`);
     assert.equal(
       await page.evaluate(() => Boolean(document.activeElement?.closest?.('[data-block="text"]'))),
@@ -173,7 +187,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await dockLoc.waitFor({ timeout: 10_000 });
     assert.equal((await dockLoc.innerText()).trim(), `nx-sk://entry/${target.id}`);
     await dockLoc.click();
-    await page.waitForTimeout(700);
+    await waitEntry(target.id);
     assert.ok(page.url().includes(`entry=${target.id}`), '寄存框 locator 没有打开目标条目');
     // 回到全字段条目继续后面的断言
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
@@ -191,7 +205,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     assert.ok(page.url().includes(`file=${attachment.id}`), `深链刷新后 ?file= 被吞了：${page.url()}`);
     // 已在附件页再点侧栏「附件」：应清掉 ?file，回到完整列表
     await page.locator('.sb-tool').filter({ hasText: '附件' }).first().click();
-    await page.waitForTimeout(500);
+    await waitUntil(() => !page.url().includes('file='));
     assert.equal(page.url().includes('file='), false, '当前附件 tab 没有清掉 ?file 深链');
     await api(`/api/entries/${id}`, 'PATCH', {
       set: { debug: { v: 1, refs: [
@@ -201,7 +215,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
     await page.locator(`[data-locator="nx-sk://file/${attachment.id}"]`).click();
-    await page.waitForTimeout(900);
+    await waitUntil(() => page.url().includes(`file=${attachment.id}`));
     assert.ok(page.url().includes(`file=${attachment.id}`), `附件定位符没进深链：${page.url()}`);
     const focusedCard = page.locator(`.file-card[data-file-id="${attachment.id}"]`);
     assert.equal(await focusedCard.count(), 1, '附件中心没定位到目标附件');
@@ -223,7 +237,8 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
     await page.locator('.dialog').getByRole('button', { name: '保存并打开', exact: true }).click();
-    await page.waitForTimeout(1000);
+    await waitEntry(target.id);
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).values.text === 'dirty-guard');
     assert.ok(page.url().includes(`entry=${target.id}`), '保存后没有打开目标条目');
     assert.equal((await api(`/api/entries/${id}`)).values.text, 'dirty-guard', '守卫没有先保存草稿');
 
