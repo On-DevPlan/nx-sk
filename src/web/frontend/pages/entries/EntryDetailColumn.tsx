@@ -39,6 +39,7 @@ export default function EntryDetailColumn({
   viewMode,
   onSetViewMode,
   onAddBlockAfter,
+  addBlockTypes,
   isDefaultEntry,
   onToggleDefault,
   onCommitField,
@@ -81,7 +82,9 @@ export default function EntryDetailColumn({
   /** 切换呈现方式（落库，不丢值）。 */
   onSetViewMode: () => void;
   /** doc：在某块下方加一个块（key = null 表示文档末尾）。 */
-  onAddBlockAfter: (key: string | null) => void;
+  onAddBlockAfter: (key: string | null, type?: string) => void;
+  /** doc：+ 菜单 / 斜杠指令可选的字段类型。 */
+  addBlockTypes?: Array<{ type: string; label: string }>;
   /** #70：当前条目是不是默认条目（决定菜单文案：设为 / 取消默认） */
   isDefaultEntry: boolean;
   /** #70：设为 / 取消默认条目（默认条目与其子条目会置顶到内容区头部） */
@@ -207,6 +210,7 @@ export default function EntryDetailColumn({
             onPatch={onPatchField}
             variant={viewMode}
             onAddAfter={onAddBlockAfter}
+            addTypes={addBlockTypes}
             templateTitle={data.template.title}
             entryTitle={current?.title || draft.title}
             templateId={templateId}

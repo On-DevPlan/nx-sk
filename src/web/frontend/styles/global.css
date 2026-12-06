@@ -291,7 +291,7 @@ pre.block {
   max-height: 60vh;
   overflow: auto;
 }
-.hint { color: var(--mid); font-size: 11px; }
+.hint { color: var(--mid); font-size: 12px; line-height: 1.5; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
 
 /* ── 布局：flex + wrap，不写死宽度；min-width:0 是关键，否则长内容撑破容器 ── */

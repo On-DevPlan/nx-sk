@@ -111,8 +111,26 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
     assert.equal(info.addTail, true, '底部应有「添加块」');
     assert.equal(info.entryDoc, true, '条目头应进入文档化排版');
 
+    // Enter = 在下方续一个文本块（只对文本类字段生效）
+    const beforeEnter = info.blocks;
+    const field = page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').first();
+    await field.waitFor({ timeout: 10_000 });
+    await field.click();
+    await field.press('Enter');
+    await page.waitForTimeout(900);
+    assert.equal(await page.locator('.board-doc .blk').count(), beforeEnter + 1, 'Enter 没有续出新块');
+
+    // 斜杠指令：空块里输入 / 打开插入菜单（与 + 同一份类型表）
+    const newest = page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').last();
+    await newest.click();
+    await page.keyboard.press('/');
+    await page.locator('.ant-dropdown').first().waitFor({ timeout: 5_000 });
+    assert.ok(await page.locator('.ant-dropdown').first().innerText().then((t) => t.includes('文本')),
+      '斜杠菜单里应有文本块选项');
+    await page.keyboard.press('Escape');
+
     // 续一块：结构里多一行，页面多一块
-    const before = info.blocks;
+    const before = await page.locator('.board-doc .blk').count();
     await page.locator('.doc-add-tail').click();
     await page.waitForTimeout(900);
     assert.equal(await page.locator('.board-doc .blk').count(), before + 1, '「添加块」没有新增块');

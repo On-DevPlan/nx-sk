@@ -11,6 +11,7 @@
 //   · 键盘：Alt+↑↓ 换序，Tab 缩进，Shift+Tab 提升，Alt+←/→ 与兄弟并排；
 //   · 容器头：折叠、改名、删除。
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Dropdown } from 'antd';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { useDraggable, useDroppable, useDragState, type DropEdge } from '../../dnd/engine.tsx';
@@ -43,7 +44,9 @@ export interface BlockShellProps {
   /** v14：整页文档式——不显示字段名/key/提示，块之间无边框，把手 hover 才出现。 */
   doc?: boolean;
   /** doc：在这一块下方加一个块（null 的语义由调用方定）。 */
-  onAddAfter?: () => void;
+  onAddAfter?: (type?: string) => void;
+  /** doc：+ 菜单 / 斜杠指令可选的字段类型。 */
+  addTypes?: Array<{ type: string; label: string }>;
 }
 
 // Alt+↑↓ 换序，Alt+←→ 与相邻兄弟并排（Tab / Shift+Tab 另走 indent/outdent）。
@@ -64,7 +67,7 @@ function HeadTags({ def }: { def?: FieldDef }) {
 
 export default function BlockShell({
   node, def, actions, accept, onDropOn, onDropInto, onKey, onToggle, onRename, onRemove, children, className = '',
-  doc = false, onAddAfter,
+  doc = false, onAddAfter, addTypes,
 }: BlockShellProps) {
   const isContainer = node.kind === 'container';
   const title = node.props?.title || node.label || node.key;
@@ -91,6 +94,7 @@ export default function BlockShell({
 
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(title);
+  const [typeMenu, setTypeMenu] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { setText(title); }, [title]);
   useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
@@ -142,13 +146,24 @@ export default function BlockShell({
         {doc ? (
           <div className="doc-head-inner">
             {onAddAfter ? (
-              <button
-                type="button"
-                className="doc-plus"
-                title="在下方添加块"
-                aria-label="在下方添加块"
-                onClick={(e) => { e.stopPropagation(); onAddAfter(); }}
-              >+</button>
+              <Dropdown
+                open={typeMenu}
+                onOpenChange={setTypeMenu}
+                trigger={['click']}
+                placement="bottomLeft"
+                menu={{
+                  items: (addTypes?.length ? addTypes : [{ type: 'md', label: '文本' }]).map((t) => ({ key: t.type, label: t.label })),
+                  onClick: ({ key }) => { setTypeMenu(false); onAddAfter(String(key)); },
+                }}
+              >
+                <button
+                  type="button"
+                  className="doc-plus"
+                  title="在下方添加块（输入 / 也能打开）"
+                  aria-label="在下方添加块"
+                  onClick={(e) => e.stopPropagation()}
+                >+</button>
+              </Dropdown>
             ) : null}
             <span className="doc-grip" aria-hidden>⋮⋮</span>
             {!isContainer && actions && def ? (
@@ -259,7 +274,19 @@ export default function BlockShell({
           </div>
         )
       ) : (
-        <div className="blk-body">{children}</div>
+        <div
+        className="blk-body"
+        onKeyDownCapture={(e) => {
+          // 斜杠指令：空块里输入 / = 打开「插入块」菜单（与左侧 + 同一份类型表）
+          if (!doc || e.key !== '/' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+          if ((e.nativeEvent as unknown as { isComposing?: boolean }).isComposing) return;
+          const t = e.target as HTMLInputElement | HTMLTextAreaElement | null;
+          if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
+          if (t.value) return;
+          e.preventDefault();
+          setTypeMenu(true);
+        }}
+      >{children}</div>
       )}
     </div>
   );

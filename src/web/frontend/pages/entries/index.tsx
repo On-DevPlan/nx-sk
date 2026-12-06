@@ -170,6 +170,11 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
       if (el) {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         el.classList.add('blk-focus');
+        // doc 模式续块后直接把光标放进新块；卡片模式只高亮，不抢当前输入焦点。
+        const input = el.querySelector<HTMLElement>('input, textarea, select');
+        if (input && !el.querySelector('input:focus, textarea:focus, select:focus')) {
+          input.focus({ preventScroll: true });
+        }
         setTimeout(() => el.classList.remove('blk-focus'), 1600);
       }
       patchUi({ focus: '' });
@@ -215,6 +220,10 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
   const groupOptions = useMemo(() => structure
     .filter((n) => n.kind === 'container')
     .map((n) => ({ id: n.key, title: n.props?.title || n.label || n.key })), [structure]);
+  /** doc 模式 + 菜单 / 斜杠指令的类型清单（source 是内置袋，不重复加）。 */
+  const addTypes = useMemo(() => (boot?.fieldTypes || [])
+    .filter((t) => t !== 'source')
+    .map((t) => ({ type: String(t), label: boot?.fieldTypeLabels?.[t] || String(t) })), [boot]);
 
   // —— 结构树操作：全部走服务端同一入口，写完重读这一条（树以服务端为准）——
   const entryIdOf = () => current?.id || draft?.id || '';
@@ -249,7 +258,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     await reload();
   });
   /** v14 doc 模式：在某块下方续一个 markdown 文本块（key = null = 文档末尾）。 */
-  const addBlockAfter = guard(async (key: string | null) => {
+  const addBlockAfter = guard(async (key: string | null, type = 'md') => {
     const id = entryIdOf();
     if (!id) return;
     const node = key ? structure.find((n) => n.key === key) : null;
@@ -258,8 +267,9 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     const at = key ? siblings.findIndex((n) => n.key === key) : -1;
     const before = at >= 0 ? siblings[at + 1]?.key : undefined;
     const blockKey = `blk_${Date.now().toString(36)}`;
+    const label = type === 'md' ? '文本' : (boot?.fieldTypeLabels?.[type as keyof typeof boot.fieldTypeLabels] || type);
     // 变量 body：同一路径同时挂 block-add / block-move 两个 action，字面量扫描会认错
-    const body = { key: blockKey, type: 'md', label: '文本', parent: parent ?? undefined, before };
+    const body = { key: blockKey, type, label, parent: parent ?? undefined, before };
     await api(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
     await load(id);
     patchUi({ focus: blockKey });
@@ -731,6 +741,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
           viewMode={current?.viewMode === 'doc' ? 'doc' : 'card'}
           onSetViewMode={setViewMode}
           onAddBlockAfter={addBlockAfter}
+          addBlockTypes={addTypes}
           isDefaultEntry={!!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id)}
           onToggleDefault={toggleDefaultEntry}
           onCommitField={commitField}

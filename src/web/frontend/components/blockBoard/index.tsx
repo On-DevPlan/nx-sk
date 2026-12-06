@@ -7,7 +7,7 @@
 //
 // v12 起「顺序」与「归属」只有一份：条目自己的结构树。所以一次拖拽就是一次 API 调用，
 // 没有「本地先摆好、稍后再存」的第二条链——服务端返回的树就是唯一真相。
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { DragProvider, useDragState, useDroppable, type DropEdge } from '../../dnd/engine.tsx';
@@ -61,7 +61,9 @@ export interface BlockBoardProps {
   /** v14：card = 卡片块版式；doc = 整页文档式（无标题/无边框，hover 才有把手）。 */
   variant?: 'card' | 'doc';
   /** doc：在某块下方加一个新块（key 为 null = 文档末尾）。 */
-  onAddAfter?: (key: string | null) => void;
+  onAddAfter?: (key: string | null, type?: string) => void;
+  /** doc：可插入的字段类型（+ 菜单与斜杠指令共用）。 */
+  addTypes?: Array<{ type: string; label: string }>;
   /** 顶部提示（如：服务端是旧进程，没有下发结构树）。 */
   notice?: string;
 }
@@ -77,7 +79,7 @@ export default function BlockBoard(props: BlockBoardProps) {
 function BlockBoardInner({
   structure, fieldDefs, draft, onPatch, templateTitle, entryTitle, templateId, entryId, onCommitField,
   fieldActions, onMove, onSetBlock, onRemoveBlock, onAddPreset, notice,
-  variant = 'card', onAddAfter,
+  variant = 'card', onAddAfter, addTypes,
 }: BlockBoardProps) {
   const { payload } = useDragState();
   const ctx = useMemo<BoardContext>(
@@ -177,7 +179,8 @@ function BlockBoardInner({
           onToggle={() => onSetBlock(node.key, { collapsed: !(node.props?.collapsed === true) })}
           onRename={(title) => onSetBlock(node.key, { title })}
           onRemove={() => onRemoveBlock(node.key)}
-          onAddAfter={onAddAfter ? () => onAddAfter(node.key) : undefined}
+          onAddAfter={onAddAfter ? (type) => onAddAfter(node.key, type) : undefined}
+          addTypes={addTypes}
         >
           {isRow ? (
             <RowColumns
@@ -200,7 +203,8 @@ function BlockBoardInner({
         accept={(p) => accept(p, node.key)}
         onDropOn={(p, edge) => dropOn(p, node, edge)}
         onKey={(dir) => keyMove(node, dir)}
-        onAddAfter={onAddAfter ? () => onAddAfter(node.key) : undefined}
+        onAddAfter={onAddAfter ? (type) => onAddAfter(node.key, type) : undefined}
+        addTypes={addTypes}
       >
         {def ? (
           <FieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
@@ -218,8 +222,23 @@ function BlockBoardInner({
     onDrop: (p) => onMove(p.key, { to: null }),
   });
 
+  /** doc：正文里按 Enter = 在下方续一个新文本块（Shift+Enter 保留软换行）。
+   *  只对纯文本类字段生效；表格/清单控件里的 Enter 是它们自己的语义。 */
+  const onDocKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.nativeEvent as KeyboardEvent).isComposing) return;
+    const t = e.target as HTMLElement | null;
+    if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
+    const holder = t.closest('[data-block]');
+    const key = holder?.getAttribute('data-block') || '';
+    const def = key ? defByKey.get(key) : null;
+    if (!def || !['text', 'textarea', 'md'].includes(String(def.type))) return;
+    e.preventDefault();
+    onAddAfter?.(key, 'md');
+  };
+
   return (
-    <div className={`board${variant === 'doc' ? ' board-doc' : ''}${payload ? ' is-dragging' : ''}`} {...rootDrop.targetProps}>
+    <div className={`board${variant === 'doc' ? ' board-doc' : ''}${payload ? ' is-dragging' : ''}`} {...rootDrop.targetProps} onKeyDownCapture={variant === 'doc' ? onDocKeyDown : undefined}>
       {variant === 'card' ? (
         <div className="board-bar">
           {notice
@@ -243,7 +262,8 @@ function BlockBoardInner({
         {childrenOf(null).map(renderNode)}
         {!structure.length ? <div className="hint pad">还没有字段</div> : null}
         {variant === 'doc' && onAddAfter ? (
-          <button type="button" className="doc-add-tail" onClick={() => onAddAfter(null)}>
+          <button type="button" className="doc-add-tail" onClick={() => onAddAfter(null)}
+          >
             <span className="doc-add-plus">+</span> 添加块
           </button>
         ) : null}
