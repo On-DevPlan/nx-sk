@@ -484,6 +484,9 @@ export function cloneEntryStructure(db: Conn, fromId: string, toId: string): boo
     const rows = conn.all('SELECT * FROM entry_fields WHERE entry_id = :id ORDER BY position, key', { id: fromId }) as Row[];
     conn.run('DELETE FROM entry_fields WHERE entry_id = :id', { id: toId });
     rows.forEach((r, index) => {
+      // 已脱离（meta.detached）的行不复制：它在源条目里是「已移除」，克隆不应复活。
+      const meta = parseJson(r.meta, {}) as Record<string, unknown>;
+      if (meta && meta.detached) return;
       const key = String(r.key);
       conn.run(
         `INSERT INTO entry_fields (id, entry_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
