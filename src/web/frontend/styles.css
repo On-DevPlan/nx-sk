@@ -1999,4 +1999,5 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .entry-doc .entry-hints,
 .entry-doc .add-field-bar { display: none; }
 .entry-doc .card,
-.card.entry-doc { border: 0; box-shadow: none; background: transparent; }
+.card.entry-doc,
+.cols > .col > .card.entry-doc { border: 0; box-shadow: none; background: transparent; border-radius: 0; }
