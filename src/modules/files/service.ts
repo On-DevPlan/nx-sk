@@ -294,7 +294,7 @@ export function renderFileGet(d: Awaited<ReturnType<typeof getFile>>) {
     `链接:   ${d.url}`,
   ];
   if (d.usedBy?.length) lines.push(`被引用: ${d.usedBy.map(refLabel).join('、')}`);
-  else lines.push('被引用: （没有条目引用；在条目模板的 file 字段里选本附件，或在 md 正文里写 ![说明](本附件id) 即建立链接）');
+  else lines.push('被引用: （没有条目引用；在条目的 file 字段里选本附件，或在 md 正文里写 ![说明](本附件id) 即建立链接）');
   if (d.sourceDisplay) lines.push(`原始:   ${d.sourceDisplay}（${d.mode === 'move' ? '移动导入' : '复制导入'}）`);
   if (d.tags.length) lines.push(`标签:   ${d.tags.join('、')}`);
   if (d.note) lines.push(`备注:   ${d.note}`);

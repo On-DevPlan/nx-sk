@@ -86,7 +86,7 @@ export function FieldInfoModal({ entryId, def, value, entryTitle, onClose }: Fie
           <pre className="block fldinfo-value">{valueText(value)}</pre>
         </div>
         <div className="hint">
-          只改<b>这一条条目</b>的显示名与描述；改整份字典请到条目模板管理。
+          只改<b>这一条条目</b>的显示名与描述；要改整条条目的字段结构，请用「添加字段 / 删除字段」。
         </div>
       </div>
     </Modal>

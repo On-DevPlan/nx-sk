@@ -112,13 +112,13 @@ export default {
       id: 'entry.add-field',
       cli: ['entry', 'add-field'],
       http: ['POST', '/api/entries/:ref/fields'],
-      summary: '在条目内添加扩展字段（指定类型/分组；写时复制，不动条目模板字典）；--value 顺手给初值',
+      summary: '在条目内添加扩展字段（指定类型/容器）；写时复制，只影响这一条条目；--value 顺手给初值',
       args: [{ name: 'ref', required: false }],
       flags: {
         key: { type: 'string', required: true, hint: '字段 key（英文字母开头）' },
         label: { type: 'string', hint: '中文名（缺省同 key）' },
         type: { type: 'string', default: 'text', hint: '字段类型（nx-sk entry fields 可看清单）' },
-        group: { type: 'string', hint: '放进哪个分组（条目模板分组 id；缺省首个分组）' },
+        group: { type: 'string', hint: '放进哪个容器（容器 key；缺省根）' },
         value: { type: 'string', hint: '初值（可留空；凭据样键落盘即密文）' },
         'dry-run': { type: 'boolean' },
       },
@@ -283,11 +283,11 @@ export default {
       id: 'entry.remove-field',
       cli: ['entry', 'remove-field'],
       http: ['DELETE', '/api/entries/:ref/fields/:key'],
-      summary: '从单条条目移除字段：条目模板字段=脱离（值保留，--restore 找回，不影响条目模板字典与其他条目）；扩展字段=硬删（值一并删，不可恢复）；内置「原始资料」不给删',
+      summary: '从单条条目移除字段：结构字段=脱离（值保留，--restore 找回，不影响其他条目）；扩展字段=硬删（值一并删，不可恢复）；内置「原始资料」不给删',
       args: ['ref'],
       flags: {
         key: { type: 'string', required: true, hint: '字段 key（或中文标签）' },
-        restore: { type: 'boolean', hint: '把已脱离的条目模板字段恢复到本条目（值原样回来）' },
+        restore: { type: 'boolean', hint: '把已脱离的结构字段恢复到本条目（值原样回来）' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
@@ -302,7 +302,7 @@ export default {
       summary: '看一个表格字段的现值：表头、数据、计算列与统计行（合计/平均/计数）。只读，公式现算',
       args: [{ name: 'ref', required: false }],
       flags: {
-        field: { type: 'string', hint: '表格字段（key 或中文标签）；条目模板里只有一个表格时可不填' },
+        field: { type: 'string', hint: '表格字段（key 或中文标签）；条目里只有一个表格时可不填' },
         mask: { type: 'boolean', hint: '密文列打码显示' },
       },
       run: (ctx: { ref?: string; field?: string; mask?: boolean } = {}) => service.getTable(ctx.ref, ctx),
@@ -487,7 +487,7 @@ export default {
       id: 'source.ensure',
       cli: ['source', 'ensure'],
       http: ['POST', '/api/sources/ensure'],
-      summary: '给所有缺「原始资料」字段的条目模板补上——每个条目模板都该有乱入的地方',
+      summary: '给所有缺「原始资料」字段的条目补上——每个条目都该有乱入的地方',
       flags: {
         'dry-run': { type: 'boolean' },
       },

@@ -479,7 +479,7 @@ export default function AppSidebar({
           type="button"
           className="btn small ghost sb-new-btn"
           onClick={() => onAddEntry(null)}
-          title="在根目录新建条目（模板可在弹窗里选择）"
+          title="在根目录新建条目（可从现有条目复制结构）"
         >
           ＋ 新建条目
         </button>

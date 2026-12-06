@@ -11,7 +11,7 @@ export default {
       id: 'file.list',
       cli: ['file', 'list'],
       http: ['GET', '/api/files'],
-      summary: '列附件（可按条目模板/关键字过滤）；返回「哪些条目模板在引用附件」与存储目录。组织方式由条目模板驱动，无预定义分类',
+      summary: '列附件（可按条目/关键字过滤）；返回「哪些条目在引用附件」与存储目录。组织方式由条目结构驱动，无预定义分类',
       flags: {
         entry: { type: 'string', hint: '只看某条目引用的附件（none = 只列没有任何条目引用的）' },
         category: { type: 'string', enum: ['resume', 'avatar', 'transcript', 'certificate', 'document', 'other'], hint: '按磁盘分类过滤（内部属性，一般不用）' },
@@ -26,7 +26,7 @@ export default {
       id: 'file.get',
       cli: ['file', 'get'],
       http: ['GET', '/api/files/:ref'],
-      summary: '读单个附件的台账：物理路径、链接、被哪些条目模板/条目/字段引用、原始位置、标签、备注',
+      summary: '读单个附件的台账：物理路径、链接、被哪些条目/字段引用、原始位置、标签、备注',
       args: ['ref'],
       run: (ctx: { ref?: string } = {}) => service.getFile(ctx.ref),
       render: (d: Parameters<typeof service.renderFileGet>[0]) => service.renderFileGet(d),
