@@ -42,8 +42,11 @@
  * `sort` 改作兄弟序；type='group' 的组字段折成 kind='container' 的容器行（group 不再是字段类型）。
  * v14（2026-12-06，任务 #86）：条目呈现方式——entries.view_mode（card 卡片块 / doc 整页文档）。
  * 旧条目默认 card，行为零变化；doc 模式的编辑器与创建入口在这一版接入。
+ * v15（2026-12-06）：**删除条目模板概念**——非空白模板转成结构相同的条目（值全空），
+ * DROP templates / template_fields、entries.template_id、entry_fields.template_field_id；
+ * 新建条目改为「空白」或「从现有条目复制结构」。
  */
-export const CURRENT_SCHEMA_VERSION = 14;
+export const CURRENT_SCHEMA_VERSION = 15;
 
 /**
  * 运行时最低 Node 版本。

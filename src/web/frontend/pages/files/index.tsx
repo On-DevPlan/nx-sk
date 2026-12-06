@@ -10,8 +10,6 @@ import type { Attachment } from '../../../../shared/model.ts';
 
 /** 反向引用的一条（`describeFile` 的 usedBy）。 */
 interface FileRefRow {
-  templateId: string;
-  templateTitle?: string;
   entryId: string;
   entryTitle?: string;
   fieldKey: string;
@@ -29,8 +27,8 @@ type FileRow = Attachment & {
   downloadUrl: string;
 };
 
-/** `/api/files` 的条目模板筛选片。 */
-interface FilesTemplateRow {
+/** `/api/files` 的条目筛选片。 */
+interface FilesEntryRow {
   id: string;
   title?: string;
   count: number;
@@ -44,7 +42,7 @@ interface FilesData {
   unlinked: number;
   root: string;
   rootRaw: string;
-  templates: FilesTemplateRow[];
+  entries: FilesEntryRow[];
   page: { limit: number; offset: number; count: number; total: number; hasMore: boolean };
   files: FileRow[];
 }
@@ -71,7 +69,7 @@ const PAGE_SIZE = 24;
 /**
  * 附件工作台：统一**展示与库存管理**（上传 / 本机路径导入、预览、下载、编辑、还原、删除）。
  *
- * 附件始终挂在条目上；这里只是所有原件的总览与库存管理，不按条目模板分栏。
+ * 附件始终挂在条目上；这里只是所有原件的总览与库存管理，不按条目分栏。
  * 真正的「上传并挂到某条条目」发生在本条目的 `file` 字段里。
  */
 export default function FilesView() {
@@ -89,7 +87,7 @@ export default function FilesView() {
   const load = useCallback(async () => {
     try {
       const params = new URLSearchParams();
-      if (filter) params.set('template', filter);
+      if (filter) params.set('entry', filter);
       if (q) params.set('q', q);
       params.set('limit', String(PAGE_SIZE));
       params.set('offset', String(page * PAGE_SIZE));

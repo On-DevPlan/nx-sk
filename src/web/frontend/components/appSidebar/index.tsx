@@ -12,13 +12,13 @@ import type { ComponentType, DragEvent as ReactDragEvent, Key, ReactNode } from 
 import { Dropdown, Tree, Input, Tooltip } from 'antd';
 import type { MenuProps, TreeProps } from 'antd';
 import {
-  AppstoreOutlined, ExportOutlined, FileTextOutlined, FolderOpenOutlined,
-  ImportOutlined, PaperClipOutlined, ProfileOutlined, SearchOutlined, SettingOutlined,
+  FileTextOutlined, FolderOpenOutlined,
+  PaperClipOutlined, ProfileOutlined, SearchOutlined, SettingOutlined,
 } from '@ant-design/icons';
 import { Copyable } from '../ui/index.tsx';
 import { useStore } from '../../store.tsx';
 import { api } from '../../api/client.ts';
-import { copyText, entryRefText } from '../../util/entryRef.ts';
+import { copyText, entryHash, entryRefText } from '../../util/entryRef.ts';
 import type { Boot } from '../../../../shared/model.ts';
 import type { TreeNode } from '../../../../shared/tree.ts';
 
@@ -35,7 +35,7 @@ export interface NavViewItem {
 
 export interface SidebarNav {
   tools: NavViewItem[];
-  all: Array<{ id: string; title: string; kind: 'template' | 'view'; [k: string]: unknown }>;
+  all: Array<{ id: string; title: string; kind: 'view'; [k: string]: unknown }>;
 }
 
 interface ResourceHit {
@@ -43,20 +43,16 @@ interface ResourceHit {
   kind: string;
   title: string;
   subtitle: string;
-  templateId?: string;
   entryId?: string;
   key?: string;
 }
 
-/** 条目节点 key：条目模板只用于路由（`#/<条目模板>?entry=<id>`），不参与层级。 */
-export const entryKey = (templateId: string, entryId: string) => `e:${templateId}:${entryId}`;
+/** 条目节点 key：v15 起树只有条目 id。 */
+export const entryKey = (entryId: string) => entryId;
 
 const TOOL_ICONS: Record<string, ComponentType<{ className?: string }>> = {
-  templates: AppstoreOutlined,
   files: PaperClipOutlined,
-  export: ExportOutlined,
   settings: SettingOutlined,
-  'export-import': ImportOutlined,
 };
 
 const SB_W_KEY = 'nx-sk-sidebar-w';
@@ -84,8 +80,6 @@ function loadExpanded(): Key[] {
   }
 }
 
-const entryHash = (templateId: string, entryId: string) =>
-  `#/${encodeURIComponent(templateId)}?entry=${encodeURIComponent(entryId)}`;
 const fullUrl = (hash: string) => `${window.location.origin}${window.location.pathname}${hash}`;
 
 function withCtx(items: MenuProps['items'], row: ReactNode) {
@@ -104,7 +98,7 @@ interface AppSidebarProps {
   entryId: string;
   tree: TreeNode[];
   onGo: (id: string) => void;
-  onOpenEntry: (templateId: string, entryId: string, focus?: string) => void;
+  onOpenEntry: (entryId: string, focus?: string) => void;
   /** 在某个条目下新建子条目；parent=null 表示根。模板在创建弹窗里显式选择。 */
   onAddEntry: (parent: string | null) => void;
   /** 拖动条目：parent 为目标父级；before/after 是插到某个兄弟前/后（二选一）。 */
@@ -165,7 +159,7 @@ export default function AppSidebar({
     if (!tree.length) return;
     setExpanded((prev) => {
       if (prev.length) return prev;
-      return tree.filter((n) => n.hasChildren).map((n) => entryKey(n.template || '', n.id));
+      return tree.filter((n) => n.hasChildren).map((n) => entryKey(n.id));
     });
   }, [tree]);
 
@@ -194,7 +188,7 @@ export default function AppSidebar({
 
   const hitGroups = useMemo(() => {
     const isOwn = (r: ResourceHit) => r.kind === 'field'
-      && !!entryId && r.templateId === currentId && (!r.entryId || r.entryId === entryId);
+      && !!entryId && (!r.entryId || r.entryId === entryId);
     const ownFields: ResourceHit[] = [];
     const globalFields: ResourceHit[] = [];
     const entryHits: ResourceHit[] = [];
@@ -207,22 +201,14 @@ export default function AppSidebar({
 
   const openHit = useCallback((r: ResourceHit) => {
     if (r.kind === 'field') {
-      onOpenEntry(r.templateId || '', r.entryId || entryId || '', r.key);
+      onOpenEntry(r.entryId || entryId || '', r.key);
     } else if (r.kind === 'entry') {
-      onOpenEntry(r.templateId || '', r.entryId || '');
-    } else if (r.kind === 'template') {
-      onGo(r.templateId || '');
+      onOpenEntry(r.entryId || '');
     }
   }, [onGo, onOpenEntry, entryId]);
 
-  // 节点 key 解析：e:<条目模板>:<entry>
-  const parseKey = useCallback((key: string): { template: string; id: string } | null => {
-    if (!key.startsWith('e:')) return null;
-    const rest = key.slice(2);
-    const cut = rest.indexOf(':');
-    if (cut < 0) return null;
-    return { template: rest.slice(0, cut), id: rest.slice(cut + 1) };
-  }, []);
+  // 节点 key 就是条目 id。
+  const parseKey = useCallback((key: string): { id: string } | null => (key ? { id: key } : null), []);
 
   /** 目标是不是自己的后代：拖拽落点必须排除，否则后端成环检查会拒绝。 */
   const isDescendant = useCallback((id: string, ancestor: string): boolean => {
@@ -260,14 +246,14 @@ export default function AppSidebar({
     return 'inside';
   }, []);
 
-  const searchRow = useCallback((target: EventTarget | null): { row: HTMLElement; node: HTMLElement; id: string; template: string } | null => {
+  const searchRow = useCallback((target: EventTarget | null): { row: HTMLElement; node: HTMLElement; id: string } | null => {
     const el = target as HTMLElement | null;
     // dragstart 的 target 是整个 .ant-tree-treenode（行是它的后代），dragover/drop 的 target 才常是 .sb-row
     const row = (el?.closest?.('.sb-row') || el?.querySelector?.('.sb-row')) as HTMLElement | null;
     const node = row?.closest?.('.ant-tree-treenode') as HTMLElement | null;
     if (!row || !node) return null;
     const id = row.dataset.entryId || '';
-    return id ? { row, node, id, template: row.dataset.templateId || '' } : null;
+    return id ? { row, node, id } : null;
   }, []);
 
   const handleDragStartCapture = useCallback((e: ReactDragEvent<HTMLDivElement>) => {
@@ -305,7 +291,7 @@ export default function AppSidebar({
     e.preventDefault();
     e.stopPropagation();
     if (zone === 'inside') {
-      const key = entryKey(hit.template, hit.id);
+      const key = entryKey(hit.id);
       setExpanded((prev) => (prev.includes(key) ? prev : [...prev, key]));
       void onMoveEntry(from, hit.id).catch((err) => toast((err as Error)?.message || String(err), 'bad'));
       return;
@@ -333,13 +319,13 @@ export default function AppSidebar({
   }, [defaultEntryId, reload, toast]);
 
   const nodeMenu = useCallback((n: TreeNode): MenuProps['items'] => [
-    { key: 'open', label: '打开条目', onClick: () => onOpenEntry(n.template || '', n.id) },
-    { key: 'tab', label: '新标签页打开', onClick: () => window.open(entryHash(n.template || '', n.id), '_blank') },
+    { key: 'open', label: '打开条目', onClick: () => onOpenEntry(n.id) },
+    { key: 'tab', label: '新标签页打开', onClick: () => window.open(entryHash(n.id), '_blank') },
     {
       key: 'copy',
       label: '复制条目链接',
       onClick: async () => {
-        await copyText(fullUrl(entryHash(n.template || '', n.id)));
+        await copyText(fullUrl(entryHash(n.id)));
         toast(`已复制条目链接：${n.title}`);
       },
     },
@@ -364,7 +350,7 @@ export default function AppSidebar({
     ...(n.hasChildren ? [{
       key: 'toggle',
       label: '展开 / 折叠',
-      onClick: () => toggleExpand(entryKey(n.template || '', n.id)),
+      onClick: () => toggleExpand(entryKey(n.id)),
     }] : []),
     { type: 'divider' as const },
     {
@@ -387,7 +373,7 @@ export default function AppSidebar({
 
     const matches = (n: TreeNode) => {
       if (!needle) return true;
-      return [n.title, n.templateTitle, ...(n.tags || [])].some((x) => String(x || '').toLowerCase().includes(needle));
+      return [n.title, ...(n.tags || [])].some((x) => String(x || '').toLowerCase().includes(needle));
     };
     // 搜索：命中节点 + 祖先保留；整支没命中就剪掉
     const keep = new Set<string>();
@@ -410,8 +396,7 @@ export default function AppSidebar({
           <span
             className="sb-row"
             data-entry-id={n.id}
-            data-template-id={n.template || ''}
-            title={`${n.title}${n.templateTitle ? ` · ${n.templateTitle}` : ''}`}
+            title={n.title}
           >
             {n.hasChildren
               ? <FolderOpenOutlined className="sb-icon" />
@@ -428,7 +413,7 @@ export default function AppSidebar({
           </span>
         );
         return {
-          key: entryKey(n.template || '', n.id),
+          key: entryKey(n.id),
           isLeaf: visibleKids.length === 0,
           children: visibleKids.length ? visibleKids : undefined,
           title: withCtx(nodeMenu(n), label),
@@ -456,7 +441,7 @@ export default function AppSidebar({
   }, [nav.tools, needle]);
 
   const selectedKeys = useMemo(() => {
-    if (entryId) return [entryKey(currentId, entryId)];
+    if (entryId) return [entryKey(entryId)];
     return [];
   }, [entryId, currentId]);
 
@@ -464,7 +449,7 @@ export default function AppSidebar({
     const parsed = parseKey(String(info.node.key));
     if (!parsed) return;
     // 再点已选节点也要重新打开（antd 会清空 keys，这里不受影响）
-    onOpenEntry(parsed.template, parsed.id);
+    onOpenEntry(parsed.id);
     void keys;
   }, [onOpenEntry, parseKey]);
 
@@ -573,7 +558,7 @@ export default function AppSidebar({
 }
 
 const toolIcon = (id: string) => {
-  const Icon = TOOL_ICONS[id] || AppstoreOutlined;
+  const Icon = TOOL_ICONS[id] || ProfileOutlined;
   return <Icon className="sb-icon" />;
 };
 

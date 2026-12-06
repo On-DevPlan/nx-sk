@@ -44,14 +44,11 @@ export interface FileRecord {
 /** 附件模块用到的 store 片段（完整 Store 形状在 core/store.ts）。 */
 export interface StoreLike {
   files: FileRecord[];
-  templates?: Array<{ id: string; title?: string; fields?: Array<{ key: string; label?: string; type: string }> }>;
-  entries?: Array<{ id: string; template: string; title?: string; values?: Record<string, unknown> }>;
+  entries?: Array<{ id: string; title?: string; values?: Record<string, unknown> }>;
 }
 
-/** 反向引用的一条：哪个条目模板的哪个条目的哪个字段用了它。 */
+/** 反向引用的一条：哪个条目的哪个字段用了它。 */
 export interface FileReference {
-  templateId: string;
-  templateTitle?: string;
   entryId: string;
   entryTitle?: string;
   fieldKey: string;
@@ -270,54 +267,37 @@ export function fileReferences(
   });
 
   const out: FileReference[] = [];
-  for (const sec of store.templates || []) {
-    // 一次条目模板只扫一遍条目，别在字段循环里反复全表扫
-    const entries = (store.entries || []).filter((e) => e.template === sec.id);
-    if (!entries.length) continue;
-
-    for (const e of entries) {
-      const defs = (structures?.get(e.id)?.map((r) => r.spec as { key: string; label?: string; type: string })
-        ?? (sec.fields || [])) as Array<{ key: string; label?: string; type: string }>;
-      const refFields = defs.filter(mayReferenceFiles);
-      if (!refFields.length) continue;
-      const push = (f: { key: string; label?: string }) => out.push({
-        templateId: sec.id, templateTitle: sec.title,
-        entryId: e.id, entryTitle: e.title,
-        fieldKey: f.key, fieldLabel: f.label,
-      });
-      // 引用口径由各类型的 `refs` 决定：附件中心的「谁引用了它」**不**把资料袋正文里
-      // 内嵌的图算进来（既有行为，P2 不改）；导出打包才算（见 transfer.referencedFileIds）。
-      for (const f of refFields) {
-        const ids = behaviorOf(f.type).refs(f, e.values?.[f.key]);
-        if (ids.length && hits(ids)) push(f);
-      }
+  for (const e of store.entries || []) {
+    const defs = (structures?.get(e.id)?.map((r) => r.spec as { key: string; label?: string; type: string }) ?? []) as Array<{ key: string; label?: string; type: string }>;
+    const refFields = defs.filter(mayReferenceFiles);
+    if (!refFields.length) continue;
+    const push = (f: { key: string; label?: string }) => out.push({
+      entryId: e.id, entryTitle: e.title,
+      fieldKey: f.key, fieldLabel: f.label,
+    });
+    // 引用口径由各类型的 `refs` 决定：附件中心的「谁引用了它」**不**把资料袋正文里
+    // 内嵌的图算进来（既有行为，P2 不改）；导出打包才算（见 transfer.referencedFileIds）。
+    for (const f of refFields) {
+      const ids = behaviorOf(f.type).refs(f, e.values?.[f.key]);
+      if (ids.length && hits(ids)) push(f);
     }
   }
   return out;
 }
 
 /**
- * 附件中心的分组素材：哪些条目模板**可能**引用附件。
- * 中心据此按条目模板筛选 / 分组 —— 组织方式**完全由条目模板驱动，不预定义任何分类或槽位**。
- * 带 `file` / `md` 字段的条目模板都算数：md 字段正文里贴的图也是正式引用；
- * `source` 袋也算——袋里的原始文件是溯源的锚点，同样要能按条目模板筛出来。
- * v3：字典没有但条目自身行有的（扩展 file 键），该条目模板同样算数。
+ * 附件中心的分组素材：哪些**条目**可能引用附件。
+ * 带 `file` / `md` 字段的条目都算数：md 字段正文里贴的图也是正式引用；
+ * `source` 袋也算——袋里的原始文件是溯源的锚点，同样要能筛出来。
  */
-export function collectFileTemplates(
+export function collectFileEntries(
   store: StoreLike,
   structures?: Map<string, { key: string; spec: Record<string, unknown> }[]>,
 ): Array<{ id: string; title?: string }> {
   const out: Array<{ id: string; title?: string }> = [];
-  for (const s of store.templates || []) {
-    let hit = (s.fields || []).some(mayReferenceFiles);
-    if (!hit && structures) {
-      for (const e of store.entries || []) {
-        if (e.template !== s.id) continue;
-        const rows = structures.get(e.id);
-        if (rows?.some((r) => mayReferenceFiles(r.spec as { type: string }))) { hit = true; break; }
-      }
-    }
-    if (hit) out.push({ id: s.id, title: s.title });
+  for (const e of store.entries || []) {
+    const rows = structures?.get(e.id);
+    if (rows?.some((r) => mayReferenceFiles(r.spec as { type: string }))) out.push({ id: e.id, title: e.title });
   }
   return out;
 }

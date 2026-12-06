@@ -13,7 +13,7 @@ export default {
       http: ['GET', '/api/files'],
       summary: '列附件（可按条目模板/关键字过滤）；返回「哪些条目模板在引用附件」与存储目录。组织方式由条目模板驱动，无预定义分类',
       flags: {
-        template: { type: 'string', hint: '只看某条目模板引用的附件（none = 只列没有任何条目引用的）' },
+        entry: { type: 'string', hint: '只看某条目引用的附件（none = 只列没有任何条目引用的）' },
         category: { type: 'string', enum: ['resume', 'avatar', 'transcript', 'certificate', 'document', 'other'], hint: '按磁盘分类过滤（内部属性，一般不用）' },
         q: { type: 'string', hint: '关键字（名称 / 备注 / 标签 / 引用它的条目）' },
         limit: { type: 'number', hint: '每页数量（缺省 0 = 全部；面板用 24 避免一次渲染全部图片）' },

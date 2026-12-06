@@ -11,7 +11,7 @@
 // 导出 API 与 Store 对象形状保持不变（这是全后端的磁盘纪律边界，见各模块文件头注释）。
 import { dbFile } from './paths.ts';
 import { openAndBootstrap } from './db/bootstrap.ts';
-import { readStore, writeStore, upsertEntryFieldRows, propagateTemplateFields, setEntryFieldDetached, deleteEntryFieldRow, updateEntryFieldDef, setEntryGroupKeys } from './db/repo.ts';
+import { readStore, writeStore, upsertEntryFieldRows, setEntryFieldDetached, deleteEntryFieldRow, updateEntryFieldDef, setEntryGroupKeys, cloneEntryStructure } from './db/repo.ts';
 import { writeEntryTree } from './db/entry-tree.ts';
 import { pruneAllHistory, readEntryHistory, readFieldHistory, restoreFieldVersion } from './db/history.ts';
 import { setDefaultDb, tx } from './db/tx.ts';
@@ -20,10 +20,10 @@ import type { Conn } from './db/driver.ts';
 import type { FieldDef } from '../shared/fields/types.ts';
 import type { TreeRow } from '../shared/structureTree.ts';
 
-// P6：条目模板/条目/设置的形状下沉到 shared，面板与后端共用同一份声明。
-export type { StoreEntry, StoreTemplate, StoreSettings, TemplateGroup } from './store-shape.ts';
+// P6：条目/设置的形状下沉到 shared，面板与后端共用同一份声明。
+export type { StoreEntry, StoreSettings } from './store-shape.ts';
 export type { Store, EntryFieldView } from './store-shape.ts';
-export { STORE_VERSION, defaultSettings, normalize, isDetachedField } from './store-shape.ts';
+export { STORE_VERSION, defaultSettings, normalize, isDetachedField, isExtensionField } from './store-shape.ts';
 
 // —— 进程级连接 ——
 let db: Conn | null = null;
@@ -205,12 +205,12 @@ export async function writeEntryStructure(entryId: string, tree: TreeRow[]): Pro
 }
 
 /**
- * sync 第二阶段：把条目模板字典传播到存量条目的结构行（只增不改）。
- * 返回 {entries, fieldsAdded, defaultsFilled}（entries = 真的补了东西的条目数）。
+ * v15：从现有条目复制结构（只复制 entry_fields，不复制值）。新建条目时替代模板。
+ * 返回 false = 源或目标条目不存在。
  */
-export async function syncEntryStructures(templateId: string): Promise<{ entries: number; fieldsAdded: number; defaultsFilled: number }> {
+export async function cloneStructure(fromEntryId: string, toEntryId: string): Promise<boolean> {
   const conn = ensureDb();
-  return tx((db) => propagateTemplateFields(db, templateId), { db: conn });
+  return cloneEntryStructure(conn, fromEntryId, toEntryId);
 }
 
 // —— 任务 #27：字段值历史（面板 / CLI 共用同一条读路径）——

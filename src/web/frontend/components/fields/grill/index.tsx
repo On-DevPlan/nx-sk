@@ -44,11 +44,8 @@ export function GrillControl({ def, value, onChange, ctx }: ControlProps) {
     return commitField(key, next);
   };
 
-  const templateId = typeof ctx?.templateId === 'string' ? ctx.templateId : '';
   const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
-  const newTabHref = templateId && entryId
-    ? `#/${encodeURIComponent(templateId)}?entry=${encodeURIComponent(entryId)}`
-    : undefined;
+  const newTabHref = entryId ? `#/entries?entry=${encodeURIComponent(entryId)}` : undefined;
   const p = grillProgress(doc);
   const acked = doc.ack.status === 'acknowledged';
   const empty = !doc.questions.length && !doc.title && !doc.intro && !doc.prompt;
@@ -70,7 +67,6 @@ export function GrillControl({ def, value, onChange, ctx }: ControlProps) {
       {open ? (
         <GrillPanel
           label={def.label || doc.title || '对齐确认'}
-          templateTitle={typeof ctx?.templateTitle === 'string' ? ctx.templateTitle : undefined}
           entryTitle={typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined}
           doc={doc}
           onDoc={emit}

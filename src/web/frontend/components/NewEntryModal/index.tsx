@@ -1,17 +1,15 @@
-// 新建条目的统一入口：模板选择 + 名称 + 父级上下文。
+// 新建条目的统一入口：名称 + 父级上下文 + 可选「从现有条目复制结构」。
 //
-// 0.43 之后模板只用于创建时初始化字段结构；新建子条目默认空白，
-// 不应该因为父条目用了某个模板就自动继承。这个弹窗把选择显式摆出来。
+// v15 起没有条目模板：新条目可以空白，也可以复制某个现有条目的结构（不复制值）。
 import { Modal } from '../ui/index.tsx';
-import type { BootTemplate } from '../../../../shared/model.ts';
-import { BLANK_TEMPLATE_ID } from '../../../../shared/tree.ts';
+import type { TreeNode } from '../../../../shared/tree.ts';
 
 export interface NewEntryForm {
-  /** null = 根目录；否则是父条目 id。父级只决定目录位置，不决定模板。 */
+  /** null = 根目录；否则是父条目 id。 */
   parent: string | null;
-  /** 模板 id；`__blank__` = 空白条目。 */
-  template: string;
-  /** 条目名称（也会写进模板的 titleField，如果有）。 */
+  /** 从哪个条目复制结构；空串 = 空白条目。 */
+  from: string;
+  /** 条目名称。 */
   title: string;
   /** v14：创建后的呈现方式——card 卡片块 / doc 整页文档。 */
   viewMode: 'card' | 'doc';
@@ -20,7 +18,7 @@ export interface NewEntryForm {
 export default function NewEntryModal({
   form,
   parentTitle,
-  templates,
+  entries,
   busy,
   onChange,
   onClose,
@@ -28,7 +26,7 @@ export default function NewEntryModal({
 }: {
   form: NewEntryForm | null;
   parentTitle?: string;
-  templates: BootTemplate[];
+  entries: TreeNode[];
   busy: boolean;
   onChange: (next: NewEntryForm) => void;
   onClose: () => void;
@@ -36,14 +34,8 @@ export default function NewEntryModal({
 }) {
   if (!form) return null;
 
-  const sorted = [...templates].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.title.localeCompare(b.title));
-  const blank = sorted.find((t) => t.blank || t.id === BLANK_TEMPLATE_ID);
-  const choices = sorted.filter((t) => !t.blank && t.id !== BLANK_TEMPLATE_ID);
-  const selected = form.template === BLANK_TEMPLATE_ID ? blank : sorted.find((t) => t.id === form.template);
-  const isBlank = form.template === BLANK_TEMPLATE_ID;
-  const titleLabel = isBlank ? '名称' : (selected?.titleLabel || '名称');
-  const titlePlaceholder = selected?.titleLabel ? `例如 ${selected.titleLabel}` : '例如 我的条目';
   const trimmed = form.title.trim();
+  const selected = form.from ? entries.find((e) => e.id === form.from) : null;
 
   return (
     <Modal
@@ -61,23 +53,21 @@ export default function NewEntryModal({
       <div className="stack">
         <div className="hint">
           {parentTitle
-            ? <>建在「<b>{parentTitle}</b>」下：父条目只决定目录位置，子条目默认空白。</>
-            : '建在根目录。默认空白条目；需要字段结构时，在下面选一个条目模板。'}
+            ? <>建在「<b>{parentTitle}</b>」下：父条目只决定目录位置。</>
+            : '建在根目录。默认空白；需要现成结构时，从下面选一条现有条目复制。'}
         </div>
         <div className="grid">
           <div className="field">
-            <div className="flabel"><span>条目模板</span><span className="fkey">只初始化字段</span></div>
+            <div className="flabel"><span>从现有条目复制结构</span><span className="fkey">只复制结构，不复制值</span></div>
             <div className="fctrl">
               <select
-                value={form.template}
-                onChange={(e) => onChange({ ...form, template: e.target.value })}
+                value={form.from}
+                onChange={(e) => onChange({ ...form, from: e.target.value })}
                 disabled={busy}
               >
-                <option value={BLANK_TEMPLATE_ID}>空白条目（不初始化字段）</option>
-                {choices.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}（{t.fields} 字段 · {t.id}）
-                  </option>
+                <option value="">空白条目（不复制结构）</option>
+                {entries.map((e) => (
+                  <option key={e.id} value={e.id}>{e.title || '（无标题）'}（{e.id}）</option>
                 ))}
               </select>
             </div>
@@ -96,13 +86,13 @@ export default function NewEntryModal({
             </div>
           </div>
           <div className="field">
-            <div className="flabel"><span>{titleLabel}</span><span className="fkey">条目名称</span></div>
+            <div className="flabel"><span>名称</span><span className="fkey">条目名称</span></div>
             <div className="fctrl">
               <input
                 value={form.title}
                 onChange={(e) => onChange({ ...form, title: e.target.value })}
                 onKeyDown={(e) => { if (e.key === 'Enter') onSubmit(); }}
-                placeholder={titlePlaceholder}
+                placeholder="例如 我的条目"
                 autoFocus
                 disabled={busy}
               />
@@ -110,11 +100,9 @@ export default function NewEntryModal({
           </div>
         </div>
         <div className="hint">
-          {isBlank
-            ? '空白条目不会带入任何字段，建完可以在条目里按需添加。'
-            : selected
-              ? <>「<b>{selected.title}</b>」会深拷贝 {selected.fields} 个字段作为初始结构{selected.description ? `；${selected.description}` : ''}。创建后条目独立演化，改模板不会回刷它。</>
-              : '选中的条目模板已不在当前列表里，请重新选择。'}
+          {selected
+            ? <>将复制「<b>{selected.title}</b>」的全部结构行（字段/容器与顺序），值保持空白。</>
+            : '空白条目只带一个内置「原始资料」袋，建完可以在条目里按需添加字段。'}
           {' '}文档模式不显示字段名与边框，适合把一条内容当成连续的一篇来写。
         </div>
       </div>

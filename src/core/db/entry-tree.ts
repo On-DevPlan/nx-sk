@@ -6,8 +6,7 @@
 import { nowIso } from '../ids.ts';
 import { getRev, setRev } from './repo.ts';
 import { tx } from './tx.ts';
-import { entryFieldId, fieldTargetKey } from './identity.ts';
-import { BLANK_TEMPLATE_ID } from '../../shared/tree.ts';
+import { entryFieldId } from './identity.ts';
 import type { Conn, Row } from './driver.ts';
 import type { TreeRow } from '../../shared/structureTree.ts';
 
@@ -26,9 +25,8 @@ import type { TreeRow } from '../../shared/structureTree.ts';
  */
 export function writeEntryTree(db: Conn, entryId: string, tree: TreeRow[]): boolean {
   return tx((conn) => {
-    const entry = conn.get('SELECT template_id FROM entries WHERE id = :id', { id: entryId });
+    const entry = conn.get('SELECT id FROM entries WHERE id = :id', { id: entryId });
     if (!entry) return false;
-    const templateId = String(entry.template_id || BLANK_TEMPLATE_ID);
     const existing = conn.all('SELECT id, key, kind, spec, label, meta FROM entry_fields WHERE entry_id = :id ORDER BY position', { id: entryId }) as Row[];
     const byKey = new Map(existing.map((r) => [String(r.key), r]));
     const wanted = new Set(tree.map((r) => r.key));
@@ -68,22 +66,17 @@ export function writeEntryTree(db: Conn, entryId: string, tree: TreeRow[]): bool
         }
         return;
       }
-      // 3. 新行：key 在模板字典里 → 带出身标记，否则是扩展字段。
-      const templateFieldId = row.templateFieldId !== undefined && row.templateFieldId !== null
-        ? row.templateFieldId
-        : (conn.get('SELECT 1 AS x FROM template_fields WHERE template_id = :s AND key = :k', { s: templateId, k: row.key })
-          ? fieldTargetKey(templateId, row.key)
-          : null);
+      // 3. 新行：v15 起没有「出身模板」，新补的行一律按扩展字段登记。
       const spec = kind === 'container'
         ? JSON.stringify(row.props || {})
         : JSON.stringify(row.spec || { key: row.key, label, type });
       conn.run(
-        `INSERT INTO entry_fields (id, entry_id, template_field_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
-         VALUES (:id, :entryId, :templateFieldId, :key, :label, :type, :hint, :spec, :fill, :position, :meta, :kind, :parent, :sort)`,
+        `INSERT INTO entry_fields (id, entry_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
+         VALUES (:id, :entryId, :key, :label, :type, :hint, :spec, :fill, :position, :meta, :kind, :parent, :sort)`,
         {
-          id: entryFieldId(entryId, row.key), entryId, templateFieldId, key: row.key, label, type,
-          hint: row.hint || '', spec, fill: row.fill ?? null, position: index, meta: metaText,
-          kind, parent: row.parent, sort: row.sort,
+          id: entryFieldId(entryId, row.key), entryId, key: row.key, label, type,
+          hint: row.hint || '', spec, fill: row.fill ?? null, position: index,
+          meta: metaText, kind, parent: row.parent, sort: row.sort,
         },
       );
     });

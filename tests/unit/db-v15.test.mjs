@@ -1,0 +1,158 @@
+// schema v15：删除「条目模板」概念。
+//
+// 建一个 v14 库（两个模板 + 一条已有条目 + 值 + section 指针 + 模板相关设置），
+// 升级到 v15 后断言：
+//   · 非空白模板逐个变成条目：结构行一致、值全空；空白模板跳过；
+//   · 已有条目的值与结构行原样不动；
+//   · templates / template_fields / entries.template_id / entry_fields.template_field_id 消失；
+//   · 模板相关设置键与 section 指针被清掉。
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+async function freshHome(prefix) {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  process.env.NX_SK_HOME = dir;
+  process.env.NX_SK_STORE = join(dir, 'store.json');
+  process.env.NX_SK_STORE_DB = join(dir, 'nxsk.db');
+  return dir;
+}
+
+const { openRaw } = await import('../../src/core/db/driver.ts');
+const { migrate, setMeta } = await import('../../src/core/db/migrator.ts');
+
+const SPEC = (o) => JSON.stringify(o);
+const AT = '2026-12-01T00:00:00.000Z';
+
+async function makeV14Db() {
+  const dir = await freshHome('nx-sk-v15-');
+  const dbPath = join(dir, 'nxsk.db');
+  const db = openRaw(dbPath);
+  migrate(db, { to: 14 });
+  setMeta(db, 'store_kind', 'sqlite');
+  setMeta(db, 'schema_version', '14');
+  setMeta(db, 'rev', '3');
+  setMeta(db, 'imported_from_json_at', AT);
+  setMeta(db, 'created_by', 'nx-sk/test-v14');
+
+  // 模板：t1（结构树：容器 g + 叶子 a/b/source）。v7 迁移已建好内置 __blank__。
+  db.run(
+    'INSERT INTO templates (id, title, description, "order", source, blank, title_field, title_label, tags, layout, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+    ['t1', '模板一', '说明一', 10, 'demo', 0, null, '名称', '["alpha"]', 'null', AT, AT],
+  );
+  const tf = [
+    ['g', '基本', 'container', SPEC({ layout: 'stack', title: '基本' }), null, 0],
+    ['a', 'A', 'text', SPEC({ key: 'a', label: 'A', type: 'text' }), null, 1],
+    ['b', 'B', 'text', SPEC({ key: 'b', label: 'B', type: 'text' }), 'g', 2],
+    ['source', '原始资料', 'source', SPEC({ key: 'source', label: '原始资料', type: 'source' }), null, 3],
+  ];
+  for (const [key, label, type, spec, parent, sort] of tf) {
+    db.run(
+      'INSERT INTO template_fields (template_id, key, label, type, fill, hint, sensitive, sort, spec, kind, parent) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      ['t1', key, label, type, 'normal', '', 0, sort, spec, type === 'container' ? 'container' : 'field', parent],
+    );
+  }
+
+  // 已有条目 e_old：一行结构 + 一个值，升级后必须原样保留。
+  db.run(
+    'INSERT INTO entries (id, template_id, title, description, ext, tags, view_mode, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    ['e_old', 't1', '老条目', '老说明', 'null', '[]', 'doc', AT, AT],
+  );
+  db.run('INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (?,?,?,?)', ['e_old', null, 0, AT]);
+  db.run(
+    'INSERT INTO entry_fields (id, entry_id, template_field_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ['ef_old', 'e_old', 't1:a', 'a', 'A', 'text', '', SPEC({ key: 'a', label: 'A', type: 'text' }), null, 0, '{}', 'field', null, 0],
+  );
+  db.run(
+    'INSERT INTO field_data (id, entry_field_id, value, created_at, updated_at) VALUES (?,?,?,?,?)',
+    ['d_old', 'ef_old', JSON.stringify('保留值'), AT, AT],
+  );
+
+  // 设置里的模板键 + 一条无关键。
+  db.run('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?)', ['defaultTemplate', '"t1"', AT]);
+  db.run('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?)', ['navGroups', '[{"title":"x"}]', AT]);
+  db.run('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?)', ['autoSaveFields', 'true', AT]);
+
+  // 指向模板的 section 指针（应被物理删除）。
+  db.run(
+    'INSERT INTO attachments (id, kind, name, target_kind, target_key, created_at, updated_at) VALUES (?,?,?,?,?,?,?)',
+    ['att_section_x', 'section', 't1', 'section', 't1', AT, AT],
+  );
+  db.close();
+  return { dbPath };
+}
+
+function columnsOf(dbPath, table) {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((r) => r.name);
+  db.close();
+  return cols;
+}
+
+test('v15：非空白模板转成条目（结构一致、值全空），已有条目不动', async () => {
+  const { dbPath } = await makeV14Db();
+  const { loadStore, entryStructures } = await import('../../src/core/store.ts');
+  const store = await loadStore();
+
+  // 模板表概念消失。
+  const probe = new DatabaseSync(dbPath, { readOnly: true });
+  const tables = probe.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
+  probe.close();
+  assert.equal(tables.includes('templates'), false, 'templates 表应删除');
+  assert.equal(tables.includes('template_fields'), false, 'template_fields 表应删除');
+  assert.equal(columnsOf(dbPath, 'entries').includes('template_id'), false, 'entries.template_id 应删除');
+  assert.equal(columnsOf(dbPath, 'entry_fields').includes('template_field_id'), false, 'entry_fields.template_field_id 应删除');
+
+  // 模板一 → 一个条目。
+  const converted = store.entries.find((e) => e.title === '模板一');
+  assert.ok(converted, '非空白模板应转成条目');
+  assert.equal(converted.id, 'e_tpl_t1');
+  assert.equal(converted.desc, '说明一');
+  assert.deepEqual(converted.tags, ['alpha']);
+  assert.equal(converted.viewMode, 'card');
+  assert.deepEqual(converted.values, {}, '转换出的条目不应有任何值');
+
+  const rows = entryStructures(store).get(converted.id) || [];
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  assert.deepEqual([...byKey.keys()].sort(), ['a', 'b', 'g', 'source']);
+  assert.equal(byKey.get('g').kind, 'container');
+  assert.equal(byKey.get('b').parent, 'g');
+  assert.equal(byKey.get('a').spec.label, 'A');
+  assert.equal(rows.every((r) => r.meta.detached === undefined), true);
+
+  // 空白模板不转。
+  assert.equal(store.entries.some((e) => e.title === '无模板'), false, '空白模板应跳过');
+
+  // 已有条目原样保留。
+  const old = store.entries.find((e) => e.id === 'e_old');
+  assert.ok(old);
+  assert.equal(old.title, '老条目');
+  assert.equal(old.desc, '老说明');
+  assert.equal(old.viewMode, 'doc', 'view_mode 原样保留');
+  assert.equal(old.values.a, '保留值');
+  const oldRows = entryStructures(store).get('e_old') || [];
+  assert.equal(oldRows.length, 1);
+  assert.equal(oldRows[0].key, 'a');
+
+  // 模板相关设置键被清掉，无关键保留。
+  assert.equal('defaultTemplate' in store.settings, false);
+  assert.equal('navGroups' in store.settings, false);
+  assert.equal(store.settings.autoSaveFields, true);
+});
+
+test('v15：section 指针删除，迁移计数写进 meta', async () => {
+  const { dbPath } = await makeV14Db();
+  await (await import('../../src/core/store.ts')).loadStore();
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const sections = db.prepare("SELECT COUNT(*) AS n FROM attachments WHERE kind = 'section'").get();
+  const meta = db.prepare("SELECT value FROM meta WHERE key = 'migrate_v15'").get();
+  db.close();
+  assert.equal(Number(sections.n), 0, 'section 指针应被删除');
+  const counts = JSON.parse(String(meta.value));
+  assert.equal(counts.templates, 1);
+  assert.equal(counts.converted, 1);
+  assert.ok(counts.structureRows >= 4, `结构行至少 4，实际 ${counts.structureRows}`);
+});

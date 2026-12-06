@@ -1,7 +1,4 @@
 import * as service from './service.ts';
-import { saveEntryAsTemplate } from '../../core/template-from-entry.ts';
-
-const json = (d: unknown) => JSON.stringify(d, null, 2);
 
 export default {
   id: 'entries',
@@ -14,55 +11,51 @@ export default {
       id: 'entry.keys',
       cli: ['entry', 'keys'],
       http: ['GET', '/api/entries/keys'],
-      summary: '关键 key 台账（跨条目模板聚合 链接/账号/密码/镜像 类字段；值默认打码，--reveal 看原文）',
+      summary: '关键 key 台账（跨条目聚合 链接/账号/密码/镜像 类字段；值默认打码，--reveal 看原文）',
       flags: {
-        template: { type: 'string', hint: '限定条目模板（id 或标题）' },
-        q: { type: 'string', hint: '关键字过滤（条目模板/条目/字段/值）' },
+        q: { type: 'string', hint: '关键字过滤（条目/字段/值）' },
         reveal: { type: 'boolean', hint: '显示明文（密文字段会解密）' },
       },
-      run: (ctx: { template?: string; q?: string; reveal?: boolean } = {}) => service.keysLedger(ctx),
+      run: (ctx: { q?: string; reveal?: boolean } = {}) => service.keysLedger(ctx),
       render: (d: Parameters<typeof service.renderKeysLedger>[0]) => service.renderKeysLedger(d),
     },
     {
       id: 'entry.list',
       cli: ['entry', 'list'],
       http: ['GET', '/api/entries'],
-      summary: '列条目（可按条目模板过滤、按关键字搜索）；返回完整度与未填清单',
+      summary: '列条目（可按父级 / tag / 关键字过滤）；返回完整度与未填清单',
       flags: {
-        // 读命令的过滤 flag 不带 default：「不传」代表「全部条目模板」
-        template: { type: 'string', hint: '条目模板 id 或标题（按出身过滤）' },
         parent: { type: 'string', hint: '只看某个父条目的直接子条目（root = 根）' },
         q: { type: 'string', hint: '关键字' },
         tag: { type: 'array', hint: '按 tag 精确过滤，可重复；默认任一命中' },
         'tag-mode': { type: 'string', default: 'any', hint: 'any（默认）或 all' },
         'missing-desc': { type: 'boolean', hint: '只列还没写 desc（一句话说明）的条目' },
       },
-      run: (ctx: { template?: string; parent?: string; q?: string; tag?: string[]; 'tag-mode'?: string; 'missing-desc'?: boolean } = {}) => service.listEntries(ctx),
+      run: (ctx: { parent?: string; q?: string; tag?: string[]; 'tag-mode'?: string; 'missing-desc'?: boolean } = {}) => service.listEntries(ctx),
       render: (d: Parameters<typeof service.renderEntryList>[0]) => service.renderEntryList(d),
     },
     {
       id: 'entry.search',
       cli: ['entry', 'search'],
       http: ['GET', '/api/entries/search'],
-      summary: '轻量搜索条目：标题 / 模板标题 / tag / 字段标签 / 非敏感字段值，返回定位用 hit（id、模板、tag）',
+      summary: '轻量搜索条目：标题 / tag / 字段标签 / 非敏感字段值，返回定位用 hit（id、tag）',
       flags: {
-        q: { type: 'string', hint: '关键字；不给 q 时按 tag/template/parent 过滤' },
+        q: { type: 'string', hint: '关键字；不给 q 时按 tag/parent 过滤' },
         tag: { type: 'array', hint: '按 tag 精确过滤，可重复；多个 tag 默认任一命中' },
         'tag-mode': { type: 'string', default: 'any', hint: 'any（默认）或 all（多个 tag 全部命中）' },
-        template: { type: 'string', hint: '条目模板 id 或标题' },
         parent: { type: 'string', hint: '父条目 id 或标题；root = 根' },
         limit: { type: 'number', default: 50, hint: '最多返回多少条（1–200，默认 50）' },
       },
-      run: (ctx: { q?: string; tag?: string[]; 'tag-mode'?: string; template?: string; parent?: string; limit?: number } = {}) => service.searchEntries(ctx),
+      run: (ctx: { q?: string; tag?: string[]; 'tag-mode'?: string; parent?: string; limit?: number } = {}) => service.searchEntries(ctx),
       render: (d: Parameters<typeof service.renderEntrySearch>[0]) => service.renderEntrySearch(d),
     },
     {
       id: 'entry.fields',
       cli: ['entry', 'fields'],
       http: ['GET', '/api/entries/fields'],
-      summary: '已知字段的台账：条目模板给的建议字段 + 你实际写过的字段（写入不受它限制，没见过的键会自动登记）',
-      flags: { template: { type: 'string' } },
-      run: (ctx: { template?: string } = {}) => service.fieldDictionary(ctx),
+      summary: '已知字段台账：列条目的实际字段结构（写入不受它限制，没见过的键会自动登记）',
+      flags: { entry: { type: 'string', hint: '只看某一条（id 或标题）；缺省列全部条目' } },
+      run: (ctx: { entry?: string } = {}) => service.fieldDictionary(ctx),
       render: (d: Parameters<typeof service.renderFields>[0]) => service.renderFields(d),
     },
     {
@@ -73,20 +66,19 @@ export default {
       args: [{ name: 'ref', required: false }],
       flags: {
         mask: { type: 'boolean', hint: '密文字段打码显示（投屏/截图时用）' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
       },
-      run: (ctx: { ref?: string; mask?: boolean; template?: string } = {}) => service.getEntry(ctx.ref, ctx),
+      run: (ctx: { ref?: string; mask?: boolean } = {}) => service.getEntry(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderEntryGet>[0]) => service.renderEntryGet(d),
     },
     {
       id: 'entry.add',
       cli: ['entry', 'add'],
       http: ['POST', '/api/entries'],
-      summary: '新增条目。条目是唯一内容节点：可给条目模板初始化字段，也可不给（空白模板）；同父级同名报 CONFLICT。字段值用 --set 字段=值 或 --data @file.json，没见过的键会自动登记',
+      summary: '新增条目。空白条目，或 --from 复制现有条目的结构（不复制值）；同库同名报 CONFLICT。字段值用 --set 字段=值 或 --data @file.json，没见过的键会自动登记',
       flags: {
-        template: { type: 'string', hint: '条目模板 id 或标题（按它的字段结构初始化；缺省空白模板）' },
+        from: { type: 'string', hint: '从现有条目复制结构（只复制结构，不复制值）' },
         parent: { type: 'string', hint: '父条目 id（建成它的子条目；缺省 = 根）' },
-        title: { type: 'string', hint: '条目名，缺省取条目模板的名称字段' },
+        title: { type: 'string', hint: '条目名（必填，或由第一个文本字段推断）' },
         desc: { type: 'string', hint: '一句话说明（给 agent / 人认条目用，不是字段）' },
         set: { type: 'kv', hint: '字段=值，可重复；键可用 key 或中文标签' },
         data: { type: 'json', hint: '整份 JSON，或 @文件路径' },
@@ -110,7 +102,6 @@ export default {
         title: { type: 'string' },
         desc: { type: 'string', hint: '一句话说明（空串 = 清空）' },
         tags: { type: 'array' },
-        template: { type: 'string' },
         'view-mode': { type: 'string', hint: '呈现方式：card（卡片块）/ doc（整页文档）' },
         'dry-run': { type: 'boolean' },
       },
@@ -129,12 +120,11 @@ export default {
         type: { type: 'string', default: 'text', hint: '字段类型（nx-sk entry fields 可看清单）' },
         group: { type: 'string', hint: '放进哪个分组（条目模板分组 id；缺省首个分组）' },
         value: { type: 'string', hint: '初值（可留空；凭据样键落盘即密文）' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
         ref?: string; key?: unknown; label?: unknown; type?: unknown; group?: unknown;
-        value?: unknown; template?: string; 'dry-run'?: boolean;
+        value?: unknown; 'dry-run'?: boolean;
       } = {}) => service.addEntryField(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderEntryAddField>[0]) => service.renderEntryAddField(d),
     },
@@ -142,17 +132,16 @@ export default {
       id: 'entry.field-update',
       cli: ['entry', 'field-update'],
       http: ['PATCH', '/api/entries/:ref/fields/:key'],
-      summary: '改条目内一个字段的属性（显示名 / 描述）：只写本条目的结构行（写时复制），不动条目模板字典与值；改整条目模板字典用 template update --set-field',
+      summary: '改条目内一个字段的属性（显示名 / 描述）：只写本条目的结构行与值无关',
       args: [{ name: 'ref', required: false }],
       flags: {
         key: { type: 'string', required: true, hint: '字段 key（或中文标签）' },
         label: { type: 'string', hint: '新的显示名（中文名）' },
         hint: { type: 'string', hint: '新的描述（空串 = 清空）' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
-        ref?: string; key?: unknown; label?: unknown; hint?: unknown; template?: string; 'dry-run'?: boolean;
+        ref?: string; key?: unknown; label?: unknown; hint?: unknown; 'dry-run'?: boolean;
       } = {}) => service.updateEntryFieldDef(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderEntryUpdateField>[0]) => service.renderEntryUpdateField(d),
     },
@@ -167,11 +156,10 @@ export default {
         to: { type: 'string', hint: '目标容器 key；root 或空串 = 正文（根）' },
         before: { type: 'string', hint: '插到这个兄弟之前（缺省接尾）；--side 并排时它是锚点块' },
         side: { type: 'string', hint: 'left / right：落到锚点块的左侧/右侧并排（必要时自动包一层并列容器）' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
-        ref?: string; key?: unknown; to?: unknown; before?: unknown; side?: unknown; template?: string; 'dry-run'?: boolean;
+        ref?: string; key?: unknown; to?: unknown; before?: unknown; side?: unknown; 'dry-run'?: boolean;
       } = {}) => service.moveEntryBlock(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderBlockMove>[0]) => service.renderBlockMove(d),
     },
@@ -192,13 +180,12 @@ export default {
         parent: { type: 'string', hint: '放进哪个容器（缺省 = 正文/根）' },
         before: { type: 'string', hint: '插到这个兄弟之前（缺省接尾）' },
         value: { type: 'string', hint: '字段初值（凭据样 key 落盘即密文）' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
         ref?: string; key?: unknown; kind?: unknown; type?: unknown; label?: unknown; hint?: unknown;
         title?: unknown; layout?: unknown; parent?: unknown; before?: unknown; value?: unknown;
-        template?: string; 'dry-run'?: boolean;
+        'dry-run'?: boolean;
       } = {}) => service.addEntryBlock(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderBlockAdd>[0]) => service.renderBlockAdd(d),
     },
@@ -217,12 +204,11 @@ export default {
         label: { type: 'string', hint: '字段显示名' },
         hint: { type: 'string', hint: '字段描述' },
         type: { type: 'string', hint: '把空字段转成另一种字段类型（text / md / table / …）' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
         ref?: string; key?: unknown; title?: unknown; collapsed?: unknown; layout?: unknown; ratios?: unknown;
-        label?: unknown; hint?: unknown; type?: unknown; template?: string; 'dry-run'?: boolean;
+        label?: unknown; hint?: unknown; type?: unknown; 'dry-run'?: boolean;
       } = {}) => service.setEntryBlock(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderBlockSet>[0]) => service.renderBlockSet(d),
     },
@@ -234,10 +220,9 @@ export default {
       args: [{ name: 'ref', required: false }],
       flags: {
         key: { type: 'string', required: true, hint: '块 key' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         'dry-run': { type: 'boolean' },
       },
-      run: (ctx: { ref?: string; key?: unknown; template?: string; 'dry-run'?: boolean } = {}) => service.removeEntryBlock(ctx.ref, ctx),
+      run: (ctx: { ref?: string; key?: unknown; 'dry-run'?: boolean } = {}) => service.removeEntryBlock(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderBlockRemove>[0]) => service.renderBlockRemove(d),
     },
     {
@@ -248,10 +233,9 @@ export default {
       args: [{ name: 'ref', required: false }],
       flags: {
         key: { type: 'string', required: true, hint: '块 key' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         'dry-run': { type: 'boolean' },
       },
-      run: (ctx: { ref?: string; key?: unknown; template?: string; 'dry-run'?: boolean } = {}) => service.restoreEntryBlock(ctx.ref, ctx),
+      run: (ctx: { ref?: string; key?: unknown; 'dry-run'?: boolean } = {}) => service.restoreEntryBlock(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderBlockRestore>[0]) => service.renderBlockRestore(d),
     },
     {
@@ -261,10 +245,9 @@ export default {
       summary: '一个条目的全字段变化时间线（按时间倒序，含旧值 → 新值与版本号）',
       args: [{ name: 'ref', required: false }],
       flags: {
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         limit: { type: 'number', hint: '最多列多少条（默认 100，上限 500）' },
       },
-      run: (ctx: { ref?: string; template?: string; limit?: unknown } = {}) => service.getEntryHistory(ctx.ref, ctx),
+      run: (ctx: { ref?: string; limit?: unknown } = {}) => service.getEntryHistory(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderEntryHistory>[0]) => service.renderEntryHistory(d),
     },
     {
@@ -275,10 +258,9 @@ export default {
       args: [{ name: 'ref', required: false }],
       flags: {
         key: { type: 'string', required: true, hint: '字段 key（或中文标签）' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         limit: { type: 'number', hint: '最多列多少版（默认 50，上限 500）' },
       },
-      run: (ctx: { ref?: string; key?: unknown; template?: string; limit?: unknown } = {}) => service.getFieldHistory(ctx.ref, ctx.key, ctx),
+      run: (ctx: { ref?: string; key?: unknown; limit?: unknown } = {}) => service.getFieldHistory(ctx.ref, ctx.key, ctx),
       render: (d: Parameters<typeof service.renderFieldHistory>[0]) => service.renderFieldHistory(d),
     },
     {
@@ -290,11 +272,10 @@ export default {
       flags: {
         key: { type: 'string', required: true, hint: '字段 key（或中文标签）' },
         rev: { type: 'number', required: true, hint: '目标版本号（entry field-history 里看）' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
-        ref?: string; key?: unknown; rev?: unknown; template?: string; 'dry-run'?: boolean;
+        ref?: string; key?: unknown; rev?: unknown; 'dry-run'?: boolean;
       } = {}) => service.restoreFieldVersion(ctx.ref, ctx.key, ctx),
       render: (d: Parameters<typeof service.renderFieldRestore>[0]) => service.renderFieldRestore(d),
     },
@@ -306,12 +287,11 @@ export default {
       args: ['ref'],
       flags: {
         key: { type: 'string', required: true, hint: '字段 key（或中文标签）' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         restore: { type: 'boolean', hint: '把已脱离的条目模板字段恢复到本条目（值原样回来）' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
-        ref?: string; key?: unknown; template?: string; restore?: boolean; 'dry-run'?: boolean;
+        ref?: string; key?: unknown; restore?: boolean; 'dry-run'?: boolean;
       } = {}) => service.removeEntryField(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderEntryRemoveField>[0]) => service.renderEntryRemoveField(d),
     },
@@ -324,27 +304,9 @@ export default {
       flags: {
         field: { type: 'string', hint: '表格字段（key 或中文标签）；条目模板里只有一个表格时可不填' },
         mask: { type: 'boolean', hint: '密文列打码显示' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
       },
-      run: (ctx: { ref?: string; field?: string; mask?: boolean; template?: string } = {}) => service.getTable(ctx.ref, ctx),
+      run: (ctx: { ref?: string; field?: string; mask?: boolean } = {}) => service.getTable(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderTable>[0]) => service.renderTable(d),
-    },
-    {
-      id: 'entry.save-as-template',
-      cli: ['entry', 'save-as-template'],
-      http: ['POST', '/api/entries/:ref/save-as-template'],
-      summary: '把条目的字段结构存成条目模板（只复制结构，不复制值；条目模板只用于未来初始化）',
-      args: ['ref'],
-      flags: {
-        id: { type: 'string', hint: '条目模板 id（缺省由条目 id 派生）' },
-        title: { type: 'string', hint: '条目模板名（缺省用条目标题）' },
-        description: { type: 'string' },
-        order: { type: 'number' },
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
-        'dry-run': { type: 'boolean' },
-      },
-      run: (ctx: { ref?: string; id?: string; title?: string; description?: string; order?: number; template?: string; 'dry-run'?: boolean } = {}) => saveEntryAsTemplate(ctx.ref, ctx),
-      render: (d: unknown) => json(d),
     },
     {
       id: 'entry.remove-many',
@@ -353,10 +315,9 @@ export default {
       summary: '批量删条目（ids 用逗号分隔）。找不到的跳过并报告；一个都找不到才报 NOT_FOUND',
       args: ['ids'],
       flags: {
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         'dry-run': { type: 'boolean' },
       },
-      run: (ctx: { ids?: unknown; template?: string; 'dry-run'?: boolean } = {}) => service.removeMany(ctx.ids, ctx),
+      run: (ctx: { ids?: unknown; 'dry-run'?: boolean } = {}) => service.removeMany(ctx.ids, ctx),
       render: (d: Parameters<typeof service.renderEntryRemoveMany>[0]) => service.renderEntryRemoveMany(d),
     },
     {
@@ -366,10 +327,9 @@ export default {
       summary: '删条目。目标不存在报 NOT_FOUND（不静默成功）。写前自动留快照',
       args: ['ref'],
       flags: {
-        template: { type: 'string' },
         'dry-run': { type: 'boolean' },
       },
-      run: (ctx: { ref?: string; template?: string; 'dry-run'?: boolean } = {}) => service.removeEntry(ctx.ref, ctx),
+      run: (ctx: { ref?: string; 'dry-run'?: boolean } = {}) => service.removeEntry(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderEntryChange>[0]) => service.renderEntryChange(d),
     },
 
@@ -383,10 +343,9 @@ export default {
       summary: '列出全部密钥（值默认原文，要打码加 --mask）',
       flags: {
         mask: { type: 'boolean' },
-        template: { type: 'string', hint: '指定带密钥字段的条目模板，缺省用 secret' },
         entry: { type: 'string', hint: '指定承载密钥列表的条目（id 或标题），缺省自动选' },
       },
-      run: (ctx: { mask?: boolean; template?: string; entry?: string } = {}) => service.keyList(ctx),
+      run: (ctx: { mask?: boolean; entry?: string } = {}) => service.keyList(ctx),
       render: (d: Parameters<typeof service.renderKeyList>[0]) => service.renderKeyList(d),
     },
     {
@@ -397,10 +356,9 @@ export default {
       args: ['name'],
       flags: {
         mask: { type: 'boolean' },
-        template: { type: 'string' },
         entry: { type: 'string' },
       },
-      run: (ctx: { name?: string; mask?: boolean; template?: string; entry?: string } = {}) => service.keyGet(ctx.name, ctx),
+      run: (ctx: { name?: string; mask?: boolean; entry?: string } = {}) => service.keyGet(ctx.name, ctx),
       render: (d: Parameters<typeof service.renderKeyGet>[0]) => service.renderKeyGet(d),
     },
     {
@@ -414,11 +372,10 @@ export default {
         // 多行值经命令行会被 Windows 启动器 shim 截断成首行且不报错（见 A04（密钥）），
         // 文件与 stdin 是可靠通道。取 value 键；没有则取对象里唯一那个键。
         data: { type: 'string', hint: '@文件.json（含 value 键），或 -（从 stdin 读原文）' },
-        template: { type: 'string' },
         entry: { type: 'string' },
         'dry-run': { type: 'boolean' },
       },
-      run: (ctx: { name?: string; value?: string; data?: string; template?: string; entry?: string; 'dry-run'?: boolean } = {}) => service.keySet(ctx.name, ctx.value, ctx),
+      run: (ctx: { name?: string; value?: string; data?: string; entry?: string; 'dry-run'?: boolean } = {}) => service.keySet(ctx.name, ctx.value, ctx),
       render: (d: Parameters<typeof service.renderKeySet>[0]) => service.renderKeySet(d),
     },
     {
@@ -428,11 +385,10 @@ export default {
       summary: '删一个密钥（只删清单里的一行，不删承载它的条目）',
       args: ['name'],
       flags: {
-        template: { type: 'string' },
         entry: { type: 'string' },
         'dry-run': { type: 'boolean' },
       },
-      run: (ctx: { name?: string; template?: string; entry?: string; 'dry-run'?: boolean } = {}) => service.keyRemove(ctx.name, ctx),
+      run: (ctx: { name?: string; entry?: string; 'dry-run'?: boolean } = {}) => service.keyRemove(ctx.name, ctx),
       render: (d: Parameters<typeof service.renderKeyRemove>[0]) => service.renderKeyRemove(d),
     },
     {
@@ -441,11 +397,10 @@ export default {
       http: ['POST', '/api/keys/consolidate'],
       summary: '把旧的「一个密钥一个条目」合并进一个 keys 清单条目（幂等；先备份再跑）',
       flags: {
-        template: { type: 'string', hint: '指定密钥模板，缺省用 secret' },
         entry: { type: 'string', hint: '显式指定承载条目（id 或标题），缺省自动选公共容器' },
         'dry-run': { type: 'boolean', hint: '只算不落盘，显示将要合并的数量' },
       },
-      run: (ctx: { template?: string; entry?: string; 'dry-run'?: boolean } = {}) => service.keyConsolidate(ctx),
+      run: (ctx: { entry?: string; 'dry-run'?: boolean } = {}) => service.keyConsolidate(ctx),
       render: (d: Parameters<typeof service.renderKeyConsolidate>[0]) => service.renderKeyConsolidate(d),
     },
 
@@ -455,11 +410,9 @@ export default {
       id: 'source.list',
       cli: ['source', 'list'],
       http: ['GET', '/api/sources'],
-      summary: '各条目模板的原始资料袋概况：多少条目有袋、袋里多少条资料',
-      flags: {
-        template: { type: 'string', hint: '只看某个条目模板' },
-      },
-      run: (ctx: { template?: string } = {}) => service.listSource(ctx),
+      summary: '各条目的原始资料袋概况：多少条目有袋、袋里多少条资料',
+      flags: {},
+      run: () => service.listSource(),
       render: (d: Parameters<typeof service.renderSourceList>[0]) => service.renderSourceList(d),
     },
     {
@@ -468,10 +421,8 @@ export default {
       http: ['GET', '/api/sources/:ref'],
       summary: '看某条目的资料袋明细（原始资料长什么样、附件在哪）',
       args: [{ name: 'ref', required: false }],
-      flags: {
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
-      },
-      run: (ctx: { ref?: string; template?: string } = {}) => service.getSource(ctx.ref, ctx),
+      flags: {},
+      run: (ctx: { ref?: string } = {}) => service.getSource(ctx.ref),
       render: (d: Parameters<typeof service.renderSourceGet>[0]) => service.renderSourceGet(d),
     },
     {
@@ -481,7 +432,6 @@ export default {
       summary: '往资料袋里加一条：--text 文字 | --file 本机文件 | --url 网址（原样存，不改写）',
       args: [{ name: 'ref', required: false }],
       flags: {
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         text: { type: 'string', hint: '粘贴进来的文字（原样落袋）' },
         file: { type: 'string', hint: '本机文件路径：先进附件库再入袋（原件保留，不搬走）' },
         url: { type: 'string', hint: '一个网址' },
@@ -493,7 +443,7 @@ export default {
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
-        ref?: string; template?: string; text?: string; file?: string; url?: string;
+        ref?: string; text?: string; file?: string; url?: string;
         name?: string; note?: string; mapped?: unknown; at?: string; supersedes?: string;
         'dry-run'?: boolean;
       } = {}) => service.addSourceItem(ctx.ref, ctx),
@@ -506,7 +456,6 @@ export default {
       summary: '改袋里某一条的元信息（--name / --note / --mapped 整理去向）。正文不改写——改内容 = 删掉重加',
       args: [{ name: 'ref', required: false }],
       flags: {
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         id: { type: 'string', required: true, hint: '要改的那条资料的 id' },
         name: { type: 'string', hint: '新名字' },
         note: { type: 'string', hint: '备注' },
@@ -516,7 +465,7 @@ export default {
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
-        ref?: string; template?: string; id?: string; name?: string; note?: string;
+        ref?: string; id?: string; name?: string; note?: string;
         mapped?: unknown; at?: string; superseded?: boolean; 'dry-run'?: boolean;
       } = {}) => service.updateSourceItem(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderSourceChange>[0]) => service.renderSourceChange(d),
@@ -528,11 +477,10 @@ export default {
       summary: '从资料袋里删掉一条（--id）。要删的 id 用 source get 看',
       args: ['ref'],
       flags: {
-        template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         id: { type: 'string', required: true, hint: '要删的那条资料的 id' },
         'dry-run': { type: 'boolean' },
       },
-      run: (ctx: { ref?: string; template?: string; id?: string; 'dry-run'?: boolean } = {}) => service.removeSourceItem(ctx.ref, ctx),
+      run: (ctx: { ref?: string; id?: string; 'dry-run'?: boolean } = {}) => service.removeSourceItem(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderSourceChange>[0]) => service.renderSourceChange(d),
     },
     {

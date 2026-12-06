@@ -13,24 +13,22 @@ import {
   restoreBlock, rowsToTree, setBlock, type ContainerLayout, type TreeRow,
 } from '../../shared/structureTree.ts';
 import { getEntry, updateEntry } from './crud.ts';
-import { mustFindTemplate, resolveEntryOr } from './shared.ts';
+import { resolveEntryOr } from './shared.ts';
 
 interface EntryTreeCtx {
   entryId: string;
-  templateId: string;
   entryTitle: string;
   tree: TreeRow[];
   values: Record<string, unknown>;
 }
 
-/** 读一条条目的结构树；没有自己的行（旧数据）就按模板字典现推一份。 */
-async function loadEntryTree(ref: unknown, template?: string): Promise<EntryTreeCtx> {
+/** 读一条条目的结构树；没有自己的行（旧数据）就按内置 source 现推一份。 */
+async function loadEntryTree(ref: unknown): Promise<EntryTreeCtx> {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ref, template);
-  const sec = mustFindTemplate(store, entry.template);
+  const entry = resolveEntryOr(store, ref);
   const rows = entryStructures(store).get(entry.id) || [];
-  const tree = rows.length ? rowsToTree(rows) : buildTreeFromDefs(sec.fields as unknown as FieldDef[]);
-  return { entryId: entry.id, templateId: sec.id, entryTitle: entry.title, tree, values: entry.values || {} };
+  const tree = rows.length ? rowsToTree(rows) : buildTreeFromDefs([SOURCE_FIELD] as unknown as FieldDef[]);
+  return { entryId: entry.id, entryTitle: entry.title, tree, values: entry.values || {} };
 }
 
 /** `--to` 的三种写法：容器 key / root / 空串（都是根）。 */
@@ -66,7 +64,7 @@ async function persist(ctx: EntryTreeCtx, rows: TreeRow[], extra: Record<string,
   const dissolved = dissolveContainers(rows, dissolveKeys);
   const ok = await writeEntryStructure(ctx.entryId, dissolved.rows);
   if (!ok) throw notFound(`条目结构已不存在: ${ctx.entryId}`);
-  const got = await getEntry(ctx.entryId, { template: ctx.templateId });
+  const got = await getEntry(ctx.entryId);
   return { ...got, ...extra, ...(dissolved.dissolved.length ? { dissolved: dissolved.dissolved } : {}) };
 }
 
@@ -76,11 +74,11 @@ async function persist(ctx: EntryTreeCtx, rows: TreeRow[], extra: Record<string,
  * 同父 + 没给 --before = 接尾；`--side left|right` 时 `--before` 是**锚点块**。
  */
 export async function moveEntryBlock(ref: unknown, ctx: {
-  key?: unknown; to?: unknown; before?: unknown; side?: unknown; template?: string; 'dry-run'?: boolean;
+  key?: unknown; to?: unknown; before?: unknown; side?: unknown; 'dry-run'?: boolean;
 } = {}) {
   const key = String(ctx.key ?? '').trim();
   if (!key) throw badInput('缺少 --key <块 key>（要移动哪个块）');
-  const { tree, ...rest } = await loadEntryTree(ref, ctx.template);
+  const { tree, ...rest } = await loadEntryTree(ref);
   const from = movedFrom(tree, key);
   const target = parentOfArg(ctx.to);
   const side = ctx.side === 'left' || ctx.side === 'right' ? ctx.side : null;
@@ -107,7 +105,7 @@ export async function addEntryBlock(ref: unknown, ctx: {
   parent?: unknown; before?: unknown; layout?: unknown; title?: unknown; value?: unknown;
   template?: string; 'dry-run'?: boolean;
 } = {}) {
-  const { tree, ...rest } = await loadEntryTree(ref, ctx.template);
+  const { tree, ...rest } = await loadEntryTree(ref);
   const kind = ctx.kind === 'container' ? 'container' : 'field';
   const label = String(ctx.label ?? ctx.title ?? '').trim();
   let key = String(ctx.key ?? '').trim();
@@ -141,8 +139,8 @@ export async function addEntryBlock(ref: unknown, ctx: {
   // 顺带给初值：走 entry update 的同一条封装链（凭据样 key 落盘即密文）。
   const hasValue = kind === 'field' && ctx.value !== undefined && ctx.value !== '';
   if (hasValue) {
-    await updateEntry(rest.entryId, { template: rest.templateId, set: { [key]: ctx.value } });
-    return { ...(await getEntry(rest.entryId, { template: rest.templateId })), added: { key, kind, label: label || key }, valueSet: true };
+    await updateEntry(rest.entryId, { set: { [key]: ctx.value } });
+    return { ...(await getEntry(rest.entryId)), added: { key, kind, label: label || key }, valueSet: true };
   }
   return got;
 }
@@ -150,11 +148,11 @@ export async function addEntryBlock(ref: unknown, ctx: {
 /** `entry block-set`：改容器属性（title / collapsed / layout / ratios）或字段的 label/hint。 */
 export async function setEntryBlock(ref: unknown, ctx: {
   key?: unknown; title?: unknown; collapsed?: unknown; layout?: unknown; ratios?: unknown;
-  label?: unknown; hint?: unknown; type?: unknown; template?: string; 'dry-run'?: boolean;
+  label?: unknown; hint?: unknown; type?: unknown; 'dry-run'?: boolean;
 } = {}) {
   const key = String(ctx.key ?? '').trim();
   if (!key) throw badInput('缺少 --key <块 key>');
-  const { tree, values, ...rest } = await loadEntryTree(ref, ctx.template);
+  const { tree, values, ...rest } = await loadEntryTree(ref);
   const nextType = ctx.type === undefined || ctx.type === '' ? undefined : String(ctx.type);
   if (nextType !== undefined) {
     if (!(FIELD_TYPES as readonly string[]).includes(nextType)) {
@@ -192,10 +190,10 @@ export async function setEntryBlock(ref: unknown, ctx: {
 }
 
 /** `entry block-remove`：容器 → 子块提升一层；字段 → 归档（值保留）。 */
-export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; template?: string; 'dry-run'?: boolean } = {}) {
+export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; 'dry-run'?: boolean } = {}) {
   const key = String(ctx.key ?? '').trim();
   if (!key) throw badInput('缺少 --key <块 key>');
-  const { tree, ...rest } = await loadEntryTree(ref, ctx.template);
+  const { tree, ...rest } = await loadEntryTree(ref);
   const row = tree.find((r) => r.key === key);
   if (!row) throw notFound(`条目「${rest.entryTitle || rest.entryId}」没有块: ${key}（看结构: nx-sk entry get ${rest.entryId}）`);
   if (row.key === SOURCE_FIELD.key) {
@@ -217,10 +215,10 @@ export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; templ
 }
 
 /** `entry block-restore`：把一个归档的字段块放回原处（值原样回来）。 */
-export async function restoreEntryBlock(ref: unknown, ctx: { key?: unknown; template?: string; 'dry-run'?: boolean } = {}) {
+export async function restoreEntryBlock(ref: unknown, ctx: { key?: unknown; 'dry-run'?: boolean } = {}) {
   const key = String(ctx.key ?? '').trim();
   if (!key) throw badInput('缺少 --key <块 key>');
-  const { tree, ...rest } = await loadEntryTree(ref, ctx.template);
+  const { tree, ...rest } = await loadEntryTree(ref);
   const row = tree.find((r) => r.key === key);
   if (!row) throw notFound(`条目「${rest.entryTitle || rest.entryId}」没有块: ${key}`);
   if (!row.archived && !isDetachedField({ meta: row.meta })) {

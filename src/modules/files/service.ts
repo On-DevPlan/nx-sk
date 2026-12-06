@@ -8,7 +8,7 @@ import { badInput, external, notFound } from '../../core/errors.ts';
 import { nowIso } from '../../core/ids.ts';
 import { openPath } from '../../core/open.ts';
 import {
-  CATEGORY_IDS, collectFileTemplates, describeFile, fileReferences,
+  CATEGORY_IDS, collectFileEntries, describeFile, fileReferences,
   deletePhysical, fileRecordAbs, findFileRecord, importContent, importLocalFile,
   relocateFile, restoreFile, streamRecord,
 } from '../../core/attachments.ts';
@@ -29,11 +29,11 @@ function assertCategory(cat: unknown) {
 }
 
 /**
- * 列附件。组织方式**完全由条目模板驱动**：`templates` 给出「哪些条目模板在引用附件」，
- * `template` 参数按条目模板过滤（`none` = 只列没有任何条目引用的）。不预定义分类/槽位。
+ * 列附件。组织方式由**条目**驱动：`entries` 给出「哪些条目在引用附件」，
+ * `entry` 参数按条目过滤（`none` = 只列没有任何条目引用的）。
  */
-export async function listFiles({ category, q, template, limit = 0, offset = 0 }: {
-  category?: string; q?: string; template?: string; limit?: number; offset?: number;
+export async function listFiles({ category, q, entry, limit = 0, offset = 0 }: {
+  category?: string; q?: string; entry?: string; limit?: number; offset?: number;
 } = {}) {
   const store = await loadStore();
   const structures = entryStructures(store);
@@ -41,32 +41,31 @@ export async function listFiles({ category, q, template, limit = 0, offset = 0 }
   const withRefs = store.files.map((rec) => ({ rec, usedBy: fileReferences(store, rec, structures) }));
   let list = withRefs;
   if (category) list = list.filter((x) => x.rec.category === category);
-  if (template === 'none' || template === 'unlinked') {
+  if (entry === 'none' || entry === 'unlinked') {
     list = list.filter((x) => !x.usedBy.length);
-  } else if (template) {
-    const sec = store.templates.find((s) => s.id === template);
-    if (!sec) throw notFound(`找不到条目模板: ${template}`);
-    list = list.filter((x) => x.usedBy.some((u) => u.templateId === sec.id));
+  } else if (entry) {
+    const e = store.entries.find((x) => x.id === entry || x.title === entry);
+    if (!e) throw notFound(`找不到条目: ${entry}`);
+    list = list.filter((x) => x.usedBy.some((u) => u.entryId === e.id));
   }
   if (q) {
     const needle = String(q).toLowerCase();
     list = list.filter((x) => [
       x.rec.name, x.rec.note, x.rec.originalName, ...x.rec.tags,
-      ...x.usedBy.map((u) => `${u.templateTitle} ${u.entryTitle} ${u.fieldLabel}`),
+      ...x.usedBy.map((u) => `${u.entryTitle} ${u.fieldLabel}`),
     ].join('\n').toLowerCase().includes(needle));
   }
   list = list.slice().sort((a, b) => String(b.rec.createdAt || '').localeCompare(String(a.rec.createdAt || '')));
-  // 分页只切「过滤后的列表」；total 仍是全库数量（面板顶部的「全部」用它）。
-  // limit=0 表示不分页（CLI / 测试沿用旧行为，避免一次拉全库进浏览器导致 OOM）。
+  // 分页只切「过滤后的列表」；total 仍是全库数量。
   const filtered = list.length;
   const size = Number(limit) > 0 ? Number(limit) : filtered;
   const start = Math.max(0, Number(offset) || 0);
   const pageList = size > 0 ? list.slice(start, start + size) : [];
   let totalBytes = 0;
   for (const r of store.files) totalBytes += r.bytes;
-  // 分组素材：带 file 或 md 字段的条目模板（条目模板驱动）及其引用数
-  const templates = collectFileTemplates(store, structures).map((s) => ({
-    ...s, count: withRefs.filter((x) => x.usedBy.some((u) => u.templateId === s.id)).length,
+  // 分组素材：带 file 或 md 字段的条目及其引用数
+  const entries = collectFileEntries(store, structures).map((e) => ({
+    ...e, count: withRefs.filter((x) => x.usedBy.some((u) => u.entryId === e.id)).length,
   }));
   return {
     count: filtered,
@@ -75,7 +74,7 @@ export async function listFiles({ category, q, template, limit = 0, offset = 0 }
     unlinked: withRefs.filter((x) => !x.usedBy.length).length,
     root: displayPath(filesDir()),
     rootRaw: filesDir(),
-    templates,
+    entries,
     page: { limit: size, offset: start, count: pageList.length, total: filtered, hasMore: start + pageList.length < filtered },
     files: pageList.map((x) => describeFile(x.rec, store, structures)),
   };
@@ -272,13 +271,13 @@ function fmtBytes(n: number) {
 }
 
 function refLabel(u: FileReference) {
-  return `${u.templateTitle} / ${u.entryTitle || '（无名）'} / ${u.fieldLabel}`;
+  return `${u.entryTitle || '（无名）'} / ${u.fieldLabel}`;
 }
 
 export function renderFileList(d: Awaited<ReturnType<typeof listFiles>>) {
   const lines = [`附件库 ${d.total} 个 · 共 ${fmtBytes(d.totalBytes)} · 目录 ${d.root}`];
   lines.push(`被条目引用 ${d.total - d.unlinked} / ${d.total}（未引用 ${d.unlinked} 个）`);
-  if (d.templates.length) lines.push(`条目模板：${d.templates.map((s) => `${s.title}(${s.count})`).join('　')}`);
+  if (d.entries.length) lines.push(`条目：${d.entries.map((s) => `${s.title}(${s.count})`).join('　')}`);
   for (const r of d.files) {
     lines.push(`  ${r.id}  [${r.categoryLabel}] ${r.name}　${fmtBytes(r.bytes)}`);
     if (r.usedBy?.length) lines.push(`      被引用: ${r.usedBy.map(refLabel).join('、')}`);

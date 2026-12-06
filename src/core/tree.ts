@@ -84,14 +84,11 @@ export function buildTree(store: Store): TreeNode[] {
     for (const e of children.get(parent) || []) {
       if (depth > 64) continue;
       const kids = children.get(e.id) || [];
-      const tpl = store.templates.find((s) => s.id === e.template);
       out.push({
         id: e.id,
         title: e.title || '（无名）',
         parent,
         sort: e.sort ?? 0,
-        template: e.template,
-        templateTitle: tpl?.title || e.template,
         tags: e.tags || [],
         childCount: kids.length,
         hasChildren: kids.length > 0,

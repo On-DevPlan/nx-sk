@@ -48,7 +48,7 @@ function startServer(port, home) {
 async function waitUp(base, tries = 160) {
   for (let i = 0; i < tries; i += 1) {
     try {
-      const r = await fetch(`${base}/api/templates`);
+      const r = await fetch(`${base}/api/bootstrap`);
       if (r.ok) return;
     } catch { /* 还没起来 */ }
     await new Promise((r) => setTimeout(r, 250));
@@ -74,7 +74,6 @@ test('web grill SOP：JSON → 小按钮 → 三态子页面 → 确认回写 �
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        template: 'demo',
         title: 'Grill 浏览器测试',
         set: {
           grill: {
@@ -143,8 +142,8 @@ test('web grill SOP：JSON → 小按钮 → 三态子页面 → 确认回写 �
     await confirm.click();
     await page.locator('.grill-panel').waitFor({ state: 'detached', timeout: 10_000 });
     await page.waitForTimeout(400);
-    const dump = await (await fetch(`${base}/api/templates/demo/dump`)).json();
-    const doc = dump.data.entries.find((e) => e.id === id).values.grill;
+    const dump = await (await fetch(`${base}/api/entries/${encodeURIComponent(id)}`)).json();
+    const doc = dump.data.values.grill;
     assert.equal(doc.ack.status, 'acknowledged');
     assert.equal(doc.ack.answered, 2);
     assert.equal(doc.ack.total, 2);

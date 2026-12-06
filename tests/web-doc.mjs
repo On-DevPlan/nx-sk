@@ -1,9 +1,9 @@
-// 文档模式（任务 #86 / schema v14）：一个条目 = 一篇文档。
+// 文档模式（任务 #86 / schema v14/v15）：一个条目 = 一篇文档。
 //
 // 钉的是「文档不是表单」这条产品约束：
 //   · 字段名 / key / 提示不出现，块之间没有常驻边框；
-//   · 左侧把手 hover 才浮出，底部「添加块」能续一块；
-//   · 切回卡片模式后，结构树与值都不丢（同一个 structure + values）。
+//   · 左侧把手 hover 才浮出，Enter / 底部「添加块」能续块；
+//   · 空块斜杠就地转换；切回卡片模式后结构与值都不丢。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
@@ -42,7 +42,7 @@ function startServer(port, home) {
 async function waitUp(base, tries = 160) {
   for (let i = 0; i < tries; i += 1) {
     try {
-      const r = await fetch(`${base}/api/templates`);
+      const r = await fetch(`${base}/api/bootstrap`);
       if (r.ok) return await r.json();
     } catch { /* 还没起来 */ }
     await new Promise((r) => setTimeout(r, 250));
@@ -54,7 +54,7 @@ const noPlaywright = !(await havePlaywright());
 const noChrome = !chromePath();
 const skip = noPlaywright ? 'playwright-core 未安装（pnpm i 后再跑）' : (noChrome ? '本机没有 Chrome（用 NX_SK_CHROME 指定）' : false);
 
-test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切回卡片', { skip, timeout: 240_000 }, async () => {
+test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜杠转换 / 切回卡片', { skip, timeout: 240_000 }, async () => {
   const { chromium } = await import('playwright-core');
   const home = await mkdtemp(join(tmpdir(), 'nx-sk-doc-web-'));
   // 端口段 7800–7819：与 web-tree(7860–7889) / web-sop(7900–7969) / web-grill(7970–7999) 不重叠
@@ -76,9 +76,16 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
 
   try {
     await waitUp(base);
+    // v15 没有模板：先建一个「源条目」提供结构，再克隆成 doc 条目
+    const source = await api('/api/entries', 'POST', {
+      title: '文档源', set: { intro: '这是一条项目的记录：我们如何把领券中心从需求拆到上线。', note: '2025.05 - 2025.07' },
+    });
+    await api(`/api/entries/${source.id}/blocks`, 'POST', {
+      key: 'body', type: 'md', label: '正文', parent: undefined,
+    });
+    await api(`/api/entries/${source.id}`, 'PATCH', { set: { body: '## 背景\n\n活动流量在晚高峰集中。' } });
     const created = await api('/api/entries', 'POST', {
-      template: 'demo', title: '文档模式用例', 'view-mode': 'doc',
-      set: { name: '文档模式用例' },
+      from: source.id, title: '文档模式用例', 'view-mode': 'doc',
     });
     assert.equal(created.viewMode, 'doc', '创建时应接受 view-mode=doc');
 
@@ -88,7 +95,7 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
-    await page.goto(`${base}/#/demo?entry=${created.id}`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
 
     const info = await page.evaluate(() => {
@@ -110,14 +117,13 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
     assert.equal(info.headOpacity, '0', '把手应默认隐藏，hover 才出现');
     assert.equal(info.addTail, true, '底部应有「添加块」');
     assert.equal(info.entryDoc, true, '条目头应进入文档化排版');
-    // 外层卡片也不该有边框（.cols > .col > .card 的优先级容易漏）
     const cardBorder = await page.evaluate(() => {
       const el = document.querySelector('.card.entry-doc');
       return el ? getComputedStyle(el).borderTopWidth : null;
     });
     assert.equal(cardBorder, '0px', 'doc 模式外层卡片仍有边框');
 
-    // Enter = 在下方续一个文本块（只对文本类字段生效）
+    // Enter = 在下方续一个文本块；未保存输入不能被旧值冲掉
     const beforeEnter = info.blocks;
     const field = page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').first();
     await field.waitFor({ timeout: 10_000 });
@@ -129,7 +135,7 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
     assert.equal(await page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').first().inputValue(),
       'SURVIVE-1', 'Enter 续块后未保存的输入被服务器旧值冲掉了');
 
-    // 斜杠指令：空块里输入 / = 就地转换当前块（不是再加一块）
+    // 斜杠：空块内 / = 就地转换当前块（不是再加一块）
     const newest = page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').last();
     const slashKey = await newest.evaluate((el) => el.closest('[data-block]')?.getAttribute('data-block'));
     const beforeSlash = await page.locator('.board-doc .blk').count();
@@ -158,7 +164,7 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
     const converted = await api(`/api/entries/${created.id}`);
     assert.equal(converted.structure.find((n) => n.key === block.key)?.type, 'table', '块类型没有转换');
 
-    // 窄屏：文档栏不产生横向滚动，手柄沟槽收缩
+    // 窄屏：文档栏不产生横向滚动
     await page.setViewportSize({ width: 390, height: 800 });
     await page.waitForTimeout(300);
     const narrow = await page.evaluate(() => ({

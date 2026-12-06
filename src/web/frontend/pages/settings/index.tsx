@@ -1,26 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentType } from 'react';
 import {
-  AimOutlined, CloudDownloadOutlined, CodeOutlined, DatabaseOutlined,
+  AimOutlined, CodeOutlined, DatabaseOutlined,
   LockOutlined, SwapOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
 import { useStore } from '../../store.tsx';
-import TransferPanel from '../../components/transferPanel/index.tsx';
 import { Copyable, Tag } from '../../components/ui/index.tsx';
 import type { Settings } from '../../../../shared/model.ts';
-
-/** `/api/settings` 里的条目模板摘要（默认模板下拉用）。 */
-interface SettingsTemplateRow {
-  id: string;
-  title: string;
-  entries: number;
-}
 
 /** `/api/settings` 的响应（外部 JSON 边界）。 */
 interface SettingsData {
   settings: Settings;
-  templates: SettingsTemplateRow[];
   schema: unknown;
 }
 
@@ -53,8 +44,6 @@ export default function SettingsView() {
   // 面板地址不写死：直接取用户此刻访问的这个 origin，换端口/换 host 都自动跟上
   const panelUrl = typeof window === 'undefined' ? '' : window.location.origin;
   const panelPort = typeof window === 'undefined' ? '' : (window.location.port || '80');
-
-  const templates = useMemo(() => data?.templates || [], [data]);
 
   // 任务 #63：默认条目下拉用整棵目录树（bootstrap 已下发扁平 DFS 列表）。
   // 缩进只做视觉提示——层级本身由 parent 决定，选择结果永远是条目 id。
@@ -98,7 +87,6 @@ export default function SettingsView() {
       method: 'PATCH',
       body: {
         set: {
-          defaultTemplate: form.defaultTemplate,
           // 任务 #63：默认条目 + status 上下文条数
           defaultEntry: form.defaultEntry || '',
           entryScopeLimit: form.entryScopeLimit ?? 5,
@@ -126,7 +114,6 @@ export default function SettingsView() {
   const pages = useMemo<SettingsPage[]>(() => [
     { id: 'default', title: '默认行为', icon: AimOutlined },
     { id: 'storage', title: '存储与运行', icon: DatabaseOutlined },
-    { id: 'backup', title: '全量备份', icon: CloudDownloadOutlined },
     { id: 'vault', title: '密钥', icon: LockOutlined },
     { id: 'panel', title: '面板与 CLI', icon: CodeOutlined },
     { id: 'migration', title: '数据迁移', icon: SwapOutlined, when: !!boot?.migration },
@@ -179,24 +166,6 @@ export default function SettingsView() {
         <div className="set-content">
           {active === 'default' ? (
             <>
-              <div className="set-row">
-                <div className="set-k">
-                  <span className="name">默认条目模板</span>
-                  <span className="desc">打开面板时落在哪</span>
-                </div>
-                <div className="set-v">
-                  <select value={form.defaultTemplate || ''} onChange={(e) => setForm({ ...form, defaultTemplate: e.target.value })}>
-                    <option value="">（第一个条目模板）</option>
-                    {templates.map((s) => <option key={s.id} value={s.id}>{s.title}（{s.id}）</option>)}
-                    {/* 历史值指向已删条目模板：留着看得见（而不是被悄悄改成第一项），
-                        保存时后端会拒绝并提示现有条目模板 */}
-                    {form.defaultTemplate && !templates.some((s) => s.id === form.defaultTemplate) ? (
-                      <option value={form.defaultTemplate}>{form.defaultTemplate}（条目模板已不存在）</option>
-                    ) : null}
-                  </select>
-                </div>
-              </div>
-
               {/* 任务 #63：默认条目 = agent 的当前工作条目；status 的上下文条数也在这里配 */}
               <div className="set-row">
                 <div className="set-k">
@@ -299,7 +268,7 @@ export default function SettingsView() {
             <>
               <InfoRow label="数据目录" value={boot?.home} copy={boot?.home} />
               <InfoRow label="nxsk.db" value={boot?.storePath} copy={boot?.storePathRaw} />
-              <InfoRow label="条目模板 / 条目" value={boot ? `${boot.counts.templates} / ${boot.counts.entries}` : ''} />
+              <InfoRow label="条目" value={boot ? `${boot.counts.entries}` : ''} />
               <InfoRow label="命令条数" value={boot ? String(boot.counts.commands) : ''} />
               <InfoRow label="app / node" value={boot ? `v${boot.app.version} · node ${boot.app.node} · ${boot.app.platform}` : ''} />
               <InfoRow
@@ -307,15 +276,6 @@ export default function SettingsView() {
                 value={boot ? Object.entries(boot.envOverrides).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join('　') || '（无）' : ''}
               />
             </>
-          ) : null}
-
-          {active === 'backup' ? (
-            <div className="settings-backup">
-              <div className="hint">
-                整库备份：全部条目、附件与目录层级；搬部分内容去「导出导入」页按条目树选。
-              </div>
-              <TransferPanel fullOnly />
-            </div>
           ) : null}
 
           {active === 'vault' ? (

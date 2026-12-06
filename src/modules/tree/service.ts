@@ -28,15 +28,13 @@ export async function treeView({ parent, depth }: { parent?: string; depth?: num
 }
 
 /** 一个条目的直接子条目 + 祖先链（agent 读上下文用）。 */
-export async function entryContext(ref: unknown, { template }: { template?: string } = {}) {
+export async function entryContext(ref: unknown) {
   const store = await loadStore();
   // 任务 #63：省略 ref = 默认条目（status 提示里让 agent 用它下钻更大范围）。
-  const e = resolveEntryOr(store, ref, template);
-  const tpl = store.templates.find((s) => s.id === e.template);
+  const e = resolveEntryOr(store, ref);
   return {
     entry: {
-      id: e.id, title: e.title, desc: e.desc || '', template: e.template,
-      templateTitle: tpl?.title || e.template,
+      id: e.id, title: e.title, desc: e.desc || '',
       parent: e.parent ?? null, sort: e.sort ?? 0,
     },
     ancestors: ancestorsOf(store, e.id).map((x) => ({ id: x.id, title: x.title, desc: x.desc || '' })),
@@ -53,12 +51,12 @@ export async function entryContext(ref: unknown, { template }: { template?: stri
  * 把条目插到某个兄弟的前面/后面，并把该父级的 sort 重新编号成 0,10,20…，
  * 避免 mid-point 插入反复拖动后把数字挤成浮点或重复。
  */
-export async function moveEntry(ref: unknown, { parent, sort, before, after, template, 'dry-run': dryRun }: {
-  parent?: string | null; sort?: number; before?: string; after?: string; template?: string; 'dry-run'?: boolean;
+export async function moveEntry(ref: unknown, { parent, sort, before, after, 'dry-run': dryRun }: {
+  parent?: string | null; sort?: number; before?: string; after?: string; 'dry-run'?: boolean;
 } = {}) {
   if (before && after) throw badInput('before 与 after 只能给一个：告诉我要插到哪个兄弟的前面或后面。');
   const store = await loadStore();
-  const target = resolveEntry(store, ref, template);
+  const target = resolveEntry(store, ref);
   const parentGiven = parent !== undefined;
   let pid = parent === null || parent === undefined || parent === '' || parent === 'root'
     ? null : resolveEntry(store, parent).id;
@@ -104,14 +102,14 @@ export async function moveEntry(ref: unknown, { parent, sort, before, after, tem
 }
 
 /** 批量把若干条目移到同一父级（面板拖拽多选时用）。 */
-export async function moveMany(refs: unknown, { parent, template }: { parent?: string | null; template?: string } = {}) {
+export async function moveMany(refs: unknown, { parent }: { parent?: string | null } = {}) {
   const list = (Array.isArray(refs) ? refs : String(refs ?? '').split(','))
     .map((x) => String(x ?? '').trim()).filter(Boolean);
   if (!list.length) throw badInput('没有要移动的条目');
   const store = await loadStore();
   const pid = parent === null || parent === undefined || parent === '' || parent === 'root'
     ? null : resolveEntry(store, parent).id;
-  const targets = list.map((r) => resolveEntry(store, r, template));
+  const targets = list.map((r) => resolveEntry(store, r));
   for (const t of targets) {
     if (wouldCycle(store, t.id, pid)) throw badInput(`条目「${t.title}」不能移到自己或子条目下面。`);
     if (subtreeOf(store, t.id).some((x) => x.id === pid)) throw blocked(`目标父级在「${t.title}」的子树里，会成环。`);

@@ -210,7 +210,7 @@ export default function BlockShell({
                   'divider',
                   {
                     key: 'remove', icon: 'x', danger: true,
-                    label: def.template === false ? '删除扩展字段' : '从本条目移除',
+                    label: def.extension === true ? '删除扩展字段' : '从本条目移除',
                     onClick: () => actions.remove(def.key, def),
                   },
                 ]}
@@ -284,7 +284,7 @@ export default function BlockShell({
                   'divider',
                   {
                     key: 'remove', icon: 'x', danger: true,
-                    label: def.template === false ? '删除扩展字段' : '从本条目移除',
+                    label: def.extension === true ? '删除扩展字段' : '从本条目移除',
                     onClick: () => actions.remove(def.key, def),
                   },
                 ]}

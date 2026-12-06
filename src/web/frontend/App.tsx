@@ -4,7 +4,7 @@ import { ConfigProvider } from 'antd';
 import type { ThemeConfig } from 'antd';
 import { Breadcrumb } from 'antd';
 import { MenuUnfoldOutlined, ReloadOutlined } from '@ant-design/icons';
-import { SECTION_VIEW, VIEWS } from './route/registry.ts';
+import { VIEWS } from './route/registry.ts';
 import type { ViewProps } from './route/registry.ts';
 import { ErrorBoundary, Toasts, DialogHost } from './components/ui/index.tsx';
 import { useStore, REFRESH_EVENT } from './store.tsx';
@@ -14,12 +14,11 @@ import AppSidebar from './components/appSidebar/index.tsx';
 import PinBar from './components/pinBar/index.tsx';
 import NewEntryModal from './components/NewEntryModal/index.tsx';
 import type { NewEntryForm } from './components/NewEntryModal/index.tsx';
-import { BLANK_TEMPLATE_ID } from '../../shared/tree.ts';
+import { ENTRY_VIEW_ID, entryHash } from './util/entryRef.ts';
 
 /**
- * `#/<条目模板>` 或 `#/<条目模板>?entry=<id>`。
- * entry 是 #6 补的深链：侧栏条目与 peek 菜单的「新标签页」打开 `#/条目模板?entry=id`，
- * 新标签页里必须直接选中这一条（entries/view 的 load 已经会读 ui.entry）。
+ * 规范深链：`#/entries?entry=<id>`（或工具页 `#/settings`）。
+ * 旧模板深链 `#/<template>?entry=<id>` 一律归一到 `#/entries?entry=<id>`。
  */
 function routeFromHash(): { view: string; entry: string } {
   const raw = (window.location.hash || '').replace(/^#/, '');
@@ -35,7 +34,11 @@ function routeFromHash(): { view: string; entry: string } {
       entry = '';
     }
   }
-  return { view: normalizeViewId(id), entry };
+  const wanted = normalizeViewId(id);
+  // 带 entry 的旧模板链接 / 空地址 → 条目视图；未知视图也回条目视图。
+  const known = VIEWS.some((v) => v.id === wanted);
+  const view = entry || !known ? ENTRY_VIEW_ID : wanted;
+  return { view, entry };
 }
 
 /** 侧栏收起态的落盘 key：与 store 的 ui 分开——它是纯视觉开关，不参与数据选择。 */
@@ -47,7 +50,6 @@ function loadCollapsed(): boolean {
     if (saved === '1') return true;
     if (saved === '0') return false;
   } catch { /* 隐私模式 */ }
-  // 从没选过时，窄屏默认收起：264px 侧栏会把正文挤成一条。
   try {
     return window.matchMedia('(max-width: 760px)').matches;
   } catch {
@@ -55,8 +57,7 @@ function loadCollapsed(): boolean {
   }
 }
 
-/** antd 主题对齐面板口径：文字用墨色，主色用柔和蓝（全站禁止黑色色块），
- * Tooltip 也改白底浅影，避免 antd 默认的黑底提示。 */
+/** antd 主题对齐面板口径。 */
 const ANTD_THEME: ThemeConfig = {
   token: {
     colorPrimary: '#2563eb',
@@ -81,21 +82,16 @@ const ANTD_THEME: ThemeConfig = {
   },
 };
 
-/** 当前视图解析结果的最小形状（条目模板带条目数，工具页带懒加载组件）。 */
 interface CurrentView {
   id: string;
   [k: string]: unknown;
   title: string;
-  kind: 'template' | 'view';
-  count?: number;
   component?: LazyExoticComponent<ComponentType<ViewProps>>;
 }
 
 export default function App() {
   const { boot, bootError, ui, patchUi, reload, toast, dialog } = useStore();
-  // 侧栏收起：Notion 的面板开关——收起后内容区独占，面包屑左侧的开关负责展开
   const [collapsed, setCollapsed] = useState(loadCollapsed);
-  // 新建条目表单：父级只决定目录位置，模板选择在弹窗里独立决定。
   const [createForm, setCreateForm] = useState<NewEntryForm | null>(null);
   const [createBusy, setCreateBusy] = useState(false);
   const toggleCollapsed = useCallback(() => {
@@ -108,51 +104,42 @@ export default function App() {
     });
   }, []);
 
-  // 导航是**数据驱动**的：0.43 起左侧只有条目树（bootstrap.tree）；
-  // 条目模板只留在直达 / 模板库入口里，不再出现在左侧。
+  // 导航是**数据驱动**的：只有工具页（条目是首页内容视图）。
   const nav = useMemo(() => {
-    const templates = (boot?.templates || []).map((s) => ({
-      id: s.id, title: s.title, order: s.order, count: s.entries, kind: 'template' as const, blank: s.blank === true,
-    }));
-    const hidden = new Set(boot?.settings?.navHidden || []);
-    const visible = templates.filter((s) => !hidden.has(s.id) && !s.blank);
     const tools = VIEWS.filter((v) => v.tab !== false)
       .map((v) => ({ id: v.id, title: v.title, order: v.order, kind: 'view' as const, component: v.component }))
-      .filter((v) => !templates.some((s) => s.id === v.id))
       .sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
-    // 直达用：条目模板（含隐藏/空白）也要能 resolve 出视图；它们不出现在左侧树里。
-    const all: CurrentView[] = [...visible, ...tools, ...templates.filter((s) => hidden.has(s.id) || s.blank)];
-    return { tools, all };
-  }, [boot]);
-  // 没 boot 之前**不要**拿第一个 tab 兜底：那时动态条目模板还没到，nav 里只有静态视图，
-  // 兜底会选中第一个静态视图并由下面的 effect 写进 ui —— 于是「默认视图」被顶掉。
-  // 规则本体在 ./activeView.js（纯函数，单测覆盖）：深链 > 本次选择 > 默认条目模板 > 第一个 tab。
+    return { tools, all: tools };
+  }, []);
   const booted = !!boot;
-  const current = resolveActiveView(ui.view, nav.all, boot?.settings?.defaultTemplate, { booted });
+  const current = resolveActiveView(ui.view, nav.all, { booted });
   const currentId = current ? current.id : '';
 
-  // hash → ui：挂载时把深链里的选择（条目模板 + 条目）写回 ui，之后交给 hashchange。
+  // hash → ui：挂载时把深链里的选择写回 ui，之后交给 hashchange。
   useEffect(() => {
     const from = routeFromHash();
-    if (from.view) patchUi({ view: from.view, ...(from.entry ? { entry: from.entry } : {}) });
+    patchUi({ view: from.view, ...(from.entry ? { entry: from.entry } : {}) });
+    // 旧模板深链归一到规范地址（replaceState，不新增历史）。
+    const canonical = from.entry ? entryHash(from.entry) : `#/${from.view}`;
+    if (window.location.hash && window.location.hash !== canonical) {
+      window.history.replaceState(null, '', canonical);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const on = () => {
       const from = routeFromHash();
-      if (from.view) patchUi({ view: from.view, ...(from.entry ? { entry: from.entry } : {}) });
+      patchUi({ view: from.view, ...(from.entry ? { entry: from.entry } : {}) });
     };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, [patchUi]);
 
-  // 注意：这里**刻意不**给「兜底选出来的 tab」补一个 hash（规则见 activeView 的说明）：
-  // 地址栏里只有**用户真的点过**的条目模板；没有就按默认条目模板落地。
   /** 打开一条条目（侧栏 / 置顶条共用）：路由 + ui.entry 一起走，focus 清空。 */
-  const openEntry = useCallback((sid: string, eid: string) => {
-    patchUi({ view: sid, entry: eid, focus: '' });
-    window.location.hash = eid ? `#/${encodeURIComponent(sid)}?entry=${encodeURIComponent(eid)}` : `#/${encodeURIComponent(sid)}`;
+  const openEntry = useCallback((eid: string) => {
+    patchUi({ view: ENTRY_VIEW_ID, entry: eid, focus: '' });
+    window.location.hash = entryHash(eid);
   }, [patchUi]);
 
   const go = useCallback((id: string) => {
@@ -160,47 +147,43 @@ export default function App() {
     window.location.hash = `#/${id}`;
   }, [patchUi]);
 
-  // 任务 #30：「刷新数据」只留这一个入口——先重拉 bootstrap（侧栏计数 / 设置），
-  // 再广播一次让当前页把自己那份数据也重拉（条目模板页订阅 REFRESH 事件刷新 dump）。
   const refreshAll = useCallback(() => {
     void reload();
     window.dispatchEvent(new Event(REFRESH_EVENT));
   }, [reload]);
 
-  // 当前条目的祖先链（面包屑用）；数据直接来自 bootstrap.tree，不再依赖条目模板缓存。
+  // 当前条目的祖先链（面包屑用）；数据直接来自 bootstrap.tree。
   const tree = useMemo(() => boot?.tree || [], [boot]);
   const createParentTitle = createForm?.parent
     ? tree.find((n) => n.id === createForm.parent)?.title
     : undefined;
 
   const entryPath = useMemo(() => {
-    if (!ui.entry) return [] as Array<{ id: string; title: string; template: string }>;
+    if (!ui.entry) return [] as Array<{ id: string; title: string }>;
     const byId = new Map(tree.map((n) => [n.id, n]));
-    const out: Array<{ id: string; title: string; template: string }> = [];
+    const out: Array<{ id: string; title: string }> = [];
     let cur = byId.get(ui.entry);
     const seen = new Set<string>();
     while (cur && !seen.has(cur.id)) {
       seen.add(cur.id);
-      out.unshift({ id: cur.id, title: cur.title, template: cur.template });
+      out.unshift({ id: cur.id, title: cur.title });
       cur = cur.parent ? byId.get(cur.parent) : undefined;
     }
     return out;
   }, [tree, ui.entry]);
 
-  // 侧栏树已经承载条目导航：正文不再重复列条目（除非侧栏收起）。
   const listHidden = !collapsed && tree.length > 0;
 
   const crumbs = useMemo(() => {
     if (!current) return [];
-    const isTemplateLike = current.kind === 'template';
     const items: Array<{ key: string; title: ReactNode }> = [];
-    if (isTemplateLike) {
+    if (current.id === ENTRY_VIEW_ID) {
       if (entryPath.length) {
         for (const p of entryPath.slice(0, -1)) {
           items.push({
             key: `p:${p.id}`,
             title: (
-              <a className="crumb crumb-link" onClick={(e) => { e.preventDefault(); patchUi({ view: p.template, entry: p.id, focus: '' }); window.location.hash = `#/${encodeURIComponent(p.template)}?entry=${encodeURIComponent(p.id)}`; }}>
+              <a className="crumb crumb-link" onClick={(e) => { e.preventDefault(); openEntry(p.id); }}>
                 {p.title}
               </a>
             ),
@@ -208,65 +191,46 @@ export default function App() {
         }
         items.push({ key: 'entry', title: <span className="crumb crumb-entry">{entryPath[entryPath.length - 1].title}</span> });
       } else {
-        items.push({
-          key: 'template',
-          title: (
-            <a className="crumb crumb-link" onClick={(e) => { e.preventDefault(); go(current.id); }}>
-              {current.title}
-            </a>
-          ),
-        });
+        items.push({ key: 'entries', title: <a className="crumb crumb-link" onClick={(e) => { e.preventDefault(); go(ENTRY_VIEW_ID); }}>条目</a> });
       }
     } else {
       items.push({ key: 'view', title: <span className="crumb">{current.title}</span> });
     }
     return items;
-  }, [current, entryPath, go, patchUi]);
+  }, [current, entryPath, go, openEntry]);
 
-  // 任务 #49：新建条目统一走一个弹窗——父级只决定目录位置，模板选择在创建时机显式决定。
-  // 子条目默认空白，不再继承父条目的模板；根条目也默认空白，需要结构时再选模板。
-  const openAddEntry = useCallback((parent: string | null, defaultTemplate = BLANK_TEMPLATE_ID) => {
-    setCreateForm({ parent, template: defaultTemplate, title: '', viewMode: 'card' });
+  // 新建条目统一走一个弹窗：可空白，也可从现有条目复制结构。
+  const openAddEntry = useCallback((parent: string | null) => {
+    setCreateForm({ parent, from: '', title: '', viewMode: 'card' });
   }, []);
 
   const createEntry = useCallback(async () => {
     if (!createForm || createBusy || !createForm.title.trim()) return;
     setCreateBusy(true);
     try {
-      const tid = createForm.template || BLANK_TEMPLATE_ID;
-      const dump = tid === BLANK_TEMPLATE_ID
-        ? null
-        : await api<{ template: { title: string; titleLabel?: string; titleField?: string } }>(
-          `/api/templates/${encodeURIComponent(tid)}/dump`,
-        );
-      const sec = dump?.template;
-      const name = createForm.title.trim();
-      const body: { template?: string; parent?: string; title: string; 'view-mode'?: string; set?: Record<string, string> } = {
-        template: tid, title: name, 'view-mode': createForm.viewMode,
+      const body: { from?: string; parent?: string; title: string; 'view-mode'?: string } = {
+        title: createForm.title.trim(),
+        'view-mode': createForm.viewMode,
       };
+      if (createForm.from) body.from = createForm.from;
       if (createForm.parent) body.parent = createForm.parent;
-      if (sec?.titleField) body.set = { [sec.titleField]: name };
-      const created = await api<{ id: string; title: string; template: string; parent?: string | null }>('/api/entries', { method: 'POST', body });
-      const tplTitle = tid === BLANK_TEMPLATE_ID
-        ? '空白条目'
-        : (boot?.templates.find((t) => t.id === tid)?.title || created.template);
+      const created = await api<{ id: string; title: string; parent?: string | null }>('/api/entries', { method: 'POST', body });
       setCreateForm(null);
-      toast(`已新建：${created.title} · ${tplTitle}`);
-      patchUi({ view: created.template, entry: created.id, focus: '' });
-      window.location.hash = `#/${encodeURIComponent(created.template)}?entry=${encodeURIComponent(created.id)}`;
+      toast(`已新建：${created.title}`);
+      patchUi({ view: ENTRY_VIEW_ID, entry: created.id, focus: '' });
+      window.location.hash = entryHash(created.id);
       await reload();
     } catch (e) {
       toast((e as Error)?.message || String(e), 'bad');
     } finally {
       setCreateBusy(false);
     }
-  }, [boot, createBusy, createForm, patchUi, reload, toast]);
+  }, [createBusy, createForm, patchUi, reload, toast]);
 
   // #67：侧栏右键「删除条目」——文件夹语义，删一条会带走整棵子树，必须先确认。
   const removeEntryById = useCallback(async (id: string, title: string) => {
     const ok = await dialog({
-      message: `删除条目「${title}」？删除不可恢复（没有自动快照）；有子条目会连整棵子树一起删。`
-        + '需要留底就先在「导出导入」页导一份。',
+      message: `删除条目「${title}」？删除不可恢复（没有自动快照）；有子条目会连整棵子树一起删。`,
       danger: true,
       confirmText: '删除',
     });
@@ -276,13 +240,11 @@ export default function App() {
     toast(n > 1 ? `已删除「${title}」（含 ${n - 1} 条子条目）` : `已删除「${title}」`);
     if (ui.entry === id) {
       patchUi({ entry: '' });
-      window.location.hash = `#/${encodeURIComponent(ui.view || '')}`;
+      window.location.hash = `#/${ENTRY_VIEW_ID}`;
     }
     await reload();
-  }, [dialog, toast, reload, patchUi, ui.entry, ui.view]);
+  }, [dialog, toast, reload, patchUi, ui.entry]);
 
-  // Notion 式拖拽落盘：拖进条目 = parent 设成它；拖到行上/下缘 = 同父级的前/后。
-  // 后端会把该父级的 sort 重新编号，所以拖动一次就能稳定落到目标位置。
   const moveEntry = useCallback(async (id: string, parent: string | null, before?: string, after?: string) => {
     const body: { parent: string; before?: string; after?: string } = { parent: parent || 'root' };
     if (before) body.before = before;
@@ -305,21 +267,18 @@ export default function App() {
             onAddEntry={openAddEntry}
             onMoveEntry={moveEntry}
             onRemoveEntry={removeEntryById}
-            onOpenEntry={(sid, eid, focus) => {
-              // #18：focus = 进入条目后要把哪个字段块滚进视口并短暂高亮（侧栏全局搜索用）
+            onOpenEntry={(eid, focus) => {
               if (focus) {
-                patchUi({ view: sid, entry: eid, focus });
-                window.location.hash = eid ? `#/${sid}?entry=${encodeURIComponent(eid)}` : `#/${sid}`;
+                patchUi({ view: ENTRY_VIEW_ID, entry: eid, focus });
+                window.location.hash = entryHash(eid);
               } else {
-                openEntry(sid, eid);
+                openEntry(eid);
               }
             }}
           />
         ) : null}
 
         <div className="main">
-          {/* 面包屑栏：替代被删掉的头部——左边是收起开关，中间是「分组 › 条目模板 › 条目」定位，
-              右边只留一个刷新。元信息（版本 / 存储路径）已迁到侧栏顶部与底部。 */}
           <div className="crumbs">
             <button
               className="btn small ghost icon-btn"
@@ -338,7 +297,6 @@ export default function App() {
             </button>
           </div>
 
-          {/* #70：默认条目置顶条——默认条目 + 子条目（按 entryScopeLimit 截断），点标题定位 */}
           <PinBar onOpen={openEntry} />
 
           <main className="body">
@@ -353,8 +311,8 @@ export default function App() {
             {!bootError && booted && current ? (
               <ErrorBoundary key={current.id}>
                 <Suspense fallback={<div className="pad muted">加载中…</div>}>
-                  {current.kind === 'template'
-                    ? <TemplatePane templateId={current.id} listHidden={listHidden} sidebarCollapsed={collapsed} onCreateEntry={(tid) => openAddEntry(null, tid)} />
+                  {current.id === ENTRY_VIEW_ID
+                    ? <EntriesPane view={current} listHidden={listHidden} sidebarCollapsed={collapsed} onCreateEntry={() => openAddEntry(null)} />
                     : <ToolPane view={current} />}
                 </Suspense>
               </ErrorBoundary>
@@ -366,7 +324,7 @@ export default function App() {
       <NewEntryModal
         form={createForm}
         parentTitle={createParentTitle}
-        templates={boot?.templates || []}
+        entries={tree}
         busy={createBusy}
         onChange={setCreateForm}
         onClose={() => { if (!createBusy) setCreateForm(null); }}
@@ -378,16 +336,16 @@ export default function App() {
   );
 }
 
-/** 条目模板视图的动态挂载点：共用 entries 模块的视图，把 templateId 传进去。 */
-function TemplatePane({ templateId, listHidden, sidebarCollapsed, onCreateEntry }: { templateId: string; listHidden: boolean; sidebarCollapsed: boolean; onCreateEntry: (templateId?: string) => void }) {
-  const View = SECTION_VIEW;
-  return <View templateId={templateId} listHidden={listHidden} sidebarCollapsed={sidebarCollapsed} onCreateEntry={onCreateEntry} />;
+/** 条目视图的动态挂载点：把侧栏状态与新建入口传进去。 */
+function EntriesPane({ view, listHidden, sidebarCollapsed, onCreateEntry }: { view: CurrentView; listHidden: boolean; sidebarCollapsed: boolean; onCreateEntry: () => void }) {
+  const Component = view.component;
+  if (!Component) return null;
+  return <Component listHidden={listHidden} sidebarCollapsed={sidebarCollapsed} onCreateEntry={onCreateEntry} />;
 }
 
-/** 工具页的动态挂载点：component 在注册表里必有，这里只为收窄类型。 */
+/** 工具页的动态挂载点。 */
 function ToolPane({ view }: { view: CurrentView }) {
   const Component = view.component;
   if (!Component) return null;
   return <Component />;
 }
-

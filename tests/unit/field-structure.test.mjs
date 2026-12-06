@@ -63,8 +63,8 @@ test('三个 fields 目录下只允许类型目录（注册表文件显式登记
   // 注册表/契约文件是允许的，但白名单要写死——新增要在这里显式登记一次。
   const coreFiles = files('src/core/fields').sort();
   assert.deepEqual(coreFiles, [
-    'common.ts', 'diff.ts', 'lookup.ts', 'policy.ts', 'registry.ts',
-    'seal-common.ts', 'seal.ts', 'seed.ts', 'templates.ts',
+    'common.ts', 'policy.ts', 'registry.ts',
+    'seal-common.ts', 'seal.ts',
   ], 'core/fields 顶层的非类型文件变了：请同步 docs/field-architecture.md 与这条白名单');
   assert.deepEqual(files('src/web/frontend/components/fields').sort(), ['index.ts', 'types.ts'],
     'components/fields 顶层只留控件注册表与控件契约');

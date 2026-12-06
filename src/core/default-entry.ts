@@ -9,7 +9,7 @@
 import { badInput } from './errors.ts';
 import { resolveEntry } from './locator.ts';
 import { ancestorsOf, childrenOf } from './tree.ts';
-import type { Store, StoreEntry, StoreTemplate } from './store-shape.ts';
+import type { Store, StoreEntry } from './store-shape.ts';
 
 /** 默认 5 条：再多 agent 就开始把条目认串（任务 #63 的原始约束）。 */
 export const DEFAULT_SCOPE_LIMIT = 5;
@@ -19,8 +19,6 @@ export interface StatusScopeEntry {
   id: string;
   title: string;
   desc: string;
-  template: string;
-  templateTitle: string;
   parent: string | null;
   /** 相对默认条目的深度：默认条目自己 = 0，直接子条目 = 1…（未设默认条目时为 0）。 */
   depth: number;
@@ -53,9 +51,9 @@ export function defaultEntryOf(store: Store): StoreEntry | null {
  * 只在「读 / 改内容」的命令上使用——删除、移动、改名这类破坏性动作必须显式给 id，
  * 否则一次手滑的 `entry remove` 就会删掉默认条目（以及它下面整棵子树）。
  */
-export function resolveEntryOr(store: Store, ref: unknown, template?: unknown): StoreEntry {
+export function resolveEntryOr(store: Store, ref: unknown): StoreEntry {
   const key = String(ref ?? '').trim();
-  if (key) return resolveEntry(store, key, template);
+  if (key) return resolveEntry(store, key);
   const fallback = defaultEntryOf(store);
   if (fallback) return fallback;
   const hint = defaultEntryRef(store)
@@ -74,18 +72,11 @@ export function scopeLimitOf(store: Store, override?: unknown): number {
   return Math.max(1, Math.min(MAX_SCOPE_LIMIT, Math.trunc(n)));
 }
 
-function templateTitleOf(store: Store, entry: StoreEntry): string {
-  const tpl: StoreTemplate | undefined = store.templates.find((s) => s.id === entry.template);
-  return tpl?.title || entry.template;
-}
-
 function scopeEntry(store: Store, entry: StoreEntry, depth: number, defaultId: string | null): StatusScopeEntry {
   return {
     id: entry.id,
     title: entry.title || '（无名）',
     desc: String(entry.desc ?? ''),
-    template: entry.template,
-    templateTitle: templateTitleOf(store, entry),
     parent: entry.parent ?? null,
     depth,
     childCount: childrenOf(store, entry.id).length,
@@ -168,7 +159,7 @@ function lineOf(e: StatusScopeEntry): string {
   const dir = e.childCount ? ` · ${e.childCount} 个子条目` : '';
   const desc = e.desc ? ` —— ${e.desc}` : ' —— （未写说明）';
   const indent = '  '.repeat(Math.min(e.depth, 6));
-  return `${indent}- ${e.title}${mark}（${e.id}）· ${e.templateTitle}${dir}${desc}`;
+  return `${indent}- ${e.title}${mark}（${e.id}）${dir}${desc}`;
 }
 
 function renderStatusPrompt(d: {
@@ -181,13 +172,13 @@ function renderStatusPrompt(d: {
 }): string {
   const lines: string[] = [];
   lines.push('【你是谁】');
-  lines.push('你是 nx-sk（本机个人资源管理器）的操作者。条目是唯一内容节点，条目模板只负责初始化；');
+  lines.push('你是 nx-sk（本机个人资源管理器）的操作者。条目是唯一内容节点；');
   lines.push('字段结构与值都住在条目上，条目之间可以相互嵌套（有子条目就是文件夹）。');
   lines.push('');
   lines.push('【默认条目】');
   if (d.defaultEntry) {
     const path = d.ancestors.length ? ` · 位置 ${[...d.ancestors.map((a) => a.title), d.defaultEntry.title].join(' › ')}` : ' · 根条目';
-    lines.push(`${d.defaultEntry.title}（${d.defaultEntry.id}）· 模板 ${d.defaultEntry.templateTitle}${path}`);
+    lines.push(`${d.defaultEntry.title}（${d.defaultEntry.id}）${path}`);
     lines.push(`说明：${d.defaultEntry.desc || '（未写说明——建议 nx-sk entry update --desc "一句话"）'}`);
     lines.push('省略 <ref> 的命令默认作用在它上面。');
   } else if (d.staleRef) {
@@ -214,7 +205,7 @@ function renderStatusPrompt(d: {
   lines.push('【规则】');
   lines.push('1. 省略 <ref> 的命令：entry get / entry update / entry table / entry history / entry field-history /');
   lines.push('   entry add-field / entry field-update / source get / source add / source update / entry context。');
-  lines.push('2. 写字段前先看真实字段：nx-sk entry fields --template <id>（字典）或 nx-sk entry get（本条现值）。');
+  lines.push('2. 写字段前先看真实字段：nx-sk entry fields <条目>（字典）或 nx-sk entry get（本条现值）。');
   lines.push('   别猜字段 key；没见过的键会写成扩展字段，写错了要自己清理。');
   lines.push('3. 条目可以嵌套。上下文只带默认条目这一支；要动别处，先 nx-sk entry search / entry context 定位。');
   lines.push('4. 每条条目都应该有 desc（一句话说明「这条是什么」）。新建：entry add --desc "…"；补写：entry update --desc "…"。');
@@ -232,7 +223,6 @@ function renderStatusPrompt(d: {
 }
 
 /** 给人看的一行摘要（`entry context` 等命令复用）。 */
-export function describeEntry(store: Store, entry: StoreEntry): string {
-  const tpl = templateTitleOf(store, entry);
-  return `${entry.title || '（无名）'}（${entry.id}）· ${tpl}${entry.desc ? ` · ${entry.desc}` : ''}`;
+export function describeEntry(_store: Store, entry: StoreEntry): string {
+  return `${entry.title || '（无名）'}（${entry.id}）${entry.desc ? ` · ${entry.desc}` : ''}`;
 }
