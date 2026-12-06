@@ -31,6 +31,9 @@
   网络 aborted 时不标 dead；空标题引用显示「（无标题）」。另加空值条目（只有 17 种字段结构、
   没有任何值）在 doc/card 两种模式下不得出现 `undefined` / `null` 字面量，以及真实 UI
   「＋ 添加字段 → 改值 → 保存」路径。
+- **修复「放弃改动」实际没放弃**：旧实现调用 `load(id)` 的 preserve 分支，会把未保存草稿
+  原样保留；现在把草稿重置为服务端当前值并清掉自动保存定时器。Playwright 断言放弃后输入框
+  回到服务端值。
 - web 测试统一用内核分配的空闲端口（`tests/helpers.mjs#freePort`），不再撞上残留服务。
 - 新增 [`docs/field-notion-ux.md`](./docs/field-notion-ux.md)：17 种字段各自的真实场景、**「如果在
   Notion 当中存在，应该的用户体验形态是……」** 对照，以及 nx-sk 两种模式下的形态与适配理由。
