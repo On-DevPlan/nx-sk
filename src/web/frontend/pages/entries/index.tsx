@@ -251,6 +251,12 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   });
   // 复制会切走当前条目：先过导航守卫，避免悄悄丢草稿。
   const cloneEntry = () => requestNavigate(() => { void doCloneEntry(); });
+  /** 放弃未保存改动：把草稿还原成服务端当前值（不能走 load(preserve=true)，那会保留草稿）。 */
+  const discardChanges = () => {
+    if (!current) return;
+    if (autoTimer.current) { clearTimeout(autoTimer.current); autoTimer.current = null; }
+    setDraft({ id: current.id, title: current.title, desc: current.desc || '', values: { ...current.values } });
+  };
   const addBlockAfter = guard(async (key: string | null, type = 'text') => {
     const id = entryIdOf();
     if (!id) return;
@@ -612,7 +618,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
           isDefaultEntry={!!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id)}
           onToggleDefault={toggleDefaultEntry}
           onCommitField={commitField}
-          onDiscard={() => { if (draft) void load(draft.id); }}
+          onDiscard={discardChanges}
           onRemoveEntry={removeEntry}
           onOpenHistory={() => setEntryHistoryOpen(true)}
         />

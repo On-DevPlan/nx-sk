@@ -136,6 +136,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     const waitEntry = (eid) => page.waitForFunction(
       (x) => location.hash.includes(`entry=${x}`), eid, { timeout: 15_000 },
     );
+    const waitDirty = () => page.locator('.colhead').getByRole('button', { name: '保存', exact: true }).waitFor({ timeout: 5_000 });
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`${m.text()} @ ${m.location().url}`); });
@@ -226,12 +227,12 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
     await page.locator('[data-block="text"] textarea').fill('dirty-guard');
-    await page.waitForTimeout(300);
+    await waitDirty();
     await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
     assert.ok((await page.locator('.dialog').innerText()).includes('未保存'), '跨条目跳转没有提示未保存');
     await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
-    await page.waitForTimeout(300);
+    await page.locator('.dialog').waitFor({ state: 'detached', timeout: 5_000 });
     assert.ok(page.url().includes(`entry=${id}`), '取消后不应跳转');
     assert.equal(await page.locator('[data-block="text"] textarea').inputValue(), 'dirty-guard');
     await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
@@ -263,6 +264,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await deadChip.click();
     await page.waitForTimeout(300);
     assert.ok(page.url().includes(`entry=${id}`), '解析未完成时点击不应导航（缓存 undefined 竞态）');
+    // 等本次点击触发的延迟 resolve 结束（同时也让首屏 refreshAll 结束），再撤路由。
     await page.waitForTimeout(1200);
     assert.ok((await deadChip.getAttribute('class') || '').includes('dead'), '失效引用没有标灰');
     await page.unroute('**/api/resources/resolve-batch');
@@ -272,11 +274,11 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     // × 是兄弟按钮：键盘 Enter 只删除引用，不应冒泡去打开
     await page.locator('[data-locator="nx-sk://entry/e_missing_dead"] .dbg-chip-x').focus();
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(300);
+    await waitUntil(async () => (await page.locator('[data-locator="nx-sk://entry/e_missing_dead"]').count()) === 0);
     assert.equal(await page.locator('[data-locator="nx-sk://entry/e_missing_dead"]').count(), 0, '键盘没有删除引用');
     assert.ok(page.url().includes(`entry=${id}`), '按 × 的 Enter 不应打开引用');
     await page.getByRole('button', { name: '放弃改动' }).click();
-    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: '放弃改动' }).waitFor({ state: 'detached', timeout: 5_000 });
 
     mark('网络失败');
     // 网络失败 ≠ 引用失效：不标 dead，点击不导航，dock 明确说解析失败
@@ -285,7 +287,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     const liveChip = page.locator(`[data-locator="nx-sk://entry/${target.id}"]`);
     await liveChip.waitFor({ state: 'attached', timeout: 10_000 });
     await liveChip.hover();
-    await page.waitForTimeout(600);
+    await waitUntil(async () => (await liveChip.getAttribute('class') || '').includes('error'), 5_000);
     const liveClass = (await liveChip.getAttribute('class') || '');
     assert.ok(liveClass.includes('error'), `网络失败没有标成 error：${liveClass}`);
     assert.equal(liveClass.includes('dead'), false, '网络失败不应把引用判成失效');
@@ -309,16 +311,18 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
         : route.continue()
     ));
     await page.locator('[data-block="text"] textarea').fill('save-fail');
-    await page.waitForTimeout(300);
+    await waitDirty();
     await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
     await page.locator('.dialog').getByRole('button', { name: '保存并打开', exact: true }).click();
-    await page.waitForTimeout(900);
+    await page.locator('.dialog').waitFor({ state: 'detached', timeout: 10_000 });
     assert.ok(page.url().includes(`entry=${id}`), '保存失败后不应跳转');
     assert.equal(await page.locator('[data-block="text"] textarea').inputValue(), 'save-fail', '保存失败后草稿不应丢');
     await page.unroute(`**/api/entries/${id}`);
     await page.getByRole('button', { name: '放弃改动' }).click();
-    await page.waitForTimeout(400);
+    await page.locator('.colhead').getByRole('button', { name: '保存', exact: true }).waitFor({ state: 'detached', timeout: 5_000 });
+    await waitUntil(async () => (await page.locator('[data-block="text"] textarea').inputValue()) === 'dirty-guard');
+    assert.equal(await page.locator('[data-block="text"] textarea').inputValue(), 'dirty-guard', '放弃改动没有把草稿还原成服务端值');
 
     mark('空标题');
     // 空标题目标：chip 主体不能是空白（退回「（无标题）」）
@@ -329,69 +333,69 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.reload({ waitUntil: 'networkidle' });
     const untitledChip = page.locator(`[data-locator="nx-sk://entry/${untitled.id}"]`);
     await untitledChip.waitFor({ timeout: 10_000 });
-    await page.waitForTimeout(500);
+    await waitUntil(async () => (await untitledChip.innerText()).includes('（无标题）'));
     assert.ok((await untitledChip.innerText()).includes('（无标题）'), '空标题引用渲染成了空白 chip');
 
     // 侧栏换条目也走同一守卫（不是只保护 debug 入口）
     mark('侧栏守卫');
     await page.locator('[data-block="text"] textarea').fill('sidebar-dirty');
-    await page.waitForTimeout(300);
+    await waitDirty();
     await page.locator(`.sb-row[data-entry-id="${target.id}"]`).click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
     assert.ok((await page.locator('.dialog').innerText()).includes('未保存'), '侧栏换条目没有提示未保存');
     await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
-    await page.waitForTimeout(300);
+    await page.locator('.dialog').waitFor({ state: 'detached', timeout: 5_000 });
     assert.ok(page.url().includes(`entry=${id}`), '侧栏取消后不应跳转');
     await page.getByRole('button', { name: '放弃改动' }).click();
-    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: '放弃改动' }).waitFor({ state: 'detached', timeout: 5_000 });
 
     // 工具页 tab / 新建条目同样走守卫
     mark('工具页守卫');
     await page.locator('[data-block="text"] textarea').fill('tool-tab-dirty');
-    await page.waitForTimeout(300);
+    await waitDirty();
     await page.locator('.sb-tool').filter({ hasText: '附件' }).first().click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
     await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
-    await page.waitForTimeout(300);
+    await page.locator('.dialog').waitFor({ state: 'detached', timeout: 5_000 });
     assert.ok(page.url().includes(`entry=${id}`), '工具页 tab 取消后不应跳转');
     await page.getByRole('button', { name: '放弃改动' }).click();
-    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: '放弃改动' }).waitFor({ state: 'detached', timeout: 5_000 });
 
     mark('新建守卫');
     const beforeNew = (await api('/api/entries')).entries.length;
     await page.locator('[data-block="text"] textarea').fill('new-guard-dirty');
-    await page.waitForTimeout(300);
+    await waitDirty();
     await page.locator('.sb-new-btn').first().click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
     await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
-    await page.waitForTimeout(400);
+    await page.locator('.dialog').waitFor({ state: 'detached', timeout: 5_000 });
     assert.equal((await api('/api/entries')).entries.length, beforeNew, '取消新建后不应产生孤儿草稿');
     assert.ok(page.url().includes(`entry=${id}`), '取消新建后应留在原条目');
     await page.getByRole('button', { name: '放弃改动' }).click();
-    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: '放弃改动' }).waitFor({ state: 'detached', timeout: 5_000 });
 
     mark('复制守卫');
     const beforeClone = (await api('/api/entries')).entries.length;
     await page.locator('[data-block="text"] textarea').fill('clone-guard-dirty');
-    await page.waitForTimeout(300);
+    await waitDirty();
     await page.getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '复制为新条目（只抄结构）' }).click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
     await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
-    await page.waitForTimeout(400);
+    await page.locator('.dialog').waitFor({ state: 'detached', timeout: 5_000 });
     assert.equal((await api('/api/entries')).entries.length, beforeClone, '取消复制后不应产生副本');
     assert.ok(page.url().includes(`entry=${id}`), '取消复制后应留在原条目');
     await page.getByRole('button', { name: '放弃改动' }).click();
-    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: '放弃改动' }).waitFor({ state: 'detached', timeout: 5_000 });
 
     mark('模式切换');
     await page.getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '切换为卡片视图' }).click();
-    await page.waitForTimeout(900);
+    await page.locator('.board-doc').waitFor({ state: 'detached', timeout: 15_000 });
     assert.equal(await page.locator('.board-doc').count(), 0, '没有切到卡片模式');
     await page.getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '切换为文档视图' }).click();
-    await page.waitForTimeout(900);
+    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
     assert.ok(await page.locator('.board-doc').count() > 0, '没有切回文档模式');
 
     mark('新建草稿');
@@ -411,7 +415,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     assert.equal(/undefined/.test(await page.locator('.board-doc').innerText()), false, '空草稿 doc 正文出现 undefined');
     await page.locator('.entry-title-input').fill('实时标题');
     await page.locator('.entry-title-input').press('Tab');
-    await page.waitForTimeout(900);
+    await waitUntil(async () => (await api(`/api/entries/${draft.id}`)).title === '实时标题');
     assert.equal((await api(`/api/entries/${draft.id}`)).title, '实时标题');
 
     mark('一键新建');
@@ -422,7 +426,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.goto(`${base}/#/entries`, { waitUntil: 'networkidle' });
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.sb-new-btn').first().click();
-    await page.waitForTimeout(900);
+    await waitUntil(() => page.evaluate(() => Boolean(location.hash.match(/entry=([^&]+)/))));
     const oneClickId = await page.evaluate(() => (location.hash.match(/entry=([^&]+)/) || [])[1]);
     assert.ok(oneClickId, '一键新建没有跳到条目页');
     const oneClick = await api(`/api/entries/${oneClickId}`);
@@ -436,7 +440,6 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     for (const b of blocks) await api(`/api/entries/${empty.id}/blocks`, 'POST', b);
     await page.goto(`${base}/#/entries?entry=${empty.id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
-    await page.waitForTimeout(600);
     const emptyText = await page.locator('.board-doc').innerText();
     assert.equal(/\bundefined\b/.test(emptyText), false, `空值 doc 出现 undefined：${emptyText.slice(0, 500)}`);
     assert.equal(/\bnull\b/.test(emptyText), false, `空值 doc 出现 null：${emptyText.slice(0, 500)}`);
@@ -458,11 +461,12 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await dlg.locator('input').nth(2).fill('7');
     await dlg.getByRole('button', { name: '添加', exact: true }).click();
     await page.locator('[data-block="ui_ext"]').waitFor({ timeout: 15_000 });
+    await waitUntil(async () => (await api(`/api/entries/${empty.id}`)).values.ui_ext === 7);
     const added = await api(`/api/entries/${empty.id}`);
     assert.equal(added.values.ui_ext, 7, 'UI 添加扩展字段/初值没落库');
     await page.locator('[data-block="ui_ext"] input').first().fill('9');
     await page.getByRole('button', { name: '保存', exact: true }).click();
-    await page.waitForTimeout(800);
+    await waitUntil(async () => (await api(`/api/entries/${empty.id}`)).values.ui_ext === 9);
     assert.equal((await api(`/api/entries/${empty.id}`)).values.ui_ext, 9, 'UI 改扩展字段没落库');
 
     mark('删除块');
