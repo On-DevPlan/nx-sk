@@ -2064,3 +2064,10 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   overflow: hidden;
   field-sizing: content;
 }
+.doc-slash-menu { min-width: 190px; background: var(--paper); border-radius: 8px; box-shadow: var(--shadow-float); padding: 4px; }
+.doc-slash-filter {
+  width: 100%; border: 0; border-bottom: var(--border);
+  background: transparent; padding: 5px 8px; font: inherit; font-size: 12px;
+  outline: none;
+}
+.doc-slash-menu .ant-dropdown-menu { box-shadow: none !important; }

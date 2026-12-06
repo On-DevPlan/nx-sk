@@ -100,6 +100,7 @@ export default function BlockShell({
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(title);
   const [typeMenu, setTypeMenu] = useState(false);
+  const [typeQuery, setTypeQuery] = useState('');
   const [convertMenu, setConvertMenu] = useState(false);
   const [menuMode, setMenuMode] = useState<'add' | 'convert'>('add');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -135,6 +136,17 @@ export default function BlockShell({
       + `${dragging ? ' dragging' : ''}${into.isInnermost ? ' drop-into-group' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`
     : `blk${dragging ? ' dragging' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`;
 
+  const menuTypes = menuMode === 'convert' && convertTypes?.length ? convertTypes : (addTypes || []);
+  const shownTypes = typeQuery.trim()
+    ? menuTypes.filter((t) => `${t.label} ${t.type}`.toLowerCase().includes(typeQuery.trim().toLowerCase()))
+    : menuTypes;
+  const pickType = (type: string) => {
+    setTypeMenu(false);
+    setTypeQuery('');
+    if (menuMode === 'convert' && onConvert) onConvert(type);
+    else onAddAfter?.(type);
+  };
+
   return (
     <div className={rootCls} data-block={node.key} data-kind={node.kind} data-depth={node.depth} {...side.targetProps}>
       <div
@@ -157,18 +169,34 @@ export default function BlockShell({
             {onAddAfter ? (
               <Dropdown
                 open={typeMenu}
-                onOpenChange={(open) => { if (open) setMenuMode('add'); setTypeMenu(open); }}
+                onOpenChange={(open) => {
+                  if (open) { setMenuMode('add'); setTypeQuery(''); }
+                  setTypeMenu(open);
+                }}
                 trigger={['click']}
                 placement="bottomLeft"
                 menu={{
-                  items: (menuMode === 'convert' && convertTypes?.length ? convertTypes : (addTypes || []))
-                    .map((t) => ({ key: t.type, label: t.label })),
-                  onClick: ({ key }) => {
-                    setTypeMenu(false);
-                    if (menuMode === 'convert' && onConvert) onConvert(String(key));
-                    else onAddAfter(String(key));
-                  },
+                  items: shownTypes.map((t) => ({ key: t.type, label: t.label })),
+                  onClick: ({ key }) => pickType(String(key)),
                 }}
+                popupRender={(menuNode) => (
+                  <div className="doc-slash-menu" onClick={(e) => e.stopPropagation()}>
+                    <input
+                      className="doc-slash-filter"
+                      autoFocus
+                      value={typeQuery}
+                      onChange={(e) => setTypeQuery(e.target.value)}
+                      placeholder="筛选字段类型…"
+                      aria-label="筛选字段类型"
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter') { e.preventDefault(); if (shownTypes[0]) pickType(shownTypes[0].type); }
+                        if (e.key === 'Escape') setTypeMenu(false);
+                      }}
+                    />
+                    {shownTypes.length ? menuNode : <div className="hint pad">没有匹配的类型</div>}
+                  </div>
+                )}
               >
                 <button
                   type="button"
