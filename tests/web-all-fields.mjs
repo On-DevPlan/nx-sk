@@ -347,6 +347,20 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.getByRole('button', { name: '放弃改动' }).click();
     await page.waitForTimeout(400);
 
+    mark('复制守卫');
+    const beforeClone = (await api('/api/entries')).entries.length;
+    await page.locator('[data-block="text"] textarea').fill('clone-guard-dirty');
+    await page.waitForTimeout(300);
+    await page.getByRole('button', { name: '更多条目操作' }).click();
+    await page.getByRole('menuitem', { name: '复制为新条目（只抄结构）' }).click();
+    await page.locator('.dialog').waitFor({ timeout: 10_000 });
+    await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
+    await page.waitForTimeout(400);
+    assert.equal((await api('/api/entries')).entries.length, beforeClone, '取消复制后不应产生副本');
+    assert.ok(page.url().includes(`entry=${id}`), '取消复制后应留在原条目');
+    await page.getByRole('button', { name: '放弃改动' }).click();
+    await page.waitForTimeout(400);
+
     mark('模式切换');
     await page.getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '切换为卡片视图' }).click();
