@@ -1978,7 +1978,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   font-size: 12px;
   cursor: pointer;
   border-radius: 6px;
-  opacity: .5;
+  opacity: .85;
   transition: opacity .12s, color .12s;
 }
 .board-doc .doc-add-tail:hover { opacity: 1; color: var(--ink); background: var(--hover); }
@@ -2003,6 +2003,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   padding-left: 0;
 }
 .board-doc .source-strip:hover { background: var(--hover); }
+/* 文档里 source 只留一个极弱的折叠符：标签/计数/预览都是表单语言 */
+.board-doc .source-strip-label,
+.board-doc .source-strip .tag,
+.board-doc .source-strip-preview,
+.board-doc .source-strip .hint { display: none; }
 /* 文档模式的条目头也克制：小字标签退场，标题就是标题 */
 .entry-doc .entry-title-label { display: none; }
 .entry-doc .entry-title,
@@ -2022,6 +2027,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   border: 0; background: transparent; padding: 2px 0; color: var(--mid);
 }
 .entry-doc .entry-desc-input:focus { outline: none; box-shadow: inset 0 -1px 0 var(--accent); }
+.entry-doc .entry-desc-input::placeholder { color: transparent; }
+.entry-doc .entry-desc-input:hover::placeholder,
+.entry-doc .entry-desc-input:focus::placeholder { color: var(--soft-2); }
 .entry-doc .entry-hints,
 .entry-doc .add-field-bar { display: none; }
 .entry-doc .card,
