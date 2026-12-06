@@ -14,7 +14,7 @@ import { DragProvider, useDragState, useDroppable, type DropEdge } from '../../d
 import type { DragPayload } from '../../dnd/payload.ts';
 import { MoreMenu } from '../menu/index.tsx';
 import { FieldControl } from '../fieldEditor/index.tsx';
-import { DocFieldControl } from '../docField/registry.tsx';
+import { DocFieldControl } from '../fields/doc.ts';
 import BlockShell from '../blockShell/BlockShell.tsx';
 import RowColumns from '../blockShell/RowColumns.tsx';
 import type { FieldActions, KeyMove } from '../blockShell/types.ts';

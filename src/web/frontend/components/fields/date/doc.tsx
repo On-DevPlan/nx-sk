@@ -1,8 +1,11 @@
-// date 的整页文档适配：inline 布局，复用同一份控件注册表。
+// date 的整页文档适配：inline 布局。每个字段类型自带外壳，不共享间接层。
 import type { ControlProps } from '../types.ts';
-import { DocAdapterShell } from '../../docField/shell.tsx';
 import { FIELD_CONTROLS } from '../index.ts';
 
 export function DateDoc(props: ControlProps) {
-  return <DocAdapterShell {...props} control={FIELD_CONTROLS.date} className="doc-field-date" layout="inline" />;
+  return (
+    <div className="doc-field doc-field-date" data-doc-layout="inline">
+      <FIELD_CONTROLS.date {...props} ctx={{ ...(props.ctx || {}), doc: true }} />
+    </div>
+  );
 }

@@ -1,8 +1,11 @@
-// text 的整页文档适配：paragraph 布局，复用同一份控件注册表。
+// text 的整页文档适配：paragraph 布局。每个字段类型自带外壳，不共享间接层。
 import type { ControlProps } from '../types.ts';
-import { DocAdapterShell } from '../../docField/shell.tsx';
 import { FIELD_CONTROLS } from '../index.ts';
 
 export function TextDoc(props: ControlProps) {
-  return <DocAdapterShell {...props} control={FIELD_CONTROLS.text} className="doc-field-text" layout="paragraph" />;
+  return (
+    <div className="doc-field doc-field-text" data-doc-layout="paragraph">
+      <FIELD_CONTROLS.text {...props} ctx={{ ...(props.ctx || {}), doc: true }} />
+    </div>
+  );
 }

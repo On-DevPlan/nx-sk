@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 
 const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
-const registry = readFileSync(new URL('../../src/web/frontend/components/docField/registry.tsx', import.meta.url), 'utf8');
+const registry = readFileSync(new URL('../../src/web/frontend/components/fields/doc.ts', import.meta.url), 'utf8');
 
 test('doc 适配注册表覆盖所有字段类型', () => {
   for (const type of FIELD_TYPES) {
