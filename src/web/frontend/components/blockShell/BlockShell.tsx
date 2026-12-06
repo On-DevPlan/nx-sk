@@ -299,6 +299,25 @@ export default function BlockShell({
             className={node.props?.layout === 'row' ? 'panel-cols' : 'panel-body'}
             {...(onDropInto ? into.targetProps : {})}
           >
+            {doc && title ? (
+              editing ? (
+                <input
+                  ref={inputRef}
+                  className="doc-section-title-edit"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  onBlur={commit}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commit();
+                    if (e.key === 'Escape') { setEditing(false); setText(title); }
+                  }}
+                />
+              ) : (
+                <div className="doc-section-title" onDoubleClick={() => setEditing(true)} title="双击改小节标题">
+                  {title}
+                </div>
+              )
+            ) : null}
             {children}
             {onDropInto && !doc && node.props?.layout !== 'row'
               ? <div className="panel-empty hint">拖到这里 = 放进这个容器</div>

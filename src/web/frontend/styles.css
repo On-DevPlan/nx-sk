@@ -2041,3 +2041,13 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .board-doc .doc-convert { display: none; }
   .board-doc .doc-grip { font-size: 8px; }
 }
+.board-doc .doc-section-title-edit {
+  border: 0; background: transparent; padding: 22px 0 4px;
+  font-size: 12px; font-weight: 600; letter-spacing: .3px; color: var(--mid);
+  width: 100%;
+}
+.board-doc .doc-section-title-edit:focus { outline: none; box-shadow: inset 0 -1px 0 var(--accent); }
+@media (hover: none) {
+  .board-doc .blk-head,
+  .board-doc .panel-head { opacity: 1; background: color-mix(in srgb, var(--paper) 88%, transparent); }
+}

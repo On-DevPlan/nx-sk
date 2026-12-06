@@ -206,7 +206,7 @@ function BlockBoardInner({
         onKey={(dir) => keyMove(node, dir)}
         onAddAfter={onAddAfter ? (type) => onAddAfter(node.key, type) : undefined}
         addTypes={addTypes}
-        onConvert={onConvertBlock ? (type) => onConvertBlock(node.key, type) : undefined}
+        onConvert={onConvertBlock && def && def.type !== 'source' ? (type) => onConvertBlock(node.key, type) : undefined}
         convertTypes={convertTypes}
         docEmpty={isBlankValue(draft[node.key])}
       >
@@ -229,20 +229,30 @@ function BlockBoardInner({
   /** doc：正文里按 Enter = 在下方续一个新文本块（Shift+Enter 保留软换行）。
    *  只对纯文本类字段生效；表格/清单控件里的 Enter 是它们自己的语义。 */
   const onDocKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     if ((e.nativeEvent as KeyboardEvent).isComposing) return;
-    const t = e.target as HTMLElement | null;
+    const t = e.target as HTMLInputElement | HTMLTextAreaElement | null;
     if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
     const holder = t.closest('[data-block]');
     const key = holder?.getAttribute('data-block') || '';
     const def = key ? defByKey.get(key) : null;
     if (!def || !['text', 'textarea', 'md'].includes(String(def.type))) return;
+    // 空块开头 Backspace = 删除这块（Notion 基础编辑手感）；有内容时交还控件。
+    if (e.key === 'Backspace') {
+      const start = t.selectionStart ?? 0;
+      const end = t.selectionEnd ?? 0;
+      if (start === 0 && end === 0 && t.value === '') {
+        e.preventDefault();
+        onRemoveBlock(key);
+      }
+      return;
+    }
+    if (e.key !== 'Enter') return;
     // 只处理「光标在末尾」的 Enter：光标在中间时交还控件（textarea 换行 / input 不拦截），
     // 避免 Notion 式拆分没做对却先把用户的内容截断。
-    const el = t as HTMLInputElement | HTMLTextAreaElement;
-    const start = el.selectionStart ?? 0;
-    const end = el.selectionEnd ?? 0;
-    if (start !== end || start < el.value.length) return;
+    const start = t.selectionStart ?? 0;
+    const end = t.selectionEnd ?? 0;
+    if (start !== end || start < t.value.length) return;
     e.preventDefault();
     onAddAfter?.(key, 'md');
   };
