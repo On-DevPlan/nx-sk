@@ -149,7 +149,11 @@ export default function App() {
   }, [currentId, patchUi, ui.entry]);
 
   const go = useCallback((id: string) => {
-    if (id === currentId) return;
+    if (id === currentId) {
+      // 已在附件页时再点「附件」：清掉 ?file 深链定位，回到完整列表。
+      if (id === 'files' && window.location.hash.includes('?file=')) window.location.hash = '#/files';
+      return;
+    }
     requestNavigate(() => {
       patchUi({ view: id });
       window.location.hash = `#/${id}`;

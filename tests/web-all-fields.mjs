@@ -185,6 +185,10 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.goto(`${base}/#/files?file=${attachment.id}`, { waitUntil: 'networkidle' });
     await page.locator(`.file-card[data-file-id="${attachment.id}"]`).waitFor({ timeout: 15_000 });
     assert.ok(page.url().includes(`file=${attachment.id}`), `深链刷新后 ?file= 被吞了：${page.url()}`);
+    // 已在附件页再点侧栏「附件」：应清掉 ?file，回到完整列表
+    await page.locator('.sb-tool').filter({ hasText: '附件' }).first().click();
+    await page.waitForTimeout(500);
+    assert.equal(page.url().includes('file='), false, '当前附件 tab 没有清掉 ?file 深链');
     await api(`/api/entries/${id}`, 'PATCH', {
       set: { debug: { v: 1, refs: [
         `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/text`, `nx-sk://file/${attachment.id}`,
