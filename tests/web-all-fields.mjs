@@ -219,6 +219,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await waitUntil(() => page.url().includes(`file=${attachment.id}`));
     assert.ok(page.url().includes(`file=${attachment.id}`), `附件定位符没进深链：${page.url()}`);
     const focusedCard = page.locator(`.file-card[data-file-id="${attachment.id}"]`);
+    await focusedCard.waitFor({ timeout: 15_000 });
     assert.equal(await focusedCard.count(), 1, '附件中心没定位到目标附件');
     assert.ok((await focusedCard.innerText()).includes('参考附件.txt'), '定位到的附件不对');
 
