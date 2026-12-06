@@ -110,6 +110,12 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
     assert.equal(info.headOpacity, '0', '把手应默认隐藏，hover 才出现');
     assert.equal(info.addTail, true, '底部应有「添加块」');
     assert.equal(info.entryDoc, true, '条目头应进入文档化排版');
+    // 外层卡片也不该有边框（.cols > .col > .card 的优先级容易漏）
+    const cardBorder = await page.evaluate(() => {
+      const el = document.querySelector('.card.entry-doc');
+      return el ? getComputedStyle(el).borderTopWidth : null;
+    });
+    assert.equal(cardBorder, '0px', 'doc 模式外层卡片仍有边框');
 
     // Enter = 在下方续一个文本块（只对文本类字段生效）
     const beforeEnter = info.blocks;
