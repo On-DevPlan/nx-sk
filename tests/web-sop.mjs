@@ -124,7 +124,7 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       // 不再默认空白后让用户去条目里自己补字段。
       await page.locator('.sb-new-btn').click();
       const mask = page.locator('.mask');
-      await mask.locator('select').selectOption('sop');
+      await mask.locator('select').first().selectOption('sop');
       await mask.locator('input').fill('生命周期条目');
       await mask.getByRole('button', { name: '创建条目' }).click();
       await mask.waitFor({ state: 'detached', timeout: 15_000 });
@@ -142,7 +142,7 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       const pid = sopEntryId;
       await page.getByRole('button', { name: '在「生命周期条目」下新建子条目' }).click();
       const mask = page.locator('.mask');
-      assert.equal(await mask.locator('select').inputValue(), '__blank__', '子条目默认继承了父条目的模板');
+      assert.equal(await mask.locator('select').first().inputValue(), '__blank__', '子条目默认继承了父条目的模板');
       await mask.locator('input').fill('生命周期子条目');
       await mask.getByRole('button', { name: '创建条目' }).click();
       await mask.waitFor({ state: 'detached', timeout: 15_000 });
@@ -161,7 +161,7 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       await page.getByRole('button', { name: '收起侧栏' }).click();
       await page.getByRole('button', { name: '新建条目', exact: true }).first().click();
       const mask = page.locator('.mask');
-      assert.equal(await mask.locator('select').inputValue(), 'sop', '模板页新建没有默认当前模板');
+      assert.equal(await mask.locator('select').first().inputValue(), 'sop', '模板页新建没有默认当前模板');
       await mask.getByRole('button', { name: '取消' }).click();
       await page.getByRole('button', { name: '展开侧栏' }).click();
       await page.goto(`${base}/#/sop?entry=${sopEntryId}`, { waitUntil: 'networkidle' });

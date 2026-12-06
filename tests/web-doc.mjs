@@ -57,8 +57,8 @@ const skip = noPlaywright ? 'playwright-core 未安装（pnpm i 后再跑）' : 
 test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切回卡片', { skip, timeout: 240_000 }, async () => {
   const { chromium } = await import('playwright-core');
   const home = await mkdtemp(join(tmpdir(), 'nx-sk-doc-web-'));
-  // 端口段与 web-sop / web-grill / web-tree 不重叠
-  const port = 7880 + Math.floor(Math.random() * 20);
+  // 端口段 7800–7819：与 web-tree(7860–7889) / web-sop(7900–7969) / web-grill(7970–7999) 不重叠
+  const port = 7800 + Math.floor(Math.random() * 20);
   const base = `http://127.0.0.1:${port}`;
   const { child, log } = startServer(port, home);
   let browser;
