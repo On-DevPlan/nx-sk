@@ -2071,3 +2071,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   outline: none;
 }
 .doc-slash-menu .ant-dropdown-menu { box-shadow: none !important; }
+/* 复杂字段的文档适配：外层不画卡片，正文/图片/附件直接落在页面上 */
+.board-doc .md-preview { background: transparent; padding: 0; }
+.board-doc .md-gallery { display: none !important; }
+.board-doc .file-picker { gap: 2px; }
+.board-doc .file-preview { border: 0; background: transparent; padding: 2px 0; }
+.board-doc .tablefield,
+.board-doc .entrylist,
+.board-doc .shortcut-field { border: 0; background: transparent; }
+.board-doc .md-inline { max-height: 380px; border-radius: 4px; }

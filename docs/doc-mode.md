@@ -48,7 +48,22 @@
 - 转换只改 `entry_fields.type` 与 `spec.type`，不动 key、位置、历史。
 - 容器不能转换成字段；内置 `source` 字段不能转类型。
 
-## 四、已知边界（v1）
+## 四、字段类型的 doc 适配
+
+| 字段类型 | doc 下的呈现 |
+| --- | --- |
+| `text` | 自动增高 textarea（单行字段也当段落）；Enter 续块、Shift+Enter 软换行 |
+| `textarea` / `md` | 正文直接铺开；阅读态点击即编辑；md 工具栏/图片库隐藏，图片最大 380px |
+| `number` / `date` / `month` / `bool` / `select` / `tags` | 原生控件去边框，字号/行高继承正文 |
+| `secret` | 去边框输入框；hover 块头仍保留「密文」标记 |
+| `file` | 引用行去边框、去掉灰底；上传/附件中心入口保留 |
+| `table` / `entrylist` | 外层卡片去边框；表格内部的行列线保留（数据要可读） |
+| `shortcut` | 折叠条去边框；详细面板仍走 peek |
+| `source` | 空袋子默认隐藏，hover/focus 才出现；有内容时仍可打开抽屉 |
+| `grill` / `debug` | 保留各自面板（peek 语义不变） |
+| 容器行 | 显示为可双击改名的小节标题；不画边框 |
+
+## 五、已知边界（v1）
 
 - Enter 只做「末尾续块」，**没有**做 Notion 的光标处拆分；光标在中间时保留控件自己的行为。
 - 斜杠菜单支持输入过滤与 Enter 选第一个；不支持上下键导航。
@@ -58,7 +73,7 @@
 - 单行 text 在 doc 下渲染成自动增高 textarea（Shift+Enter 软换行）；md 同理。
 - 「空块」的判定是值本身为空；富文本里只有空白字符目前仍算有值。
 
-## 五、代码位置
+## 六、代码位置
 
 - 模式开关：`pages/entries/EntryDetailColumn.tsx`（条目头菜单）+ `entries.view_mode`。
 - 文档渲染：`components/blockBoard/index.tsx`（`variant="doc"`）+ `components/blockShell/BlockShell.tsx`（`doc`）。
