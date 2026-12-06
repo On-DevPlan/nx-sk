@@ -77,8 +77,10 @@
 
 - 模式开关：`pages/entries/EntryDetailColumn.tsx`（条目头菜单）+ `entries.view_mode`。
 - 文档渲染：`components/blockBoard/index.tsx`（`variant="doc"`）+ `components/blockShell/BlockShell.tsx`（`doc`）。
-- 字段 doc 适配：`components/fields/<type>/doc.tsx`（17 个类型各自一个组件）+
-  `components/docField/registry.tsx`（`Record<FieldType, Control>` 分发）+ `docField/shell.tsx`。
+- 字段 doc 适配：`components/fields/<type>/doc.ts`（17 个类型各自一个组件）+
+  `components/fields/doc.ts`（`Record<FieldType, Control>` 分发 + text 回退）。
+  依赖单向：`fields/<type>/doc.ts → fields/index.ts → 控件目录`；新增类型漏适配由
+  `tsc` 与 `tests/unit/doc-adapters.test.mjs` 同时报红。
 - 样式：`src/web/frontend/styles.css` 的「v14 文档模式」段。
 - 结构操作：`modules/entries/blocks.ts`（block-add / block-set / block-move / block-remove）。
 - 回归：`tests/web-doc.mjs`（无字段名 / 无边框 / Enter 续块且值不丢 / 斜杠就地转换 / 切回卡片）。
