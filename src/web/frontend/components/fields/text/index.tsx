@@ -2,7 +2,11 @@
 // `return <input type="text">` 完全一致）；兜底不删，但漏实现仍会被 Record 在编译期拦住。
 import type { ControlProps } from '../types.ts';
 
-export function TextControl({ value, onChange }: ControlProps) {
+export function TextControl({ value, onChange, ctx }: ControlProps) {
+  // doc 模式下「单行文本」也当段落用：Shift+Enter 软换行，Enter 由 Board 续块。
+  if (ctx?.doc) {
+    return <textarea rows={1} className="doc-text-line" value={String(value)} onChange={(e) => onChange(e.target.value)} />;
+  }
   return <input type="text" value={String(value)} onChange={(e) => onChange(e.target.value)} />;
 }
 

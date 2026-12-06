@@ -25,6 +25,8 @@ export type { BlockView } from '../../../../shared/structureTree.ts';
 export type BoardContext = {
   entryTitle?: string;
   entryId?: string;
+  /** v14：doc 模式（控件可据此换多行排版）。 */
+  doc?: boolean;
   onCommitField?: (key: string, value: unknown) => Promise<boolean | undefined>;
 };
 
@@ -82,8 +84,8 @@ function BlockBoardInner({
 }: BlockBoardProps) {
   const { payload } = useDragState();
   const ctx = useMemo<BoardContext>(
-    () => ({ entryTitle, entryId, onCommitField }),
-    [entryTitle, entryId, onCommitField],
+    () => ({ entryTitle, entryId, doc: variant === 'doc', onCommitField }),
+    [entryTitle, entryId, variant, onCommitField],
   );
   const defByKey = useMemo(() => new Map(fieldDefs.map((f) => [String(f.key), f])), [fieldDefs]);
   const isBlankValue = (v: unknown) => v === undefined || v === null || v === ''

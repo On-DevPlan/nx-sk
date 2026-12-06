@@ -2058,3 +2058,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 @media (hover: none) {
   .board-doc .source-strip { opacity: .6; }
 }
+.board-doc textarea.doc-text-line {
+  resize: none;
+  min-height: 1.7em;
+  overflow: hidden;
+  field-sizing: content;
+}
