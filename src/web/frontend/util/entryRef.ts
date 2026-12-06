@@ -4,10 +4,19 @@
 // 原有三行 CLI 命令文案逐字不变（行为等价红线）。
 import { formatLocator } from '../../../shared/locator.ts';
 
+/** 条目页的视图 id（唯一内容视图；v15 起没有模板页）。 */
+export const ENTRY_VIEW_ID = 'entries';
+
+/** 条目深链：`#/entries?entry=<id>`。 */
+export function entryHash(entryId: string): string {
+  return entryId
+    ? `#/${ENTRY_VIEW_ID}?entry=${encodeURIComponent(entryId)}`
+    : `#/${ENTRY_VIEW_ID}`;
+}
+
 /**
  * 条目定位文本（点击复制用）：人读的标题 + agent 可直接执行的 CLI。
- * 条目是唯一存储单元，命令只认条目 id；条目模板只在创建初始化时用过，
- * 后续读写不参与定位，所以这里不生成 `--template` 参数。
+ * 条目是唯一存储单元，命令只认条目 id。
  */
 export function entryRefText(entry: { id: string; title: string }) {
   return [

@@ -1,0 +1,17 @@
+-- v15（2026-12-06）：**删除「条目模板」这一整个概念**。
+--
+-- 背景：v3 起每个条目已经自带 entry_fields（结构行）与 field_data（值），
+-- 模板只是创建时的初始化蓝图；v12/v13 又把条目与模板都收敛成了结构树。
+-- 于是模板表里剩下的只是「一张可复制的结构」，而这完全可以由「从现有条目复制结构」承担。
+--
+-- 本轮迁移：
+--   1. 每个**非空白**模板转成一个条目（标题/说明/标签原样，结构行逐个复制，值全空）；
+--      `__blank__` 与 blank=1 的模板只是内部占位，跳过。
+--   2. 已有条目一行不动；没有任何结构行的旧条目补一个内置「原始资料」行。
+--   3. 删掉指向模板的内部指针（attachments.kind='section'）。
+--   4. 删掉设置里的模板相关键（defaultTemplate / navGroups / navHidden / navOrder）。
+--   5. DROP template_fields → templates；entries 去 template_id；entry_fields 去 template_field_id。
+--
+-- **本文件只有注释，没有 DDL**：迁移 runner 先执行 .sql、再调用 apply。
+-- applyV15 必须**先读** templates / template_fields 才能转换，因此真正的读写与
+-- DROP 都放在 v15-apply.ts。把 DDL 放这里会让模板表在转换之前就消失。

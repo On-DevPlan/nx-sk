@@ -319,7 +319,8 @@ export interface RefsOptions {
  * `template / def / raw / current` 都是历史数据的宽松形态（JSON），实现内部自行收窄。
  */
 export interface SealContext {
-  template: any;
+  /** v15：条目模板已退役；保留可选字段只为旧调用点兼容。 */
+  template?: any;
   def: any;
   raw: any;
   current: any;

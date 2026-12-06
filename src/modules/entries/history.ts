@@ -5,13 +5,12 @@
 //   - 一个条目：把所有字段的历史合成一条按时间倒序的时间线，供详情页「变化历史」；
 //   - 恢复：把某一版写回 field_data（core 层做事务），恢复本身再记一条历史。
 //
-// 密文口径沿用 entry get：默认解密成原文（面板已有「打码显示」开关，那是另一条路），
-// 历史值走同一个 displaySensitive，不另开一个「忘了打码」的出口。
+// 密文口径沿用 entry get：默认解密成原文（面板已有「打码显示」开关，那是另一条路）。
 import { entryStructures, loadStore, fieldHistoryOf, entryHistoryOf, restoreEntryFieldValue } from '../../core/store.ts';
 import { notFound, badInput } from '../../core/errors.ts';
 import { displaySensitive } from '../../core/sensitive.ts';
 import { sensitiveViewer } from '../../core/vault.ts';
-import { defsForEntry, resolveEntry, resolveEntryOr, resolveFieldDef, resolveOwnRow } from './shared.ts';
+import { defsForEntry, resolveEntry, resolveEntryOr, resolveOwnRow } from './shared.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 
 const OP_LABEL: Record<string, string> = { set: '修改', clear: '清空', restore: '恢复' };
@@ -36,14 +35,13 @@ function parseStored(text: string | null): unknown {
 
 function present(def: FieldDef | undefined, text: string | null, decrypt?: (blob: unknown) => string): unknown {
   const raw = parseStored(text);
-  if (def?.sensitive) return displaySensitive(raw, { decrypt });
+  if (def?.sensitive || def?.type === 'secret') return displaySensitive(raw, { decrypt });
   return raw;
 }
 
-async function viewerFor(store: Awaited<ReturnType<typeof loadStore>>, entryId: string, templateId: string) {
-  const sec = store.templates.find((s) => s.id === templateId) || null;
+async function viewerFor(store: Awaited<ReturnType<typeof loadStore>>, entryId: string) {
   const entry = store.entries.find((e) => e.id === entryId) || null;
-  return sensitiveViewer(sec, entry ? [entry] : [], entryStructures(store));
+  return sensitiveViewer(entry ? [entry] : [], entryStructures(store));
 }
 
 function limitOf(raw: unknown, fallback: number): number {
@@ -53,19 +51,17 @@ function limitOf(raw: unknown, fallback: number): number {
 }
 
 /** 条目内单个字段的历史（rev 倒序）。key 可以是字段 key 或中文标签。 */
-export async function getFieldHistory(ref: unknown, key: unknown, { template, limit }: { template?: string; limit?: unknown } = {}) {
+export async function getFieldHistory(ref: unknown, key: unknown, { limit }: { limit?: unknown } = {}) {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ref, template);
-  const sec = store.templates.find((s) => s.id === entry.template);
-  if (!sec) throw notFound(`条目 ${entry.id} 指向的条目模板已不存在: ${entry.template}`);
+  const entry = resolveEntryOr(store, ref);
   const ownRows = entryStructures(store).get(entry.id) || null;
-  const def = resolveOwnRow(ownRows, key) || resolveFieldDef(sec, key);
+  const def = resolveOwnRow(ownRows, key);
   if (!def) throw notFound(`条目「${entry.title}」没有字段: ${String(key)}`);
 
   const data = await fieldHistoryOf(entry.id, def.key, limitOf(limit, 50));
   if (!data) throw notFound(`字段「${def.label || def.key}」还没有结构行`);
 
-  const decrypt = await viewerFor(store, entry.id, sec.id);
+  const decrypt = await viewerFor(store, entry.id);
   const items: HistoryItem[] = data.rows.map((r) => ({
     rev: r.rev, key: def.key, label: def.label || r.label || def.key, type: def.type || r.type,
     op: r.op, at: r.at,
@@ -74,7 +70,7 @@ export async function getFieldHistory(ref: unknown, key: unknown, { template, li
     sensitive: def.sensitive === true,
   }));
   return {
-    id: entry.id, title: entry.title, template: sec.id, templateTitle: sec.title,
+    id: entry.id, title: entry.title,
     field: { key: def.key, label: def.label || def.key, type: def.type },
     current: present(def, data.current, decrypt),
     count: items.length,
@@ -83,17 +79,14 @@ export async function getFieldHistory(ref: unknown, key: unknown, { template, li
 }
 
 /** 一个条目的全字段变化时间线（按时间倒序；已脱离字段不出现）。 */
-export async function getEntryHistory(ref: unknown, { template, limit }: { template?: string; limit?: unknown } = {}) {
+export async function getEntryHistory(ref: unknown, { limit }: { limit?: unknown } = {}) {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ref, template);
-  const sec = store.templates.find((s) => s.id === entry.template);
-  if (!sec) throw notFound(`条目 ${entry.id} 指向的条目模板已不存在: ${entry.template}`);
+  const entry = resolveEntryOr(store, ref);
   const ownRows = entryStructures(store).get(entry.id) || null;
-  const defs = new Map<string, FieldDef>(defsForEntry(sec, ownRows).map((d) => [d.key, d]));
-  const decrypt = await viewerFor(store, entry.id, sec.id);
+  const defs = new Map<string, FieldDef>(defsForEntry(ownRows).map((d) => [d.key, d]));
+  const decrypt = await viewerFor(store, entry.id);
   const rows = await entryHistoryOf(entry.id, limitOf(limit, 100));
   const items: HistoryItem[] = rows
-    // 已脱离字段的值仍在、历史也在，但它已经不在这一页——时间线不列，避免「幽灵字段」。
     .filter((r) => defs.has(r.key))
     .map((r) => {
       const def = defs.get(r.key);
@@ -106,24 +99,21 @@ export async function getEntryHistory(ref: unknown, { template, limit }: { templ
       };
     });
   return {
-    id: entry.id, title: entry.title, template: sec.id, templateTitle: sec.title,
-    count: items.length, items,
+    id: entry.id, title: entry.title, count: items.length, items,
   };
 }
 
 /** 恢复到某个版本；`--dry-run` 只预览。 */
-export async function restoreFieldVersion(ref: unknown, key: unknown, { template, rev, 'dry-run': dryRun }: { template?: string; rev?: unknown; 'dry-run'?: boolean } = {}) {
+export async function restoreFieldVersion(ref: unknown, key: unknown, { rev, 'dry-run': dryRun }: { rev?: unknown; 'dry-run'?: boolean } = {}) {
   const store = await loadStore();
-  const entry = resolveEntry(store, ref, template);
-  const sec = store.templates.find((s) => s.id === entry.template);
-  if (!sec) throw notFound(`条目 ${entry.id} 指向的条目模板已不存在: ${entry.template}`);
+  const entry = resolveEntry(store, ref);
   const ownRows = entryStructures(store).get(entry.id) || null;
-  const def = resolveOwnRow(ownRows, key) || resolveFieldDef(sec, key);
+  const def = resolveOwnRow(ownRows, key);
   if (!def) throw notFound(`条目「${entry.title}」没有字段: ${String(key)}`);
   const revNo = Math.trunc(Number(rev));
   if (!Number.isFinite(revNo) || revNo <= 0) throw badInput('恢复需要指定版本号：--rev <版本号>（在历史列表里看）');
 
-  const decrypt = await viewerFor(store, entry.id, sec.id);
+  const decrypt = await viewerFor(store, entry.id);
   if (dryRun) {
     const data = await fieldHistoryOf(entry.id, def.key, 500);
     const target = data?.rows.find((r) => r.rev === revNo);
@@ -192,4 +182,3 @@ export function renderFieldRestore(d: Awaited<ReturnType<typeof restoreFieldVers
   return `已恢复字段「${d.label}」到 v${d.rev}：${fmtValue(d.from)} → ${fmtValue(d.to)}`
     + `（本次恢复也记为新版本 v${d.rev}，可再恢复回来）`;
 }
-

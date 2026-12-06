@@ -23,9 +23,7 @@ export type { BlockView } from '../../../../shared/structureTree.ts';
 
 /** 控件要用的一层上下文（source / shortcut 等少数控件会读）。 */
 export type BoardContext = {
-  templateTitle?: string;
   entryTitle?: string;
-  templateId?: string;
   entryId?: string;
   onCommitField?: (key: string, value: unknown) => Promise<boolean | undefined>;
 };
@@ -47,9 +45,7 @@ export interface BlockBoardProps {
   fieldDefs: FieldDef[];
   draft: Record<string, unknown>;
   onPatch: (key: string, value: unknown) => void;
-  templateTitle?: string;
   entryTitle?: string;
-  templateId?: string;
   entryId?: string;
   onCommitField?: (key: string, value: unknown) => Promise<boolean | undefined>;
   fieldActions?: FieldActions;
@@ -77,14 +73,14 @@ export default function BlockBoard(props: BlockBoardProps) {
 }
 
 function BlockBoardInner({
-  structure, fieldDefs, draft, onPatch, templateTitle, entryTitle, templateId, entryId, onCommitField,
+  structure, fieldDefs, draft, onPatch, entryTitle, entryId, onCommitField,
   fieldActions, onMove, onSetBlock, onRemoveBlock, onAddPreset, notice,
   variant = 'card', onAddAfter, addTypes,
 }: BlockBoardProps) {
   const { payload } = useDragState();
   const ctx = useMemo<BoardContext>(
-    () => ({ templateTitle, entryTitle, templateId, entryId, onCommitField }),
-    [templateTitle, entryTitle, templateId, entryId, onCommitField],
+    () => ({ entryTitle, entryId, onCommitField }),
+    [entryTitle, entryId, onCommitField],
   );
   const defByKey = useMemo(() => new Map(fieldDefs.map((f) => [String(f.key), f])), [fieldDefs]);
   const parentOf = useMemo(() => new Map(structure.map((n) => [n.key, n.parent])), [structure]);

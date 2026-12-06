@@ -14,8 +14,6 @@ interface PinEntry {
   id: string;
   title: string;
   desc: string;
-  template: string;
-  templateTitle: string;
   depth: number;
   childCount: number;
   isDefault: boolean;
@@ -27,7 +25,7 @@ interface PinStatus {
   scope: { limit: number; count: number; total: number; truncated: boolean };
 }
 
-export default function PinBar({ onOpen }: { onOpen: (templateId: string, entryId: string) => void }) {
+export default function PinBar({ onOpen }: { onOpen: (entryId: string) => void }) {
   const { boot, reload, toast } = useStore();
   const defaultRef = String((boot?.settings as { defaultEntry?: unknown } | undefined)?.defaultEntry ?? '').trim();
   const [data, setData] = useState<PinStatus | null>(null);
@@ -69,8 +67,8 @@ export default function PinBar({ onOpen }: { onOpen: (templateId: string, entryI
             type="button"
             className={`pinbar-chip${e.isDefault ? ' is-default' : ''}`}
             style={{ marginLeft: e.depth ? Math.min(e.depth, 3) * 12 : 0 }}
-            title={`${e.title}（${e.id}）· ${e.templateTitle}${e.desc ? `\n${e.desc}` : '\n（未写说明）'}\n点击定位到这条`}
-            onClick={() => onOpen(e.template, e.id)}
+            title={`${e.title}（${e.id}）${e.desc ? `\n${e.desc}` : '\n（未写说明）'}\n点击定位到这条`}
+            onClick={() => onOpen(e.id)}
           >
             {e.isDefault ? <span className="pinbar-default-tag">默认</span> : null}
             {e.title}

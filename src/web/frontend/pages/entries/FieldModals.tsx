@@ -12,7 +12,7 @@ export default function FieldModals({
   entryHistoryOpen,
   draft,
   current,
-  templateTitle,
+  entryTitle,
   onCloseView,
   onCloseEdit,
   onCloseHistory,
@@ -27,7 +27,7 @@ export default function FieldModals({
   entryHistoryOpen: boolean;
   draft: Draft | null;
   current: SerializedEntry | null;
-  templateTitle: string;
+  entryTitle: string;
   onCloseView: () => void;
   onCloseEdit: () => void;
   onCloseHistory: () => void;
@@ -41,8 +41,7 @@ export default function FieldModals({
           entryId={draft.id}
           def={fieldView.def}
           value={draft.values?.[fieldView.def.key]}
-          templateTitle={templateTitle}
-          entryTitle={current?.title || draft.title}
+          entryTitle={entryTitle || current?.title || draft.title}
           onClose={onCloseView}
         />
       ) : null}

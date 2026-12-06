@@ -14,8 +14,8 @@ import { useStore } from '../../store.tsx';
 import { copyText, Modal } from '../ui/index.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 
-/** 字段来源的人读标签：模板字段来自条目模板字典，扩展字段只属于这一条。 */
-const ORIGIN_LABEL = { template: '条目模板字段', extension: '条目扩展字段' } as const;
+/** 字段来源的人读标签：结构字段可以移除（值保留），扩展字段删除即硬删。 */
+const ORIGIN_LABEL = { structure: '条目结构字段', extension: '条目扩展字段' } as const;
 
 /** 值的展示形态：对象/数组走 JSON，其余原样；空值给一句人话。 */
 function valueText(v: unknown): string {
@@ -31,16 +31,15 @@ export interface FieldInfoModalProps {
   entryId: string;
   def: FieldDef;
   value: unknown;
-  templateTitle?: string;
   entryTitle?: string;
   onClose: () => void;
 }
 
 /** 「查看字段」：定义 + 当前值 + 定位符，纯只读。 */
-export function FieldInfoModal({ entryId, def, value, templateTitle, entryTitle, onClose }: FieldInfoModalProps) {
+export function FieldInfoModal({ entryId, def, value, entryTitle, onClose }: FieldInfoModalProps) {
   const { toast } = useStore();
   const locator = `nx-sk://field/${entryId}/${def.key}`;
-  const origin = def.template === false ? ORIGIN_LABEL.extension : ORIGIN_LABEL.template;
+  const origin = def.extension === true ? ORIGIN_LABEL.extension : ORIGIN_LABEL.structure;
   const rows: Array<[string, string]> = [
     ['显示名', def.label || def.key],
     ['字段 key', def.key],
@@ -65,7 +64,7 @@ export function FieldInfoModal({ entryId, def, value, templateTitle, entryTitle,
     >
       <div className="stack">
         <div className="hint nowrap">
-          {templateTitle || ''}{entryTitle ? ` › ${entryTitle}` : ''} · {entryId}
+          {entryTitle || ''} · {entryId}
         </div>
         <div className="fldinfo">
           {rows.map(([k, v]) => (
@@ -142,9 +141,9 @@ export function FieldEditModal({ entryId, def, onClose, onSaved }: FieldEditModa
     >
       <div className="stack">
         <div className="hint">
-          {def.template === false
-            ? <>只作用于<b>这一条条目</b>（写时复制）：扩展字段只属于本条，其他条目保持原样，值不受影响。</>
-            : <>只作用于<b>这一条条目</b>（写时复制）：只改本条显示名，条目模板定义与其他条目保持原样，值不受影响。</>}
+          {def.extension === true
+            ? <>只作用于<b>这一条条目</b>：扩展字段只属于本条，其他条目保持原样，值不受影响。</>
+            : <>只作用于<b>这一条条目</b>：只改本条显示名，其他条目保持原样，值不受影响。</>}
         </div>
         <div className="grid">
           <div className="field">

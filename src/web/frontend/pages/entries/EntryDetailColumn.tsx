@@ -6,7 +6,7 @@ import type { BlockMove, FieldActions } from '../../components/blockBoard/index.
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
-import type { Draft, TemplateDump } from './viewTypes.ts';
+import type { Draft, EntryDetail } from './viewTypes.ts';
 
 /**
  * 右栏：选中条目的详情（面包屑 / 标题 / 添加字段 / 已脱离字段 / 块版式 / 底部动作条）。
@@ -18,13 +18,11 @@ export default function EntryDetailColumn({
   current,
   dirtyCount,
   skippedExcluded,
-  templateId,
   structure,
   fieldDefs,
   fieldActions,
   onSave,
   onCopyRef,
-  onSaveAsTemplate,
   onDraftTitle,
   onDraftDesc,
   onEditTags,
@@ -47,12 +45,11 @@ export default function EntryDetailColumn({
   onRemoveEntry,
   onOpenHistory,
 }: {
-  data: TemplateDump;
+  data: EntryDetail | null;
   draft: Draft | null;
   current: SerializedEntry | null;
   dirtyCount: number;
   skippedExcluded: Array<{ key: string; label: string }>;
-  templateId: string;
   /** 条目自己的结构树（正文板直接按它渲染）。 */
   structure: BlockView[];
   /** 叶子字段定义（控件要 options / columns 等）。 */
@@ -60,7 +57,6 @@ export default function EntryDetailColumn({
   fieldActions: FieldActions;
   onSave: () => void;
   onCopyRef: (entry: { id: string; title: string } | null) => void;
-  onSaveAsTemplate: () => void;
   onDraftTitle: (title: string) => void;
   /** 任务 #63：条目 desc（一句话说明），随「保存」一起提交。 */
   onDraftDesc: (desc: string) => void;
@@ -125,7 +121,6 @@ export default function EntryDetailColumn({
                 { key: 'default', label: isDefaultEntry ? '取消默认条目（取消置顶）' : '设为默认条目（置顶）', onClick: onToggleDefault },
                 { key: 'history', icon: 'history', label: '变化历史', onClick: onOpenHistory },
                 { key: 'mode', label: viewMode === 'doc' ? '切换为卡片视图' : '切换为文档视图', onClick: onSetViewMode },
-                { key: 'template', icon: 'save', label: '存为模板', onClick: onSaveAsTemplate },
                 'divider',
                 { key: 'remove', icon: 'x', label: '删除条目', danger: true, onClick: onRemoveEntry },
               ]}
@@ -135,12 +130,12 @@ export default function EntryDetailColumn({
           {/* 条目名是「这一页的标题」，不是第一个字段：给它一点标题的语气，
               但仍然是可编辑的输入，不让用户以为要另开弹窗改名 */}
           <div className="entry-title pad">
-            <div className="entry-title-label">{data.template.titleLabel || '名称'}</div>
+            <div className="entry-title-label">{'名称'}</div>
             <input
               className="entry-title-input"
               value={draft.title}
               onChange={(e) => onDraftTitle(e.target.value)}
-              aria-label={data.template.titleLabel || '名称'}
+              aria-label={'名称'}
             />
             {current ? <Tag kind={current.missing.length ? '' : 'strong'}>完整度 {current.completeness.ratio}%</Tag> : null}
             {current?.tags?.length ? (
@@ -195,7 +190,7 @@ export default function EntryDetailColumn({
             <div className="detached-bar">
               <span className="hint">已从本条目移除：</span>
               {current.detachedFields.map((f) => (
-                <span key={f.key} className="tag detached-chip" title={`条目模板字段 ${f.key}：已从本条目脱离，值仍保留`}>
+                <span key={f.key} className="tag detached-chip" title={`字段 ${f.key}：已从本条目移除，值仍保留`}>
                   {f.label || f.key}
                   <button type="button" className="chip-restore" onClick={() => onRestoreField(f.key, f.label || f.key)}>恢复</button>
                 </span>
@@ -211,9 +206,7 @@ export default function EntryDetailColumn({
             variant={viewMode}
             onAddAfter={onAddBlockAfter}
             addTypes={addBlockTypes}
-            templateTitle={data.template.title}
             entryTitle={current?.title || draft.title}
-            templateId={templateId}
             entryId={draft.id}
             onCommitField={onCommitField}
             fieldActions={fieldActions}
@@ -226,7 +219,7 @@ export default function EntryDetailColumn({
 
           <div className="rowgap pad entry-hints">
             {current?.missing.length ? (
-              <span className="hint">条目模板建议里还有 {current.missing.length} 项没填（不影响使用）：{current.missing.slice(0, 5).map((m) => m.label).join('、')}{current.missing.length > 5 ? '…' : ''}</span>
+              <span className="hint">还有 {current.missing.length} 项没填（不影响使用）：{current.missing.slice(0, 5).map((m) => m.label).join('、')}{current.missing.length > 5 ? '…' : ''}</span>
             ) : null}
             {skippedExcluded.length ? (
               <span className="hint">另有 {skippedExcluded.length} 项已标不填、不计入完整度：{skippedExcluded.slice(0, 6).map((m) => m.label).join('、')}{skippedExcluded.length > 6 ? '…' : ''}</span>

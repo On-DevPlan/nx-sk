@@ -13,11 +13,10 @@
 // 3. **运行时不做旧结构兼容**：v1→v2、v2→v3 的字段搬迁只在这里发生
 //    （normalize 的 _migration 路径），落库后 version 恒为当前。
 import { existsSync, readFileSync, renameSync } from 'node:fs';
-import { emptyStore, normalize, STORE_VERSION, type Store } from '../store-shape.ts';
-import { badInput } from '../errors.ts';
+import { emptyStore, legacyTemplateFields, normalize, STORE_VERSION, type Store } from '../store-shape.ts';
 import { nowIso, stamp } from '../ids.ts';
 import { setMeta } from './migrator.ts';
-import { writeStore } from './repo.ts';
+import { writeStore, type StructureSeed } from './repo.ts';
 import type { Conn } from './driver.ts';
 
 export interface ImportOutcome {
@@ -82,34 +81,68 @@ export function importOrSeed(conn: Conn, jsonPath: string | null): ImportOutcome
   // 有 version 没 version 都接受：normalize 认 `version || 1`，旧形状过迁移函数。
   const oldVersion = Number((parsed as { version?: number } | null)?.version || 1);
   const store: Store = normalize(parsed);
-  const mig = store._migration;
-  delete store._migration;
 
-  // 预检：条目指向不存在的条目模板 → entries.section_id 外键会当场拒插入，
-  // 但那句报错指不出「是哪几条、指向谁」。手动改过 store.json 的人值得一条能照做的错。
-  const templateIds = new Set(store.templates.map((s) => s.id));
-  const orphans = store.entries.filter((e) => !templateIds.has(e.template));
-  if (orphans.length) {
-    throw badInput(
-      `store.json 里有 ${orphans.length} 条条目指向不存在的条目模板（外键不允许）：` +
-        orphans.slice(0, 5).map((e) => `${e.id}→${e.template || '(空)'}`).join('、') +
-        (orphans.length > 5 ? '…' : '') +
-        '。请修正 store.json 后重试（文件不会被改动，也不会被半份导入）。',
-      { orphans: orphans.map((e) => ({ id: e.id, template: e.template })) },
-    );
-  }
-
+  // v15：模板概念已退役。旧 JSON 里的 templates 在导入时一次性折成每个条目的结构行
+  // （字段定义原样、值仍来自 entries.values；不复制任何默认值）。
+  const structures = legacyStructures(parsed, store.entries);
   // 0.42：分组已经是字段（normalize 会把旧 JSON 的 groups[] 折成 group 字段），
   // 「声明过 vs 自愈出来」这个区分随旧结构一起退役——没有 declaredHint 了。
-  writeStore(conn, store, {});
+  writeStore(conn, store, { structures });
   setMeta(conn, 'imported_from_json_at', nowIso());
 
   return {
     action: 'imported',
     renameFrom: jsonPath,
     fromVersion: oldVersion,
-    migrationDetail: (mig as Record<string, unknown> | null) || null,
+    migrationDetail: null,
     migration: oldVersion < STORE_VERSION ? { from: oldVersion, to: STORE_VERSION } : null,
   };
+}
+
+/**
+ * 旧 JSON 的模板 → 每个条目的结构行。
+ *
+ * 入参 entries 是 normalize 之后的条目（已丢掉 template 关联），所以原模板 id 从
+ * **原始 JSON 的 entries 数组**按 id 对齐取。找不到模板 / 模板是 blank 的条目不进
+ * structures——writeStore 会给它补一个内置「原始资料」行。
+ */
+function legacyStructures(raw: unknown, entries: Array<{ id: string }>): Map<string, StructureSeed[]> {
+  const out = new Map<string, StructureSeed[]>();
+  const templateOf = new Map<string, string>();
+  const rawEntries = (raw as { entries?: unknown } | null)?.entries;
+  if (Array.isArray(rawEntries)) {
+    for (const e of rawEntries) {
+      if (!e || typeof e !== 'object') continue;
+      const rec = e as { id?: unknown; template?: unknown; section?: unknown };
+      if (rec.id == null) continue;
+      templateOf.set(String(rec.id), String(rec.template ?? rec.section ?? ''));
+    }
+  }
+  const dicts = new Map(legacyTemplateFields(raw).map((t) => [t.id, t]));
+  for (const entry of entries) {
+    const templateId = templateOf.get(entry.id) || '';
+    const dict = dicts.get(templateId);
+    if (!dict || dict.blank) continue;
+    const rows: StructureSeed[] = dict.fields.map((f, index) => {
+      const def = f as Record<string, unknown>;
+      const container = def.kind === 'container' || def.type === 'container' || def.type === 'group';
+      const props = (def.props && typeof def.props === 'object' ? def.props : {}) as Record<string, unknown>;
+      const label = container ? String(props.title ?? def.label ?? def.key) : String(def.label ?? def.key);
+      const { kind: _k, parent: _p, sort: _s, props: _props, ...plain } = def;
+      return {
+        key: String(def.key),
+        label,
+        type: container ? 'container' : String(def.type || 'text'),
+        hint: String(def.hint ?? ''),
+        spec: container ? props : plain,
+        fill: container ? null : (['normal', 'optional', 'avoid'].includes(String(def.fill)) ? String(def.fill) : null),
+        kind: container ? 'container' : 'field',
+        parent: def.parent == null ? null : String(def.parent),
+        sort: Number.isFinite(Number(def.sort)) ? Number(def.sort) : index,
+      };
+    });
+    if (rows.length) out.set(entry.id, rows);
+  }
+  return out;
 }
 

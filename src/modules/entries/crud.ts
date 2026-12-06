@@ -1,6 +1,6 @@
-import { entryStructures, loadStore, mutateStore, upsertEntryFields, type StoreEntry, type StoreTemplate } from '../../core/store.ts';
+import { cloneStructure, entryStructures, loadStore, mutateStore, upsertEntryFields, type StoreEntry } from '../../core/store.ts';
 import { badInput, conflict, notFound } from '../../core/errors.ts';
-import { isSensitiveField } from '../../core/fields.ts';
+import { SOURCE_FIELD, isSensitiveField } from '../../core/fields.ts';
 import { behaviorOf } from '../../core/fields/registry.ts';
 import { completeness, displaySensitive, isBlank, serializeEntry } from '../../core/render.ts';
 import { newId, nowIso } from '../../core/ids.ts';
@@ -8,64 +8,51 @@ import { sensitiveViewer } from '../../core/vault.ts';
 import * as att from '../../core/attachments.ts';
 import { displayPath } from '../../core/paths.ts';
 import { computeTable } from '../../shared/fields/table/index.ts';
-import { BLANK_TEMPLATE_ID } from '../../shared/tree.ts';
 import { nextSort, subtreeOf } from '../../core/tree.ts';
 import { buildTreeFromDefs, liveRows, rowsToTree, structureView } from '../../shared/structureTree.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import {
-  autoTitle, defsForEntry, isPlainRow, mergeInputs, mustFindTemplate,
-  prepareValue, prepareWrite, resolveEntry, resolveEntryOr, resolveFieldDef, resolveOwnRow,
+  autoTitle, defsForEntry, isPlainRow, mergeInputs, prepareWrite, resolveEntry, resolveEntryOr, resolveOwnRow,
 } from './shared.ts';
 import { entryMatchesTags } from './search.ts';
 
-// 条目（entry）：条目模板下的一条记录。
+// 条目（entry）：唯一内容节点。字段结构就住在条目自己的 entry_fields 行上。
 // 写敏感字段时加密、读时**默认原文**（只有显式 --mask 才打码）——
 // 这条边界只在这里实现一次，两端共用。
 //
-// 写入分两趟：趟 A（异步，在草稿 template 上跑）解析字段、加密敏感值；
-// 趟 B（同步，在 mutateStore 事务里）只做赋值。这样加密只发生在事务外，
-// 事务里没有 await，也就没有「改了一半又抛错」的中间态。
-//
-// schema v3（写时复制）：字段解析顺序 = 条目自身结构行 → 条目模板字典 → quickAdd 推断。
-// quickAdd **不再登记进字典**——推断出的 def 只用于封装本次值，
-// 写后由 upsertEntryFields 把条目自身的占位行归正（type/label/spec）。
+// 写入分两趟：趟 A（异步，在草稿上跑）解析字段、加密敏感值；
+// 趟 B（同步，在 mutateStore 事务里）只做赋值。这样加密只发生在事务外。
 
-export async function listEntries({ template, q, parent, tag, 'tag-mode': tagMode, 'missing-desc': missingDesc }: { template?: string; q?: unknown; parent?: string; tag?: unknown; 'tag-mode'?: string; 'missing-desc'?: boolean } = {}) {
+export async function listEntries({ q, parent, tag, 'tag-mode': tagMode, 'missing-desc': missingDesc }: {
+  q?: unknown; parent?: string; tag?: unknown; 'tag-mode'?: string; 'missing-desc'?: boolean;
+} = {}) {
   const store = await loadStore();
   const structures = entryStructures(store);
   let list = store.entries;
-  if (template) list = list.filter((e) => e.template === mustFindTemplate(store, template).id);
   if (tag !== undefined) list = list.filter((e) => entryMatchesTags(e, tag, tagMode === 'all' ? 'all' : 'any'));
   if (parent !== undefined) {
     const pid = parent === '' || parent === 'root' ? null : resolveEntry(store, parent).id;
     list = list.filter((e) => (e.parent ?? null) === pid);
   }
-  const viewers = new Map<string, Awaited<ReturnType<typeof sensitiveViewer>>>();
-  const out: Array<ReturnType<typeof serializeEntry> & { templateTitle: string }> = [];
+  const decrypt = await sensitiveViewer(list, structures);
+  const out: Array<ReturnType<typeof serializeEntry>> = [];
   for (const e of list) {
-    // 模板只记录出身：模板被删了，条目照样要读得出来（按 blank 模板 + 自身结构行）。
-    const sec = store.templates.find((s) => s.id === e.template)
-      || store.templates.find((s) => s.blank || s.id === BLANK_TEMPLATE_ID);
-    if (!sec) continue;
-    if (!viewers.has(sec.id)) viewers.set(sec.id, await sensitiveViewer(sec, list.filter((x) => x.template === sec.id), structures));
     const ownRows = structures.get(e.id) || null;
-    const item = serializeEntry(sec, e, { decrypt: viewers.get(sec.id), ownRows });
+    const item = serializeEntry(e, { decrypt, rows: ownRows });
     if (q) {
-      // file 字段值是附件 id（可能挂多个），把解析出的附件名都加进搜索文本，
-      // 才能按「简历/成绩单」搜到条目
-      const fileNames = defsForEntry(sec, ownRows)
+      // file 字段值是附件 id（可能挂多个），把解析出的附件名都加进搜索文本。
+      const fileNames = defsForEntry(ownRows)
         .filter((f) => f.type === 'file')
         .flatMap((f) => att.fileIdsOf(e.values?.[f.key])
           .map((id) => att.findFileRecord(store, id)?.name || ''));
-      const hay = [item.title, sec.title, ...fileNames,
+      const hay = [item.title, ...fileNames, ...(e.tags || []),
         ...Object.values(item.values).map(hayText)]
         .join('\n').toLowerCase();
       if (!hay.includes(String(q).toLowerCase())) continue;
     }
-    out.push({ ...item, templateTitle: sec.title });
+    out.push(item);
   }
-  // 任务 #63：desc 是 agent 认条目的标签。`--missing-desc` 专门用来找「还没写说明」的条目，
-  // 让「给每条补 desc」这件事有可执行的入口，而不是靠人全量翻一遍。
+  // 任务 #63：desc 是 agent 认条目的标签。`--missing-desc` 专门用来找「还没写说明」的条目。
   const filtered = missingDesc ? out.filter((e) => !e.desc) : out;
   return { count: filtered.length, total: store.entries.length, entries: filtered };
 }
@@ -78,20 +65,14 @@ function hayText(v: unknown): string {
   return String(v);
 }
 
-export async function getEntry(ref: unknown, { mask, template }: { mask?: boolean; template?: string } = {}) {
+export async function getEntry(ref: unknown, { mask }: { mask?: boolean } = {}) {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ref, template);
-  // 模板只记录出身（0.43）：模板删掉/改 id 之后，条目仍按空白模板 + 自身结构行读。
-  const sec = store.templates.find((s) => s.id === entry.template)
-    || store.templates.find((s) => s.blank || s.id === BLANK_TEMPLATE_ID);
-  if (!sec) throw notFound(`条目 ${entry.id} 指向的条目模板已不存在，而且库里没有空白模板: ${entry.template}`);
+  const entry = resolveEntryOr(store, ref);
   const structures = entryStructures(store);
   const ownRows = structures.get(entry.id) || null;
-  const decrypt = await sensitiveViewer(sec, [entry], structures);
-  const serialized = serializeEntry(sec, entry, { mask: !!mask, decrypt, ownRows });
+  const decrypt = await sensitiveViewer([entry], structures);
+  const serialized = serializeEntry(entry, { mask: !!mask, decrypt, rows: ownRows });
   // 附带附件信息：键 = 附件 id / 文件名，值为名称 / 路径 / 链接。
-  // 两个来源：`file` 字段挂的附件，以及**图文字段正文里内嵌的图片**（`![说明](f_x)`）——
-  // 后者不进来的话，`entry get` 只能打印一串 f_xxx，而人/agent 要的是「这份文件在磁盘哪」。
   const files: Record<string, { id: string; name: string; ext: string; isImage: boolean; path: string; url: string; downloadUrl: string }> = {};
   const putFile = (ref: string | null | undefined) => {
     if (!ref || files[ref]) return;
@@ -103,15 +84,11 @@ export async function getEntry(ref: unknown, { mask, template }: { mask?: boolea
       path: displayPath(att.fileRecordAbs(rec)), url: links.url, downloadUrl: links.downloadUrl,
     };
   };
-  // 附件引用由各类型的 `refs` 决定：file 的 id 列表 + md 正文图片 + 资料袋里的 file item。
-  // 这里的口径是「谁引用了它」（与 attachments.fileReferences 一致）：资料袋 text 正文里
-  // 内嵌的图不算——既有行为，P2 不改；导出打包才算（见 transfer.referencedFileIds）。
-  const defs = defsForEntry(sec, ownRows);
+  const defs = defsForEntry(ownRows);
   for (const f of defs) {
     for (const id of behaviorOf(f.type).refs(f, serialized.values[f.key])) putFile(id);
   }
-  // 字段类型随读出来：CLI 渲染要知道哪个值是「图文」，才能把 f_xxx 换成文件名/路径；
-  // 结构清单还要带**列定义**（entryFields），渲染行时才知道每个键的人读标签
+  // 字段类型随读出来：CLI 渲染要知道哪个值是「图文」，才能把 f_xxx 换成文件名/路径。
   const fieldTypes: Record<string, string> = {};
   const entrylistFields: Record<string, Array<{ key: string; label: string; sensitive: boolean }>> = {};
   for (const f of defs) {
@@ -121,23 +98,18 @@ export async function getEntry(ref: unknown, { mask, template }: { mask?: boolea
         .map((s) => ({ key: s.key, label: s.label, sensitive: s.sensitive === true }));
     }
   }
-  // 表格的**现值**：计算列与统计行在读的时候现算，不落盘 ——
-  // 所以「存的数字」和「算出来的合计」永远同源，不会出现「合计是上个月的值」。
+  // 表格的**现值**：计算列与统计行在读的时候现算，不落盘。
   const tables: Record<string, unknown> = {};
   for (const f of defs) {
     if (f.type !== 'table') continue;
     tables[f.key] = computeTable(f, serialized.values[f.key]);
   }
-  // 0.43：模板只是初始化蓝图；读一条条目时，字段结构以**条目自身行**为准。
-  // v12：条目自己的结构行就是一棵树（kind/parent/sort）；没有行的旧条目按模板字典现推。
+  // 条目自己的结构行就是一棵树；没有行的旧条目至少给内置 source 一块。
   const entryTree = ownRows && ownRows.length
     ? rowsToTree(ownRows)
-    : buildTreeFromDefs(sec.fields as unknown as FieldDef[]);
-  // 读兼容：把树投影回「扁平 defs」，现有面板/序列化不用改一行。
+    : buildTreeFromDefs([SOURCE_FIELD] as unknown as FieldDef[]);
   const treeParent = new Map<string, string | null>();
   for (const r of liveRows(entryTree)) treeParent.set(r.key, r.parent);
-  // 下发的是**声明的容器**（根不是容器，面板自己从「parent=null 的字段」推出正文）。
-  // v12：容器行自己带 props.title，标题就在树上，不再经版式推导。
   const groups = liveRows(entryTree)
     .filter((r) => r.kind === 'container')
     .map((r) => ({
@@ -145,30 +117,24 @@ export async function getEntry(ref: unknown, { mask, template }: { mask?: boolea
       title: String(r.props.title || r.label || r.key),
       parent: treeParent.get(r.key) ?? null,
     }));
-  // 字段的归属：容器 key，或**没有**（正文）。不再给无组字段硬塞一个根组。
-  const entryDefs = defsForEntry(sec, ownRows).map((f) => ({
+  const entryDefs = defs.map((f) => ({
     ...f,
     group: treeParent.get(f.key) || undefined,
   }));
   return {
     ...serialized,
-    templateTitle: sec.title,
     parent: entry.parent ?? null,
     sort: entry.sort ?? 0,
     fields: entryDefs,
-    // 面板按 entryFields 渲染块（含扩展字段）；模板被删/无模板时它就是自身的全部结构。
     entryFields: entryDefs,
-    // 声明的组（正文不是组：parent=null 的字段就是正文，面板自己排）。
     groups,
-    // v12：结构树（摊平 + 层级）。**这是结构的唯一真相**，面板按它渲染块。
-    // depth 就是缩进层级（根 = 0）；archived 的行不在其中（看 archivedFields）。
     structure: structureView(entryTree),
     mask: !!mask, files, fieldTypes, entrylistFields, tables,
   };
 }
 
-export async function addEntry({ template, parent, title, desc, set, data, tags, viewMode, 'view-mode': viewModeKebab, 'dry-run': dryRun }: {
-  template?: string;
+export async function addEntry({ from, parent, title, desc, set, data, tags, viewMode, 'view-mode': viewModeKebab, 'dry-run': dryRun }: {
+  from?: string;
   parent?: string;
   title?: unknown;
   desc?: unknown;
@@ -180,74 +146,53 @@ export async function addEntry({ template, parent, title, desc, set, data, tags,
   'dry-run'?: boolean;
 } = {}) {
   const store = await loadStore();
-  // 0.43：条目模板只是创建时的初始化蓝图；不给模板就按空白模板建——条目是唯一内容节点。
-  const sec = template
-    ? mustFindTemplate(store, template)
-    : store.templates.find((s) => s.blank || s.id === BLANK_TEMPLATE_ID)
-      || mustFindTemplate(store, BLANK_TEMPLATE_ID);
+  const source = from ? resolveEntry(store, from) : null;
   const incoming = mergeInputs(set, data);
   const parentId = parent ? resolveEntry(store, parent).id : null;
-  if (!Object.keys(incoming).length && !title) {
-    throw badInput(`至少要给一个字段：--set ${sec.fields[0]?.label || '字段'}=值（可重复），或 --data @file.json`);
-  }
 
-  const { values, newFields } = await prepareWrite({ template: sec, incoming });
-  // 模板默认值（v3）：字典里 defaultValue 非空、本次没给的键，落默认值。
-  // 敏感字段走同一个封装入口（落盘即密文），与显式写入零差别。
-  for (const def of sec.fields) {
-    const d = def as unknown as Record<string, unknown>;
-    if (d.defaultValue === undefined || d.defaultValue === null) continue;
-    if (values[def.key] !== undefined) continue;
-    values[def.key] = await prepareValue(sec, def, d.defaultValue, undefined);
-  }
-  const finalTitle = String(title || autoTitle(sec, values) || '').trim();
+  const { values, newFields } = await prepareWrite({ ownRows: null, incoming });
+  const finalTitle = String(title || autoTitle(values) || '').trim();
   if (!finalTitle) {
-    throw badInput(`无法确定条目名：加 --title <名>，或先填上「${sec.titleField || '首个字段'}」字段`);
+    throw badInput('无法确定条目名：加 --title <名>，或先填一个文本字段');
   }
-  // 同一模板内重名会让「按标题定位」二义；跨模板可以同名（定位时用 --template 限定）。
-  const dup = store.entries.find((e) => e.template === sec.id && e.title === finalTitle);
-  if (dup) throw conflict(`条目模板「${sec.title}」里已有叫「${finalTitle}」的条目（${dup.id}）。要改它就用 entry update，别再加一条。`);
+  // 标题是定位依据：全库重名会让「按标题定位」二义。
+  const dup = store.entries.find((e) => e.title === finalTitle);
+  if (dup) throw conflict(`已有叫「${finalTitle}」的条目（${dup.id}）。要改它就用 entry update，别再加一条。`);
 
   const givenTags = Array.isArray(tags) ? tags.map(String).map((x) => x.trim()).filter(Boolean) : [];
-  // 模板默认 tag 跟着条目走；条目自己的 --tags 是追加，不覆盖模板语义。
-  const finalTags = [...new Set([...(sec.tags || []), ...givenTags])];
   const mode: 'card' | 'doc' = (viewMode ?? viewModeKebab) === 'doc' ? 'doc' : 'card';
-  const entry = {
-    id: newId('e'), template: sec.id, title: finalTitle, desc: String(desc ?? '').trim(), tags: finalTags,
+  const entry: StoreEntry = {
+    id: newId('e'), title: finalTitle, desc: String(desc ?? '').trim(), tags: givenTags,
     viewMode: mode,
     parent: parentId, sort: nextSort(store, parentId),
     values, createdAt: nowIso(), updatedAt: nowIso(),
   };
   if (dryRun) {
-    return { status: 'skipped', dryRun: true, wouldCreate: { ...entry, values: maskAll(sec, entry) }, createdFields: newFields.map((f) => f.key) };
+    return { status: 'skipped', dryRun: true, wouldCreate: { ...entry, values: maskAll(values, null) }, createdFields: newFields.map((f) => f.key) };
   }
-  await mutateStore((s) => {
-    // v3 写时复制：自动推断的扩展字段**不进字典**——writeStore 会为新条目
-    // 实例化全部模板行，并为 values 里字典没有的键落扩展占位行；
-    // 占位行的 type/label/spec 由下方 upsertEntryFields 按推断结果归正。
-    s.entries.push(entry);
-  });
+  await mutateStore((s) => { s.entries.push(entry); });
+  // v15：新建条目 = 空白（writeStore 已补内置 source）或从现有条目复制结构（不复制值）。
+  if (source) await cloneStructure(source.id, entry.id);
   if (newFields.length) await upsertEntryFields(entry.id, newFields);
+
+  const after = await loadStore();
+  const finalEntry = after.entries.find((x) => x.id === entry.id)!;
   return {
-    status: 'ok', created: true, id: entry.id, title: entry.title, desc: entry.desc, template: sec.id,
-    viewMode: mode,
-    parent: parentId,
-    completeness: completeness(sec, entry), createdFields: newFields.map((f) => f.key),
+    status: 'ok', created: true, id: entry.id, title: entry.title, desc: entry.desc,
+    viewMode: mode, parent: parentId, clonedFrom: source?.id ?? null,
+    completeness: completeness(finalEntry, entryStructures(after).get(finalEntry.id)),
+    createdFields: newFields.map((f) => f.key),
   };
 }
 
 export async function updateEntry(ref: unknown, patch: Record<string, any> = {}) {
-  // TODO(P4): patch 是 CLI/HTTP 原样传入的键值集合（set/unset/title/tags/...），逐键校验在下方 errors 里
   const dryRun = patch['dry-run'];
   const store = await loadStore();
-  const target = resolveEntryOr(store, ref, patch.template);
-  const sec = store.templates.find((s) => s.id === target.template)
-    || store.templates.find((s) => s.blank || s.id === BLANK_TEMPLATE_ID)
-    || mustFindTemplate(store, BLANK_TEMPLATE_ID);
+  const target = resolveEntryOr(store, ref);
   const incoming = mergeInputs(patch.set, patch.data);
   const unset: string[] = patch.unset || [];
   const ownRows = entryStructures(store).get(target.id) || null;
-  // v14：呈现方式（card / doc）。只认这两个值，别的一律当没传（避免脏对象写坏列）。
+  // v14：呈现方式（card / doc）。只认这两个值，别的一律当没传。
   const viewModePatch = patch.viewMode ?? patch['view-mode'];
   const nextViewMode: 'card' | 'doc' | undefined = viewModePatch === 'doc' ? 'doc'
     : viewModePatch === 'card' ? 'card' : undefined;
@@ -257,16 +202,15 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
     && patch.desc === undefined && nextViewMode === undefined) {
     throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --view-mode / --tags');
   }
-  // 先把 unset 的字段名解析出来（错别字要在写盘前就报掉）：条目自身行优先，再字典。
   const unsetKeys: string[] = [];
   for (const k of unset) {
-    const def = resolveOwnRow(ownRows, k) || resolveFieldDef(sec, k);
-    if (!def) throw notFound(`条目模板「${sec.title}」没有字段: ${k}`);
+    const def = resolveOwnRow(ownRows, k);
+    if (!def) throw notFound(`条目「${target.title || target.id}」没有字段: ${k}`);
     unsetKeys.push(def.key);
   }
 
   const { values, newFields } = await prepareWrite({
-    template: sec, ownRows, currentValues: target.values, incoming,
+    ownRows, currentValues: target.values, incoming,
   });
 
   if (dryRun) {
@@ -279,20 +223,17 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
     };
   }
 
-  // 同一模板内重名会让「按标题定位」二义；跨模板可同名。
+  // 标题是定位依据：全库重名会让「按标题定位」二义。
   if (patch.title !== undefined && String(patch.title) !== target.title) {
-    const dup = store.entries.find((e) => e.id !== target.id && e.template === target.template && e.title === String(patch.title));
-    if (dup) throw conflict(`条目模板「${sec.title}」里已有叫「${patch.title}」的了（${dup.id}）；先合并或删掉那一条。`);
+    const dup = store.entries.find((e) => e.id !== target.id && e.title === String(patch.title));
+    if (dup) throw conflict(`已有叫「${patch.title}」的条目（${dup.id}）；先合并或删掉那一条。`);
   }
 
   await mutateStore((s) => {
     const e = s.entries.find((x) => x.id === target.id)!;
-    // v3 写时复制：扩展键不再 push 进字典（见 addEntry 同名注释），
-    // 行归正在下方 upsertEntryFields。
     for (const [k, v] of Object.entries(values)) e.values[k] = v;
     for (const k of unsetKeys) e.values[k] = null;
     if (patch.title !== undefined) e.title = String(patch.title);
-    // v10：--desc 是清空语义也要能表达：传空串 = 清掉说明。
     if (patch.desc !== undefined) e.desc = String(patch.desc ?? '').trim();
     if (nextViewMode !== undefined) e.viewMode = nextViewMode;
     if (Array.isArray(patch.tags)) {
@@ -304,39 +245,39 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
 
   const after = await loadStore();
   const finalEntry = after.entries.find((x) => x.id === target.id)!;
-  const finalSec = after.templates.find((x) => x.id === finalEntry.template)!;
   return {
-    status: 'ok', id: finalEntry.id, title: finalEntry.title, desc: finalEntry.desc, template: finalEntry.template,
+    status: 'ok', id: finalEntry.id, title: finalEntry.title, desc: finalEntry.desc,
     viewMode: finalEntry.viewMode === 'doc' ? 'doc' : 'card',
-    // 报**解析后**的字段 key，而不是用户敲的中文标签——调用方/agent 拿它去对比字典
+    // 报**解析后**的字段 key，而不是用户敲的中文标签。
     changed: [...Object.keys(values), ...unsetKeys.map((k) => `-${k}`), ...(nextViewMode ? ['viewMode'] : [])],
     newFields: newFields.map((f) => f.key),
-    completeness: completeness(finalSec, finalEntry, entryStructures(after).get(finalEntry.id)),
+    completeness: completeness(finalEntry, entryStructures(after).get(finalEntry.id)),
   };
 }
 
-export async function removeEntry(ref: unknown, { template, 'dry-run': dryRun }: { template?: string; 'dry-run'?: boolean } = {}) {
+export async function removeEntry(ref: unknown, { 'dry-run': dryRun }: { 'dry-run'?: boolean } = {}) {
   const store = await loadStore();
-  const target = resolveEntry(store, ref, template);
-  // 文件夹语义：删一个有子条目的条目，等于删整棵子树（子条目没有别的父级可挂）。
+  const target = resolveEntry(store, ref);
+  // 文件夹语义：删一个有子条目的条目，等于删整棵子树。
   const doomed = subtreeOf(store, target.id).map((e) => e.id);
   if (dryRun) {
     return {
       status: 'skipped', dryRun: true,
-      wouldRemove: { id: target.id, title: target.title, template: target.template, entries: doomed.length, ids: doomed },
+      wouldRemove: { id: target.id, title: target.title, entries: doomed.length, ids: doomed },
     };
   }
   await mutateStore((s) => { s.entries = s.entries.filter((e) => !doomed.includes(e.id)); });
   return {
     status: 'ok',
-    removed: { id: target.id, title: target.title, template: target.template, entries: doomed.length },
+    removed: { id: target.id, title: target.title, entries: doomed.length },
   };
 }
 
-function maskAll(template: StoreTemplate, entry: StoreEntry, decrypt?: ((blob: unknown) => string) | undefined, mask = false) {
+function maskAll(values: Record<string, unknown>, defs: FieldDef[] | null): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(entry.values)) {
-    out[k] = isSensitiveField(template, k) ? displaySensitive(v, { mask, decrypt }) : v;
+  const owner = { fields: defs || [] };
+  for (const [k, v] of Object.entries(values)) {
+    out[k] = defs && isSensitiveField(owner, k) ? displaySensitive(v, { mask: false }) : v;
   }
   return out;
 }
@@ -345,40 +286,29 @@ function maskAll(template: StoreTemplate, entry: StoreEntry, decrypt?: ((blob: u
 export function renderEntryList(d: Awaited<ReturnType<typeof listEntries>>) {
   const lines = [`${d.count} 条 / 共 ${d.total} 条`];
   for (const e of d.entries) {
-    lines.push(`  ${e.id}  ${(e.title || '（无名）').padEnd(16)} ${String(e.completeness.ratio).padStart(3)}% 完整度　[${e.template}]`);
-    // v10：desc 是「这条是什么」的一句话，列表里就带出来——agent 不用逐条 entry get 才知道。
+    lines.push(`  ${e.id}  ${(e.title || '（无名）').padEnd(16)} ${String(e.completeness.ratio).padStart(3)}% 完整度`);
     if (e.desc) lines.push(`      ${e.desc}`);
     const missing = e.missing.slice(0, 6).map((m) => m.label).join('、');
     if (missing) lines.push(`      未填: ${missing}${e.missing.length > 6 ? ` 等 ${e.missing.length} 项` : ''}`);
-    // 「不填」只报**真的空着**的可选字段。可选字段填了值还列出来，会让人以为
-    // 这份数据缺东西（`excluded` 是策略标记，不是空值清单）。
     const skipped = (e.excluded || []).filter((m) => isBlank(e.values?.[m.key]));
     if (skipped.length) {
       lines.push(`      不填: ${skipped.map((m) => m.label).join('、')}（主动跳过，不计入完整度）`);
     }
   }
-  lines.push('', '看全部字段: nx-sk entry get <id> --json　或　nx-sk entry fields --template <id>');
+  lines.push('', '看全部字段: nx-sk entry get <id> --json');
   return lines.join('\n');
 }
 
 /**
  * 一个字段值渲染成几行文本。
- * - 附件（`file` 字段，值可能是 id 列表）：解析成「附件名　物理路径」，**几个占几行**
- * - 结构清单（entrylist）：**一行一条**，`列名=值 · 列名=值`——清单本来就是拿来看的
- * - 原始资料（source）：**一行一条**，带类型与摘要——袋里的东西要能一眼分清是字还是文件
- * - 其它数组（tags 之类）：仍旧一行、顿号连接——不要顺手把它们也拆成多行
  */
 function valueLines(d: Awaited<ReturnType<typeof getEntry>>, v: unknown, key: string): string[] {
   const type = d.fieldTypes?.[key];
   const files = (d.files || {}) as Record<string, { name: string; path: string }>;
   const asFile = (x: unknown) => (files[String(x)] ? `${files[String(x)].name}　${files[String(x)].path}` : null);
-  // 「值本身就是一个/一组已解析的附件」是**类型无关**的通用分支，必须排在类型格式之前
-  //（与重构前的顺序一致：md 的值若恰好是一个附件 id，也按附件路径显示）。
   if (Array.isArray(v) && v.length && v.every((x) => asFile(x))) return v.map(asFile) as string[];
   const one = asFile(v);
   if (one) return [one];
-  // 类型专属的多行格式查行为体的 `format`：表格整张印出来（表头 + 数据 + 统计行 + 公式报错）、
-  // 资料袋逐条、清单逐行、图文把 `![说明](f_x)` 换成文件名/路径；返回 null 的走通用分支。
   const formatted = behaviorOf(type).format({ key, type }, v, { files: d.files, entryFields: d.entrylistFields, tables: d.tables });
   if (formatted) return formatted;
   if (Array.isArray(v) && v.length && v.every(isPlainRow)) {
@@ -392,19 +322,14 @@ function valueLines(d: Awaited<ReturnType<typeof getEntry>>, v: unknown, key: st
   if (Array.isArray(v)) return [v.join('、')];
   if (typeof v === 'boolean') return [v ? '是' : '否'];
   const s = String(v);
-  // 多行正文（YAML / Dockerfile / 一段说明）按行拆开再回填缩进。
-  // 不拆的话只有第一行带着键名列宽，后面每一行都从第 0 列开始 ——
-  // 一段 40 行的清单打印出来像"掉出了表格"，人眼完全没法对。
   return s.includes('\n') ? s.split('\n') : [s];
 }
 
 export function renderEntryGet(d: Awaited<ReturnType<typeof getEntry>>) {
   const c = d.completeness || ({} as { filled: number; total: number; ratio: number });
-  // 只算**真的空着**的可选字段：填了值的可选字段不属于「跳过」，
-  // 否则一份填满的资料会被报成「另有 7 项已标不填」，自相矛盾。
   const skipped = (d.excluded || []).filter((m) => isBlank(d.values?.[m.key]));
   const lines = [
-    `${d.title || d.id}（${d.id}）· 条目模板 ${d.template} · 完整度 ${c.filled}/${c.total} = ${c.ratio}%`
+    `${d.title || d.id}（${d.id}）· 完整度 ${c.filled}/${c.total} = ${c.ratio}%`
     + (d.parent ? ` · 父级 ${d.parent}` : ' · 根')
     + (skipped.length ? ` · 另有 ${skipped.length} 项已标不填` : '')
     + `${d.mask ? ' · 已打码' : ''}`,
@@ -419,8 +344,6 @@ export function renderEntryGet(d: Awaited<ReturnType<typeof getEntry>>) {
   if (d.missing.length) {
     lines.push('', `未填（${d.missing.length}）: ${d.missing.map((m) => `${m.label}(${m.key})`).join('、')}`);
   }
-  // 「不填」和「未填」必须分开说：混在一起会让人以为这些字段还欠着，
-  // 而它们恰恰是用户主动决定跳过的。
   if (skipped.length) {
     lines.push('', `不填（${skipped.length}）· 主动跳过、不计入完整度: `
       + skipped.map((m) => `${m.label}(${m.key}｜${m.fillLabel || m.fill})`).join('、'));
@@ -430,26 +353,20 @@ export function renderEntryGet(d: Awaited<ReturnType<typeof getEntry>>) {
 
 /**
  * 批量删条目 —— 面板上「勾一堆条目按删除」的后端。
- *
- * 与单个删除的差别：
- *   - 找不到的**跳过并记在 missing 里**（status: 'partial'），不让整批失败；
- *     批量操作里「另一个标签页刚删掉一条」比「全都没删」常见得多，整批回滚只会让人重来。
- *   - 一个都找不到才算错（NOT_FOUND）——那时确实是 id 给错了。
- *   - 只认 NOT_FOUND / CONFLICT 两种业务错，别的（比如解密失败）照常抛，不吞。
  */
-export async function removeMany(refs: unknown, { template, 'dry-run': dryRun }: { template?: string; 'dry-run'?: boolean } = {}) {
+export async function removeMany(refs: unknown, { 'dry-run': dryRun }: { 'dry-run'?: boolean } = {}) {
   const list = (Array.isArray(refs) ? refs : String(refs ?? '').split(','))
     .map((x) => String(x ?? '').trim()).filter(Boolean);
   if (!list.length) throw badInput('没有要删的条目（把 id 用逗号分隔，或重复传参）');
 
   const store = await loadStore();
   const ids = new Set<string>();
-  const removed: Array<{ id: string; title: string; template: string }> = [];
+  const removed: Array<{ id: string; title: string }> = [];
   const missing: string[] = [];
   for (const ref of list) {
     let e: StoreEntry | null = null;
     try {
-      e = resolveEntry(store, ref, template);
+      e = resolveEntry(store, ref);
     } catch (err) {
       const code = (err as { code?: string })?.code;
       if (code !== 'NOT_FOUND' && code !== 'CONFLICT') throw err;
@@ -458,7 +375,7 @@ export async function removeMany(refs: unknown, { template, 'dry-run': dryRun }:
     if (!e) { missing.push(ref); continue; }
     if (ids.has(e.id)) continue;
     ids.add(e.id);
-    removed.push({ id: e.id, title: e.title, template: e.template });
+    removed.push({ id: e.id, title: e.title });
   }
   if (!ids.size) throw notFound(`这些条目都不存在: ${list.join(', ')}`);
 
@@ -477,8 +394,8 @@ export async function removeMany(refs: unknown, { template, 'dry-run': dryRun }:
 interface EntryRemoveManyView {
   status?: string;
   count?: number;
-  removed?: Array<{ id: string; title: string; template: string }>;
-  wouldRemove?: Array<{ id: string; title: string; template: string }>;
+  removed?: Array<{ id: string; title: string }>;
+  wouldRemove?: Array<{ id: string; title: string }>;
   missing?: string[];
 }
 
@@ -487,7 +404,7 @@ export function renderEntryRemoveMany(d: EntryRemoveManyView) {
   const lines = [d.status === 'skipped'
     ? `试运行（未落盘）：将删除 ${d.count} 条条目`
     : `已删除 ${d.count} 条条目`];
-  for (const e of list.slice(0, 20)) lines.push(`  ${e.title || '（无名）'}（${e.id}）· ${e.template}`);
+  for (const e of list.slice(0, 20)) lines.push(`  ${e.title || '（无名）'}（${e.id}）`);
   if (list.length > 20) lines.push(`  …另有 ${list.length - 20} 条`);
   if (d.missing?.length) lines.push(`未找到（已跳过）: ${d.missing.join('、')}`);
   return lines.join('\n');
@@ -502,7 +419,6 @@ interface EntryChangeView {
   created?: boolean;
   title?: string;
   id?: string;
-  template?: string;
   completeness?: { filled: number; total: number; ratio: number };
   createdFields?: string[];
   newFields?: string[];
@@ -515,10 +431,9 @@ export function renderEntryChange(d: EntryChangeView) {
   if (d.removed) return `已删除条目 ${d.removed.id}（${d.removed.title}）`;
   const c = d.completeness!;
   if (d.created) {
-    return `已创建条目 ${d.title}（${d.id}）· 条目模板 ${d.template} · 完整度 ${c.filled}/${c.total} = ${c.ratio}%`
+    return `已创建条目 ${d.title}（${d.id}）· 完整度 ${c.filled}/${c.total} = ${c.ratio}%`
       + (d.createdFields?.length ? `\n新增字段: ${d.createdFields.join(', ')}` : '');
   }
   const extra = d.newFields?.length ? `\n新增字段: ${d.newFields.join(', ')}` : '';
   return `已更新条目 ${d.title}（${d.id}）· 改动 ${(d.changed || []).join(', ')} · 完整度 ${c.filled}/${c.total} = ${c.ratio}%${extra}`;
 }
-

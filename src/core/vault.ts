@@ -13,7 +13,7 @@ import { ENV_PASSPHRASE, displayPath, vaultKeyFile, vaultSaltFile } from './path
 import { chmodPrivate, ensureDir, pathExists } from './fsx.ts';
 import { KEY_BYTES, decryptValue, deriveKey, isCipherBlob, newKey } from './crypto.ts';
 import { behaviorOf } from './fields/registry.ts';
-import type { StoreEntry, StoreTemplate } from './store.ts';
+import type { StoreEntry } from './store.ts';
 import type { EntryFieldView } from './store-shape.ts';
 import type { FieldDef } from '../shared/fields/types.ts';
 
@@ -94,21 +94,19 @@ export async function vaultStatus() {
  *
  * 为什么放在这里：render 是纯函数（可单测、无 IO），而「什么时候允许解密」
  * 是安全决策——把它收成**一个**函数，就不会出现「某个出口忘了打码」。
- * 只有当条目模板里真有密文字段、且条目里真有密文时才去解析密钥（避免无谓地生成密钥文件）。
+ * 只有条目里真有密文字段、且条目里真有密文时才去解析密钥（避免无谓地生成密钥文件）。
  *
- * v3：传 `structures` 时敏感/清单字段的判据用「字典 ∪ 条目自身行」（同行键以行为准）——
- * 扩展行里 `--set 密码=…` 推断出的 secret 键也要解得开。
+ * v15：敏感判据只看**条目自己的结构行**（没有模板可查）；多条目共用一次判定，
+ * 因为 decrypt 本身不区分字段，是否按密文展示由每行 spec 的 sensitive/type 决定。
  */
 export async function sensitiveViewer(
-  template: StoreTemplate | null | undefined,
   entries: StoreEntry[] = [],
   structures?: Map<string, EntryFieldView[]>,
 ) {
   const defs = new Map<string, FieldDef>();
-  for (const f of template?.fields || []) defs.set(f.key, f as unknown as FieldDef);
-  if (structures) {
-    for (const e of entries) {
-      for (const r of structures.get(e.id) || []) { if (r.kind !== 'container') defs.set(r.key, r.spec as unknown as FieldDef); }
+  for (const e of entries) {
+    for (const r of structures?.get(e.id) || []) {
+      if (r.kind !== 'container') defs.set(r.key, r.spec as unknown as FieldDef);
     }
   }
   const allFields = [...defs.values()];

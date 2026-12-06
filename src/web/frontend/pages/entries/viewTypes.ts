@@ -1,28 +1,22 @@
 import type { ReactNode } from 'react';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
+import type { BlockView } from '../../../../shared/structureTree.ts';
+import { entryHash, ENTRY_VIEW_ID } from '../../util/entryRef.ts';
 
-/** `/api/templates/:id/dump` 的条目模板摘要。 */
-export interface TemplateDumpInfo {
-  id: string;
-  title: string;
-  description: string;
-  order: number;
-  template: string | null;
-  blank?: boolean;
-  titleField: string | null;
-  titleLabel: string;
-  tags: string[];
-  fields: number;
-}
-
-/** `/api/templates/:id/dump` 的响应（外部 JSON 边界）。 */
-export interface TemplateDump {
-  template: TemplateDumpInfo;
-  groups: Array<{ id: string; title: string }>;
+/** `/api/entries/:id` 的响应（外部 JSON 边界）：序列化条目 + 结构/渲染辅助。 */
+export interface EntryDetail extends SerializedEntry {
+  parent?: string | null;
+  sort?: number;
   fields: FieldDef[];
-  count: number;
-  entries: SerializedEntry[];
+  entryFields: FieldDef[];
+  groups: Array<{ id: string; title: string; parent?: string | null }>;
+  structure: BlockView[];
+  mask: boolean;
+  files: Record<string, { id: string; name: string; ext: string; isImage: boolean; path: string; url: string; downloadUrl: string }>;
+  fieldTypes: Record<string, string>;
+  entrylistFields: Record<string, Array<{ key: string; label: string; sensitive: boolean }>>;
+  tables: Record<string, unknown>;
 }
 
 /** 正在编辑的草稿：id + 标题 + 一句话说明 + 值（与 `current` 对比算脏值）。 */
@@ -32,47 +26,6 @@ export interface Draft {
   /** 任务 #63：条目 desc（给 agent / 人认条目用，不是字段）。 */
   desc: string;
   values: Record<string, unknown>;
-}
-
-/** 单条目模板导入预览里的一条冲突。 */
-export interface PreviewConflict {
-  id: string;
-  title: string;
-  reason: string;
-  existingId: string;
-  existingTitle: string;
-  copyTitle?: string;
-}
-
-/** `/api/templates/:id/import.zip?dry-run=1` 的预览（外部 JSON 边界）。 */
-export interface ImportPreview {
-  status: string;
-  fileName?: string;
-  encrypted: boolean;
-  exportedAt?: string;
-  withSecrets: boolean;
-  template: {
-    source: { id: string; title: string };
-    targetId: string;
-    exists: boolean;
-    willCreate: boolean;
-    renamedFrom: string | null;
-    title: string;
-    fieldsToAdd: Array<{ key: string; label: string; type: string }>;
-    groupsToAdd: Array<{ id: string; title: string }>;
-  };
-  entries: { total: number; fresh: number; conflicts: PreviewConflict[]; titles: string[] };
-  files: { total: number; new: number; reused: number; bytes: number; issues: unknown[]; notBundled: number };
-  secrets: { sensitiveFields: number; masked: number };
-  warnings: string[];
-}
-
-export interface ZipState { fileName: string; buffer: ArrayBuffer; preview: ImportPreview; passphrase: string }
-export interface AskState { fileName: string; buffer: ArrayBuffer }
-
-/** `/api/templates/:id/import.zip` 的落地结果（面板只读 entries 四个数）。 */
-export interface ApplyTemplateResult {
-  entries: { added: number; copied: number; overwritten: number; skipped: number };
 }
 
 export type Conflict = 'skip' | 'copy' | 'overwrite';
@@ -85,15 +38,12 @@ export const norm = (x: unknown) => (x === null || x === undefined ? '' : (typeo
 
 /**
  * 选中条目后把 `?entry=<id>` 同步进地址栏，让当前地址本身就能分享/新开标签。
- * 只在地址栏已经指向这个条目模板时替换——兜底选出来的条目模板仍然不补 hash（见 App.tsx）。
+ * 只在地址栏已经指向条目视图时替换。
  */
-export function syncEntryHash(templateId: string, entryId: string): void {
-  if (!templateId) return;
-  const base = `#/${encodeURIComponent(templateId)}`;
+export function syncEntryHash(entryId: string): void {
   const hash = window.location.hash || '';
+  const base = `#/${ENTRY_VIEW_ID}`;
   if (hash !== base && !hash.startsWith(`${base}?`)) return;
-  // entryId 为空 = 回到条目模板本身（删掉当前条目后地址栏不该还挂着它）。
-  const next = entryId ? `${base}?entry=${encodeURIComponent(entryId)}` : base;
+  const next = entryHash(entryId);
   if (hash !== next) window.history.replaceState(null, '', next);
 }
-

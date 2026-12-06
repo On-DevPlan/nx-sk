@@ -42,7 +42,7 @@ interface SearchHit {
   entryId?: string;
 }
 
-const KIND_LABEL: Record<string, string> = { template: '条目模板', entry: '条目', field: '字段', file: '附件' };
+const KIND_LABEL: Record<string, string> = { entry: '条目', field: '字段', file: '附件' };
 
 /**
  * 悬浮预览里**直接渲染整块**的类型（任务 #25 验收反馈：悬浮要「加载对应的块的整体 field 进行显示」）。
@@ -86,7 +86,6 @@ function chipSub(r: ResolveInfo): string {
     return c && typeof c.ratio === 'number' ? `完整度 ${c.ratio}%` : '';
   }
   if (r.kind === 'file') return `${String(r.bytes ?? 0)} 字节`;
-  if (r.kind === 'template') return `${String(r.entryCount ?? 0)} 条条目`;
   return '';
 }
 
@@ -103,11 +102,7 @@ function readRefs(value: any): string[] {
 /** 悬浮预览的正文行（不展开成长文——引用预览要的是「一眼知道那是什么」）。 */
 function previewLines(r: ResolveInfo): ReactNode[] {
   const lines: ReactNode[] = [];
-  if (r.kind === 'template') {
-    lines.push(<span key="1">{String(r.entryCount ?? 0)} 条条目</span>);
-    if (r.description) lines.push(<span key="2" className="muted">{String(r.description)}</span>);
-  } else if (r.kind === 'entry') {
-    lines.push(<span key="1">条目模板 {String(r.templateTitle || r.templateId || '')}</span>);
+  if (r.kind === 'entry') {
     const c = r.completeness as { ratio?: number } | null;
     if (c && typeof c.ratio === 'number') lines.push(<span key="2" className="muted">完整度 {c.ratio}%</span>);
   } else if (r.kind === 'field') {
