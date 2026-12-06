@@ -43,5 +43,11 @@ test('docs/field-notion-ux.md 覆盖每种字段的场景与 Notion 对照', () 
     for (const part of ['**实际场景**', '**如果在 Notion 当中存在，应该的用户体验形态是**', '**nx-sk 的形态**', '**两种模式**', '**适配理由**']) {
       assert.ok(section.includes(part), `${type} 缺「${part}」`);
     }
+    if (type === 'file') {
+      // 附件「被引用」的口径由 fileReferences 决定：file / md / source / debug 都算，不能只写 file 字段。
+      for (const kind of ['`file` 字段', '`md` 正文图片', '`source` 资料袋', '`debug`']) {
+        assert.ok(section.includes(kind), `file 小节缺引用口径：${kind}`);
+      }
+    }
   }
 });
