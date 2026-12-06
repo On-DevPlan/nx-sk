@@ -146,9 +146,11 @@ export default function BlockShell({
         aria-label={isContainer
           ? `容器 ${title}：按住这一行拖动，或 Alt+方向键移动，Tab 缩进`
           : `${node.label}：按住这一行拖动，或用 Alt+方向键移动、Tab 缩进`}
-        title={isContainer
-          ? '按住拖动：上/下缘换序，左/右缘并排，拖到别的容器 = 放进去；Tab 缩进，Shift+Tab 提升'
-          : '按住拖动：插到块的上/下缘，或拖到块的左右缘并排；Alt+↑↓ 换序，Tab 缩进，Shift+Tab 提升'}
+        title={doc
+          ? '拖动排序；Alt+方向键移动'
+          : isContainer
+            ? '按住拖动：上/下缘换序，左/右缘并排，拖到别的容器 = 放进去；Tab 缩进，Shift+Tab 提升'
+            : '按住拖动：插到块的上/下缘，或拖到块的左右缘并排；Alt+↑↓ 换序，Tab 缩进，Shift+Tab 提升'}
       >
         {doc ? (
           <div className="doc-head-inner">
