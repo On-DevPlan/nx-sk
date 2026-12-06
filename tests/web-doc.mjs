@@ -109,6 +109,8 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
         headOpacity: head ? getComputedStyle(head).opacity : '',
         addTail: !!document.querySelector('.doc-add-tail'),
         entryDoc: !!document.querySelector('.entry-doc'),
+        galleryDisplay: document.querySelector('.md-gallery')
+          ? getComputedStyle(document.querySelector('.md-gallery')).display : 'none',
       };
     });
     assert.ok(info.blocks > 0, '文档模式没有渲染出块');
@@ -117,6 +119,7 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
     assert.equal(info.headOpacity, '0', '把手应默认隐藏，hover 才出现');
     assert.equal(info.addTail, true, '底部应有「添加块」');
     assert.equal(info.entryDoc, true, '条目头应进入文档化排版');
+    assert.equal(info.galleryDisplay, 'none', 'doc 模式不应显示 md 图片库');
     const cardBorder = await page.evaluate(() => {
       const el = document.querySelector('.card.entry-doc');
       return el ? getComputedStyle(el).borderTopWidth : null;
