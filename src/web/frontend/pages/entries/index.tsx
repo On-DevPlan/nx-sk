@@ -131,6 +131,28 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   }, [ui.entry, draft?.id, loadEntry]);
 
   const current = detail;
+  // 侧栏全局搜索 / doc 续块写入 ui.focus：滚到目标块并（doc）把光标放进去。
+  // 续块后必须能直接继续打字，否则每加一块都要再点一次。
+  const focusKey = String(ui.focus || '');
+  useEffect(() => {
+    if (!focusKey || !draft) return undefined;
+    const timer = setTimeout(() => {
+      const attr = focusKey.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      const el = document.querySelector(`[data-block="${attr}"]`);
+      if (el) {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el.classList.add('blk-focus');
+        const input = el.querySelector<HTMLElement>('input, textarea, select');
+        if (input && !el.querySelector('input:focus, textarea:focus, select:focus')) {
+          input.focus({ preventScroll: true });
+        }
+        setTimeout(() => el.classList.remove('blk-focus'), 1600);
+      }
+      patchUi({ focus: '' });
+    }, 160);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey, draft?.id]);
   const structure = useMemo<BlockView[]>(() => {
     const fromServer = current?.structure as unknown as BlockView[] | undefined;
     if (fromServer?.length) return fromServer;
@@ -156,6 +178,9 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   const addTypes = useMemo(() => (boot?.fieldTypes || [])
     .filter((t) => t !== 'source')
     .map((t) => ({ type: String(t), label: boot?.fieldTypeLabels?.[t] || String(t) })), [boot]);
+  // 空块转换只开放「不需要额外列/子字段配置」的类型：source 是内置袋，
+  // table/entrylist/file/shortcut 直接转会得到缺配置的空壳。
+  const convertTypes = useMemo(() => addTypes.filter((t) => !['table', 'entrylist', 'file', 'shortcut', 'debug', 'grill'].includes(t.type)), [addTypes]);
   const skippedExcluded = useMemo(
     () => (current?.excluded || []).filter((m) => norm(current?.values?.[m.key]) === ''),
     [current],
@@ -523,7 +548,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
           onAddBlockAfter={addBlockAfter}
           addBlockTypes={addTypes}
           onConvertBlock={convertBlock}
-          convertBlockTypes={addTypes}
+          convertBlockTypes={convertTypes}
           isDefaultEntry={!!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id)}
           onToggleDefault={toggleDefaultEntry}
           onCommitField={commitField}

@@ -132,6 +132,11 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
     await field.press('Enter');
     await page.waitForTimeout(900);
     assert.equal(await page.locator('.board-doc .blk').count(), beforeEnter + 1, 'Enter 没有续出新块');
+    const focused = await page.evaluate(() => ({
+      tag: document.activeElement?.tagName || '',
+      inBlock: !!(document.activeElement && document.activeElement.closest('.board-doc [data-block]')),
+    }));
+    assert.ok(['TEXTAREA', 'INPUT'].includes(focused.tag) && focused.inBlock, '续块后光标没有进入新块');
     assert.equal(await page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').first().inputValue(),
       'SURVIVE-1', 'Enter 续块后未保存的输入被服务器旧值冲掉了');
 

@@ -19,7 +19,9 @@
 
 1. 读 `templates` / `template_fields`；
 2. 每个**非空白**模板转成一个条目：
-   - id = `e_tpl_<模板 id>`（冲突时加 `_2`…）；
+   - **优先复用 v7 时代为它建的同名 folder 条目**（旧条目都挂在这个 folder 下，直接
+     把模板结构写进去，不再造第二条同名条目）；没有 folder 时才新建，
+     id = `e_tpl_<模板 id>`（冲突时加 `_2`…），标题与已有条目重名时加「（模板）」后缀；
    - title / description / tags / created_at / updated_at 原样带过来；
    - `entry_fields` 逐行复制 `key/label/type/hint/spec/fill/kind/parent/sort`；
    - **不写 `field_data`**：转换出的条目值是空的；

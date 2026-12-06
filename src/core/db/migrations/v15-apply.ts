@@ -75,27 +75,74 @@ export function applyV15(db: Conn): void {
     return cand;
   };
 
+  // v7 给每个旧模板建过一个同名 folder 条目，旧条目都挂在它下面。
+  // v15 优先复用这个 folder 条目（把模板结构写进它），不再新建一条同名条目；
+  // 否则「求职」会同时有 folder 与 e_tpl_job 两条，标题定位二义。
+  const folderByTemplate = new Map<string, string>();
+  for (const r of db.all(
+    `SELECT e.template_id AS tid, f.parent_id AS fid
+       FROM entries e JOIN folders f ON f.entry_id = e.id
+      WHERE e.template_id <> '__blank__' AND f.parent_id IS NOT NULL
+      ORDER BY f.parent_id, e.id`,
+  ) as Row[]) {
+    const tid = String(r.tid);
+    if (!folderByTemplate.has(tid)) folderByTemplate.set(tid, String(r.fid));
+  }
+  const blankRootByTitle = new Map<string, string>();
+  for (const r of db.all(
+    `SELECT e.id AS id, e.title AS title
+       FROM entries e JOIN folders f ON f.entry_id = e.id
+      WHERE e.template_id = '__blank__' AND f.parent_id IS NULL
+      ORDER BY f.sort, e.id`,
+  ) as Row[]) {
+    const title = String(r.title || '');
+    if (!blankRootByTitle.has(title)) blankRootByTitle.set(title, String(r.id));
+  }
+  const reusedFolderIds = new Set<string>();
+
   let converted = 0;
   let structureRows = 0;
+  const convertedIds: string[] = [];
   for (const t of expected) {
     const templateId = String(t.id);
-    const entryId = safeEntryId(templateId, used);
-    db.run(
-      `INSERT INTO entries (id, title, description, ext, tags, view_mode, created_at, updated_at)
-       VALUES (:id, :title, :description, 'null', :tags, 'card', :createdAt, :updatedAt)`,
-      {
-        id: entryId,
-        title: uniqueTitle(t.title),
-        description: String(t.description ?? ''),
-        tags: tagsJson(t.tags),
-        createdAt: t.created_at == null ? at : String(t.created_at),
-        updatedAt: t.updated_at == null ? at : String(t.updated_at),
-      },
-    );
-    db.run(
-      'INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (:entryId, NULL, :sort, :at)',
-      { entryId, sort: Number(t.order) || 0, at },
-    );
+    // 1) 有旧条目指向这个模板 → 用它们共同的父 folder；
+    // 2) 模板没有任何旧条目 → 按标题找 v7 建的同名 root folder；
+    // 3) 都没有才新建。
+    let entryId = folderByTemplate.get(templateId) || blankRootByTitle.get(String(t.title || '')) || '';
+    if (entryId && !reusedFolderIds.has(entryId)) {
+      reusedFolderIds.add(entryId);
+      db.run(
+        `UPDATE entries SET description = CASE WHEN description IS NULL OR description = '' THEN :description ELSE description END,
+                            tags = CASE WHEN tags IS NULL OR tags = '[]' THEN :tags ELSE tags END,
+                            updated_at = :updatedAt
+          WHERE id = :id`,
+        {
+          id: entryId,
+          description: String(t.description ?? ''),
+          tags: tagsJson(t.tags),
+          updatedAt: t.updated_at == null ? at : String(t.updated_at),
+        },
+      );
+      db.run('UPDATE folders SET sort = :sort WHERE entry_id = :id', { sort: Number(t.order) || 0, id: entryId });
+    } else {
+      entryId = safeEntryId(templateId, used);
+      db.run(
+        `INSERT INTO entries (id, title, description, ext, tags, view_mode, created_at, updated_at)
+         VALUES (:id, :title, :description, 'null', :tags, 'card', :createdAt, :updatedAt)`,
+        {
+          id: entryId,
+          title: uniqueTitle(t.title),
+          description: String(t.description ?? ''),
+          tags: tagsJson(t.tags),
+          createdAt: t.created_at == null ? at : String(t.created_at),
+          updatedAt: t.updated_at == null ? at : String(t.updated_at),
+        },
+      );
+      db.run(
+        'INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (:entryId, NULL, :sort, :at)',
+        { entryId, sort: Number(t.order) || 0, at },
+      );
+    }
 
     const fields = db.all(
       'SELECT * FROM template_fields WHERE template_id = :t ORDER BY sort, rowid',
@@ -106,15 +153,27 @@ export function applyV15(db: Conn): void {
       const kind = String(f.kind) === 'container' || String(f.type) === 'container' || String(f.type) === 'group'
         ? 'container'
         : 'field';
+      // sensitive 是模板行上的独立列；v15 之后只认 spec，迁移时必须并进 JSON，
+      // 否则历史敏感字段会在新库里丢掉「密文」标记。
+      let spec = String(f.spec ?? '{}');
+      if (Number(f.sensitive) === 1) {
+        try {
+          const obj = JSON.parse(spec);
+          if (obj && typeof obj === 'object' && obj.sensitive !== true) {
+            obj.sensitive = true;
+            spec = JSON.stringify(obj);
+          }
+        } catch { /* 坏 spec 保持原样，读侧会按未知形状兜底 */ }
+      }
       db.run(
-        `INSERT INTO entry_fields (id, entry_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
+        `INSERT OR IGNORE INTO entry_fields (id, entry_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
          VALUES (:id, :entryId, :key, :label, :type, :hint, :spec, :fill, :position, '{}', :kind, :parent, :sort)`,
         {
           id: entryFieldId(entryId, key), entryId,
           key, label: String(f.label ?? key),
           type: String(f.type || (kind === 'container' ? 'container' : 'text')),
           hint: String(f.hint ?? ''),
-          spec: String(f.spec ?? '{}'),
+          spec: spec,
           fill: f.fill == null ? null : String(f.fill),
           position: index,
           kind,
@@ -126,6 +185,7 @@ export function applyV15(db: Conn): void {
     });
     // 模板行里没有 source（罕见：手改过库）→ 补一个内置袋，保证「每个条目都有乱入区」。
     if (!fields.some((f) => String(f.key) === SOURCE_FIELD.key)) ensureSourceRow(db, entryId);
+    convertedIds.push(entryId);
     converted += 1;
   }
 
@@ -159,9 +219,9 @@ export function applyV15(db: Conn): void {
   if (columnExists(db, 'entries', 'template_id')) throw new Error('v15 后 entries.template_id 仍在');
   if (columnExists(db, 'entry_fields', 'template_field_id')) throw new Error('v15 后 entry_fields.template_field_id 仍在');
   if (converted > 0) {
-    const got = Number(db.scalar(
-      `SELECT COUNT(*) AS n FROM entry_fields WHERE entry_id LIKE 'e_tpl_%'`,
-    ) ?? 0);
+    const byEntry = new Map((db.all('SELECT entry_id, COUNT(*) AS n FROM entry_fields GROUP BY entry_id') as Row[])
+      .map((r) => [String(r.entry_id), Number(r.n)]));
+    const got = convertedIds.reduce((n, id) => n + (byEntry.get(id) || 0), 0);
     if (got < structureRows) {
       throw new Error(`v15 结构行数量不符：期望至少 ${structureRows} 行，实际 ${got}`);
     }

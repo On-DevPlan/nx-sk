@@ -52,7 +52,7 @@ async function makeV14Db() {
   for (const [key, label, type, spec, parent, sort] of tf) {
     db.run(
       'INSERT INTO template_fields (template_id, key, label, type, fill, hint, sensitive, sort, spec, kind, parent) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-      ['t1', key, label, type, 'normal', '', 0, sort, spec, type === 'container' ? 'container' : 'field', parent],
+      ['t1', key, label, type, 'normal', '', key === 'b' ? 1 : 0, sort, spec, type === 'container' ? 'container' : 'field', parent],
     );
   }
 
@@ -88,7 +88,7 @@ async function makeV14Db() {
     ['att_section_x', 'section', 't1', 'section', 't1', AT, AT],
   );
   db.close();
-  return { dbPath };
+  return { dbPath, dir };
 }
 
 function columnsOf(dbPath, table) {
@@ -129,6 +129,7 @@ test('v15：非空白模板转成条目（结构一致、值全空），已有�
   assert.equal(byKey.get('g').kind, 'container');
   assert.equal(byKey.get('b').parent, 'g');
   assert.equal(byKey.get('a').spec.label, 'A');
+  assert.equal(byKey.get('b').spec.sensitive, true, '模板行的 sensitive 列必须并进 spec');
   assert.equal(rows.every((r) => r.meta.detached === undefined), true);
 
   // 空白模板不转。
@@ -149,6 +150,40 @@ test('v15：非空白模板转成条目（结构一致、值全空），已有�
   assert.equal('defaultTemplate' in store.settings, false);
   assert.equal('navGroups' in store.settings, false);
   assert.equal(store.settings.autoSaveFields, true);
+});
+
+test('v15：复用 v7 时代的同名 folder 条目，不再复制出一条同名条目', async () => {
+  const { dbPath } = await makeV14Db();
+  const db = openRaw(dbPath);
+  // 本用例只关心 v7 folder，去掉「同名去重」用例用的 e_same。
+  db.run("DELETE FROM folders WHERE entry_id = 'e_same'");
+  db.run("DELETE FROM entries WHERE id = 'e_same'");
+  // 模拟 v7 的产物：模板标题有一个 root folder 条目，旧条目挂在它下面。
+  db.run(
+    'INSERT INTO entries (id, template_id, title, description, ext, tags, view_mode, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    ['e_folder', '__blank__', '模板一', '', 'null', '[]', 'card', AT, AT],
+  );
+  db.run('INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (?,?,?,?)', ['e_folder', null, 0, AT]);
+  db.run('UPDATE folders SET parent_id = ? WHERE entry_id = ?', ['e_folder', 'e_old']);
+  db.close();
+
+  const { loadStore, entryStructures } = await import('../../src/core/store.ts');
+  const store = await loadStore();
+  const sameTitle = store.entries.filter((e) => e.title === '模板一');
+  assert.equal(sameTitle.length, 1, `模板标题应只有一条条目，实际 ${sameTitle.map((e) => e.id).join(', ')}`);
+  const converted = sameTitle[0];
+  assert.equal(converted.id, 'e_folder', '应复用 v7 的 folder 条目，而不是新建 e_tpl_t1');
+  const rows = entryStructures(store).get('e_folder') || [];
+  assert.ok(rows.some((r) => r.key === 'a'), '模板结构应写进复用的条目');
+  assert.equal(store.entries.find((e) => e.id === 'e_old')?.parent, 'e_folder', '旧条目应仍挂在它下面');
+});
+
+test('v15：升级前留一份库快照（migrate/<ts>-pre-v14-to-v15.db）', async () => {
+  const { dir } = await makeV14Db();
+  await (await import('../../src/core/store.ts')).loadStore();
+  const { readdir } = await import('node:fs/promises');
+  const snaps = await readdir(join(dir, 'migrate'));
+  assert.ok(snaps.some((f) => f.includes('pre-v14-to-v15')), `缺少升级前快照: ${snaps.join(', ')}`);
 });
 
 test('v15：section 指针删除，迁移计数写进 meta', async () => {

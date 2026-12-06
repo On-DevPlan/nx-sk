@@ -170,11 +170,11 @@ export function renderHelp(entries: CommandEntry[], topic?: unknown): string {
   }
   lines.push('常用姿势：');
   lines.push('  nx-sk status                                    默认条目上下文 + 提示词（agent 首选入口）');
-  lines.push('  nx-sk bootstrap --json                          一次拿齐上下文（版本 / 模板 / 目录树 / 命令表）');
-  lines.push('  nx-sk template dump job --json                   一个条目模板的全部信息（字段 + 全部条目 + 未填清单）');
-  lines.push('  nx-sk entry fields --template job                字段字典：填之前先看，别猜字段名');
-  lines.push('  nx-sk entry update 张三 --set 微信=zhangsan 改一个字段（PATCH 语义）');
-  lines.push('  nx-sk export run --format both                  整体导出到 ~/nx-sk/export');
+  lines.push('  nx-sk bootstrap --json                          一次拿齐上下文（版本 / 字段类型 / 目录树 / 命令表）');
+  lines.push('  nx-sk entry add --title 张三 --set 姓名=张三     新建条目（字段直接长在条目上）');
+  lines.push('  nx-sk entry add --from 某条目 --title 副本       复制结构（不复制值）');
+  lines.push('  nx-sk entry get 张三 --json                      看结构 + 完整度 + 未填清单');
+  lines.push('  nx-sk entry update 张三 --set 微信=zhangsan      改一个字段（PATCH 语义）');
   lines.push('  nx-sk serve                                     打开 Web 面板');
   return lines.join('\n');
 }
@@ -332,6 +332,7 @@ export async function runCli(argv: string[]) {
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
     if (t === '--json') { opts.json = true; continue; }
+    if (t === '--help' || t === '-h') { tokens.push('help'); continue; }
     if (t === '--direct') { opts.direct = true; continue; } // #22 逃生口：跳过面板代理，本进程直跑
     if (t === '--store') {
       const v = argv[++i];

@@ -558,6 +558,10 @@ nx-sk transfer import-new --file D:/tmp/deploy.zip               # 零配置：�
 
 ## 数据与安全
 
+> **v15 起没有 `transfer` / `export` 命令。** 备份 = 直接复制 `~/nx-sk/nxsk.db`（以及
+> `attachments/`）；升级到 v15 前 `bootstrap` 会自动在 `migrate/` 留一份整库快照。
+> 旧 ZIP 包不再有导入入口。
+
 | 项 | 位置 / 做法 |
 | --- | --- |
 | 数据目录 | `~/nx-sk/`，可用 `NX_SK_HOME` 覆盖 |
