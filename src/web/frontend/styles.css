@@ -2106,7 +2106,6 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .doc-field-date input, .doc-field-month input { min-width: 9.5em; }
 .doc-field-number input { min-width: 5em; }
 .doc-field-select select { min-width: 6em; }
-.doc-field-tags input { width: 100%; }
 .doc-field[data-doc-layout="paragraph"] textarea { resize: none; min-height: 1.7em; overflow: hidden; field-sizing: content; }
 .doc-field[data-doc-layout="grid"] .tablefield,
 .doc-field[data-doc-layout="grid"] .entrylist { border: 0; background: transparent; }
