@@ -9,8 +9,10 @@
 - **条目模板整体退役**：`templates` / `template_fields` 表、`entries.template_id`、
   `entry_fields.template_field_id`、`/api/templates/*`、`template *` CLI、模板页/选择器/
   「存为模板」全部删除。条目自包含：结构与值都在 `entry_fields` / `field_data`。
-- **数据保留**：v15 把每个非空白模板转成一个条目（同样的结构树、值为空、标题/说明/tag 保留），
-  跳过 `__blank__`；已有条目的结构与值一行不动。转换后可 `entry add --from <条目>` 复制结构。
+- **数据保留**：v15 把每个非空白模板转成一个条目（同样的结构树、值为空、标题/说明/tag 保留，
+  模板行的 `sensitive` 并进 spec），跳过 `__blank__`；优先复用 v7 为模板建的同名 root folder
+  条目，避免重复标题与污染用户移动后的目录。已有条目的结构与值除该 folder 外一行不动。
+  转换后可 `entry add --from <条目>` 复制结构。
 - **入口改为条目优先**：规范深链 `#/entries?entry=<id>`，旧 `#/<模板>?entry=` 自动归一；
   新建条目 = 空白或从现有条目复制结构。
 - **删除的能力**：模板级 ZIP 导出/导入与 transfer 模块整块删除（用户裁决「大胆删」）；
