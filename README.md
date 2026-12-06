@@ -89,106 +89,43 @@ ln -s "$(pwd)/assets/nx-sk" "$HOME/.workbuddy/skills/nx-sk"
 > nx-sk skill install --force                   # 改了 assets/nx-sk/ 之后必须重装，否则是旧版
 > nx-sk skill get nx-sk --json                  # 外部 agent 一键拿全上下文（四元：skillName/ref/content/contentBytes/install）
 
-## 从 0.11.x 升级
-
-**导出只剩 `nx-sk transfer` 一条路径。** 备份（0.12.0 删）与可读导出 JSON / Markdown
-（0.13.0 删）都是「往本机目录再写一份副本」，而 ZIP 导出已经覆盖了这两件事。
-
-| 原来 | 现在 |
-| --- | --- |
-| `nx-sk backup export --password 口令` | `nx-sk transfer export <条目模板> --passphrase 口令 --out x.zip` |
-| `nx-sk backup import --file x.nxskbak` | `nx-sk transfer import-new --file x.zip` |
-| `nx-sk export run --format both --out DIR` | `nx-sk transfer bundle-export --out x.zip`（ZIP，不是可读副本） |
-| `nx-sk export list` | ——（已删；文件由你放到哪就在哪） |
-| 面板「导出与备份」 | 面板「导出导入」（条目树选择，全选即整库；设置页「全量备份」） |
-
-仍然可用的命令：`transfer export` / `transfer import` / `transfer bundle-export` /
-`transfer bundle-import` / `transfer import-new`。
-
-- **旧的 `.nxskbak` 文件不再可导入。** 升级前请先在 0.11.x 下导出一份
-  （`nx-sk transfer bundle-export --out x.zip`），升级后用 `transfer import-new --file x.zip` 导回。
-- 破坏性删除（删条目模板 / 条目 / 附件）**不再自动留快照** —— 删之前先导一份。
-- `transfer export --no-secrets` 移除：包里恒为明文，保护只靠 `--passphrase`。
-- 加密包格式变了（外层是合法 ZIP、内含 `payload.enc`），旧包仍可导入；
-  但 Windows 上不再报「压缩文件夹错误」了。
-
 ## 它是什么
-
-> **v15（2026-12-06，任务 #86）：条目模板概念已整体删除。** 不再有 `template *` 命令、
-> 模板页或 `templates` 表；每个条目自己持有结构（`entry_fields`）与值（`field_data`），
-> 新建条目 = 空白，或 `entry add --from <现有条目>` 复制一份结构（不复制值）。
-> 下面的历史段落保留作迁移参考；以命令 `nx-sk --help` 与 `docs/block-tree.md`、`docs/doc-mode.md` 为准。
-
-**首次运行不再播种任何模板/示例条目**：库是空的，直接「新建条目」即可；需要一组示例字段时，
-用 `entry block-add` / 面板「添加字段」按需加，或从一条已有条目复制结构。
 
 一个「本机工具类」项目的标准骨架实现（server-cli-web）：**serve 驱动 CLI 与 Web，
 CLI 与 API 同源，skill 驱动 agent**。落到具体功能上：
 
-**首次运行只播种一个「字段样例」条目模板**（`demo`），连一条示例条目一起——把能力直接摆给你看：
+- **条目**是唯一内容节点：一个条目 = 自己的一棵字段结构树 + 值。字段可以是文本、数字、
+  日期、标签、表格、结构清单、图文 markdown、附件、密钥（AES-256-GCM 密文）等；
+  新增字段类型只需加一个控件目录，不用改数据库。
+- **两种呈现**：`card` 卡片块（字段各自一块，带标题/提示）与 `doc` 整页文档
+  （像 Notion 一样一篇连续文档，不显示字段名/key，hover 才出块把手）。
+- **目录**由条目父子关系构成（没有独立文件夹实体）；左侧树支持拖动、搜索、右键操作。
+- **CLI 与面板同源**：面板上能做的，CLI 都能做；`nx-sk help` 是命令清单的唯一真相。
+- **敏感字段**落盘即密文；读出来默认原文，`--mask` 打码。数据只在本机 `~/nx-sk/`。
 
-| 组 | 字段 |
-| --- | --- |
-| 基本字段（标量） | 单行文本 / 多行文本 / 数字 / 是否 / 下拉框 / 日期 / 月份 / 标签 |
-| 组合字段（值有形状） | **结构清单**（变长行 + 密文列）、**表格**（列在数据里 + 计算列 + 表尾合计/平均/计数） |
-| 富内容 | **图文**（markdown + 贴图 + 待办）、**对齐确认**（Grill & Ack：AI 提问 / Web 逐条回答 / ack 回执）、**附件**、**密钥**（AES-256-GCM 密文） |
+> v15 起没有条目模板；新建条目 = 空白或从现有条目复制结构。完整迁移口径见
+> `docs/v15-template-removal.md`，文档模式见 `docs/doc-mode.md`。
 
-外加每个条目模板自带的「原始资料」袋。示例条目把这些都填好了——打开面板就能试，
-改坏了自己删（`entry remove 示例条目`），或按条目模板重建（`entry add --template demo --title 示例条目`）。
+## 条目与目录（v15）
 
-**其它 8 个条目模板不再自动播种**，要用时建（条目模板只是**建议清单**，`--set 任意键=值` 直接写）：
+**条目是唯一内容节点**：字段结构（`entry_fields`：kind/parent/sort）与值（`field_data`）
+都在条目自己身上。条目模板已删除——没有模板表、模板页或 `template *` 命令。
 
-| 条目模板 | id | 内容 |
-| --- | --- | --- |
-| 求职 | `job` | 求职用的个人信息档案：10 个分组 / 80 个字段（姓名、学历、联系方式、求职意向、紧急联系人…） |
-| 项目经历 | `projects` | 一个项目一个条目：名称 / 角色 / 时间 / 技术栈 / 职责与亮点 |
-| 实习/工作经历 | `internships` | 一段经历一个条目：公司 / 岗位 / 时间 / 职责 |
-| 校内职务/实践 | `campus` | 一条职务或实践一个条目：职务 / 组织 / 时间 / 职责 |
-| 密钥 | `secret` | **普通条目模板里的一个安全 list&lt;kv&gt; 字段**：`keys` 结构清单，一行一个「名称 → 值」，值列用 **AES-256-GCM** 密文落盘，读出来默认原文（`--mask` 才打码）。第一次 `key set` 没有它时会自动补建 |
-| 部署配置 | `deploy` | **一份配置文件一个条目**（Dockerfile / docker-compose / k8s 清单）：正文即文件原文，外加「放哪 / 哪些值要替换 / **这个场景自己的凭据清单** / 何时用」，好让它在别的项目里照着用 |
+**新建条目** = 空白，或 `entry add --from <现有条目>` 复制一份结构（只抄结构、不抄值）。
+字段直接用 `--set 字段=值` 写；没见过的键会自动登记成扩展字段。每个条目独立演化。
 
-条目模板不是写死的——
-条目模板只是**初始化蓝图**：`entry add --template <条目模板>` 时把字段结构深拷贝进条目，
-此后这条条目按自己的结构行演化；条目模板再改也不会回刷存量条目。条目 id 已是唯一键——
-`entry get/update/remove <id>` 不需要 `--template`，该参数只在用标题定位、需要消歧时可选。
-条目模板可加（`template add`，不给字段就是空白条目模板）、可改（`template update --add-field`）、
-可删除（`template remove`，条目回落到空白条目模板，不删条目）；也可以把一条已经填好的条目
-`entry save-as-template` 直接存成新条目模板。面板里同样能在条目页顶栏点「存为模板」——
-弹窗预填模板 id、名称和说明，保存的是这条条目当前的字段结构（只抄结构，不抄值）。
-加字段/删字段不会改代码。
+**目录就是条目父子关系**：没有独立的 folder 实体。一条条目有子条目，它就是文件夹。
+左侧导航就是这棵树，支持展开/折叠、搜索、右键新建子条目、拖动调整层级与顺序。
 
-面板「条目模板管理」是这套能力的 Notion 式入口：每行只留一个「更多」菜单（改名 / 编辑字段与结构 / 看信息 / 删除），
-左侧 `⠿` 把手能拖动排序（插入线表示落在谁前谁后）；新建的条目模板排到末尾，再拖到想要的位置。
-批量删除默认收起，从顶部「更多」里的「批量删除…」进入后才出现勾选框与「删除选中」，删完自动退出。
-
-内置条目模板共 **9 个**——除 `demo` 与上面 6 个外还有 `platform`（容器平台：控制台链接 / 账号 / 密码 / 镜像）
-与 `thesis`（毕业论文规范字段化），需要时 `template add <id> --preset platform|thesis` 建。
-
-## 条目、条目模板与目录（0.43）
-
-**条目是唯一内容节点**：一条条目自己持有字段结构（分组 + 字段 + 值），可以独立增删字段。
-
-**条目模板只用于初始化**：建条目时按条目模板深拷贝一份结构；建完两者就没有关系了。
-条目模板后续怎么改，都不会回刷已有条目（要补结构用条目自己的 `--add-field`，或显式迁移）。
-
-**目录就是条目父子关系**：没有独立的 folder 实体。一条条目有子条目，它就是文件夹；
-没有子条目，它就是文件。左侧导航就是这棵树，支持展开/折叠、按标题搜索、右键新建子条目、
-拖动条目调整层级与同级顺序（拖到条目中央 = 收成子条目，拖到行上/下缘 = 插到它前/后）。
-
-**Web 新建条目**：根目录按钮、树节点「＋」、条目模板页的「新建条目」都走同一个创建弹窗，
-可以在创建时选模板或空白条目。子条目默认空白——父条目只决定目录位置，不会把父条目的模板
-继承给子条目；模板只把字段结构深拷贝进新条目，建完后两边互不影响。
+**Web 新建条目**：同一个弹窗里可选「空白」或「从现有条目复制结构」，并选择呈现方式：
+`card` 卡片块（字段各自一块）或 `doc` 整页文档（详见 `docs/doc-mode.md`）。
 
 ```
-templates / template_fields   条目模板蓝图（只读来建新条目）
-entries + folders             内容和目录（folders 表只存 parent_id + sort）
+entries + folders             内容和目录（folders 只存 parent_id + sort）
+entry_fields + field_data     每条的字段结构与值（自包含）
 ```
 
-旧版「每组条目挂在容器下」的模型在 v7 迁移时变成一条空 folder 条目，原来的条目全部挂到它下面；
-`template remove` 删除条目模板时只把条目回落到空白条目模板 `__blank__`，不删条目。
-
-> 术语：命令组叫 `template *`，操作的是**条目模板**；现在没有独立的容器实体，
-> 分组关系只存在于条目的父子目录里。
+> 术语：v15 起没有「条目模板」；不要再用 `--template` / `template *` / `transfer *`。
 
 ## 三条核心不变量
 
@@ -216,42 +153,26 @@ entries + folders             内容和目录（folders 表只存 parent_id + so
 | 命令 | 作用 |
 | --- | --- |
 | `nx-sk status [--limit N]` | **默认条目上下文（agent 首选入口）**：默认条目 + 它这一支的条目（广度优先，按 `settings.entryScopeLimit` 截断，默认 5）+ 一段可直接执行的提示词 |
-| `nx-sk bootstrap [--json]` | 一次拿齐上下文：版本 / 存储路径 / 条目模板 / 目录树 / 设置 / 命令表 |
+| `nx-sk bootstrap [--json]` | 一次拿齐上下文：版本 / 存储路径 / 字段类型 / 目录树 / 设置 / 命令表 |
 | `nx-sk health` | 存活与存储可达性检查 |
 | `nx-sk routes [--module M] [--http "POST /api/entries"]` | 命令 ↔ 路由双向对照 |
-| `nx-sk template list \| get \| add \| update \| remove` | 条目模板 CRUD（条目模板只用于初始化条目；删除不删条目） |
-| `nx-sk template dump <id> [--mask]` | **一个条目模板的全部信息**：字段台账 + 用它初始化过的条目 + 每条未填清单 |
-| `nx-sk template tree` | **条目模板视图**：每个条目模板 + 用它初始化过的条目索引（名称 / 完整度）——管理页用；导航树走 `entry tree` |
-| `nx-sk template reorder <ids>` | 按给定顺序重排条目模板（拖动排序的落盘入口；未列出的排在后面） |
-| `nx-sk template remove-many <ids>` | 批量删除条目模板（条目不删，回落到空白条目模板；空白模板不可删）。找不到的跳过并报告 |
 | `nx-sk entry remove-many <ids>` | 批量删条目（ids 逗号分隔）；找不到的跳过并报告，一个都找不到才报错 |
-| `nx-sk template presets` | 内置条目模板预置（job / secret / projects / internships / campus / deploy / platform / thesis） |
-| `nx-sk template sync <id> [--dry-run]` | 按预置**补齐**本条目模板缺的分组与字段（只增不改不删）——预置演进后让老条目模板追上 |
-| `nx-sk template update <id> --add-group / --rename-group / --move-group / --remove-group` | 改**分组骨架**：新增 / 改名（可换 id，字段引用跟着改）/ 上下挪 / 删（空的才让删） |
-| `nx-sk template update <id> --set-field / --move-field` | 改**字段**：改标签 / 类型 / 分组 / 提示 / 必填策略，组内上下挪（key 不可改）。面板「编辑条目模板」同源 |
 | `nx-sk entry list \| get \| add \| update \| remove` | 条目 CRUD（PATCH 语义）；`add --parent` 建子条目，删有子条目的条目会删整棵子树。`--tags` 读写条目标签，`entry list --tag` / `--tag-mode all` 按标签过滤。`--desc` 是条目的一句话说明（给 agent / 人认条目用，不是字段、不进完整度）；`entry list --missing-desc` 专找还没写的 |
 | `nx-sk entry get \| update \| table \| history \| context`（省略 `<ref>`） | 作用在 `settings.defaultEntry` 上；删除 / 移动 / 改标题仍必须显式给 id |
-| `nx-sk entry search [--q] [--tag] [--tag-mode all|any] [--template] [--parent] [--limit]` | 轻量搜索：标题 / 模板标题 / tag / 字段标签 / 非敏感字段值；只返回命中定位信息，不返回完整 values |
-| `nx-sk entry add --tags` / `entry update --tags` | 新建时从模板继承默认 tags，显式 `--tags` 只追加；更新时整体替换条目标签 |
+| `nx-sk entry search [--q] [--tag] [--tag-mode all|any] [--template] [--parent] [--limit]` | 轻量搜索：标题 / tag / 字段标签 / 非敏感字段值；只返回命中定位信息，不返回完整 values |
+| `nx-sk entry add --tags` / `entry update --tags` | 新建时直接写 tags；更新时整体替换条目标签 |
 | `nx-sk entry tree [--parent <父>] [--depth N]` | **目录树**：扁平节点（id / 标题 / parent / sort / 子节点数），左侧导航的唯一来源 |
 | `nx-sk entry context <条目>` | 一条条目的祖先链 + 直接子条目（agent 读层级关系用） |
 | `nx-sk entry move <条目> --parent <父\|root>` | 移动条目（拒绝成环）；`--before <兄弟>` / `--after <兄弟>` 精确插到前/后（面板拖拽落点），`entry move-many` 批量移动 |
-| `nx-sk entry save-as-template <条目> [--id X] [--title Y]` | 把条目当前结构存成条目模板（只抄结构，不抄值） |
-| `nx-sk entry fields [--template job]` | 字段字典 —— 填之前先看这个，别猜字段名 |
+| `nx-sk entry fields [--entry <条目>]` | 条目的字段台账 —— 填之前先看这个，别猜字段名 |
 | `nx-sk file list \| get \| add \| update \| remove` | 附件 CRUD（原件在 `~/nx-sk/files/`，同内容去重） |
 | `nx-sk file add --path <文件> [--copy] [--category C]` | 导入附件：**默认移动原件**，`--copy` 仅复制 |
-| `nx-sk file list [--template <条目模板\|none>] [--q 关键字]` | 列附件：按「哪些条目模板在引用」筛选（`none` = 未引用）；返回条目模板汇总与存储目录 |
+| `nx-sk file list [--entry <条目>] [--q 关键字]` | 列附件：按条目筛选（`none` = 未引用）；返回条目汇总与存储目录 |
 | `nx-sk file cleanup [--dry-run]` | **一键清理未被任何条目引用的附件**（孤儿附件，物理原件一并删）；`--dry-run` 先看清单 |
 | `nx-sk file restore <id> [--to DIR] [--copy]` | **可逆**：移回原始位置并撤销台账；`--copy` 只导出副本 |
 | `nx-sk file content <id>` | 浏览器链接（内联预览 / `?download=1` 下载）；CLI 打印物理路径 |
 | `nx-sk file open <id>` | 用系统默认程序打开原件 |
-| `nx-sk transfer export <条目模板> [--entries 条目,条目] [--passphrase 口令] [--out 文件]` | 条目模板/选中条目 + 引用附件打成 ZIP，可设口令加密（条目模板页「更多」里同源下载） |
-| `nx-sk transfer import <条目模板> [--file ZIP] [--on-conflict skip\|copy\|overwrite] [--dry-run]` | 预览/导入到指定条目模板；附件按 sha256 复用 |
-| `nx-sk transfer import-new [--file ZIP] [--dry-run]` | **零配置**：按包内结构新建条目模板（id 冲突加序号） |
-| `nx-sk transfer bundle-export [--templates 条目模板,条目模板] [--passphrase 口令] [--no-files] [--out 文件]` | 多条目模板/整库打包成 ZIP（`bundle.json + templates/<id>.zip`），可设口令加密 |
-| `nx-sk transfer bundle-import [--file ZIP] [--on-conflict skip\|copy\|overwrite] [--dry-run]` | 整库包解密导入；缺省「合并」只增补不覆盖 |
-| `nx-sk transfer import-new [--file ZIP] [--dry-run]` | **零配置**：自动识别单条目模板包 / 整库包，按包内结构新建（id 冲突加序号） |
-| `nx-sk setting get \| set` | 全局设置（含 `defaultEntry` 默认条目、`entryScopeLimit` status 上下文条数 1–50、`defaultTemplate`） |
+| `nx-sk setting get \| set` | 全局设置（含 `defaultEntry` 默认条目、`entryScopeLimit` status 上下文条数 1–50） |
 | `nx-sk skill list \| install \| get` | 把内置 skill 装给 agent / 给外部 agent 取上下文 |
 
 所有写命令都有 `--dry-run`；所有命令都支持 `--json`（标准输出**单个** JSON 值）。
