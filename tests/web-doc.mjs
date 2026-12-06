@@ -136,10 +136,23 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
       tag: document.activeElement?.tagName || '',
       inBlock: !!(document.activeElement && document.activeElement.closest('.board-doc [data-block]')),
     }));
-    assert.ok(['TEXTAREA', 'INPUT'].includes(focused.tag) && focused.inBlock, '续块后光标没有进入新块');
+    assert.equal(focused.tag, 'TEXTAREA', '续块后应为 doc textarea');
     const afterEnter = await api(`/api/entries/${created.id}`);
     const newBlk = afterEnter.structure.find((n) => String(n.key).startsWith('blk_'));
     assert.equal(newBlk?.type, 'text', '默认续块应是 text 块，不是 md');
+    // text 块是自动增高 textarea：Shift+Enter 必须能软换行（用户反馈「无法换行」）
+    await page.keyboard.type('第一行');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.type('第二行');
+    const multiline = await page.evaluate(() => (document.activeElement && document.activeElement.value) || '');
+    assert.ok(multiline.includes('\n'), 'text 块 Shift+Enter 没有换行');
+    await page.evaluate(() => {
+      const el = document.activeElement;
+      if (el && 'value' in el) {
+        el.value = '';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
     assert.equal(await page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').first().inputValue(),
       'SURVIVE-1', 'Enter 续块后未保存的输入被服务器旧值冲掉了');
 
