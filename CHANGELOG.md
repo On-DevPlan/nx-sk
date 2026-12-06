@@ -21,7 +21,9 @@
   chip 退回「（无标题）」。当前 tab / 当前条目短路，不会弹无意义守卫。
 - 格子改为主体 `<button>` + 兄弟 × 按钮（不再 button 套 button），Enter/Space 只触发主体、
   × 的键盘删除不再冒泡去打开；补 `:focus-visible` 轮廓。doc 模式下 debug / grill 的 chip
-  也遵守无边框（hover/focus 才浮出轮廓），与「doc 像正文」的约束一致。
+  也遵守无边框（hover/focus 才浮出轮廓），与「doc 像正文」的约束一致；数字/日期/月份/单选
+  等 inline 控件按内容宽、不被拉成一整行；grill 标签恰好是 key 时退回「对齐确认」；
+  debug 的「引用资源」按钮在 doc 下用 ghost，避免高饱和色块打断正文。
 - Playwright 回归扩展：新建被引用条目、debug 引用指向它，真实点击 `.dbg-chip` 后断言 URL 与标题
   都切到目标条目；字段 locator 断言焦点落到对应块；寄存框 locator 文本也能点开；附件 locator
   深链并定位卡片；跨条目脏草稿弹守卫（取消不跳、保存后跳且值落库、PATCH 500 时留在原页）；
