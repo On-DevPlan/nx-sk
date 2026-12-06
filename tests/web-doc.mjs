@@ -116,18 +116,28 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
     const field = page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').first();
     await field.waitFor({ timeout: 10_000 });
     await field.click();
+    await field.fill('SURVIVE-1');
     await field.press('Enter');
     await page.waitForTimeout(900);
     assert.equal(await page.locator('.board-doc .blk').count(), beforeEnter + 1, 'Enter 没有续出新块');
+    assert.equal(await page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').first().inputValue(),
+      'SURVIVE-1', 'Enter 续块后未保存的输入被服务器旧值冲掉了');
 
-    // 斜杠指令：空块里输入 / 打开插入菜单（与 + 同一份类型表）
+    // 斜杠指令：空块里输入 / = 就地转换当前块（不是再加一块）
     const newest = page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').last();
+    const slashKey = await newest.evaluate((el) => el.closest('[data-block]')?.getAttribute('data-block'));
+    const beforeSlash = await page.locator('.board-doc .blk').count();
     await newest.click();
     await page.keyboard.press('/');
-    await page.locator('.ant-dropdown').first().waitFor({ timeout: 5_000 });
-    assert.ok(await page.locator('.ant-dropdown').first().innerText().then((t) => t.includes('文本')),
-      '斜杠菜单里应有文本块选项');
-    await page.keyboard.press('Escape');
+    const slashMenu = page.locator('.ant-dropdown').first();
+    await slashMenu.waitFor({ timeout: 5_000 });
+    assert.ok(await slashMenu.innerText().then((t) => t.includes('文本')), '斜杠菜单里应有文本块选项');
+    const tableItem = slashMenu.locator('.ant-dropdown-menu-item').filter({ hasText: '表格' }).first();
+    if (await tableItem.count()) await tableItem.click();
+    else await slashMenu.locator('.ant-dropdown-menu-item').first().click();
+    await page.waitForTimeout(900);
+    assert.equal(await page.locator('.board-doc .blk').count(), beforeSlash, '斜杠应转换当前空块，而不是新增一块');
+    assert.ok((await api(`/api/entries/${created.id}`)).structure.some((n) => n.key === slashKey), '转换后块 key 不能丢');
 
     // 续一块：结构里多一行，页面多一块
     const before = await page.locator('.board-doc .blk').count();

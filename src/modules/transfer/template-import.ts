@@ -284,7 +284,7 @@ export async function applyImport(ref: unknown, buffer: Buffer, { fileName, onCo
       }
       if (onConflict === 'overwrite') {
         // 老包没有 desc：undefined 时不传，别把现有说明清空。
-        await updateEntry(hit.id, { template: targetId, set: values, tags: src.tags, desc: src.desc });
+        await updateEntry(hit.id, { template: targetId, set: values, tags: src.tags, desc: src.desc, 'view-mode': src.viewMode });
         overwritten += 1;
         entryIdMap.set(src.id, hit.id);
         moved.add(src.id);
@@ -296,7 +296,7 @@ export async function applyImport(ref: unknown, buffer: Buffer, { fileName, onCo
       // 与预览里算给用户看的 copyTitle 也对不上。
     }
     const title = uniqueTitle(src.title, takenTitles);
-    const created = await addEntry({ template: targetId, title, desc: src.desc || '', set: values, tags: src.tags, parent: parentId || undefined });
+    const created = await addEntry({ template: targetId, title, desc: src.desc || '', set: values, tags: src.tags, parent: parentId || undefined, 'view-mode': src.viewMode });
     takenTitles.add(created.title!);
     entryIdMap.set(src.id, created.id!);
     moved.add(src.id);

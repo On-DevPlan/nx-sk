@@ -50,6 +50,8 @@ export interface BlockShellProps {
   /** doc：把空字段转成另一种类型。 */
   onConvert?: (type: string) => void;
   convertTypes?: Array<{ type: string; label: string }>;
+  /** doc：这一块当前没有值（只有空块能转类型）。 */
+  docEmpty?: boolean;
 }
 
 // Alt+↑↓ 换序，Alt+←→ 与相邻兄弟并排（Tab / Shift+Tab 另走 indent/outdent）。
@@ -70,7 +72,7 @@ function HeadTags({ def }: { def?: FieldDef }) {
 
 export default function BlockShell({
   node, def, actions, accept, onDropOn, onDropInto, onKey, onToggle, onRename, onRemove, children, className = '',
-  doc = false, onAddAfter, addTypes, onConvert, convertTypes,
+  doc = false, onAddAfter, addTypes, onConvert, convertTypes, docEmpty = false,
 }: BlockShellProps) {
   const isContainer = node.kind === 'container';
   const title = node.props?.title || node.label || node.key;
@@ -99,6 +101,7 @@ export default function BlockShell({
   const [text, setText] = useState(title);
   const [typeMenu, setTypeMenu] = useState(false);
   const [convertMenu, setConvertMenu] = useState(false);
+  const [menuMode, setMenuMode] = useState<'add' | 'convert'>('add');
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { setText(title); }, [title]);
   useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
@@ -152,12 +155,16 @@ export default function BlockShell({
             {onAddAfter ? (
               <Dropdown
                 open={typeMenu}
-                onOpenChange={setTypeMenu}
+                onOpenChange={(open) => { if (open) setMenuMode('add'); setTypeMenu(open); }}
                 trigger={['click']}
                 placement="bottomLeft"
                 menu={{
                   items: (addTypes || []).map((t) => ({ key: t.type, label: t.label })),
-                  onClick: ({ key }) => { setTypeMenu(false); onAddAfter(String(key)); },
+                  onClick: ({ key }) => {
+                    setTypeMenu(false);
+                    if (menuMode === 'convert' && onConvert) onConvert(String(key));
+                    else onAddAfter(String(key));
+                  },
                 }}
               >
                 <button
@@ -169,7 +176,7 @@ export default function BlockShell({
                 >+</button>
               </Dropdown>
             ) : null}
-            {!isContainer && onConvert && convertTypes?.length ? (
+            {!isContainer && onConvert && docEmpty && convertTypes?.length ? (
               <Dropdown
                 open={convertMenu}
                 onOpenChange={setConvertMenu}
@@ -290,7 +297,6 @@ export default function BlockShell({
             className={node.props?.layout === 'row' ? 'panel-cols' : 'panel-body'}
             {...(onDropInto ? into.targetProps : {})}
           >
-            {doc && title ? <div className="doc-section-title">{title}</div> : null}
             {children}
             {onDropInto && !doc && node.props?.layout !== 'row'
               ? <div className="panel-empty hint">拖到这里 = 放进这个容器</div>
@@ -308,6 +314,7 @@ export default function BlockShell({
           if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
           if (t.value) return;
           e.preventDefault();
+          setMenuMode('convert');
           setTypeMenu(true);
         }}
       >{children}</div>

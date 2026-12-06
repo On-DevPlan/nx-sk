@@ -90,6 +90,8 @@ function BlockBoardInner({
     [templateTitle, entryTitle, templateId, entryId, onCommitField],
   );
   const defByKey = useMemo(() => new Map(fieldDefs.map((f) => [String(f.key), f])), [fieldDefs]);
+  const isBlankValue = (v: unknown) => v === undefined || v === null || v === ''
+    || (Array.isArray(v) && v.length === 0);
   const parentOf = useMemo(() => new Map(structure.map((n) => [n.key, n.parent])), [structure]);
   const kidsOf = useMemo(() => {
     const map = new Map<string | null, BlockView[]>();
@@ -210,6 +212,7 @@ function BlockBoardInner({
         addTypes={addTypes}
         onConvert={onConvertBlock ? (type) => onConvertBlock(node.key, type) : undefined}
         convertTypes={convertTypes}
+        docEmpty={isBlankValue(draft[node.key])}
       >
         {def ? (
           <FieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
@@ -238,6 +241,12 @@ function BlockBoardInner({
     const key = holder?.getAttribute('data-block') || '';
     const def = key ? defByKey.get(key) : null;
     if (!def || !['text', 'textarea', 'md'].includes(String(def.type))) return;
+    // 只处理「光标在末尾」的 Enter：光标在中间时交还控件（textarea 换行 / input 不拦截），
+    // 避免 Notion 式拆分没做对却先把用户的内容截断。
+    const el = t as HTMLInputElement | HTMLTextAreaElement;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? 0;
+    if (start !== end || start < el.value.length) return;
     e.preventDefault();
     onAddAfter?.(key, 'md');
   };
@@ -265,7 +274,11 @@ function BlockBoardInner({
       ) : null}
       <div className="board-tree">
         {childrenOf(null).map(renderNode)}
-        {!structure.length ? <div className="hint pad">还没有字段</div> : null}
+        {!structure.length ? (
+          variant === 'doc' && onAddAfter
+            ? <button type="button" className="doc-empty-start" onClick={() => onAddAfter(null)}>开始写…（点击这里，或按 / 选择块）</button>
+            : <div className="hint pad">还没有字段</div>
+        ) : null}
         {variant === 'doc' && onAddAfter ? (
           <button type="button" className="doc-add-tail" onClick={() => onAddAfter(null)}
           >

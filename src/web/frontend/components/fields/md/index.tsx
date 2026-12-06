@@ -257,7 +257,17 @@ export function MdControl({ value, onChange }: ControlProps) {
         </div>
       )}
 
-      <div className={`md-preview${editing ? '' : ' reading'}`}>
+      <div
+        className={`md-preview${editing ? '' : ' reading'}`}
+        onClick={(e) => {
+          // 阅读态点正文 = 进入编辑（Notion 的「点段落即光标」）。
+          // 链接 / 按钮 / 图片 / 任务勾选保留自己的点击语义。
+          if (editing) return;
+          const t = e.target as HTMLElement | null;
+          if (t?.closest('a,button,input,img,label')) return;
+          setEditing(true);
+        }}
+      >
         {!libReady && refs.length
           ? <span className="hint">正在加载图片…</span>
           : text.trim()

@@ -21,5 +21,14 @@
   "warn": 600,
   "approve": 800,
   "hard": 1000,
-  "registry": []
+  "registry": [
+    {
+      "path": "src/web/frontend/pages/entries/index.tsx",
+      "lines": 851,
+      "max": 900,
+      "reason": "条目详情页同时承接卡片/文档两种渲染、结构树操作与保存流程；任务 #86 后续把文档模式的状态/提交拆成独立 hooks",
+      "by": "claude",
+      "at": "2026-12-06"
+    }
+  ]
 }

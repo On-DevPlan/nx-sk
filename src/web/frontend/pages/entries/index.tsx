@@ -35,6 +35,10 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  // 结构操作（加块 / 拖块 / 转类型）会重读整条；重读不能把用户没保存的输入冲掉。
+  // load 用这个 ref 判断「同一个条目」并保留本地草稿，只换结构。
+  const draftRef = useRef<Draft | null>(null);
+  draftRef.current = draft;
   const [modal, setModal] = useState<ModalState | null>(null);
   // #19 验收反馈：「字段=值 快填」旁路撤除——条目内加字段只留「＋ 添加字段」正门。
   // （CLI/agent 的 --set 未知键自动登记通路不受影响，退役的只是这块 UI。）
@@ -130,7 +134,16 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
       setData(d);
       const wanted = keepId || entryRef.current;
       const hit = d.entries.find((e) => e.id === wanted) || d.entries[0] || null;
-      setDraft(hit ? { id: hit.id, title: hit.title, desc: hit.desc || '', values: { ...hit.values } } : null);
+      const prev = draftRef.current;
+      // keepId = 结构操作后的重读：同一条目保留本地草稿（值 / 标题 / 说明），
+      // 只用服务端的新 structure 更新 current；否则会用旧值覆盖用户刚打的字。
+      const keepLocal = !!keepId && !!prev && !!hit && prev.id === hit.id;
+      setDraft(hit ? {
+        id: hit.id,
+        title: keepLocal ? prev!.title : hit.title,
+        desc: keepLocal ? prev!.desc : (hit.desc || ''),
+        values: keepLocal ? { ...prev!.values } : { ...hit.values },
+      } : null);
       if (hit && hit.id !== entryRef.current) patchUi({ entry: hit.id });
     } catch (e) {
       setErr((e as Error).message);

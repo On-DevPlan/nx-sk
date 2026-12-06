@@ -20,6 +20,7 @@ interface EntryTreeCtx {
   templateId: string;
   entryTitle: string;
   tree: TreeRow[];
+  values: Record<string, unknown>;
 }
 
 /** 读一条条目的结构树；没有自己的行（旧数据）就按模板字典现推一份。 */
@@ -29,7 +30,7 @@ async function loadEntryTree(ref: unknown, template?: string): Promise<EntryTree
   const sec = mustFindTemplate(store, entry.template);
   const rows = entryStructures(store).get(entry.id) || [];
   const tree = rows.length ? rowsToTree(rows) : buildTreeFromDefs(sec.fields as unknown as FieldDef[]);
-  return { entryId: entry.id, templateId: sec.id, entryTitle: entry.title, tree };
+  return { entryId: entry.id, templateId: sec.id, entryTitle: entry.title, tree, values: entry.values || {} };
 }
 
 /** `--to` 的三种写法：容器 key / root / 空串（都是根）。 */
@@ -153,13 +154,17 @@ export async function setEntryBlock(ref: unknown, ctx: {
 } = {}) {
   const key = String(ctx.key ?? '').trim();
   if (!key) throw badInput('缺少 --key <块 key>');
-  const { tree, ...rest } = await loadEntryTree(ref, ctx.template);
+  const { tree, values, ...rest } = await loadEntryTree(ref, ctx.template);
   const nextType = ctx.type === undefined || ctx.type === '' ? undefined : String(ctx.type);
   if (nextType !== undefined) {
     if (!(FIELD_TYPES as readonly string[]).includes(nextType)) {
       throw badInput(`未知字段类型 "${nextType}"（可用: ${FIELD_TYPES.join(', ')}）`);
     }
     if (key === SOURCE_FIELD.key) throw badInput(`「${SOURCE_FIELD.label}」是内置字段，不能转换类型。`);
+    const v = values[key];
+    const empty = v === undefined || v === null || v === ''
+      || (Array.isArray(v) && v.length === 0);
+    if (!empty) throw badInput('只能把空字段转成别的类型：先清空这个字段的值（避免明文/密文与值形状错配）。');
     const row = tree.find((r) => r.key === key);
     if (!row) throw notFound(`条目「${rest.entryTitle || rest.entryId}」没有块: ${key}`);
     if (row.kind === 'container') throw badInput('容器不能转换成字段。');
@@ -183,7 +188,7 @@ export async function setEntryBlock(ref: unknown, ctx: {
   const changed = res.changed || nextType !== undefined;
   if (!changed) return { status: 'skipped', reason: 'unchanged', entry: rest.entryId, block: key };
   if (ctx['dry-run']) return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldSet: { key, ...ctx } };
-  return persist({ ...rest, tree: res.rows }, res.rows, { updated: true, block: key, ...(nextType ? { type: nextType } : {}) }, []);
+  return persist({ ...rest, tree: res.rows, values }, res.rows, { updated: true, block: key, ...(nextType ? { type: nextType } : {}) }, []);
 }
 
 /** `entry block-remove`：容器 → 子块提升一层；字段 → 归档（值保留）。 */
