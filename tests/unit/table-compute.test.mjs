@@ -10,7 +10,6 @@ const COLS = [
   { key: 'cost', label: '费用', formula: 'hours * rate', unit: '元' },
 ];
 const T = await import('../../src/shared/fields/table/index.ts');
-const DEF = { key: 'tasks', label: '任务表', type: 'table', columns: COLS };
 
 test('computeTable：认「行数组」「自描述文档」「字段默认列」三种输入', () => {
   // 行数组 + 字段默认列
@@ -170,11 +169,3 @@ test('行公式能用 rows / col() 做跨行判断（如「占全表比重」）
   assert.equal(t.rows[0].values.share, 25);
   assert.equal(t.rows[1].values.share, 75);
 });
-
-// —— 落盘 / 读回（service 层）——
-
-async function setupTemplate(id = 'work') {
-  await templates.addTemplate({ id, title: '工作', fields: [{ key: 'name', label: '名称', type: 'text', group: 'main' }] });
-  await templates.updateTemplate(id, { 'add-field': DEF });
-}
-
