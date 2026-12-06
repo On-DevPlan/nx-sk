@@ -249,6 +249,10 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   const ownRows = entryStructures(store).get(target.id) || null;
   // v14：呈现方式（card / doc）。只认这两个值，别的一律当没传（避免脏对象写坏列）。
   const viewModePatch = patch.viewMode ?? patch['view-mode'];
+  if (viewModePatch !== undefined && viewModePatch !== null && viewModePatch !== ''
+    && viewModePatch !== 'card' && viewModePatch !== 'doc') {
+    throw badInput('呈现方式只能是 card 或 doc');
+  }
   const nextViewMode: 'card' | 'doc' | undefined = viewModePatch === 'doc' ? 'doc'
     : viewModePatch === 'card' ? 'card' : undefined;
 

@@ -289,7 +289,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     const siblings = structure.filter((n) => n.parent === parent).sort((a, b) => a.sort - b.sort);
     const at = key ? siblings.findIndex((n) => n.key === key) : -1;
     const before = at >= 0 ? siblings[at + 1]?.key : undefined;
-    const blockKey = `blk_${Date.now().toString(36)}`;
+    const blockKey = `blk_${(globalThis.crypto?.randomUUID?.() || Date.now().toString(36)).slice(0, 12)}`;
     const label = type === 'md' ? '文本' : (boot?.fieldTypeLabels?.[type as keyof typeof boot.fieldTypeLabels] || type);
     // 变量 body：同一路径同时挂 block-add / block-move 两个 action，字面量扫描会认错
     const body = { key: blockKey, type, label, parent: parent ?? undefined, before };

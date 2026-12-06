@@ -1922,7 +1922,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .board-doc .blk-label,
 .board-doc .blk-hint,
 .board-doc .blk-key,
-.board-doc .blk-head .tag,
+.board-doc .blk-head .tag:not(.bad),
 .board-doc .panel-head .tag { display: none; }
 .board-doc .blk-body {
   overflow: visible;
