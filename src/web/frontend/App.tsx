@@ -12,8 +12,6 @@ import { api } from './api/client.ts';
 import { normalizeViewId, resolveActiveView } from './route/activeView.ts';
 import AppSidebar from './components/appSidebar/index.tsx';
 import PinBar from './components/pinBar/index.tsx';
-import NewEntryModal from './components/NewEntryModal/index.tsx';
-import type { NewEntryForm } from './components/NewEntryModal/index.tsx';
 import { ENTRY_VIEW_ID, entryHash } from './util/entryRef.ts';
 
 /**
@@ -60,8 +58,8 @@ function loadCollapsed(): boolean {
 /** antd 主题对齐面板口径。 */
 const ANTD_THEME: ThemeConfig = {
   token: {
-    colorPrimary: '#2563eb',
-    colorInfo: '#2563eb',
+    colorPrimary: '#4b6b8a',
+    colorInfo: '#4b6b8a',
     colorText: '#14161a',
     colorTextSecondary: '#7d7a75',
     borderRadius: 6,
@@ -92,7 +90,6 @@ interface CurrentView {
 export default function App() {
   const { boot, bootError, ui, patchUi, reload, toast, dialog } = useStore();
   const [collapsed, setCollapsed] = useState(loadCollapsed);
-  const [createForm, setCreateForm] = useState<NewEntryForm | null>(null);
   const [createBusy, setCreateBusy] = useState(false);
   const toggleCollapsed = useCallback(() => {
     setCollapsed((prev) => {
@@ -154,10 +151,6 @@ export default function App() {
 
   // 当前条目的祖先链（面包屑用）；数据直接来自 bootstrap.tree。
   const tree = useMemo(() => boot?.tree || [], [boot]);
-  const createParentTitle = createForm?.parent
-    ? tree.find((n) => n.id === createForm.parent)?.title
-    : undefined;
-
   const entryPath = useMemo(() => {
     if (!ui.entry) return [] as Array<{ id: string; title: string }>;
     const byId = new Map(tree.map((n) => [n.id, n]));
@@ -199,33 +192,28 @@ export default function App() {
     return items;
   }, [current, entryPath, go, openEntry]);
 
-  // 新建条目统一走一个弹窗：可空白，也可从现有条目复制结构。
-  const openAddEntry = useCallback((parent: string | null) => {
-    setCreateForm({ parent, from: '', title: '', viewMode: 'card' });
-  }, []);
-
-  const createEntry = useCallback(async () => {
-    if (!createForm || createBusy || !createForm.title.trim()) return;
+  // 新建条目 = 直接落一条空标题草稿并打开：不再先弹窗问名字/模板，
+  // 把「写一条」的成本压到一次点击；默认呈现方式读设置 defaultViewMode。
+  const openAddEntry = useCallback(async (parent: string | null) => {
+    if (createBusy) return;
     setCreateBusy(true);
     try {
-      const body: { from?: string; parent?: string; title: string; 'view-mode'?: string } = {
-        title: createForm.title.trim(),
-        'view-mode': createForm.viewMode,
+      const mode = boot?.settings?.defaultViewMode === 'doc' ? 'doc' : 'card';
+      const body: { parent?: string; title: string; draft: boolean; 'view-mode': string } = {
+        title: '', draft: true, 'view-mode': mode,
       };
-      if (createForm.from) body.from = createForm.from;
-      if (createForm.parent) body.parent = createForm.parent;
+      if (parent) body.parent = parent;
       const created = await api<{ id: string; title: string; parent?: string | null }>('/api/entries', { method: 'POST', body });
-      setCreateForm(null);
-      toast(`已新建：${created.title}`);
       patchUi({ view: ENTRY_VIEW_ID, entry: created.id, focus: '' });
       window.location.hash = entryHash(created.id);
+      toast('已新建草稿：输入标题即可');
       await reload();
     } catch (e) {
       toast((e as Error)?.message || String(e), 'bad');
     } finally {
       setCreateBusy(false);
     }
-  }, [createBusy, createForm, patchUi, reload, toast]);
+  }, [boot, createBusy, patchUi, reload, toast]);
 
   // #67：侧栏右键「删除条目」——文件夹语义，删一条会带走整棵子树，必须先确认。
   const removeEntryById = useCallback(async (id: string, title: string) => {
@@ -321,15 +309,6 @@ export default function App() {
         </div>
       </div>
 
-      <NewEntryModal
-        form={createForm}
-        parentTitle={createParentTitle}
-        entries={tree}
-        busy={createBusy}
-        onChange={setCreateForm}
-        onClose={() => { if (!createBusy) setCreateForm(null); }}
-        onSubmit={createEntry}
-      />
       <Toasts />
       <DialogHost />
     </ConfigProvider>

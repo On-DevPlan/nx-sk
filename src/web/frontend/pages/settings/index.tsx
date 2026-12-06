@@ -89,6 +89,7 @@ export default function SettingsView() {
         set: {
           // 任务 #63：默认条目 + status 上下文条数
           defaultEntry: form.defaultEntry || '',
+          defaultViewMode: form.defaultViewMode || 'card',
           entryScopeLimit: form.entryScopeLimit ?? 5,
           autoSaveFields: !!form.autoSaveFields,
           historyMode: form.historyMode || 'count',
@@ -182,6 +183,19 @@ export default function SettingsView() {
                     {form.defaultEntry && !entryOptions.some((e) => e.id === form.defaultEntry) ? (
                       <option value={form.defaultEntry}>{form.defaultEntry}（条目已不存在）</option>
                     ) : null}
+                  </select>
+                </div>
+              </div>
+
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">新建条目默认布局</span>
+                  <span className="desc">点击「新建条目」直接生成空标题草稿；这里决定它默认用卡片块还是整页文档（条目里随时可切）</span>
+                </div>
+                <div className="set-v">
+                  <select value={form.defaultViewMode || 'card'} onChange={(e) => setForm({ ...form, defaultViewMode: e.target.value === 'doc' ? 'doc' : 'card' })}>
+                    <option value="card">卡片块（字段各自一块）</option>
+                    <option value="doc">整页文档（像一篇文档）</option>
                   </select>
                 </div>
               </div>

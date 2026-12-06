@@ -9,7 +9,7 @@ import { DEFAULT_SCOPE_LIMIT, MAX_SCOPE_LIMIT } from '../../core/default-entry.t
 import { badInput, notFound } from '../../core/errors.ts';
 import { dbFile, displayPath } from '../../core/paths.ts';
 
-export const SETTING_KEYS = ['defaultEntry', 'entryScopeLimit', 'autoSaveFields', 'historyMode', 'historyCount', 'historyDays'];
+export const SETTING_KEYS = ['defaultEntry', 'defaultViewMode', 'entryScopeLimit', 'autoSaveFields', 'historyMode', 'historyCount', 'historyDays'];
 
 interface SettingSchemaItem {
   type: string;
@@ -26,6 +26,12 @@ const SCHEMA: Record<string, SettingSchemaItem> = {
     type: 'string',
     hint: '默认条目 id（空 = 未设）：CLI 省略 <ref> 时作用在它上面，nx-sk status 带出它与子条目',
     coerce: coerceDefaultEntry,
+    listed: true,
+  },
+  defaultViewMode: {
+    type: 'string',
+    hint: '新建条目默认呈现方式：card（卡片块）或 doc（整页文档）',
+    enum: ['card', 'doc'],
     listed: true,
   },
   entryScopeLimit: {

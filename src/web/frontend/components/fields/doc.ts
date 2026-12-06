@@ -56,5 +56,7 @@ export function docComponentFor(type: string): Control {
 
 export function DocFieldControl(props: ControlProps) {
   const type = String(props.def?.type || 'text');
-  return createElement(docComponentFor(type), props);
+  // 与 FieldControl 同一口径：空值先归一成空串，控制器的 String(value) 才不会渲染 'undefined'。
+  const value = props.value === null || props.value === undefined ? '' : props.value;
+  return createElement(docComponentFor(type), { ...props, value });
 }

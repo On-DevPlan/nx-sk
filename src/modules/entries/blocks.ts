@@ -103,6 +103,7 @@ export async function moveEntryBlock(ref: unknown, ctx: {
 export async function addEntryBlock(ref: unknown, ctx: {
   key?: unknown; kind?: unknown; type?: unknown; label?: unknown; hint?: unknown;
   parent?: unknown; before?: unknown; layout?: unknown; title?: unknown; value?: unknown;
+  options?: unknown; columns?: unknown; fields?: unknown; maxRows?: unknown;
   template?: string; 'dry-run'?: boolean;
 } = {}) {
   const { tree, ...rest } = await loadEntryTree(ref);
@@ -132,6 +133,14 @@ export async function addEntryBlock(ref: unknown, ctx: {
     title: ctx.title === undefined ? undefined : String(ctx.title),
   });
   if (res.error) throw badInput(res.error);
+  // 复杂字段的初始配置（select options / table columns / entrylist fields / maxRows）
+  // 由 block-add 一并写进 spec；否则新加出来的是缺配置的空壳。
+  const row = res.rows.find((r) => r.key === key)!;
+  const extra: Record<string, unknown> = {};
+  for (const k of ['options', 'columns', 'fields', 'maxRows'] as const) {
+    if (ctx[k] !== undefined && ctx[k] !== null && ctx[k] !== '') extra[k] = ctx[k];
+  }
+  if (Object.keys(extra).length) row.spec = { ...(row.spec || {}), key, label: label || key, type: String(ctx.type || 'text'), ...extra };
   if (ctx['dry-run']) {
     return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldAdd: { key, kind, label: label || key } };
   }

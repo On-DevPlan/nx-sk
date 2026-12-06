@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### Changed（任务 #89 · 新建即草稿 + 全字段 CRUD 走查 + 克制配色）
+
+- **新建条目 = 一键空标题草稿**：点击「新建条目」直接落一条空标题 draft 并打开，标题输入框失焦即
+  自动保存；不再先弹窗问名字/模板。默认呈现方式读设置 `defaultViewMode`（card / doc），
+  条目里随时可切换。复制结构走条目「更多 → 复制为新条目（只抄结构）」。
+- **修复 doc 模式空值渲染 `undefined`**：`DocFieldControl` 与卡片模式同一口径，先把
+  null/undefined 归一成空串，再交给字段控件。
+- **配色去饱和**：强调色 `#2563eb → #4b6b8a`（含 antd colorPrimary/Info），贴近 Notion 的克制观感。
+- **复杂字段可直接 block-add 配置**：`entry block-add` 支持 `--options/--columns/--fields/--maxRows`，
+  新建 select/table/entrylist 不再是缺配置的空壳。
+- **全字段 Playwright 回归**：新增 `tests/web-all-fields.mjs`——一条条目用上全部 17 个 FIELD_TYPE，
+  跑 create/read/update/delete、card/doc 切换、空标题草稿、标题失焦保存，并断言 doc 正文不出现
+  `undefined`、强调色不再是高饱和蓝。
+
 ### Changed（任务 #86 · 删除条目模板概念，schema v15，破坏性）
 
 - **条目模板整体退役**：`templates` / `template_fields` 表、`entries.template_id`、

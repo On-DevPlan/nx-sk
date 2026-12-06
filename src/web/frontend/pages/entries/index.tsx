@@ -5,7 +5,7 @@ import { api } from '../../api/client.ts';
 import { useStore, REFRESH_EVENT } from '../../store.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
-import { copyText, entryRefText } from '../../util/entryRef.ts';
+import { copyText, entryRefText, ENTRY_VIEW_ID, entryHash } from '../../util/entryRef.ts';
 import type { BlockMove, BlockView } from '../../components/blockBoard/index.tsx';
 import type { ViewProps } from '../../route/registry.ts';
 import { Tag } from '../../components/ui/index.tsx';
@@ -224,6 +224,27 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     const next = current?.viewMode === 'doc' ? 'card' : 'doc';
     await api(`/api/entries/${encodeURIComponent(id)}`, { method: 'PATCH', body: { 'view-mode': next } });
     await load(id);
+    await reload();
+  });
+  const commitTitle = guard(async () => {
+    const id = current?.id;
+    const title = String(draft?.title ?? '').trim();
+    if (!id || !draft || !title || title === current?.title) return;
+    await api(`/api/entries/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } });
+    setDetail((d) => (d ? { ...d, title } : d));
+    await reload();
+  });
+  const cloneEntry = guard(async () => {
+    const id = entryIdOf();
+    if (!id) return;
+    const created = await api<{ id: string }>('/api/entries', {
+      method: 'POST',
+      body: { from: id, title: `${current?.title || draft?.title || '未命名'} 副本`, 'view-mode': current?.viewMode || 'card' },
+    });
+    toast('已复制结构为新条目');
+    patchUi({ view: ENTRY_VIEW_ID, entry: created.id, focus: '' });
+    window.location.hash = entryHash(created.id);
+    await load(created.id);
     await reload();
   });
   const addBlockAfter = guard(async (key: string | null, type = 'text') => {
@@ -531,6 +552,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
           onSave={save}
           onCopyRef={copyEntryRef}
           onDraftTitle={(title) => setDraft((d) => (d ? { ...d, title } : d))}
+          onCommitTitle={commitTitle}
           onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
           onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
           onAddField={() => setAf({ key: '', label: '', type: 'text', group: groupOptions[0]?.id || '', value: '' })}
@@ -545,6 +567,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
             : undefined}
           viewMode={current?.viewMode === 'doc' ? 'doc' : 'card'}
           onSetViewMode={setViewMode}
+          onCloneEntry={cloneEntry}
           onAddBlockAfter={addBlockAfter}
           addBlockTypes={addTypes}
           onConvertBlock={convertBlock}

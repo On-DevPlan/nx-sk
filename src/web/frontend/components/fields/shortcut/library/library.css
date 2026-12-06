@@ -34,7 +34,7 @@
   box-sizing: border-box;
 }
 .sl-sl-input:focus {
-  border-color: var(--sl-color-primary, #2563eb);
+  border-color: var(--sl-color-primary, #4b6b8a);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 .sl-sl-input--inline { padding: 4px 8px; font-size: 13px; }
@@ -52,10 +52,10 @@
 }
 .sl-sl-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .sl-sl-btn--primary {
-  background: var(--sl-color-primary, #2563eb);
+  background: var(--sl-color-primary, #4b6b8a);
   color: var(--sl-color-on-primary, #fff);
 }
-.sl-sl-btn--primary:hover:not(:disabled) { background: #1d4ed8; }
+.sl-sl-btn--primary:hover:not(:disabled) { background: #3d586f; }
 .sl-sl-btn--ghost {
   background: transparent;
   border-color: var(--sl-color-border, #e4e4e7);
@@ -198,7 +198,7 @@
 }
 .sl-sl-sidebar__item:hover { background: var(--sl-color-surface-alt, #f4f4f5); }
 .sl-sl-sidebar__item.is-active {
-  background: var(--sl-color-primary, #2563eb);
+  background: var(--sl-color-primary, #4b6b8a);
   color: var(--sl-color-on-primary, #fff);
 }
 .sl-sl-sidebar__item.is-active .sl-sl-sidebar__badge { background: rgba(255,255,255,0.2); color: #fff; }
@@ -320,7 +320,7 @@
   background-color: var(--sl-color-surface-alt, #f4f4f5);
 }
 .sl-sl-filter:focus-visible {
-  border-color: var(--sl-color-primary, #2563eb);
+  border-color: var(--sl-color-primary, #4b6b8a);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 .sl-sl-filter:active {
@@ -579,12 +579,12 @@
   left: 20%; right: 20%; bottom: 2px;
   height: 2px;
   border-radius: 1px;
-  background: var(--sl-color-primary, #2563eb);
+  background: var(--sl-color-primary, #4b6b8a);
   opacity: 0.5;
 }
 .sl-sl-kb__key.is-on {
-  background: var(--sl-color-primary, #2563eb);
-  border-color: #1d4ed8;
+  background: var(--sl-color-primary, #4b6b8a);
+  border-color: #3d586f;
   color: #fff;
   transform: translateY(1px);
   transition: none; /* 按住要稳态,不能渐变,否则"闪一下再亮" */
@@ -642,8 +642,8 @@
   transition: color 0.15s, border-color 0.15s;
 }
 .sl-sl-modal__tab.is-active {
-  color: var(--sl-color-primary, #2563eb);
-  border-bottom-color: var(--sl-color-primary, #2563eb);
+  color: var(--sl-color-primary, #4b6b8a);
+  border-bottom-color: var(--sl-color-primary, #4b6b8a);
 }
 .sl-sl-modal__textarea {
   margin: 16px 24px 0;
@@ -658,7 +658,7 @@
   outline: none;
 }
 .sl-sl-modal__textarea:focus {
-  border-color: var(--sl-color-primary, #2563eb);
+  border-color: var(--sl-color-primary, #4b6b8a);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 /* 虚线框本身由共享组件的 zone 形态提供(唯一事实源),这里只管外边距。 */
@@ -680,9 +680,9 @@
   text-align: center;
   transition: border-color 120ms ease, background-color 120ms ease;
 }
-.sl-sl-dropzone:hover { border-color: var(--sl-color-primary, #2563eb); }
-.sl-sl-dropzone.is-dragging { border-color: var(--sl-color-primary, #2563eb); background: var(--sl-color-surface-alt, #f3f4f6); }
-.sl-sl-dropzone:focus-visible { outline: 2px solid var(--sl-color-primary, #2563eb); outline-offset: 2px; }
+.sl-sl-dropzone:hover { border-color: var(--sl-color-primary, #4b6b8a); }
+.sl-sl-dropzone.is-dragging { border-color: var(--sl-color-primary, #4b6b8a); background: var(--sl-color-surface-alt, #f3f4f6); }
+.sl-sl-dropzone:focus-visible { outline: 2px solid var(--sl-color-primary, #4b6b8a); outline-offset: 2px; }
 .sl-sl-dropzone__title { font-size: 13px; font-weight: 500; color: var(--sl-color-text, #111827); }
 .sl-sl-dropzone__hint { font-size: 12px; line-height: 1.6; color: var(--sl-color-text-muted, #6b7280); }
 .sl-sl-modal__file-name { font-size: 12px; color: var(--sl-color-text-mute, #9ca3af); margin-top: 12px; text-align: center; }
@@ -718,7 +718,7 @@
   background: none;
   border: none;
   font-size: 12px;
-  color: var(--sl-color-primary, #2563eb);
+  color: var(--sl-color-primary, #4b6b8a);
   cursor: pointer;
   padding: 4px 0;
 }
@@ -735,8 +735,8 @@
 }
 .sl-sl-modal__format-copy:hover {
   background: var(--sl-color-surface-alt, #f4f4f5);
-  border-color: var(--sl-color-primary, #2563eb);
-  color: var(--sl-color-primary, #2563eb);
+  border-color: var(--sl-color-primary, #4b6b8a);
+  color: var(--sl-color-primary, #4b6b8a);
 }
 .sl-sl-modal__format-copy.is-copied {
   background: var(--sl-color-success-bg, #ecfdf5);
@@ -1159,7 +1159,7 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
 }
 .sl-sl-settings-toggle input[type='checkbox']:checked + .sl-sl-settings-toggle__track {
-  background: var(--sl-color-primary, #2563eb);
+  background: var(--sl-color-primary, #4b6b8a);
 }
 .sl-sl-settings-toggle input[type='checkbox']:checked + .sl-sl-settings-toggle__track .sl-sl-settings-toggle__thumb {
   left: 20px;
@@ -1197,7 +1197,7 @@
 .sl-sl-resize-handle:hover,
 .sl-sl-resize-handle:active,
 .sl-sl-resize-handle:focus-visible {
-  background: var(--sl-color-primary, #2563eb);
+  background: var(--sl-color-primary, #4b6b8a);
   opacity: 0.3;
   outline: none;
 }
@@ -1219,7 +1219,7 @@
 .sl-sl-resize-handle--row:hover,
 .sl-sl-resize-handle--row:active,
 .sl-sl-resize-handle--row:focus-visible {
-  background: var(--sl-color-primary, #2563eb);
+  background: var(--sl-color-primary, #4b6b8a);
   opacity: 0.5;
 }
 

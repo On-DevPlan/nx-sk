@@ -23,6 +23,7 @@ export default function EntryDetailColumn({
   onSave,
   onCopyRef,
   onDraftTitle,
+  onCommitTitle,
   onDraftDesc,
   onEditTags,
   onAddField,
@@ -35,6 +36,7 @@ export default function EntryDetailColumn({
   boardNotice,
   viewMode,
   onSetViewMode,
+  onCloneEntry,
   onAddBlockAfter,
   addBlockTypes,
   onConvertBlock,
@@ -58,6 +60,8 @@ export default function EntryDetailColumn({
   onSave: () => void;
   onCopyRef: (entry: { id: string; title: string } | null) => void;
   onDraftTitle: (title: string) => void;
+  /** 标题失焦时落库（新建草稿后直接输入标题即可保存）。 */
+  onCommitTitle: () => void;
   /** 任务 #63：条目 desc（一句话说明），随「保存」一起提交。 */
   onDraftDesc: (desc: string) => void;
   onEditTags: () => void;
@@ -77,6 +81,8 @@ export default function EntryDetailColumn({
   viewMode: 'card' | 'doc';
   /** 切换呈现方式（落库，不丢值）。 */
   onSetViewMode: () => void;
+  /** 复制本条目的结构为一条新条目（不复制值）。 */
+  onCloneEntry: () => void;
   /** doc：在某块下方加一个块（key = null 表示文档末尾）。 */
   onAddBlockAfter: (key: string | null, type?: string) => void;
   /** doc：+ 菜单 / 斜杠指令可选的字段类型。 */
@@ -124,6 +130,7 @@ export default function EntryDetailColumn({
                 { key: 'default', label: isDefaultEntry ? '取消默认条目（取消置顶）' : '设为默认条目（置顶）', onClick: onToggleDefault },
                 { key: 'history', icon: 'history', label: '变化历史', onClick: onOpenHistory },
                 { key: 'mode', label: viewMode === 'doc' ? '切换为卡片视图' : '切换为文档视图', onClick: onSetViewMode },
+                { key: 'clone', icon: 'copy', label: '复制为新条目（只抄结构）', onClick: onCloneEntry },
                 'divider',
                 { key: 'remove', icon: 'x', label: '删除条目', danger: true, onClick: onRemoveEntry },
               ]}
@@ -138,6 +145,7 @@ export default function EntryDetailColumn({
               className="entry-title-input"
               value={draft.title}
               onChange={(e) => onDraftTitle(e.target.value)}
+              onBlur={onCommitTitle}
               aria-label={'名称'}
             />
             {current ? <Tag kind={current.missing.length ? '' : 'strong'}>完整度 {current.completeness.ratio}%</Tag> : null}

@@ -99,6 +99,8 @@ export function defaultSettings(): StoreSettings {
     // 任务 #63：默认条目 = agent 的「当前工作条目」。空 = 没设，status 会给出选择指引。
     // 存条目 id（标题会改；设置项写入时按 id 归一）。
     defaultEntry: '',
+    // v15：新建条目的默认呈现方式；设置页可改。
+    defaultViewMode: 'card',
     // status 一次最多带多少条（默认条目 + 其子条目）。默认 5：超过 8 条 agent 就开始认错条目。
     entryScopeLimit: 5,
     // 任务 #26：默认关——自动保存是可选偏好，老 store 读一次就补上这个键。

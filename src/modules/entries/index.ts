@@ -84,6 +84,7 @@ export default {
         data: { type: 'json', hint: '整份 JSON，或 @文件路径' },
         tags: { type: 'array' },
         'view-mode': { type: 'string', hint: '呈现方式：card（卡片块，默认）或 doc（整页文档）' },
+        draft: { type: 'boolean', hint: '草稿：允许空标题、跳过重名检查（面板新建用）' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: Parameters<typeof service.addEntry>[0] = {}) => service.addEntry(ctx),
@@ -180,6 +181,10 @@ export default {
         parent: { type: 'string', hint: '放进哪个容器（缺省 = 正文/根）' },
         before: { type: 'string', hint: '插到这个兄弟之前（缺省接尾）' },
         value: { type: 'string', hint: '字段初值（凭据样 key 落盘即密文）' },
+        options: { type: 'json', hint: 'select 的候选值数组' },
+        columns: { type: 'json', hint: 'table 的列定义数组' },
+        fields: { type: 'json', hint: 'entrylist 的子列定义数组' },
+        maxRows: { type: 'number', hint: 'entrylist 最大行数' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {

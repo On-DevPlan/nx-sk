@@ -133,7 +133,7 @@ export async function getEntry(ref: unknown, { mask }: { mask?: boolean } = {}) 
   };
 }
 
-export async function addEntry({ from, parent, title, desc, set, data, tags, viewMode, 'view-mode': viewModeKebab, 'dry-run': dryRun }: {
+export async function addEntry({ from, parent, title, desc, set, data, tags, viewMode, 'view-mode': viewModeKebab, draft, 'dry-run': dryRun }: {
   from?: string;
   parent?: string;
   title?: unknown;
@@ -143,6 +143,8 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   tags?: unknown;
   viewMode?: unknown;
   'view-mode'?: unknown;
+  /** 草稿：允许空标题、跳过重名检查；面板「新建条目」直接落一条空草稿。 */
+  draft?: unknown;
   'dry-run'?: boolean;
 } = {}) {
   const store = await loadStore();
@@ -151,13 +153,16 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   const parentId = parent ? resolveEntry(store, parent).id : null;
 
   const { values, newFields } = await prepareWrite({ ownRows: null, incoming });
+  const isDraft = draft === true || draft === 1 || draft === '1';
   const finalTitle = String(title || autoTitle(values) || '').trim();
-  if (!finalTitle) {
+  if (!finalTitle && !isDraft) {
     throw badInput('无法确定条目名：加 --title <名>，或先填一个文本字段');
   }
-  // 标题是定位依据：全库重名会让「按标题定位」二义。
-  const dup = store.entries.find((e) => e.title === finalTitle);
-  if (dup) throw conflict(`已有叫「${finalTitle}」的条目（${dup.id}）。要改它就用 entry update，别再加一条。`);
+  // 标题是定位依据：全库重名会让「按标题定位」二义。草稿允许空标题，跳过重名检查。
+  if (finalTitle) {
+    const dup = store.entries.find((e) => e.title === finalTitle);
+    if (dup) throw conflict(`已有叫「${finalTitle}」的条目（${dup.id}）。要改它就用 entry update，别再加一条。`);
+  }
 
   const givenTags = Array.isArray(tags) ? tags.map(String).map((x) => x.trim()).filter(Boolean) : [];
   const mode: 'card' | 'doc' = (viewMode ?? viewModeKebab) === 'doc' ? 'doc' : 'card';
