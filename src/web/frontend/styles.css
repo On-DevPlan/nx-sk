@@ -1996,12 +1996,16 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .board-doc .doc-empty-start:hover { color: var(--mid); }
 .board-doc .doc-add-plus { font-size: 14px; margin-right: 4px; }
 /* 文档里的内置折叠条也去框：它们是内容的一部分，不是表单控件 */
-.board-doc .source-strip,
-.board-doc .shortcut-field {
+.board-doc .source-strip {
   border: 0;
   background: transparent;
   padding-left: 0;
+  opacity: 0;
+  transition: opacity .12s;
 }
+.board-doc .source-field:hover .source-strip,
+.board-doc .source-strip:focus-visible { opacity: 1; }
+.board-doc .shortcut-field { border: 0; background: transparent; padding-left: 0; }
 .board-doc .source-strip:hover { background: var(--hover); }
 /* 文档里 source 只留一个极弱的折叠符：标签/计数/预览都是表单语言 */
 .board-doc .source-strip-label,
