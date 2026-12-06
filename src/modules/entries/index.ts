@@ -216,12 +216,13 @@ export default {
         ratios: { type: 'string', hint: '并列各列的比例，逗号分隔（如 0.3,0.7）' },
         label: { type: 'string', hint: '字段显示名' },
         hint: { type: 'string', hint: '字段描述' },
+        type: { type: 'string', hint: '把空字段转成另一种字段类型（text / md / table / …）' },
         template: { type: 'string', hint: '限定条目模板，解决同名歧义' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
         ref?: string; key?: unknown; title?: unknown; collapsed?: unknown; layout?: unknown; ratios?: unknown;
-        label?: unknown; hint?: unknown; template?: string; 'dry-run'?: boolean;
+        label?: unknown; hint?: unknown; type?: unknown; template?: string; 'dry-run'?: boolean;
       } = {}) => service.setEntryBlock(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderBlockSet>[0]) => service.renderBlockSet(d),
     },

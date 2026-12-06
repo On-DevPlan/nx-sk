@@ -47,6 +47,9 @@ export interface BlockShellProps {
   onAddAfter?: (type?: string) => void;
   /** doc：+ 菜单 / 斜杠指令可选的字段类型。 */
   addTypes?: Array<{ type: string; label: string }>;
+  /** doc：把空字段转成另一种类型。 */
+  onConvert?: (type: string) => void;
+  convertTypes?: Array<{ type: string; label: string }>;
 }
 
 // Alt+↑↓ 换序，Alt+←→ 与相邻兄弟并排（Tab / Shift+Tab 另走 indent/outdent）。
@@ -67,7 +70,7 @@ function HeadTags({ def }: { def?: FieldDef }) {
 
 export default function BlockShell({
   node, def, actions, accept, onDropOn, onDropInto, onKey, onToggle, onRename, onRemove, children, className = '',
-  doc = false, onAddAfter, addTypes,
+  doc = false, onAddAfter, addTypes, onConvert, convertTypes,
 }: BlockShellProps) {
   const isContainer = node.kind === 'container';
   const title = node.props?.title || node.label || node.key;
@@ -95,6 +98,7 @@ export default function BlockShell({
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(title);
   const [typeMenu, setTypeMenu] = useState(false);
+  const [convertMenu, setConvertMenu] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { setText(title); }, [title]);
   useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
@@ -152,7 +156,7 @@ export default function BlockShell({
                 trigger={['click']}
                 placement="bottomLeft"
                 menu={{
-                  items: (addTypes?.length ? addTypes : [{ type: 'md', label: '文本' }]).map((t) => ({ key: t.type, label: t.label })),
+                  items: (addTypes || []).map((t) => ({ key: t.type, label: t.label })),
                   onClick: ({ key }) => { setTypeMenu(false); onAddAfter(String(key)); },
                 }}
               >
@@ -163,6 +167,26 @@ export default function BlockShell({
                   aria-label="在下方添加块"
                   onClick={(e) => e.stopPropagation()}
                 >+</button>
+              </Dropdown>
+            ) : null}
+            {!isContainer && onConvert && convertTypes?.length ? (
+              <Dropdown
+                open={convertMenu}
+                onOpenChange={setConvertMenu}
+                trigger={['click']}
+                placement="bottomLeft"
+                menu={{
+                  items: convertTypes.map((t) => ({ key: t.type, label: t.label })),
+                  onClick: ({ key }) => { setConvertMenu(false); onConvert(String(key)); },
+                }}
+              >
+                <button
+                  type="button"
+                  className="doc-convert"
+                  title="把这个空块转成别的类型"
+                  aria-label="转换块类型"
+                  onClick={(e) => e.stopPropagation()}
+                >⇄</button>
               </Dropdown>
             ) : null}
             <span className="doc-grip" aria-hidden>⋮⋮</span>

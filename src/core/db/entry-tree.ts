@@ -52,17 +52,18 @@ export function writeEntryTree(db: Conn, entryId: string, tree: TreeRow[]): bool
       const specText = kind === 'container'
         ? JSON.stringify(row.props || {})
         : (row.spec !== undefined ? JSON.stringify(row.spec) : null);
+      const type = kind === 'container' ? 'group' : String(row.type || 'text');
       if (hit) {
         const id = String(hit.id);
         if (specText !== null) {
           conn.run(
-            'UPDATE entry_fields SET kind = :kind, parent = :parent, sort = :sort, position = :position, label = :label, hint = :hint, spec = :spec, meta = :meta WHERE id = :id',
-            { kind, parent: row.parent, sort: row.sort, position: index, label, hint: row.hint, spec: specText, meta: metaText, id },
+            'UPDATE entry_fields SET type = :type, kind = :kind, parent = :parent, sort = :sort, position = :position, label = :label, hint = :hint, spec = :spec, meta = :meta WHERE id = :id',
+            { type, kind, parent: row.parent, sort: row.sort, position: index, label, hint: row.hint, spec: specText, meta: metaText, id },
           );
         } else {
           conn.run(
-            'UPDATE entry_fields SET kind = :kind, parent = :parent, sort = :sort, position = :position, label = :label, hint = :hint, meta = :meta WHERE id = :id',
-            { kind, parent: row.parent, sort: row.sort, position: index, label, hint: row.hint, meta: metaText, id },
+            'UPDATE entry_fields SET type = :type, kind = :kind, parent = :parent, sort = :sort, position = :position, label = :label, hint = :hint, meta = :meta WHERE id = :id',
+            { type, kind, parent: row.parent, sort: row.sort, position: index, label, hint: row.hint, meta: metaText, id },
           );
         }
         return;
@@ -73,7 +74,6 @@ export function writeEntryTree(db: Conn, entryId: string, tree: TreeRow[]): bool
         : (conn.get('SELECT 1 AS x FROM template_fields WHERE template_id = :s AND key = :k', { s: templateId, k: row.key })
           ? fieldTargetKey(templateId, row.key)
           : null);
-      const type = kind === 'container' ? 'group' : String(row.type || 'text');
       const spec = kind === 'container'
         ? JSON.stringify(row.props || {})
         : JSON.stringify(row.spec || { key: row.key, label, type });

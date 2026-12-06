@@ -136,6 +136,11 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
     assert.equal(await page.locator('.board-doc .blk').count(), before + 1, '「添加块」没有新增块');
     const entry = await api(`/api/entries/${created.id}`);
     assert.ok(entry.structure.some((n) => String(n.key).startsWith('blk_')), '新块没有落进结构树');
+    // 空块转类型：只换 type，不动 key / 位置 / 值
+    const block = entry.structure.find((n) => String(n.key).startsWith('blk_'));
+    await api(`/api/entries/${created.id}/blocks/${block.key}`, 'PATCH', { type: 'table' });
+    const converted = await api(`/api/entries/${created.id}`);
+    assert.equal(converted.structure.find((n) => n.key === block.key)?.type, 'table', '块类型没有转换');
 
     // 切回卡片：同一份结构仍在
     await page.getByRole('button', { name: '更多条目操作' }).click();

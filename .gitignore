@@ -81,3 +81,6 @@ workbuddy-ai/
 # Python 脚本运行产物（nx-sk 的论文模板生成器等）
 __pycache__/
 *.pyc
+
+# agent worktrees (isolated task branches)
+.claude/worktrees/

@@ -248,6 +248,16 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, { method: 'DELETE' });
     await load(id);
   });
+  /** doc：把空块转成另一种字段类型（只换 type/spec，不动 key 与值）。 */
+  const convertBlock = guard(async (key: string, type: string) => {
+    const id = entryIdOf();
+    if (!id) return;
+    await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, {
+      method: 'PATCH', body: { type },
+    });
+    await load(id);
+    toast('已转换块类型');
+  });
   /** v14：切换呈现方式（card ⇄ doc）。 */
   const setViewMode = guard(async () => {
     const id = entryIdOf();
@@ -742,6 +752,8 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
           onSetViewMode={setViewMode}
           onAddBlockAfter={addBlockAfter}
           addBlockTypes={addTypes}
+          onConvertBlock={convertBlock}
+          convertBlockTypes={addTypes}
           isDefaultEntry={!!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id)}
           onToggleDefault={toggleDefaultEntry}
           onCommitField={commitField}

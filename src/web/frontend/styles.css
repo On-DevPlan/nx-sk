@@ -1910,6 +1910,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   font-size: 15px; line-height: 1; cursor: pointer; border-radius: 4px;
 }
 .board-doc .doc-plus:hover { background: var(--hover); color: var(--ink); }
+.board-doc .doc-convert {
+  border: 0; background: none; padding: 0 1px; color: var(--soft-2);
+  font-size: 12px; line-height: 1; cursor: pointer; border-radius: 4px;
+}
+.board-doc .doc-convert:hover { background: var(--hover); color: var(--ink); }
 .board-doc .doc-menu-btn { opacity: 0; }
 .board-doc .blk-head:hover .doc-menu-btn,
 .board-doc .panel-head:hover .doc-menu-btn { opacity: 1; }
@@ -1964,14 +1969,34 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .board-doc .doc-add-tail:hover { opacity: 1; color: var(--ink); background: var(--hover); }
 .board-doc .doc-add-plus { font-size: 14px; margin-right: 4px; }
+/* 文档里的内置折叠条也去框：它们是内容的一部分，不是表单控件 */
+.board-doc .source-strip,
+.board-doc .shortcut-field {
+  border: 0;
+  background: transparent;
+  padding-left: 0;
+}
+.board-doc .source-strip:hover { background: var(--hover); }
 /* 文档模式的条目头也克制：小字标签退场，标题就是标题 */
 .entry-doc .entry-title-label { display: none; }
+.entry-doc .entry-title,
+.entry-doc .entry-desc {
+  width: 100%;
+  max-width: 780px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 0;
+  padding-right: 0;
+}
 .entry-doc .entry-title-input { font-size: 26px; font-weight: 650; letter-spacing: -.2px; }
+.entry-doc .entry-title > .tag,
+.entry-doc .tag-row,
+.entry-doc .colhead .mono { display: none; }
 .entry-doc .entry-desc-input {
   border: 0; background: transparent; padding: 2px 0; color: var(--mid);
 }
 .entry-doc .entry-desc-input:focus { outline: none; box-shadow: inset 0 -1px 0 var(--accent); }
-.entry-doc .entry-hints { display: none; }
-.entry-doc .add-field-bar { opacity: .35; transition: opacity .12s; }
-.entry-doc .add-field-bar:hover { opacity: 1; }
-.entry-doc .card { border: 0; box-shadow: none; }
+.entry-doc .entry-hints,
+.entry-doc .add-field-bar { display: none; }
+.entry-doc .card,
+.card.entry-doc { border: 0; box-shadow: none; background: transparent; }

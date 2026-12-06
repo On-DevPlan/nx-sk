@@ -64,6 +64,9 @@ export interface BlockBoardProps {
   onAddAfter?: (key: string | null, type?: string) => void;
   /** doc：可插入的字段类型（+ 菜单与斜杠指令共用）。 */
   addTypes?: Array<{ type: string; label: string }>;
+  /** doc：把空字段转成另一种类型。 */
+  onConvertBlock?: (key: string, type: string) => void;
+  convertTypes?: Array<{ type: string; label: string }>;
   /** 顶部提示（如：服务端是旧进程，没有下发结构树）。 */
   notice?: string;
 }
@@ -79,7 +82,7 @@ export default function BlockBoard(props: BlockBoardProps) {
 function BlockBoardInner({
   structure, fieldDefs, draft, onPatch, templateTitle, entryTitle, templateId, entryId, onCommitField,
   fieldActions, onMove, onSetBlock, onRemoveBlock, onAddPreset, notice,
-  variant = 'card', onAddAfter, addTypes,
+  variant = 'card', onAddAfter, addTypes, onConvertBlock, convertTypes,
 }: BlockBoardProps) {
   const { payload } = useDragState();
   const ctx = useMemo<BoardContext>(
@@ -205,6 +208,8 @@ function BlockBoardInner({
         onKey={(dir) => keyMove(node, dir)}
         onAddAfter={onAddAfter ? (type) => onAddAfter(node.key, type) : undefined}
         addTypes={addTypes}
+        onConvert={onConvertBlock ? (type) => onConvertBlock(node.key, type) : undefined}
+        convertTypes={convertTypes}
       >
         {def ? (
           <FieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
