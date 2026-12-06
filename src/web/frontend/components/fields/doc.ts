@@ -2,6 +2,7 @@
 //
 // 依赖单向：fields/<type>/doc.ts → fields/index.ts（控件注册表）；本文件只汇总并分发。
 // 新增字段类型时 Record<FieldType, Control> 与 tests/unit/doc-adapters.test.mjs 都会报红。
+import { createElement } from 'react';
 import type { FieldType } from '../../../../shared/fields/types.ts';
 import type { Control, ControlProps } from './types.ts';
 import { TextDoc } from './text/doc.ts';
@@ -49,5 +50,5 @@ export function docComponentFor(type: string): Control {
 
 export function DocFieldControl(props: ControlProps) {
   const type = String(props.def?.type || 'text');
-  return docComponentFor(type)(props);
+  return createElement(docComponentFor(type), props);
 }
