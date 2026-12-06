@@ -54,7 +54,7 @@ nx-sk entry block-add <条目> --key body --type md --label 正文
 - `template list/tree/get/dump/add/update/sync/reorder/remove/remove-many`
 - `entry save-as-template`、面板「存为模板」、模板页、新建时的模板选择器
 - `transfer export/import/bundle-export/bundle-import/import-new` 与整块 `modules/transfer`
-- 24 个依赖模板模块/种子模板的旧单测（覆盖缺口：附件中心、表格/清单细节、
+- 一批（约 35 个）依赖模板模块/种子模板的旧单测（覆盖缺口：附件中心、表格/清单细节、
   资源 locator、历史、DB 历史迁移等；核心路径由 `smoke.mjs`、`db-v15.test.mjs`、
   `clone-entry.test.mjs`、`credentials-v15.test.mjs`、四套 web 测试兜底）
 
