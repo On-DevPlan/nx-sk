@@ -267,7 +267,6 @@
 .art-unknown code { font-family: var(--mono); }
 
 @media (max-width: 900px) {
-  .peek-side.art-peek { width: 96vw; }
   .art-peek-body { padding: 14px 18px 24px; }
   .art-peek-foot { padding: 8px 18px; }
   .art-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

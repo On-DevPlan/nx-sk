@@ -102,6 +102,15 @@ test('web artifact：字段化回答在主页只留摘要，详情全在 Peek', 
     await page.keyboard.press('Escape');
     await page.locator('.art-peek').waitFor({ state: 'detached', timeout: 5000 });
 
+    // 390 窄屏：side Peek 必须按 86vw 铺开，不能沿用桌面的 62% 分栏
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.art-chip').waitFor({ timeout: 15_000 });
+    await page.locator('.art-chip').click();
+    await page.locator('.art-peek').waitFor({ timeout: 5000 });
+    const narrowW = await page.locator('.art-peek').evaluate((el) => el.getBoundingClientRect().width);
+    assert.ok(narrowW >= 390 * 0.8, `窄屏 Peek 太窄：${narrowW}px`);
+
     // 删除字段块 → 结构归档，不再渲染
     await api(`/api/entries/${created.id}/blocks/artifact`, 'DELETE');
     const after = await api(`/api/entries/${created.id}`);

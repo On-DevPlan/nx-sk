@@ -56,7 +56,7 @@ function sideJson(panelWeightOverride?: number): IJsonModel {
   // 窄屏下列宽按权重走会只剩一条缝，默认直接把面板放成 86vw（旧 CSS 是 94vw）；
   // 宽屏保持 38% ≈ 500~560px，和原 side peek 的观感一致。
   const narrow = typeof window !== 'undefined' && window.innerWidth < 900;
-  const panelWeight = panelWeightOverride ?? (narrow ? 86 : 38);
+  const panelWeight = narrow ? 86 : (panelWeightOverride ?? 38);
   const ghostWeight = 100 - panelWeight;
   return {
     global: GLOBAL_OPTS,
