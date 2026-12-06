@@ -14,7 +14,7 @@ import { DragProvider, useDragState, useDroppable, type DropEdge } from '../../d
 import type { DragPayload } from '../../dnd/payload.ts';
 import { MoreMenu } from '../menu/index.tsx';
 import { FieldControl } from '../fieldEditor/index.tsx';
-import { DocFieldControl } from '../fields/doc.ts';
+import { DocFieldControl, DOC_CONVERT_EXCLUDED, DOC_ENTER_TYPES } from '../fields/doc.ts';
 import BlockShell from '../blockShell/BlockShell.tsx';
 import RowColumns from '../blockShell/RowColumns.tsx';
 import type { FieldActions, KeyMove } from '../blockShell/types.ts';
@@ -209,7 +209,7 @@ function BlockBoardInner({
         onKey={(dir) => keyMove(node, dir)}
         onAddAfter={onAddAfter ? (type) => onAddAfter(node.key, type) : undefined}
         addTypes={addTypes}
-        onConvert={onConvertBlock && def && def.type !== 'source' ? (type) => onConvertBlock(node.key, type) : undefined}
+        onConvert={onConvertBlock && def && !DOC_CONVERT_EXCLUDED.has(String(def.type)) ? (type) => onConvertBlock(node.key, type) : undefined}
         convertTypes={convertTypes}
         docEmpty={isBlankValue(draft[node.key])}
       >
@@ -241,7 +241,7 @@ function BlockBoardInner({
     const holder = t.closest('[data-block]');
     const key = holder?.getAttribute('data-block') || '';
     const def = key ? defByKey.get(key) : null;
-    if (!def || !['text', 'textarea', 'md'].includes(String(def.type))) return;
+    if (!def || !DOC_ENTER_TYPES.has(String(def.type))) return;
     // 空块开头 Backspace = 删除这块（Notion 基础编辑手感）；有内容时交还控件。
     if (e.key === 'Backspace') {
       const start = t.selectionStart ?? 0;

@@ -23,6 +23,12 @@ import { ShortcutDoc } from './shortcut/doc.ts';
 import { GrillDoc } from './grill/doc.ts';
 import { DebugDoc } from './debug/doc.ts';
 
+/** 文档里 Enter 续块的字段类型（纯文本类）。 */
+export const DOC_ENTER_TYPES: ReadonlySet<string> = new Set(['text', 'textarea', 'md']);
+
+/** 不允许「空块转类型」的字段（内置 source 袋）。 */
+export const DOC_CONVERT_EXCLUDED: ReadonlySet<string> = new Set(['source']);
+
 export const DOC_CONTROLS: Record<FieldType, Control> = {
   text: TextDoc,
   textarea: TextareaDoc,
