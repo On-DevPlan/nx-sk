@@ -35,6 +35,7 @@ import { POINTER_KINDS, entryFieldId, fieldDataId, fieldTargetKey } from './iden
 import { cleanupOrphanHistory, recordFieldChanges, sameStoredValue, type FieldValueChange } from './history.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import { BLANK_TEMPLATE_ID } from '../../shared/tree.ts';
+import { defsToTree, normalizeDefTree } from '../../shared/defTree.ts';
 
 /** 读出来的「未过 normalize 的 json 形状」+ 当时的 rev + 条目自身结构行（v3）。 */
 export interface LoadedRaw {
@@ -95,9 +96,27 @@ export function readStore(db: Conn): LoadedRaw {
   const fieldsByTemplate = new Map<string, Array<Record<string, unknown>>>();
   for (const f of fieldRows) {
     const list = fieldsByTemplate.get(String(f.template_id)) || [];
-    // spec 是保真源：整条 FieldDef 原样回来（列只是镜像，不参与重建）。
-    // 0.42 起分组也是字段（type='group'，spec 带 keys），所以这里不再有 group_id 镜像。
-    list.push(parseJson(f.spec, { key: f.key, label: f.label, type: f.type }) as unknown as Record<string, unknown>);
+    // v13：模板字典是结构树——归属/顺序在列上（parent / sort），容器行 kind='container'、
+    // spec 里是 props（layout/title/collapsed）。spec 仍是字段定义的保真源。
+    const container = f.kind === 'container' || f.type === 'container';
+    if (container) {
+      list.push({
+        key: String(f.key),
+        label: String(f.label ?? f.key),
+        type: 'container',
+        kind: 'container',
+        parent: f.parent == null ? null : String(f.parent),
+        sort: Number(f.sort) || 0,
+        props: parseJson(f.spec, {}) as Record<string, unknown>,
+      });
+    } else {
+      list.push({
+        ...(parseJson(f.spec, { key: f.key, label: f.label, type: f.type }) as Record<string, unknown>),
+        key: String(f.key),
+        parent: f.parent == null ? null : String(f.parent),
+        sort: Number(f.sort) || 0,
+      });
+    }
     fieldsByTemplate.set(String(f.template_id), list);
   }
 
@@ -112,7 +131,6 @@ export function readStore(db: Conn): LoadedRaw {
     titleLabel: String(s.title_label ?? '名称'),
     tags: (parseJson(s.tags, []) as unknown[]).map(String).filter(Boolean),
     fields: (fieldsByTemplate.get(String(s.id)) || []) as unknown as StoreTemplate['fields'],
-    layout: parseJson(s.layout, {}),
     createdAt: s.created_at == null ? null : String(s.created_at),
     updatedAt: s.updated_at == null ? null : String(s.updated_at),
   }));
@@ -133,6 +151,10 @@ export function readStore(db: Conn): LoadedRaw {
       templateFieldId: r.template_field_id == null ? null : String(r.template_field_id),
       spec: parseJson(r.spec, {}) as Record<string, unknown>,
       meta: parseJson(r.meta, {}) as Record<string, unknown>,
+      // v12：结构树的三列。容器行沿用 type='group'（读兼容），kind 才是判据。
+      kind: r.kind === 'container' ? 'container' : 'field',
+      parent: r.parent == null ? null : String(r.parent),
+      sort: Number(r.sort) || 0,
     };
     const list = structures.get(entryId) || [];
     list.push(view);
@@ -196,6 +218,13 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
       );
     }
 
+    // ── 0. v13：写前把模板字典收成规范树（legacy group+keys 在这里折一次）──
+    // 模板行与条目物化都按字典逐行落 kind/parent——字典不归一，容器就会被
+    // 写成普通字段行，读回再也变不回来。归一结果回填同一对象（调用方继续用）。
+    for (const s of store.templates) {
+      (s as { fields?: unknown }).fields = normalizeDefTree((s.fields || []) as never);
+    }
+
     // ── 1. 捕获要跨重写存活的东西 ──
     // 显式边（role ≠ inline）：全量重写只重算 inline；attach 是用户
     // 未来的显式挂载，删了就丢，先捞出来、父行还在就原样放回去。
@@ -240,8 +269,8 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
     // ── 3. 行插入（数组顺序 = rowid 顺序 = 读回顺序；sort 列显式化字段/分组顺序）──
     const insTemplate = `INSERT INTO templates (id, title, description, "order", source, blank, title_field, title_label, tags, layout, created_at, updated_at)
       VALUES (:id, :title, :description, :order, :source, :blank, :titleField, :titleLabel, :tags, :layout, :createdAt, :updatedAt)`;
-    const insField = `INSERT INTO template_fields (template_id, key, label, type, fill, hint, sensitive, sort, spec, default_value)
-      VALUES (:templateId, :key, :label, :type, :fill, :hint, :sensitive, :sort, :spec, :defaultValue)`;
+    const insField = `INSERT INTO template_fields (template_id, key, label, type, fill, hint, sensitive, sort, spec, default_value, kind, parent)
+      VALUES (:templateId, :key, :label, :type, :fill, :hint, :sensitive, :sort, :spec, :defaultValue, :kind, :parent)`;
     const insEntry = `INSERT INTO entries (id, template_id, title, description, ext, tags, created_at, updated_at)
       VALUES (:id, :templateId, :title, :desc, :ext, :tags, :createdAt, :updatedAt)`;
     const insFolder = `INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (:entryId, :parentId, :sort, :at)`;
@@ -255,21 +284,28 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
         tags: JSON.stringify(s.tags || []),
         // null 要原样存成 JSON `null`（sanitizeLayout(null) 本来就是 null）——
         // 把 null 折叠成 {} 会让「没配过版式」的条目模板读回一个空版式对象，深比较漂。
-        layout: s.layout === undefined || s.layout === null ? 'null' : JSON.stringify(s.layout),
+        // v12 起版式退役（结构树接手）；列还在 schema 里，恒写 null。
+        layout: 'null',
         createdAt: s.createdAt ?? null, updatedAt: s.updatedAt ?? null,
       });
       (s.fields || []).forEach((f, i) => {
         const def = f as unknown as Record<string, unknown>;
+        const container = def.kind === 'container' || def.type === 'container';
+        // spec 里不重复放树的三列（它们是行的属性，不是定义的一部分）。
+        const { parent: _p, sort: _s, kind: _k, ...plain } = def;
+        const spec = container ? (def.props || {}) : plain;
         conn.run(insField, {
           templateId: s.id, key: String(def.key), label: String(def.label ?? def.key ?? ''),
-          type: String(def.type || 'text'),
-          fill: ['normal', 'optional', 'avoid'].includes(String(def.fill)) ? String(def.fill) : 'normal',
-          hint: String(def.hint ?? ''), sensitive: def.sensitive === true,
-          sort: i,
-          // spec 是保真源：整条 FieldDef（含类型特有键），列只是镜像。
-          spec: JSON.stringify(def),
+          type: container ? 'container' : String(def.type || 'text'),
+          fill: !container && ['normal', 'optional', 'avoid'].includes(String(def.fill)) ? String(def.fill) : 'normal',
+          hint: String(def.hint ?? ''), sensitive: !container && def.sensitive === true,
+          // v13：sort 是**兄弟间顺序**（数组已是 DFS 序，index 即顺序）。
+          sort: Number.isFinite(Number(def.sort)) ? Number(def.sort) : i,
+          spec: JSON.stringify(spec),
           // 模板默认值（v3）：JSON 文本；没有默认值 = NULL（读回也不该多出键）。
-          defaultValue: def.defaultValue === undefined || def.defaultValue === null ? null : JSON.stringify(def.defaultValue),
+          defaultValue: container || def.defaultValue === undefined || def.defaultValue === null ? null : JSON.stringify(def.defaultValue),
+          kind: container ? 'container' : 'field',
+          parent: def.parent ?? null,
         });
       });
     }
@@ -290,9 +326,9 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
       conn.run(insSetting, { key: k, value: JSON.stringify(v === undefined ? null : v), at });
     }
 
-    // ── 4. 条目结构物化（v3 写时复制的核心）──
-    const insEntryField = `INSERT INTO entry_fields (id, entry_id, template_field_id, key, label, type, hint, spec, fill, position, meta)
-      VALUES (:id, :entryId, :templateFieldId, :key, :label, :type, :hint, :spec, :fill, :position, :meta)`;
+    // ── 4. 条目结构物化（v3 写时复制的核心；v12 起每行还带结构树三列）──
+    const insEntryField = `INSERT INTO entry_fields (id, entry_id, template_field_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
+      VALUES (:id, :entryId, :templateFieldId, :key, :label, :type, :hint, :spec, :fill, :position, :meta, :kind, :parent, :sort)`;
     const insFieldData = `INSERT INTO field_data (id, entry_field_id, value, created_at, updated_at)
       VALUES (:id, :entryFieldId, :value, :createdAt, :updatedAt)`;
     const structures = new Map<string, EntryFieldView[]>();
@@ -310,16 +346,33 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
       // 捕获行的数据时间戳（created_at 沿用，不让每次重写都「刚创建」）。
       const dataTimes = new Map<string, { created: string | null; updated: string | null }>();
       let position = 0;
+      // v12：每个父节点下一个可用的 sort（存量行恢复后从「已用的最大 +1」续）。
+      const sortCounters = new Map<string | null, number>();
+      const takeSort = (parent: string | null): number => {
+        const n = sortCounters.get(parent) ?? 0;
+        sortCounters.set(parent, n + 1);
+        return n;
+      };
+      const bumpSort = (parent: string | null, used: number): void => {
+        const n = sortCounters.get(parent) ?? 0;
+        if (used >= n) sortCounters.set(parent, used + 1);
+      };
 
       const putRow = (id: string, templateFieldId: string | null, key: string, label: string,
-        type: string, hint: string, spec: string, fill: string | null, meta: string): void => {
-        conn.run(insEntryField, { id, entryId: e.id, templateFieldId, key, label, type, hint, spec, fill, position, meta });
+        type: string, hint: string, spec: string, fill: string | null, meta: string,
+        tree: { kind: 'field' | 'container'; parent: string | null; sort: number }): void => {
+        conn.run(insEntryField, {
+          id, entryId: e.id, templateFieldId, key, label, type, hint, spec, fill, position, meta,
+          kind: tree.kind, parent: tree.parent, sort: tree.sort,
+        });
         rows.push({
           id, key, label, type, hint, fill, position, templateFieldId,
           spec: parseJson(spec, {}) as Record<string, unknown>,
           meta: parseJson(meta, {}) as Record<string, unknown>,
+          kind: tree.kind, parent: tree.parent, sort: tree.sort,
         });
         rowIdByKey.set(key, id);
+        bumpSort(tree.parent, tree.sort);
         position += 1;
       };
 
@@ -329,11 +382,17 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
 
       if (captured.length) {
         // 存量条目：原样恢复（属性不回刷字典；detached 的 meta 也原样——脱离状态跨重写存活）。
+        // v12：结构树三列跟着捕获行原样恢复——树是条目自己的，重写不许重排它。
         for (const r of captured) {
           putRow(String(r.id),
             r.template_field_id == null ? null : String(r.template_field_id),
             String(r.key), String(r.label ?? ''), String(r.type), String(r.hint ?? ''),
-            String(r.spec ?? '{}'), r.fill == null ? null : String(r.fill), String(r.meta ?? '{}'));
+            String(r.spec ?? '{}'), r.fill == null ? null : String(r.fill), String(r.meta ?? '{}'),
+            {
+              kind: r.kind === 'container' ? 'container' : 'field',
+              parent: r.parent == null ? null : String(r.parent),
+              sort: Number(r.sort) || 0,
+            });
           dataTimes.set(String(r.key), {
             created: r.data_created_at == null ? null : String(r.data_created_at),
             updated: r.data_updated_at == null ? null : String(r.data_updated_at),
@@ -352,18 +411,22 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
         }
       } else {
         // 新条目：按字典实例化**全部**模板行（值缺也留结构——完整度/序列化都按行算）。
-        for (const d of dict) {
-          const def = d as unknown as Record<string, unknown>;
-          const key = String(def.key);
-          putRow(entryFieldId(e.id, key), fieldTargetKey(e.template, key), key,
-            String(def.label ?? key), String(def.type || 'text'), String(def.hint ?? ''),
-            JSON.stringify(def), fillMirror(def), '{}');
+        // v12：字典是扁平定义（组字段 keys 引用成员），实例化时折成结构树——
+        // 容器行沿用 type='group'、spec 存 props；叶子行的 parent/sort 来自树。
+        for (const node of defsToTree(dict as never)) {
+          const isContainer = node.kind === 'container';
+          const spec = JSON.stringify(isContainer ? node.props : (node.spec || { key: node.key, label: node.label, type: node.type }));
+          putRow(entryFieldId(e.id, node.key), fieldTargetKey(e.template, node.key), node.key,
+            node.label, isContainer ? 'group' : node.type, node.hint,
+            spec, isContainer ? null : fillMirror(node.spec || {}), '{}',
+            { kind: node.kind, parent: node.parent, sort: node.sort });
         }
       }
 
       // values 里缺行的键：在字典 → 建模板行（position 追加）；否则 → 扩展占位行。
       // 任务 #20：脱离行也在 rowIdByKey 里（上面按捕获行原样恢复），所以这里天然跳过；
       // 再加一道显式判据——就算调用方塞来了 detached 键的 values，也绝不补出可见行（复活）。
+      // v12：补出来的行落在**根**（未知键自动登记 = 正文末尾，与旧行为一致）。
       for (const key of Object.keys(e.values || {})) {
         if (detachedKeys.has(key) || rowIdByKey.has(key)) continue;
         const d = dictByKey.get(key);
@@ -371,10 +434,12 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null }: Write
           const def = d as unknown as Record<string, unknown>;
           putRow(entryFieldId(e.id, key), fieldTargetKey(e.template, key), key,
             String(def.label ?? key), String(def.type || 'text'), String(def.hint ?? ''),
-            JSON.stringify(def), fillMirror(def), '{}');
+            JSON.stringify(def), fillMirror(def), '{}',
+            { kind: 'field', parent: null, sort: takeSort(null) });
         } else {
           const spec = JSON.stringify({ key, label: key, type: 'text' });
-          putRow(entryFieldId(e.id, key), null, key, key, 'text', '', spec, null, '{}');
+          putRow(entryFieldId(e.id, key), null, key, key, 'text', '', spec, null, '{}',
+            { kind: 'field', parent: null, sort: takeSort(null) });
         }
       }
 
@@ -515,9 +580,11 @@ export function upsertEntryFieldRows(conn: Conn, entryId: string, defs: FieldDef
       conn.run('UPDATE entry_fields SET template_field_id = :templateFieldId, label = :label, type = :type, hint = :hint, spec = :spec, fill = :fill WHERE id = :id', { id, ...shape });
     } else {
       const maxPos = Number(conn.scalar('SELECT COALESCE(MAX(position), -1) AS m FROM entry_fields WHERE entry_id = :entryId', { entryId }) ?? -1);
-      conn.run(`INSERT INTO entry_fields (id, entry_id, template_field_id, key, label, type, hint, spec, fill, position, meta)
-        VALUES (:id, :entryId, :templateFieldId, :key, :label, :type, :hint, :spec, :fill, :position, '{}')`,
-        { id, entryId, key, ...shape, position: maxPos + 1 });
+      // v12：新补的行落在**根**末尾（未知键自动登记 = 正文最后），结构树三列显式给值。
+      const maxSort = Number(conn.scalar('SELECT COALESCE(MAX(sort), -1) AS m FROM entry_fields WHERE entry_id = :entryId AND parent IS NULL', { entryId }) ?? -1);
+      conn.run(`INSERT INTO entry_fields (id, entry_id, template_field_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
+        VALUES (:id, :entryId, :templateFieldId, :key, :label, :type, :hint, :spec, :fill, :position, '{}', 'field', NULL, :sort)`,
+        { id, entryId, key, ...shape, position: maxPos + 1, sort: maxSort + 1 });
     }
   }
 }
@@ -608,15 +675,15 @@ export function deleteEntryFieldRow(db: Conn, entryId: string, rowId: string): b
 
 /**
  * sync 第二阶段：把条目模板字典传播到存量条目的结构行（只增不改）。
- * 每个条目缺的模板行补上（position 追加）；**新行**若字典 default_value 非空 → 落默认值
+ * 每个条目缺的模板行补上（position/sort 追加）；**新行**若字典 default_value 非空 → 落默认值
  * （已有行不回刷——用户主动留空的格子不该被 sync 填上）。
  */
 export function propagateTemplateFields(conn: Conn, templateId: string): { entries: number; fieldsAdded: number; defaultsFilled: number } {
   const dict = conn.all('SELECT * FROM template_fields WHERE template_id = :s ORDER BY sort, rowid', { s: templateId }) as Row[];
   const entryRows = conn.all('SELECT * FROM entries WHERE template_id = :s ORDER BY rowid', { s: templateId }) as Row[];
   const at = nowIso();
-  const insRow = `INSERT INTO entry_fields (id, entry_id, template_field_id, key, label, type, hint, spec, fill, position, meta)
-    VALUES (:id, :entryId, :templateFieldId, :key, :label, :type, :hint, :spec, :fill, :position, '{}')`;
+  const insRow = `INSERT INTO entry_fields (id, entry_id, template_field_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
+    VALUES (:id, :entryId, :templateFieldId, :key, :label, :type, :hint, :spec, :fill, :position, '{}', 'field', NULL, :sort)`;
   const insData = `INSERT INTO field_data (id, entry_field_id, value, created_at, updated_at)
     VALUES (:id, :entryFieldId, :value, :at, :at)`;
   let touched = 0;
@@ -627,11 +694,13 @@ export function propagateTemplateFields(conn: Conn, templateId: string): { entri
     const entryId = String(e.id);
     const have = new Set((conn.all('SELECT key FROM entry_fields WHERE entry_id = :id', { id: entryId }) as Row[]).map((r) => String(r.key)));
     let maxPos = Number(conn.scalar('SELECT COALESCE(MAX(position), -1) AS m FROM entry_fields WHERE entry_id = :id', { id: entryId }) ?? -1);
+    let maxSort = Number(conn.scalar('SELECT COALESCE(MAX(sort), -1) AS m FROM entry_fields WHERE entry_id = :id AND parent IS NULL', { id: entryId }) ?? -1);
     let changed = false;
     for (const f of dict) {
       const key = String(f.key);
       if (have.has(key)) continue;
       maxPos += 1;
+      maxSort += 1;
       const id = entryFieldId(entryId, key);
       conn.run(insRow, {
         id, entryId, templateFieldId: fieldTargetKey(templateId, key), key,
@@ -639,6 +708,7 @@ export function propagateTemplateFields(conn: Conn, templateId: string): { entri
         spec: String(f.spec ?? '{}'),
         fill: fillMirror(f),
         position: maxPos,
+        sort: maxSort,
       });
       fieldsAdded += 1;
       changed = true;

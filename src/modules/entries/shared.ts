@@ -7,7 +7,7 @@ import { behaviorOf } from '../../core/fields/registry.ts';
 import { sealOf } from '../../core/fields/seal.ts';
 import { sealScalar } from '../../core/fields/seal-common.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
-import { isGroupDef } from '../../shared/fields/structure.ts';
+import { isContainerDef } from '../../shared/defTree.ts';
 
 export function mustFindTemplate(store: Store, ref: unknown): StoreTemplate {  const s = findTemplate(store, ref);
   if (!s) throw notFound(`找不到条目模板: ${ref} —— 现有: ${templateNames(store)}`);
@@ -143,9 +143,11 @@ export function autoTitle(template: StoreTemplate, values: Record<string, unknow
 /** 条目自身行优先、字典兜底的字段定义清单（序列化/台账共用）。
  *  任务 #20：脱离行（meta.detached）不算——值已不进 values，定义也不该出现在任何读出口。 */
 export function defsForEntry(sec: StoreTemplate, ownRows: EntryFieldView[] | null | undefined): FieldDef[] {
-  const defs = ownRows ? ownRows.filter((r) => !isDetachedField(r)).map((r) => r.spec as unknown as FieldDef) : sec.fields;
-  // 组字段是容器，没有值：读侧（values / fieldTypes / entryFields / tables、附件引用）
-  // 只认叶子字段。组标题由 groups 下发，别让它混进「一行字段」的口径里。
-  return defs.filter((d) => !isGroupDef(d));
+  const defs = ownRows
+    ? ownRows.filter((r) => r.kind !== 'container' && !isDetachedField(r)).map((r) => r.spec as unknown as FieldDef)
+    : sec.fields;
+  // 容器不是字段、没有值：读侧（values / fieldTypes / entryFields / tables、附件引用）
+  // 只认叶子字段。容器标题由 groups 下发，别让它混进「一行字段」的口径里。
+  return defs.filter((d) => !isContainerDef(d));
 }
 

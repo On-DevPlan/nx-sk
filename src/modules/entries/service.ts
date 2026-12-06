@@ -7,10 +7,14 @@ export {
   renderEntryChange, renderEntryGet, renderEntryList, renderEntryRemoveMany, updateEntry,
 } from './crud.ts';
 export {
-  addEntryField, fieldDictionary, getTable, moveEntryField, removeEntryField, renderEntryAddField,
-  renderEntryFieldMove, renderEntryRemoveField, renderEntryUpdateField, renderFields, renderTable,
+  addEntryField, fieldDictionary, getTable, removeEntryField, renderEntryAddField,
+  renderEntryRemoveField, renderEntryUpdateField, renderFields, renderTable,
   updateEntryFieldDef,
 } from './fields.ts';
+export {
+  addEntryBlock, moveEntryBlock, removeEntryBlock, restoreEntryBlock, setEntryBlock,
+  renderBlockAdd, renderBlockMove, renderBlockRemove, renderBlockRestore, renderBlockSet,
+} from './blocks.ts';
 export {
   keyConsolidate, keyGet, keyList, keyRemove, keySet, keysLedger,
   renderKeyConsolidate, renderKeyGet, renderKeyList, renderKeyRemove, renderKeySet, renderKeysLedger,

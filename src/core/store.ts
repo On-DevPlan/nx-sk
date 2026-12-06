@@ -12,12 +12,14 @@
 import { dbFile } from './paths.ts';
 import { openAndBootstrap } from './db/bootstrap.ts';
 import { readStore, writeStore, upsertEntryFieldRows, propagateTemplateFields, setEntryFieldDetached, deleteEntryFieldRow, updateEntryFieldDef, setEntryGroupKeys } from './db/repo.ts';
+import { writeEntryTree } from './db/entry-tree.ts';
 import { pruneAllHistory, readEntryHistory, readFieldHistory, restoreFieldVersion } from './db/history.ts';
 import { setDefaultDb, tx } from './db/tx.ts';
 import { normalize, type Store, type EntryFieldView } from './store-shape.ts';
 import { isLegacyContainerDef } from '../shared/fields/structure.ts';
 import type { Conn } from './db/driver.ts';
 import type { FieldDef } from '../shared/fields/types.ts';
+import type { TreeRow } from '../shared/structureTree.ts';
 
 // P6：条目模板/条目/设置的形状下沉到 shared，面板与后端共用同一份声明。
 export type { StoreEntry, StoreTemplate, StoreSettings, TemplateGroup } from './store-shape.ts';
@@ -197,6 +199,17 @@ export async function updateEntryFieldRow(
 export async function removeEntryFieldRow(entryId: string, rowId: string): Promise<boolean> {
   const conn = ensureDb();
   return tx((db) => deleteEntryFieldRow(db, entryId, rowId), { db: conn });
+}
+
+/**
+ * v12（任务 #76）：把一棵完整结构树写回条目（只写结构，不碰值）。
+ *
+ * 与 detach/remove 同一口径：独立事务、rev 前进——先前 loadStore 出来的 Store 对象
+ * 因此变陈旧，调用方要新形状就重新 getEntry。返回 false = 条目不存在。
+ */
+export async function writeEntryStructure(entryId: string, tree: TreeRow[]): Promise<boolean> {
+  const conn = ensureDb();
+  return tx((db) => writeEntryTree(db, entryId, tree), { db: conn });
 }
 
 /**

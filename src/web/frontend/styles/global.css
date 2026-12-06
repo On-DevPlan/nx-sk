@@ -183,6 +183,9 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
 /* #69 跨组拖拽：从别的面板拖来 → 整块面板/分组高亮为落点（放下 = 字段移进这一组） */
 .panel.drop-into-group { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--hover); }
 .flow-group.drop-into-group { outline: 2px dashed var(--accent); outline-offset: -2px; background: var(--hover); border-radius: 6px; }
+/* 分组换序：标题行是插入位（上/下缘一条 2px 线），与字段块同一套语义 */
+.flow-group.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.flow-group.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 /* #70 默认条目置顶条：默认条目 + 子条目 pin 在内容区头部（点标题定位，右侧取消置顶） */
 .pinbar {
   display: flex; align-items: center; gap: 10px;

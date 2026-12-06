@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createZip } from '../../core/zip.ts';
 import { loadStore, entryStructures, type StoreEntry } from '../../core/store.ts';
+import { flattenTree, rowsToTree } from '../../shared/structureTree.ts';
 import { displayPath, exportDir, VERSION } from '../../core/paths.ts';
 import { findTemplate, templateNames } from '../../core/fields.ts';
 import { fileRecordAbs, findFileRecord } from '../../core/attachments.ts';
@@ -33,7 +34,20 @@ export async function buildTemplateZip(ref: unknown, { entryIds, passphrase, inc
     if (missing.length) throw badInput(`找不到条目: ${missing.join(', ')}（用 'nx-sk entry list --template ${template.id}' 看现有条目）`);
   }
 
-  const entries: Array<{ id: string; title: string; desc: string; tags: string[]; parent: string | null; sort: number; createdAt: string | null; updatedAt: string | null; values: Record<string, unknown> }> = [];
+  // v12（任务 #76）：条目自己的**结构树**也要带出去——它不在 values 里，
+  // 光靠模板字典重建会丢掉「这一条自己怎么摆」（容器、嵌套、顺序）。
+  const treeOf = (entryId: string) => flattenTree(rowsToTree(structures.get(entryId) || [])).map(({ row }) => ({
+    key: row.key,
+    kind: row.kind,
+    type: row.type,
+    label: row.label,
+    hint: row.hint,
+    parent: row.parent,
+    sort: row.sort,
+    ...(row.kind === 'container' ? { props: row.props } : {}),
+    ...(row.spec ? { spec: row.spec } : {}),
+  }));
+  const entries: Array<{ id: string; title: string; desc: string; tags: string[]; parent: string | null; sort: number; createdAt: string | null; updatedAt: string | null; values: Record<string, unknown>; structure: unknown[] }> = [];
   const rowIds = new Set(rows.map((e) => e.id));
   for (const e of rows) {
     const plain = await plainValues(defsOf(e), e.values);
@@ -50,6 +64,7 @@ export async function buildTemplateZip(ref: unknown, { entryIds, passphrase, inc
       createdAt: e.createdAt,
       updatedAt: e.updatedAt,
       values: plain,
+      structure: treeOf(e.id),
     });
   }
 

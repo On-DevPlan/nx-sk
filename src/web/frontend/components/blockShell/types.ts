@@ -1,0 +1,27 @@
+// 壳层（blockShell）的公共类型。
+//
+// 壳的职责边界：壳只提供「把手 / 落点 / 键盘 / 比例 / 反馈」，
+// 字段类型只提供控件（components/fields/<type>/）。于是新增一种字段类型时，
+// 拖拽、并排、键盘编排**一行都不用写**。
+import type { FieldDef } from '../../../../shared/fields/types.ts';
+
+/** 块头「⋯」菜单的动作。 */
+export interface FieldActions {
+  /** 查看这个字段：定义 + 当前值 + 定位符（只读）。 */
+  view: (key: string, def: FieldDef) => void;
+  /** 看这个字段的历史版本并恢复。 */
+  history: (key: string, def: FieldDef) => void;
+  /** 编辑这个字段的属性（显示名 / 描述）——只作用于本条目。 */
+  edit: (key: string, def: FieldDef) => void;
+  /** 删除 / 从本条目移除（语义由调用方按 template 判定）。 */
+  remove: (key: string, def: FieldDef) => void;
+}
+
+/**
+ * 键盘编排：与设计 §四 一一对应。
+ *   up/down   —— Alt+↑ / Alt+↓：兄弟间换序
+ *   indent    —— Tab：成为上一个兄弟的子块
+ *   outdent   —— Shift+Tab：提升一层
+ *   left/right—— Alt+← / Alt+→：与上一个/下一个兄弟并排
+ */
+export type KeyMove = 'up' | 'down' | 'indent' | 'outdent' | 'left' | 'right';

@@ -4,6 +4,56 @@
 
 ## [Unreleased]
 
+### Changed（任务 #81 · 模板编辑器按树渲染 + 网格版式退役，破坏性）
+
+- **模板编辑器按结构树渲染**：面板 = 顶层容器行，行 = 全部后代（嵌套容器行带「容器」徽标
+  与缩进，可改标题 / 删除 / 整行拖动）；拖拽一次 = 一次整份 `fields` PATCH（树形状）。
+  字段行的「所属分组」下拉改为容器清单；「未归组」区收 parent 为空的叶子。
+- **读侧投影退役**：`getTemplate` 的 `fieldList` 就是结构树（kind/parent/sort/props），
+  不再有派生 `group`/`keys`；`groupList`/`groupIndex`/台账 `groups` 直读容器行。
+  CLI `template get` 按容器分组打印。
+- **网格版式（块布局）全退役**：`shared/blockLayout.ts` 与 `shared/entryExt.ts` 删除；
+  `template --layout/--clear-layout`、`entry update --layout/--clear-layout`、
+  `entries.ext` 列读写退役。正文编排的唯一真相是结构树（容器 props + parent/sort）。
+  `templates.layout` 列保留、恒写 null。
+- **写前归一**：`writeStore` 事务开头把所有模板字典收成规范树——种子/导入的 legacy
+  「group + keys」不会再把容器物化成普通字段行。
+- 仍未做（#82）：`shared/fields/structure.ts` 的最终删除（迁移层 v6/v12-apply 还在用）。
+
+### Changed（任务 #80 · 模板字典结构树，schema v13，破坏性）
+
+- **模板字典也换成结构树**：`template_fields` 加 `kind / parent`（`sort` 改作兄弟序）。
+  v13 迁移把 `type='group'` 的组字段折成 `kind='container'` 的容器行（成员归属按旧 keys
+  落 parent，嵌套组递归），断言字段数不变 / parent 存在 / 无环，幂等。
+- **group 不再是字段类型**：`FIELD_TYPES` 删除 `group`；`src/core/fields/group/` 与
+  `src/web/frontend/components/fields/group/` 删除。模板里不再能声明 `type:'group'` 的字段；
+  容器行（`kind='container'`）不是字段类型，只是结构树里「有子节点的行」。
+- 新归一入口 `normalizeDefTree`（`src/shared/defTree.ts`）：历史「group + keys」「字段带
+  group 属性」的字典在这层折一次成树；运行时不再认旧形状。
+- **读侧兼容**：模板 `get` / `dump` / 台账仍下发 `groups` 与字段上的 `group`（经
+  `projectedFields` 只读投影）；面板与 CLI 的读法不变。`--groups` 更新仍可用（改容器
+  标题与顺序，成员归属不动）。
+- 模板侧尚未收尾（#81）：编辑器按树渲染后删 `projectedFields`、`shared/fields/structure.ts`、
+  `blockLayout.ts`、`entryExt.ts` 的兼容层。
+
+### Changed（任务 #76–#78 · 条目结构树，schema v12，破坏性）
+
+- **条目正文换成结构树**：`entry_fields` 加 `kind / parent / sort`（v12 迁移会回填并断言
+  字段一个不少 / parent 存在 / 无环，幂等）。归属是孩子自己的 `parent`，顺序就是 `sort`；
+  `kind='container'` 的行没有值，`props` 带 `layout`（stack/row）、`title`、`collapsed`、`ratios`。
+- **CLI/HTTP 破坏性变化**：`entry field-move` → `entry block-move`（`entry move` 已被「移动条目」占用，
+  块移动的动词是 `block-move`；旧名 `field-move` 在本版退役）。`--to` 的取值从「组 key」
+  变成「容器 key / root」。新增 `entry block-add / block-set / block-remove / block-restore`。
+- **面板**：正文板按结构树渲染（一个块壳 + stack/row 两种容器布局 + 比例拽线 + 四方向落点 +
+  键盘编排 + 四象限预设），`react-grid-layout`、`blockBoard/grid.tsx`、`GroupShell`、
+  `shared/boardTree.ts` 退役。拖一次 = 一次 `block-move`，不再有版式 JSON 与防抖保存。
+- **读兼容**：`entry get` / `template dump` 下发 `structure`（树 + depth）；`groups` /
+  `entryFields` 仍按旧形状投影，旧的读取方不用改。
+- **导出包**：`entries[].structure` 随包往返（条目自己的容器、并列、顺序不再丢）。
+- **仍未做**：模板字典还是旧的 group 扁平种子（`type:'group'` + `keys`），`shared/fields/structure.ts`、
+  `blockLayout.ts`、`entryExt.ts` 的 layout/order 仍在服务模板侧；模板种子树与 group 类型退役
+  需要一次 v13 迁移，已单独排队。
+
 ### Changed（任务 #73 · UI 模块化与拖拽引擎：设计先行 → 统一载荷协议 → 面板成为组件）
 
 - **先设计，再实现**：新增 `docs/ui-modular-drag.md` —— 三层架构（L2 拖拽载荷协议 /

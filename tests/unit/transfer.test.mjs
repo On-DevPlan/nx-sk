@@ -472,3 +472,34 @@ test('表格的敏感列在导出包里是明文（与顶层密文字段同一�
 });
 
 
+
+// —— v12：条目自己的结构树随包（容器 / 并列 / 顺序）——
+
+test('结构树随包：条目自己的容器与并列关系在导入后保留', async () => {
+  await templates.addTemplate({
+    id: 'treesrc', title: '树源', groups: [{ id: 'main', title: '主' }],
+    fields: [
+      { key: 'name', label: '名', type: 'text', group: 'main' },
+      { key: 'note', label: '注', type: 'text', group: 'main' },
+    ],
+  });
+  const created = await entries.addEntry({ template: 'treesrc', title: '树条目', set: { name: '甲', note: '乙' } });
+  // 条目自己长出一个并列容器，把两个字段搬进去
+  await entries.addEntryBlock(created.id, { kind: 'container', key: 'col', layout: 'row', title: '并排' });
+  await entries.moveEntryBlock(created.id, { key: 'name', to: 'col' });
+  await entries.moveEntryBlock(created.id, { key: 'note', to: 'col', before: 'name', side: 'right' });
+
+  const zip = await transfer.buildTemplateZip('treesrc');
+  const src = manifestOf(zip.buffer).entries.find((e) => e.title === '树条目');
+  assert.ok(Array.isArray(src.structure), 'manifest 里应带 structure');
+  assert.ok(src.structure.some((n) => n.key === 'col' && n.kind === 'container' && n.props.layout === 'row'));
+
+  const r = await transfer.applyImport('treedst', zip.buffer, {});
+  assert.equal(r.template.created, true);
+  const imported = (await entries.listEntries({ template: 'treedst' })).entries.find((e) => e.title === '树条目');
+  const got = await entries.getEntry(imported.id, { template: 'treedst' });
+  const col = got.structure.find((n) => n.key === 'col');
+  assert.ok(col && col.kind === 'container', '并列容器应随包导入');
+  assert.equal(col.props.layout, 'row');
+  assert.deepEqual(got.structure.filter((n) => n.parent === 'col').map((n) => n.key), ['name', 'note']);
+});

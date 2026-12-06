@@ -1,45 +1,26 @@
-// 拖拽载荷协议：**谁在被拖、从哪来、是什么类型**——载荷自己说清楚。
+// 拖拽载荷协议：**谁在被拖、从哪来、是不是容器**。
 //
-// 为什么要有协议：落点要判断「我接不接这个东西」，靠的就是载荷。
-// 之前跨组拖拽只带「字段 key + 来源组」，落点没法按**字段类型**过滤，
-// 于是「不同字段之间的拖拽关系」没法表达（md 能不能拖进只收标量的面板？）。
+// v12 起结构只有一种东西：**块**（字段块或容器块）。所以载荷只有一种 kind='block'，
+// 用 `container` 布尔区分「这块有孩子吗」——落点据此决定「能不能装下它」。
 //
-// 两条载荷，对应两种语义（落点的动作由 kind 决定）：
-//   field —— 一个字段块：在组内换序 / 挪进另一个组 / 移出所有组（落到平铺区）
-//   group —— 一个分组面板：换两个面板的先后
-//
-// 形状借鉴 dnd-kit 的 `data`（拖起时挂任意载荷），但 ours 更窄：只有这两种。
-export type DragKind = 'field' | 'group';
-
-/** 字段块被拖起时的载荷。 */
-export interface FieldDragPayload {
-  kind: 'field';
-  /** 字段 key。 */
+// 形状借鉴 dnd-kit 的 `data`（拖起时挂任意载荷）与 pragmatic-drag-and-drop 的 `source.payload`。
+export interface BlockDragPayload {
+  kind: 'block';
+  /** 块 key（同一条目内唯一；既可能是字段 key，也可能是容器 key）。 */
   key: string;
-  /** 字段类型（text / md / table / …）：落点据此过滤，**不同字段类型的关系由此表达**。 */
-  type: string;
-  /** 来源分组 id；null = 本来就没有组（平铺区）。 */
+  /** 有 children = 容器（可以接子块）；没有 = 字段块（叶子）。 */
+  container: boolean;
+  /** 来源容器 key；null = 根（正文）。 */
   from: string | null;
 }
 
-/** 分组面板被拖起时的载荷。 */
-export interface GroupDragPayload {
-  kind: 'group';
-  /** 分组 id（组字段的 key）。 */
-  id: string;
-  /** 拖起时它在面板序列里的位置。 */
-  index: number;
-}
+export type DragPayload = BlockDragPayload;
 
-export type DragPayload = FieldDragPayload | GroupDragPayload;
-
-/** 落点的接受条件：不传 = 全收；可以是静态条件，也可以是**按载荷判断的函数** 。 */
+/** 落点的接受条件：不传 = 全收；可以是静态条件，也可以是**按载荷判断的函数**。 */
 export type DropAccept =
   | {
-    /** 只接这种载荷。 */
-    kind?: DragKind;
-    /** 只接这些字段类型（仅对 kind='field' 生效）。 */
-    types?: readonly string[];
+    /** 只接容器块 / 只接字段块（不传 = 都接）。 */
+    container?: boolean;
   }
   | ((payload: DragPayload) => boolean);
 
@@ -47,12 +28,16 @@ export type DropAccept =
 export function accepts(accept: DropAccept | undefined, payload: DragPayload): boolean {
   if (!accept) return true;
   if (typeof accept === 'function') return !!accept(payload);
-  if (accept.kind && accept.kind !== payload.kind) return false;
-  if (accept.types && payload.kind === 'field' && !accept.types.includes(payload.type)) return false;
+  if (accept.container !== undefined && accept.container !== payload.container) return false;
   return true;
 }
 
 /** 载荷的稳定标识（拖拽期间的唯一键）。 */
 export function payloadId(payload: DragPayload): string {
-  return payload.kind === 'field' ? `field:${payload.key}` : `group:${payload.id}`;
+  return `block:${payload.key}`;
+}
+
+/** 载荷自己（被拖的那个块）的 key。 */
+export function payloadKey(payload: DragPayload): string {
+  return payload.key;
 }

@@ -10,13 +10,12 @@
 //
 // 本文件必须保持**零依赖**：浏览器会打包 `src/shared/**`（见 tsconfig.web.json），
 // 一旦 import 了 fs/crypto，面板就构建不出来。所以这里只有类型与常量。
-import type { EntryExtDoc as ExtDoc } from '../entryExt.ts';
 
 /** 字段类型清单。**顺序是可见行为的一部分**（bootstrap 原样下发，面板下拉框照此排序）。 */
 export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
   'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'debug',
-  'grill', 'group',
+  'grill',
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -45,7 +44,6 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   md: '图文（可贴图）',
   debug: '资源引用（可检索）',
   grill: 'Grill & Ack（对齐确认单）',
-  group: '分组（容器，引用其他字段）',
 };
 
 export type FillPolicy = 'normal' | 'optional' | 'avoid';
@@ -259,27 +257,26 @@ export interface GrillFieldDef extends FieldDefBase {
 }
 
 /**
- * ext（条目扩展）：值 = 这一条条目自己的**版式与字段排序**（见 shared/entryExt.ts）。
+ * 容器（v13）：**不是字段类型**，是结构树里「有子节点的行」。
  *
- * 它是**系统字段**：每个条目模板自带一个，每条条目各持一份值；
- * 面板不渲染它、用户不填它（写入只有面板拖块与 `entry update --layout` 两条路）。
- * 值是一份 JSON 文档，结构在值里——字段定义不复制一份。
+ * 它没有值、不进完整度、不进字段类型注册表；`props` 决定子块怎么排：
+ *   stack（缺省，纵向，可带标题/折叠） / row（并列成列，ratios 为各列比例）。
+ * 字段行与容器行共用同一套 parent / sort——归属与顺序只有这一份。
  */
-/**
- * group（分组容器）：值没有意义（`{}`/空），它引用**同条目模板里的其他字段 key**。
- *
- * 设计取舍：成员本身仍然是一条独立的字段（值按 key 存、可以单独参与完整度/序列化），
- * 组只是「这条字段属于哪一块面板、跟谁排在一起」的声明——所以底层只有 field 这一种结构，
- * 层级是字段之间的引用关系，不是条目模板上的第二份数组。
- * `keys` 可嵌套（组里再放组）；每个非 group 字段**必须**恰好归属一个组，
- * 由 `normalizeStructure()` 在归一化里收口（见 shared/fields/structure.ts）。
- */
-export interface GroupFieldDef extends FieldDefBase {
-  type: 'group';
-  keys: string[];
+export interface ContainerDef extends Omit<FieldDefBase, 'type'> {
+  type: 'container';
+  kind: 'container';
+  props?: {
+    layout?: 'stack' | 'row';
+    title?: string;
+    collapsed?: boolean;
+    ratios?: number[];
+    [k: string]: unknown;
+  };
 }
 
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | GroupFieldDef;
+/** 模板字典的一项：字段定义，或一个容器行。 */
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | ContainerDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =
@@ -293,7 +290,6 @@ export type FieldValue =
   | TableDoc
   | RefDoc
   | GrillDoc
-  | ExtDoc
   | ShortcutGroup[]
   | SourceItem[];
 

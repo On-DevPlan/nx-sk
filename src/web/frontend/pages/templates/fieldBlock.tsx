@@ -64,7 +64,7 @@ export function FieldBlock({ f, types, labels, locked, cls, onRowOver, onDropRow
   const supportsOptions = f.type === 'select';
   const supportsMax = f.type === 'table' || MAX_ITEM_TYPES.has(f.type);
   const supportsSummary = f.type === 'table';
-  const supportsDefault = f.type !== 'group';
+  const supportsDefault = String(f.type) !== 'group';
   const showProps = supportsOptions || supportsMax || supportsSummary || supportsDefault;
 
   const commitLabel = () => {

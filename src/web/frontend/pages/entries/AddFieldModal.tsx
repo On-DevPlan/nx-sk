@@ -1,5 +1,4 @@
 import { Modal } from '../../components/ui/index.tsx';
-import type { BoardGroup } from '../../components/blockBoard/index.tsx';
 import type { FieldType } from '../../../../shared/fields/types.ts';
 
 /** 「添加扩展字段」弹窗（条目内字段扩展正门）。纯展示，表单值由容器持有。 */
@@ -18,7 +17,8 @@ export default function AddFieldModal({
   af: { key: string; label: string; type: string; group: string; value: string } | null;
   afBusy: boolean;
   templateTitle: string;
-  groups: BoardGroup[];
+  /** 可选的归属容器（组；含嵌套组）。平铺区不是组，不在选项里。 */
+  groups: Array<{ id: string; title: string }>;
   fieldTypes: FieldType[] | undefined;
   fieldTypeLabels: Record<FieldType, string> | undefined;
   onChange: (next: { key: string; label: string; type: string; group: string; value: string }) => void;

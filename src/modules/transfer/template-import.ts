@@ -1,12 +1,13 @@
 import fsp from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { loadStore, mutateStore, type StoreEntry, type StoreTemplate } from '../../core/store.ts';
+import { loadStore, mutateStore, writeEntryStructure, type StoreEntry, type StoreTemplate } from '../../core/store.ts';
 import { findTemplate, inferFieldType, isSensitiveField } from '../../core/fields.ts';
 import { importContent } from '../../core/attachments.ts';
 import { behaviorOf } from '../../core/fields/registry.ts';
 import { badInput } from '../../core/errors.ts';
 import { addEntry, updateEntry } from '../entries/service.ts';
+import type { TreeRow } from '../../shared/structureTree.ts';
 import { addTemplate, updateTemplate } from '../templates/service.ts';
 import { CONFLICT_POLICIES, innerZipOf, isTemplateId, needsPassphrase, parseBundle, safeCategory, uniqueTemplateId, type FieldDefLike, type ZipFile } from './common.ts';
 
@@ -244,6 +245,9 @@ export async function applyImport(ref: unknown, buffer: Buffer, { fileName, onCo
   // 「另存」会生成新条目；「跳过」则挂到已有的同名/同 id 条目上。
   const entryIdMap = new Map<string, string>();
   const moved = new Set<string>();
+  // v12：源条目的结构树（v12 之后的包才有）。先记下来，落盘放在条目都建成之后——
+  // 树里可能有模板字典没有的扩展字段，写树时由 writeEntryTree 补行。
+  const treesToApply: Array<{ entryId: string; structure: unknown[] }> = [];
 
   // 先父后子：源清单的顺序不保证拓扑（store 里的 entries 可能是扁平数组），
   // 直接顺序导入会把子条目挂到还不存在的父上。
@@ -284,6 +288,7 @@ export async function applyImport(ref: unknown, buffer: Buffer, { fileName, onCo
         overwritten += 1;
         entryIdMap.set(src.id, hit.id);
         moved.add(src.id);
+        if (Array.isArray(src.structure) && src.structure.length) treesToApply.push({ entryId: hit.id, structure: src.structure });
         continue;
       }
       // copy：另存为新条目，标题去重（标题是 CLI 的定位键，不能重名）。
@@ -295,8 +300,27 @@ export async function applyImport(ref: unknown, buffer: Buffer, { fileName, onCo
     takenTitles.add(created.title!);
     entryIdMap.set(src.id, created.id!);
     moved.add(src.id);
+    if (Array.isArray(src.structure) && src.structure.length) treesToApply.push({ entryId: created.id!, structure: src.structure });
     if (hit) copied += 1;
     else added += 1;
+  }
+
+  // v12：结构树写回（条目层级 parent/sort 是**条目**的关系，与这里的结构树不是一回事）。
+  for (const item of treesToApply) {
+    const tree: TreeRow[] = item.structure
+      .filter((r: any) => r && typeof r.key === 'string')
+      .map((r: any): TreeRow => ({
+        key: String(r.key),
+        kind: r.kind === 'container' ? 'container' : 'field',
+        type: String(r.type || 'text'),
+        label: String(r.label ?? r.key),
+        hint: String(r.hint ?? ''),
+        parent: r.parent == null ? null : String(r.parent),
+        sort: Number.isFinite(Number(r.sort)) ? Number(r.sort) : 0,
+        props: r.props && typeof r.props === 'object' ? r.props : {},
+        ...(r.spec && typeof r.spec === 'object' ? { spec: r.spec } : {}),
+      }));
+    if (tree.length) await writeEntryStructure(item.entryId, tree);
   }
 
   // 统一写回父与排序：updateEntry 不负责树形字段，覆盖导入也要把新位置补上。

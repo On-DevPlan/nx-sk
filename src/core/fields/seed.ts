@@ -20,8 +20,7 @@ export const BLANK_TEMPLATE_AT = '1970-01-01T00:00:00.000Z';
 export function blankTemplate(_at?: string): StoreTemplate {
   return {
     id: '__blank__', title: '无模板', description: '', order: -1, template: 'blank',
-    blank: true, titleField: null, titleLabel: '名称', tags: [], fields: [],
-    layout: null, createdAt: BLANK_TEMPLATE_AT, updatedAt: BLANK_TEMPLATE_AT,
+    blank: true, titleField: null, titleLabel: '名称', tags: [], fields: [], createdAt: BLANK_TEMPLATE_AT, updatedAt: BLANK_TEMPLATE_AT,
   };
 }
 

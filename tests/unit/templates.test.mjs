@@ -325,7 +325,7 @@ test('rename-group：改名字；换 id 时组里字段的引用跟着改', asyn
   assert.ok(s.groupList.some((g) => g.id === 'reach' && g.title === '联系方式'), JSON.stringify(s.groupList));
   assert.ok(!s.groupList.some((g) => g.id === 'g2'), '旧 id 不该留着');
   // 字段跟着改组：不然整组字段会从表单里消失
-  assert.equal(s.fieldList.find((f) => f.key === 'b').group, 'reach');
+  assert.equal(s.fieldList.find((f) => f.key === 'b').parent, 'reach');
 });
 
 test('rename-group：分组不存在 / 空名字都报错', async () => {
@@ -376,10 +376,10 @@ test('set-field：key 不能改 —— 值按 key 存，只有「新增字段再
 
 test('move-field：在自己的分组内换位置；到头报错', async () => {
   await service.updateTemplate('structsec', { 'add-field': { key: 'c', label: 'C', type: 'text', group: 'g1' } });
-  const before = (await service.getTemplate('structsec')).fieldList.filter((f) => f.group === 'g1').map((f) => f.key);
+  const before = (await service.getTemplate('structsec')).fieldList.filter((f) => f.parent === 'g1').map((f) => f.key);
   assert.ok(before.includes('a') && before.includes('c'));
   await service.updateTemplate('structsec', { 'move-field': { key: 'c', dir: 'up' } });
-  const after = (await service.getTemplate('structsec')).fieldList.filter((f) => f.group === 'g1').map((f) => f.key);
+  const after = (await service.getTemplate('structsec')).fieldList.filter((f) => f.parent === 'g1').map((f) => f.key);
   assert.ok(after.indexOf('c') < before.indexOf('c'), `${before} → ${after}`);
   await assert.rejects(service.updateTemplate('structsec', { 'move-field': { key: 'nope', dir: 'up' } }), /字段不存在/);
   await assert.rejects(service.updateTemplate('structsec', { 'move-field': { key: 'c', dir: 'sideways' } }), /dir 只能是 up \/ down/);

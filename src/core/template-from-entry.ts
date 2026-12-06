@@ -8,7 +8,8 @@ import { findTemplate } from './fields.ts';
 import { resolveEntry } from './locator.ts';
 import { conflict } from './errors.ts';
 import { nowIso } from './ids.ts';
-import { boardGroupsOf } from '../shared/fields/structure.ts';
+import { rowsToTree } from '../shared/structureTree.ts';
+import { isContainerDef, treeToNodes } from '../shared/defTree.ts';
 import type { FieldDef } from '../shared/fields/types.ts';
 import { BLANK_TEMPLATE_ID } from '../shared/tree.ts';
 import type { StoreTemplate } from './store-shape.ts';
@@ -23,12 +24,13 @@ export async function saveEntryAsTemplate(ref: unknown, { id, title, description
   const from = store.templates.find((s) => s.id === entry.template)
     || store.templates.find((s) => s.blank || s.id === BLANK_TEMPLATE_ID);
   const ownRows = entryStructures(store).get(entry.id) || null;
-  // 结构行是保真源（含 group 字段）；没有行才回退到模板字典。
-  const defs = (ownRows
-    ? ownRows.filter((r) => !(r.meta && (r.meta as { detached?: boolean }).detached)).map((r) => r.spec)
+  // 结构行是保真源（v12：一棵结构树）；摊成扁平种子时容器写成 kind='container' 的行，
+  // 所以「条目里的容器/嵌套」能被存成模板的种子结构。没有行才回退到模板字典。
+  const defs = (ownRows && ownRows.length
+    ? treeToNodes(rowsToTree(ownRows))
     : (from?.fields || [])) as unknown as FieldDef[];
   const cloned = (defs as unknown as Array<Record<string, unknown>>).map((f) => structuredClone(f)) as unknown as FieldDef[];
-  const groups = boardGroupsOf(cloned as any).length;
+  const groups = cloned.filter((f) => isContainerDef(f)).length;
   const draft: StoreTemplate = {
     id: sid,
     title: title || entry.title || sid,

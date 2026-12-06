@@ -38,19 +38,15 @@ export const LEGACY_SOURCE_GROUP_KEY = 'sourceGroup';
  *
  * @param {{skip?: boolean}} [opts] 空白模板不补：它只是「无模板」的占位，不承载内容
  */
-export function ensureSourceBuiltin<F extends { key: string; type?: string; keys?: unknown; label?: string }>(
+export function ensureSourceBuiltin<F extends { key: string; type?: string; parent?: string | null }>(
   fields: F[] | null | undefined,
   { skip }: { skip?: boolean } = {},
 ): F[] {
   const out: F[] = [...(fields || [])];
   if (skip === true) return out;
   if (!out.some((f) => String(f.key) === SOURCE_FIELD.key)) out.push({ ...SOURCE_FIELD } as unknown as F);
-  // 袋不占组：从任何组的 keys 里把它摘掉（旧模型把它塞在 sourceGroup 里）。
+  // 袋是收尾用的乱入区：它**不属于任何容器**（结构树上挂在根），旧模型把它塞在 sourceGroup 里。
   return out
     .filter((f) => String(f.key) !== LEGACY_SOURCE_GROUP_KEY)
-    .map((f) => {
-      if (!Array.isArray((f as { keys?: unknown }).keys)) return f;
-      const keys = ((f as { keys?: string[] }).keys || []).filter((k) => k !== SOURCE_FIELD.key);
-      return { ...f, keys } as F;
-    });
+    .map((f) => (String(f.key) === SOURCE_FIELD.key ? { ...f, parent: null } : f));
 }

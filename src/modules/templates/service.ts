@@ -4,11 +4,11 @@
 import { loadStore, mutateStore, entryStructures, syncEntryStructures, isDetachedField, type StoreTemplate } from '../../core/store.ts';
 import { assertSafeId } from '../../core/paths.ts';
 import { badInput, blocked, conflict, notFound } from '../../core/errors.ts';
-import { ensureSourceBuiltin, findTemplate, getTemplate as getPreset, instantiateTemplate, mergeTemplate, normalizeStructure, templateNames, templateSummaries } from '../../core/fields.ts';
-import { boardGroupsOf } from '../../shared/fields/structure.ts';
+import { ensureSourceBuiltin, findTemplate, getTemplate as getPreset, instantiateTemplate, mergeTemplate, templateNames, templateSummaries } from '../../core/fields.ts';
+import { normalizeDefTree } from '../../shared/defTree.ts';
+import { buildTreeFromDefs, rowsToTree, structureView } from '../../shared/structureTree.ts';
 import { fieldsFromInput } from './structure.ts';
 import { computeTable } from '../../shared/fields/table/index.ts';
-import { groupsForLayout, reconcileLayout } from '../../shared/blockLayout.ts';
 import { completeness, dumpTemplate } from '../../core/render.ts';
 import { sensitiveViewer } from '../../core/vault.ts';
 import { nowIso } from '../../core/ids.ts';
@@ -92,10 +92,11 @@ export async function getTemplate(ref: unknown) {
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
     // 分组清单是**推导**出来的（组=字段），对外仍按 {id,title} 给，CLI/面板的措辞不变
-    groupList: boardGroupsOf(s.fields as any).map((g) => ({ id: g.id, title: g.title })),
+    // v13：顶层容器（嵌套容器在 fieldList 里，parent 指向上层）。
+    groupList: (s.fields as Array<{ key: string; label: string; kind?: string; type?: string; parent?: string | null; props?: { title?: string } }>)
+      .filter((f) => (f.kind === 'container' || f.type === 'container') && !f.parent)
+      .map((f) => ({ id: f.key, title: f.props?.title || f.label || f.key })),
     fieldList: fieldListOf(s.fields as any),
-    // 版式（块布局）：agent 要照着改/复制版式时读这个字段，形状见 shared/blockLayout.js
-    layout: reconcileLayout(s.layout, groupsForLayout(s)),
   };
 }
 
@@ -134,7 +135,7 @@ export async function addTemplate({ id, title, preset, description, order, field
     draft = { ...t, id: sid, tags: [] };
   } else {
     // 自定义条目模板。字段字典先空着——用户的 --fields/--groups 应用完，
-    // 再由 normalizeStructure + ensureSourceBuiltin 统一收口（结构不变量只此一处）。
+    // 再由 normalizeDefTree + ensureSourceBuiltin 统一收口（结构不变量只此一处）。
     draft = { id: sid, title: title || sid, description: description || '', order: orderNum, template: null, blank: false, titleField: null, titleLabel: '名称', tags: [], fields: [], createdAt: null, updatedAt: null };
   }
   // 模板默认 tag：显式 --tags 优先；没给就自带「模板 id + 标题」，从模板创建的条目继承。
@@ -146,9 +147,9 @@ export async function addTemplate({ id, title, preset, description, order, field
   }
   // 结构不变量（组声明只留存在的成员；没有组接管的字段保持无组）+ 「每个结构自带」的
   // 「原始资料」袋（每个非空白条目模板都自带：杂乱资料先原样入袋，再按字段字典整理）。
-  draft.fields = normalizeStructure(draft.fields as any) as typeof draft.fields;
+  draft.fields = normalizeDefTree(draft.fields as any) as unknown as typeof draft.fields;
   draft.fields = ensureSourceBuiltin(draft.fields as any) as typeof draft.fields;
-  draft.fields = normalizeStructure(draft.fields as any) as typeof draft.fields;
+  draft.fields = normalizeDefTree(draft.fields as any) as unknown as typeof draft.fields;
   draft.createdAt = nowIso();
   draft.updatedAt = draft.createdAt;
 
@@ -183,7 +184,7 @@ export async function syncTemplate(ref: unknown, { 'dry-run': dryRun }: { 'dry-r
     if (!tpl) throw badInput(`条目模板记录了预置来源 ${target.template}，但该预置已不存在（可能被重命名或移除）。`);
     ({ fields, addedGroups, addedFields, changedFields } = mergeTemplate(target, tpl));
     // 合并完再收口一次：模板新加的字段要落进合适的组（组是字段，归一化会补 keys）
-    fields = normalizeStructure(fields as any) as typeof fields;
+    fields = normalizeDefTree(fields as any) as unknown as typeof fields;
   }
 
   // ── 阶段 2：条目模板字典 → 存量条目结构行 ──
@@ -275,8 +276,12 @@ export async function dump(ref: unknown, { mask }: { mask?: boolean } = {}) {
   // 所以 `template dump --json` 拿到的合计与面板上看到的合计是同一个数。
   for (const e of data.entries) {
     const ownRows = structures.get(e.id) || null;
+    // v12：条目自己的一棵结构树（面板按它渲染正文；没有行则按模板字典现推）。
+    e.structure = structureView(ownRows && ownRows.length ? rowsToTree(ownRows) : buildTreeFromDefs(s.fields as unknown as FieldDef[]));
     // 任务 #20：脱离行不序列化现值（与 serializeEntry/defsForEntry 同一读边界）。
-    const defs = ownRows ? ownRows.filter((r) => !isDetachedField(r)).map((r) => r.spec as unknown as FieldDef) : s.fields;
+    const defs = ownRows
+      ? ownRows.filter((r) => r.kind !== 'container' && !isDetachedField(r)).map((r) => r.spec as unknown as FieldDef)
+      : s.fields;
     const tables: Record<string, unknown> = {};
     for (const f of defs) {
       if (f.type === 'table') tables[f.key] = computeTable(f, e.values?.[f.key]);
@@ -287,11 +292,17 @@ export async function dump(ref: unknown, { mask }: { mask?: boolean } = {}) {
     ...data,
     generatedAt: nowIso(),
     mask: !!mask,
-    groupIndex: boardGroupsOf(s.fields as any).map((g) => ({
-      id: g.id,
-      title: String(g.title),
-      fields: (g.fields as Array<{ key: string }>).map((x) => x.key),
-    })),
+    // v13：容器索引（dump 用）——直接从树出，嵌套容器的成员不算进顶层容器。
+    groupIndex: (s.fields as Array<{ key: string; label: string; kind?: string; type?: string; parent?: string | null; sort?: number; props?: { title?: string } }>)
+      .filter((f) => (f.kind === 'container' || f.type === 'container') && !f.parent)
+      .map((root) => ({
+        id: root.key,
+        title: root.props?.title || root.label || root.key,
+        fields: (s.fields as Array<{ key: string; parent?: string | null; sort?: number }>)
+          .filter((x) => x.parent === root.key)
+          .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0))
+          .map((x) => x.key),
+      })),
   };
 }
 

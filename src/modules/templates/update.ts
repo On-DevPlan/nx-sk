@@ -8,15 +8,14 @@
 import { loadStore, mutateStore, type StoreTemplate } from '../../core/store.ts';
 import { assertFieldKey, assertSafeId } from '../../core/paths.ts';
 import { badInput, blocked, conflict, notFound } from '../../core/errors.ts';
-import { FILL_POLICIES, normalizeStructure } from '../../core/fields.ts';
-import { groupsForLayout, reconcileLayout, sanitizeLayout, sameLayout } from '../../shared/blockLayout.ts';
-import { isGroupDef } from '../../shared/fields/structure.ts';
+import { FILL_POLICIES } from '../../core/fields.ts';
+import { isContainerDef, normalizeDefTree } from '../../shared/defTree.ts';
 import { nowIso } from '../../core/ids.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import { mustFind, summarize } from './common.ts';
 import { describeFieldPatch, indexOfField, validateFieldDef, validateGroupDef } from './validate.ts';
 import {
-  addGroupField, detachMember, fieldsFromInput, groupDefOf, groupFieldOf, membersOf, moveMemberTo, moveWithinGroup, parentGroupOf, removeGroupField, renameGroupField,
+  addGroupField, fieldsFromInput, groupFieldOf, membersOf, moveMemberTo, moveWithinGroup, parentGroupOf, removeGroupField, renameGroupField,
 } from './structure.ts';
 
 export async function updateTemplate(ref: unknown, patch: Record<string, any> = {}) {
@@ -35,35 +34,25 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
   }
   if (patch.titleLabel !== undefined) changes.titleLabel = String(patch.titleLabel);
   if (patch.titleField !== undefined) changes.titleField = patch.titleField ? assertFieldKey(patch.titleField) : null;
-  // —— 版式（块布局）——
-  // 「字段怎么摆」与「有哪些字段」是两件事：前者是一份独立的 JSON，可以整体读写，
-  // 也可以只让面板在拖拽后回写。--clear-layout 不是「删掉这份配置」而是「回到默认编排」——
-  // 删成 null 与没有配置在渲染上等价，不如直接落一份默认版式，读出来立刻可用。
-  const clearLayout = patch['clear-layout'] === true;
-  if (clearLayout) changes.layout = null;
-  else if (patch.layout !== undefined) {
-    const l = sanitizeLayout(patch.layout);
-    if (!l) {
-      throw badInput('--layout 需要版式 JSON 对象：{"mode":"grid|flow","panels":["分组key"],"groups":{"分组key":{"collapsed":false,"layouts":{"lg":[{"i":"字段key","x":0,"y":0,"w":6,"h":2}]}}}}');
-    }
-    changes.layout = l;
-  }
-
   // ── 字段字典的起点：整体替换（--fields/--groups）优先，否则用现有字典 ──
   let nextFields: FieldDef[] = patch.fields !== undefined
     ? fieldsFromInput(Array.isArray(patch.fields) ? patch.fields : [], patch.groups)
     : [...target.fields];
   if (patch.fields === undefined && patch.groups !== undefined) {
-    // 只换分组声明：已有的组按 key 对齐改名/重排，其它字段归属保持不变
+    // 只换容器声明：按 key 对齐改名/重排，成员归属（孩子的 parent）不动。
     const groupsIn = Array.isArray(patch.groups) ? patch.groups.map(validateGroupDef) : [];
-    const oldGroups = nextFields.filter(isGroupDef).map((g) => ({ key: g.key, label: g.label, keys: membersOf(nextFields, g.key) }));
-    const reordered = groupsIn.map((g) => {
-      const old = oldGroups.find((x) => x.key === g.key);
-      return groupDefOf(g.key, g.label, old?.keys || []);
-    });
-    const dropped = oldGroups.filter((g) => !groupsIn.some((x) => x.key === g.key));
-    const leaves = nextFields.filter((d) => !isGroupDef(d));
-    nextFields = [...reordered, ...dropped.map((g) => groupDefOf(g.key, g.label, g.keys)), ...leaves];
+    const existing = nextFields.filter(isContainerDef).map((g) => ({ key: String(g.key), label: String(g.label) }));
+    const reordered = groupsIn.map((g) => g.key);
+    const dropped = existing.filter((g) => !reordered.includes(g.key)).map((g) => g.key);
+    const rootContainers = [...reordered, ...dropped];
+    // 先把容器挂回根并按新顺序排 sort，再套用标题。
+    nextFields = nextFields.map((f) => {
+      if (!isContainerDef(f)) return f;
+      const at = rootContainers.indexOf(String(f.key));
+      const label = groupsIn.find((g) => g.key === String(f.key))?.label || f.label;
+      return { ...f, label, props: { ...(f as { props?: object }).props, title: label }, parent: null, sort: at < 0 ? 999 : at };
+    }) as typeof nextFields;
+    nextFields = normalizeDefTree(nextFields as never) as unknown as typeof nextFields;
   }
 
   const added: string[] = [];
@@ -77,7 +66,7 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
       const parsed = validateFieldDef(raw);
       const group = (parsed as FieldDef & { group?: string }).group
         || parentGroupOf(nextFields, String(raw?.group ?? ''))
-        || nextFields.find(isGroupDef)?.key as string
+        || nextFields.filter(isContainerDef)[0]?.key as string
         || 'root';
       const { group: _drop, ...def } = parsed as FieldDef & { group?: string };
       const found = nextFields.find((x) => x.key === (def as FieldDef).key);
@@ -96,7 +85,7 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
       const key = nextFields[idx].key;
       removed.push(key);
       nextFields.splice(idx, 1);
-      nextFields = detachMember(nextFields, key);
+      // 删字段不动容器（成员关系是孩子的 parent，行没了引用自然消失）。
     }
   }
   // —— 填写策略：--fill 字段=normal|optional|avoid ——
@@ -158,9 +147,9 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
       ops.push(`字段 ${def.key}：${describeFieldPatch(cur, def)}`);
       // 换组：先把字段从所有组摘下，再挂到目标组（目标组不存在 → 明确报错，不静默丢字段）
       if (raw.group !== undefined) {
-        const gkey = String(raw.group);
-        if (!groupFieldOf(nextFields, gkey)) {
-          const avail = nextFields.filter(isGroupDef).map((g) => g.key).join(', ') || '（无）';
+        const gkey = raw.group === null || raw.group === '' ? null : String(raw.group);
+        if (gkey && !groupFieldOf(nextFields, gkey)) {
+          const avail = nextFields.filter(isContainerDef).map((g) => g.key).join(', ') || '（无）';
           throw notFound(`分组不存在: ${gkey}（现有: ${avail}）`);
         }
         nextFields = moveMemberTo(nextFields, cur.key, gkey);
@@ -206,7 +195,7 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
   if (addGroup !== undefined) {
     const list = Array.isArray(addGroup) ? addGroup : [addGroup];
     for (const raw of list) {
-      const g = validateGroupDef(raw, nextFields.filter(isGroupDef).length);
+      const g = validateGroupDef(raw, nextFields.filter(isContainerDef).length);
       if (groupFieldOf(nextFields, g.key)) throw conflict(`分组已存在: ${g.key}（改名用 --rename-group，不要重建）`);
       nextFields = addGroupField(nextFields, { key: g.key, label: g.label });
       ops.push(`新增分组 ${g.key}（${g.label}）`);
@@ -220,7 +209,7 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
       const id = String(raw.id ?? raw.key ?? '').trim();
       if (!id) throw badInput('--rename-group 需要 id');
       if (!groupFieldOf(nextFields, id)) {
-        throw notFound(`分组不存在: ${id}（现有: ${nextFields.filter(isGroupDef).map((g) => g.key).join(', ') || '（无）'}）`);
+        throw notFound(`分组不存在: ${id}（现有: ${nextFields.filter(isContainerDef).map((g) => g.key).join(', ') || '（无）'}）`);
       }
       const label = String(raw.title ?? raw.label ?? '').trim();
       if (!label) throw badInput(`分组 ${id} 的新名字不能为空`);
@@ -229,7 +218,6 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
         nid = assertSafeId(String(raw.newId).trim(), '分组 id');
         if (groupFieldOf(nextFields, nid)) throw conflict(`分组已存在: ${nid}`);
         // 组字段的 key 也变了：引用它的父组、版式面板键要一起走（renameGroupField 管引用）
-        changes.layout = renameLayoutPanels(changes.layout ?? target.layout, id, nid);
       }
       nextFields = renameGroupField(nextFields, id, { newKey: nid, label });
       ops.push(nid === id ? `分组 ${id} 改名为「${label}」` : `分组 ${id} → ${nid}（${label}，成员与版式一并跟随）`);
@@ -244,14 +232,20 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
       const dir = String(raw.dir ?? '').trim();
       if (!id) throw badInput('--move-group 需要 id');
       if (dir !== 'up' && dir !== 'down') throw badInput(`--move-group 的 dir 只能是 up / down，收到 ${JSON.stringify(raw.dir)}`);
-      const roots = nextFields.filter(isGroupDef); // 顶层组：字典里组字段的顺序就是面板顺序
-      const i = roots.findIndex((g) => g.key === id);
+      const roots = nextFields
+        .filter((f) => isContainerDef(f) && ((f as { parent?: string | null }).parent ?? null) === null)
+        .sort((a, b) => Number((a as { sort?: number }).sort ?? 0) - Number((b as { sort?: number }).sort ?? 0));
+      const i = roots.findIndex((g) => String(g.key) === id);
       if (i < 0) throw notFound(`分组不存在: ${id}`);
       const j = dir === 'up' ? i - 1 : i + 1;
       if (j < 0 || j >= roots.length) throw badInput(`分组 ${id} 已经是${dir === 'up' ? '第一' : '最后一'}个`);
-      const ai = nextFields.findIndex((g) => g.key === roots[i].key);
-      const aj = nextFields.findIndex((g) => g.key === roots[j].key);
-      [nextFields[ai], nextFields[aj]] = [nextFields[aj], nextFields[ai]];
+      // 顺序就是 sort：交换两个容器的 sort（数组顺序不作数）。
+      const a = roots[i] as { sort?: number };
+      const b = roots[j] as { sort?: number };
+      const sa = Number(a.sort ?? i);
+      a.sort = Number(b.sort ?? j);
+      b.sort = sa;
+      nextFields = normalizeDefTree(nextFields as never) as unknown as FieldDef[];
       ops.push(`分组 ${id} ${dir === 'up' ? '上移' : '下移'}（${roots.map((g) => g.key).join(' → ')}）`);
     }
   }
@@ -275,25 +269,15 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
   // 收口：结构不变量在这一处修（组声明只留存在的成员、重复归属只留首个；
   // 没有组接管的字段保持无组——组是可选的 UI 容器，不是字段的必要归属）。
   // 写路径与读路径（normalizeTemplate）调的是同一个函数。
-  nextFields = normalizeStructure(nextFields as Array<FieldDef & { keys?: unknown }>) as FieldDef[];
+  nextFields = normalizeDefTree(nextFields as never) as unknown as FieldDef[];
   if (patch.fields !== undefined || patch.groups !== undefined || addField !== undefined
     || patch['remove-field'] !== undefined || setField !== undefined || patch['move-field'] !== undefined
     || addGroup !== undefined || renameGroup !== undefined || moveGroup !== undefined || removeGroup !== undefined) {
     changes.fields = nextFields;
   }
 
-  // 版式对齐：结构动过（增删字段 / 分组）或显式给了版式时，把版式按**最终结构**收拾一遍——
-  // 删掉的字段不再留空块，新字段接到组尾，删掉的分组整块移除。幂等：没动结构也没给版式时不落键，
-  // 免得「改个标题」也顺手写一份版式进 store。
-  const layoutGiven = changes.layout !== undefined;
-  const layoutBase = layoutGiven ? changes.layout : target.layout;
-  if (layoutGiven || (layoutBase && changes.fields)) {
-    const next = reconcileLayout(layoutBase, groupsForLayout({ fields: changes.fields || target.fields }));
-    if (layoutGiven || !sameLayout(next, layoutBase)) changes.layout = next;
-  }
-
   if (!Object.keys(changes).length) {
-    throw badInput('没有要修改的内容（可改 title / description / order / tags / fields / groups / add-field / set-field / move-field / remove-field / add-group / rename-group / move-group / remove-group / fill / layout / clear-layout）');
+    throw badInput('没有要修改的内容（可改 title / description / order / tags / fields / groups / add-field / set-field / move-field / remove-field / add-group / rename-group / move-group / remove-group / fill）');
   }
 
   if (dryRun) return { status: 'skipped', dryRun: true, wouldChange: changes, added, removed, fillChanged, ops };
@@ -312,13 +296,4 @@ export async function updateTemplate(ref: unknown, patch: Record<string, any> = 
   };
 }
 
-/** 版式里的面板键/分组键改名（组 key 改了，已存版式必须跟着改，否则那一面板的布局丢掉）。 */
-function renameLayoutPanels(layout: unknown, from: string, to: string): unknown {
-  const l = sanitizeLayout(layout);
-  if (!l) return layout;
-  const panels = l.panels.map((p) => (p === from ? to : p));
-  const groups: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(l.groups)) groups[k === from ? to : k] = v;
-  return { ...l, panels, groups };
-}
 

@@ -58,10 +58,10 @@
 | 条目 | `Entry` | **值 + 身份**：id / 标题 / 一句话说明 desc / 标签 / 父子 / 值 | `store.entries` |
 | 结构行 | `entry_fields` | 写时复制的载体：每个条目持自己的字段行；模板只是模板 | SQLite 表 |
 | 值行 | `field_data` | 每个字段的值（JSON 文本；敏感值是密文） | SQLite 表 |
-| 分组 | `type: 'group'` 的字段 | **组就是字段，只是一个提供特殊 UI 的容器字段**（成员清单 `keys`）；**字段可以在组里，也可以不在任何组里** | 字段台账里 |
-| 版式 | `layout` | 显示关系：面板顺序、每块坐标/宽高、折叠态 | 条目的 `ext` 列（`entries.ext`） |
-| 平铺区 | `FLAT_SECTION_ID` = `__flat__` | **不属于任何组的字段**那部分正文——**正常布局**，不是一种特殊状态 | 版式与顺序里的一个归档桶（不是组） |
-| 系统字段 | `ext` | 每条条目自己的版式与字段顺序，落库；面板不渲染、不进完整度 | 每个条目模板自带 |
+| 结构树 | `entry_fields` 的 `kind / parent / sort` | **条目正文就是一棵有序树**：`kind='container'` 的行有 `props`（layout/title/collapsed/ratios）没有值；其余行是字段，归属看自己的 `parent`、顺序看 `sort`（schema v12） |
+| 版式 | （已退役） | 显示关系收敛进结构树：`stack` 纵向、`row` 并列（`ratios` 可拖）；已删除的版式 JSON 不再参与读渲染 |
+| 平铺区 | （已退役） | 根（`parent IS NULL`）的子节点就是正文，没有「平铺区」这层概念 |
+| 模板种子 | `type: 'group'` + `keys` | **仅模板字典仍在旧形状**（等一次 v13 迁移）；条目创建时折成结构树 |
 | 资料袋 | `source` | 「先乱入、后整理」的暂存区，内容原样保留；**它不占组**（袋子自己就是一块 UI） | 每个条目模板自带 |
 | 资源定位符 | `locator` | `nx-sk://entry|field|file|template/…`：跨条目的稳定引用 | `src/shared/locator.ts` |
 
@@ -237,13 +237,14 @@ shared（零依赖） ← core ← modules ← runtime
 
 ## 7. 内置字段与「不是字段的东西」
 
-**版式与顺序不是字段**（schema v11）：它们住在条目自己的 `entries.ext` 列里——
+**结构与顺序不是字段**（schema v12）：它们就是条目自己的 `entry_fields` 行——
+`parent` 说归属、`sort` 说顺序、`props` 说容器怎么排。旧的「版式与顺序住 `entries.ext`」已退役：
 它是**条目自身属性**，与 `entries.description`（desc）同一条纪律：
 不进 `values`、不参与完整度、不在字段下拉框里、不属于任何分组。
 
 | 东西 | 是什么 | 住在哪 | 谁维护 |
 | --- | --- | --- | --- |
-| 版式 + 顺序 | 这一条自己的块坐标、面板顺序、字段顺序 | `entries.ext` 列 | 面板拖块 / `entry update --layout` |
+| 结构树 | 这一条自己的块归属与顺序（含容器与并列比例） | `entry_fields.kind/parent/sort` | 面板拖拽 / `entry block-move` |
 | 「原始资料」袋 | 每个非空白条目模板自带的**内置字段**（不占组） | 字段台账 + 每条条目一行 | `ensureSourceBuiltin`（`core/fields/source/builtin.ts`） |
 | 条目 desc | 一句话说明（不是字段） | `entries.description` 列 | `entry update --desc` |
 
@@ -258,7 +259,7 @@ shared（零依赖） ← core ← modules ← runtime
 3. **不参与填写**：内置字段不进完整度（既不欠「未填」，也不算「主动不填」）、
    不占组（袋子自己就是一块 UI）。
 
-版式与顺序住在 ext 列里，所以同一个栏目下的两条可以各摆各的——**改一条不动全部**。
+结构树是**每条条目自己的**，所以同一个模板下的两条可以各摆各的——**改一条不动全部**。
 
 ---
 

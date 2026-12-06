@@ -18,20 +18,10 @@ async function freshHome(prefix) {
 }
 
 const { loadStore } = await import('../../src/core/store.ts');
-const { sanitizeLayout } = await import('../../src/shared/blockLayout.ts');
 
 // 假密文 blob（形状与 core/crypto 的 CipherBlob 一致；导入层不碰内容，只保证逐字节搬运）
 const CIPHER_1 = { v: 1, alg: 'aes-256-gcm', kid: 'aabbccddeeff', iv: '0123456789abcdef', tag: 'fedcba9876543210', ct: 'ZmFrZS1jdA==' };
 const CIPHER_2 = { v: 1, alg: 'aes-256-gcm', kid: 'aabbccddeeff', iv: '1122334455667788', tag: '99aabbccddeeff00', ct: 'bw1jZW4tY3Q=' };
-
-const LAYOUT = {
-  mode: 'grid',
-  panels: ['g1', 'g2'],
-  groups: {
-    g1: { collapsed: false, layouts: { lg: [{ i: 'name', x: 0, y: 0, w: 6, h: 2 }, { i: 'pass', x: 6, y: 0, w: 6, h: 2 }] } },
-    g2: { collapsed: true, layouts: { lg: [{ i: 'note', x: 0, y: 0, w: 12, h: 3 }] } },
-  },
-};
 
 function fixture() {
   return {
@@ -49,7 +39,6 @@ function fixture() {
           { key: 'note', label: '图文', type: 'md', group: 'g2' },
           { key: 'docs', label: '文件', type: 'file', group: 'g2' },
         ],
-        layout: LAYOUT,
         createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
       },
       {
@@ -57,7 +46,6 @@ function fixture() {
         titleField: null, titleLabel: '名称',
         groups: [{ id: 'key', title: '密钥信息' }],
         fields: [{ key: 'value', label: '值', type: 'secret', group: 'key', sensitive: true }],
-        layout: null,
         createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
       },
     ],
@@ -74,7 +62,7 @@ function fixture() {
   };
 }
 
-test('导入防丢：条目模板/分组/字段/条目/版式/设置逐项在库里一个不少', async () => {
+test('导入防丢：条目模板/分组/字段/条目/设置逐项在库里一个不少', async () => {
   const dir = await freshHome('nx-sk-fid-');
   const json = fixture();
   await fsp.writeFile(process.env.NX_SK_STORE, JSON.stringify(json), 'utf8');
@@ -88,20 +76,18 @@ test('导入防丢：条目模板/分组/字段/条目/版式/设置逐项在库
   for (const s of json.templates) assert.ok(one('SELECT 1 FROM templates WHERE id=?', s.id), `模板 ${s.id} 丢失`);
   for (const e of json.entries) assert.ok(one('SELECT 1 FROM entries WHERE id=?', e.id), `条目 ${e.id} 丢失`);
   for (const s of json.templates) {
-    // 0.42：分组落成 type='group' 的字段行（名字可能因 key 撞车而加后缀，所以按「有同名组」判）
+    // v13：分组落成 kind='container' 的行（名字可能因 key 撞车而加后缀，所以按「有同名容器」判）
     for (const g of s.groups) {
       assert.ok(
-        one("SELECT 1 FROM template_fields WHERE template_id=? AND type='group' AND (key=? OR key LIKE ?)", s.id, g.id, `${g.id}%`),
+        one("SELECT 1 FROM template_fields WHERE template_id=? AND kind='container' AND (key=? OR key LIKE ?)", s.id, g.id, `${g.id}%`),
         `分组 ${s.id}/${g.id} 丢失`,
       );
     }
     for (const f of s.fields) assert.ok(one('SELECT 1 FROM template_fields WHERE template_id=? AND key=?', s.id, f.key), `字段 ${s.id}/${f.key} 丢失`);
   }
 
-  // ② 版式整份保真：入库的是 sanitizeLayout 收口后的形状（与 JSON 时代同一条规则），
-  //    对照基准必须是 sanitize 后的版式——补默认高度、加 v 号，一个字段都不许漂。
-  const wantLayout = sanitizeLayout(LAYOUT);
-  assert.deepEqual(JSON.parse(one("SELECT layout FROM templates WHERE id='demo'").layout), wantLayout, 'layout 必须原样（sanitize 后）');
+  // ② 版式已退役（v12 结构树接手）：templates.layout 列恒为 null，导入不再保真这一项。
+  assert.equal(one("SELECT layout FROM templates WHERE id='demo'").layout, 'null', 'layout 列退役后恒为 null');
 
   // ③ 密文 blob 逐字节保真（导入层只搬运，不重新加密）
   //    v3：values 列退役——值逐键在 field_data（JOIN entry_fields 定位键）
@@ -139,7 +125,6 @@ test('导入防丢：条目模板/分组/字段/条目/版式/设置逐项在库
   const demo = store.templates.find((s) => s.id === 'demo');
   assert.equal(demo.title, '样例');
   assert.equal(demo.titleField, 'name');
-  assert.deepEqual(demo.layout, wantLayout);
   assert.deepEqual(store.entries.find((e) => e.id === 'e1').values.pass, CIPHER_1);
   db.close();
 });

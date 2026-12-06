@@ -3,13 +3,9 @@ import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 
 import { api } from '../../api/client.ts';
 import { checkZipFile, isNeedPassphraseError, postZip } from '../../api/zip.ts';
 import { useStore, REFRESH_EVENT } from '../../store.tsx';
-import type { BoardGroup } from '../../components/blockBoard/index.tsx';
-import { reconcileLayout, sameLayout } from '../../../../shared/blockLayout.ts';
-import type { BlockLayout } from '../../../../shared/blockLayout.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
-import { orderFieldsByGroup } from '../../../../shared/entryExt.ts';
-import { FLAT_SECTION_ID } from '../../../../shared/fields/structure.ts';
 import { copyText, entryRefText } from '../../util/entryRef.ts';
+import type { BlockMove, BlockView } from '../../components/blockBoard/index.tsx';
 import type { ViewProps } from '../../route/registry.ts';
 import EntryListColumn from './EntryListColumn.tsx';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
@@ -189,84 +185,85 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     [current],
   );
 
-  const groups = useMemo<BoardGroup[]>(() => {
-    if (!data) return [];
-    // v3：块渲染跟随**条目自身的字段行**（含条目内添加的扩展字段）；
-    // 没有行数据（旧数据/兜底）才回退条目模板字典。
-    const rawDefs = current?.entryFields?.length ? current.entryFields : data.fields;
-    // 分组清单一律以**条目**下发的为准（条目级移组结果）；
-    // 条目还没读到时才回退模板 dump 的分组。
-    const entryGroups = (current?.groups || []) as Array<{ id: string; title: string }>;
-    const groupsView = entryGroups.length ? entryGroups : data.groups;
-    // **组是可选的 UI 容器**：字段的归属要么是某个声明的组，要么「没有」——
-    // 没有的那部分就是**平铺区**（正文里直接铺开，不是一个叫「未分组」的伪面板）。
-    const byGroup = new Map<string, FieldDef[]>();
-    const flat: FieldDef[] = [];
-    for (const f of rawDefs) {
-      const gid = (f as { group?: string }).group;
-      if (!gid) { flat.push(f); continue; }
-      byGroup.set(gid, [...(byGroup.get(gid) || []), f]);
-    }
-    // 条目 ext 里的**组内顺序**（group 字段 key  字段顺序）：块布局按坐标排，
-    // 表单视图没有坐标——两处都从这里取同一份顺序，拖过块之后切视图顺序不变。
-    const extGroupsOrder = (current?.ext as { order?: { groups?: Record<string, string[]> } } | null)?.order?.groups;
-    const sections = groupsView
-      .map((g) => {
-        const own = byGroup.get(g.id) || [];
-        return { ...g, fields: orderFieldsByGroup(own, extGroupsOrder?.[g.id]) };
-      })
-      .filter((g) => g.fields.length);
-    // 平铺区放在最后（它是「没有组」的那部分，不是组，不参与换序）。
-    if (flat.length) {
-      sections.push({
-        id: FLAT_SECTION_ID,
-        title: '',
-        fields: orderFieldsByGroup(flat, extGroupsOrder?.[FLAT_SECTION_ID]),
-      });
-    }
-    return sections;
-  }, [data, current]);
+  // 正文板的**结构树**：服务端下发（v12 起归属与顺序只有这一份）。
+  // 面板不再自己拼容器树、也不再维护版式坐标——拖一次 = 调一次服务端 move。
+  const structure = useMemo<BlockView[]>(() => {
+    const fromServer = current?.structure as unknown as BlockView[] | undefined;
+    if (fromServer?.length) return fromServer;
+    // 兜底：服务端是旧进程（长跑的 serve 没重启，还在用旧代码）时不会下发 structure。
+    // 这时至少把条目自己的字段扁平铺出来——宁可没有容器，也不要让整条正文空白。
+    const defs = (current?.entryFields?.length ? current.entryFields : (data?.fields || [])) as unknown as unknown as Array<Record<string, unknown>>;
+    return defs
+      .filter((f) => String(f.type) !== 'group' && String(f.type) !== 'container')
+      .map((f, i) => ({
+        key: String(f.key),
+        kind: 'field' as const,
+        type: String(f.type || 'text'),
+        label: String(f.label ?? f.key),
+        hint: String(f.hint ?? ''),
+        parent: null,
+        sort: i,
+        depth: 0,
+      }));
+  }, [current, data]);
+  // 控件要的字段定义（含条目内自建的扩展字段）；没有行数据才回退模板字典。
+  const fieldDefs = useMemo<FieldDef[]>(
+    () => ((current?.entryFields?.length ? current.entryFields : (data?.fields || [])) as unknown as FieldDef[]),
+    [current, data],
+  );
+  /** 「添加字段」弹窗里的归属选项：树里的容器（含嵌套容器）。 */
+  const groupOptions = useMemo(() => structure
+    .filter((n) => n.kind === 'container')
+    .map((n) => ({ id: n.key, title: n.props?.title || n.label || n.key })), [structure]);
 
-  // —— 正文版式（块布局）——
-  // 版式是**这一条**的显示关系，住在条目自己的 ext 字段里（不是条目模板上）：
-  // 同一个模板下的每一条内容不同、想摆的样子也不同，改一条不该动全部。
-  // 条目模板的版式退回「默认编排」的角色——没有自己的版式时就用它。
-  // 两条保存链：拖块只写版式（防抖自动存），填字段仍然走「N 处改动  保存」。
-  const [board, setBoard] = useState<BlockLayout | null>(null);
-  const boardTouched = useRef(false);
-  const boardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // 本条目的版式（ext 字段里那份）；没有就回条目模板的默认编排。
-  const entryLayout = useMemo<BlockLayout | null>(() => {
-    const doc = (current?.ext || null) as { layout?: BlockLayout | null } | null;
-    return (doc?.layout || null) as BlockLayout | null;
-  }, [current]);
-  const layoutSource = entryLayout || data?.layout || null;
-  // 换条目 = 换版式：上一条的编排不能留在这一条上。
-  useEffect(() => { boardTouched.current = false; setBoard(null); }, [templateId, draft?.id]);
-  // 服务端读回来的版式已经按当前字段对齐过；只有当用户还没动过版式时才跟着刷新
-  // （否则「保存字段」触发的重读会把刚拖好的版式弹回去）
-  useEffect(() => { if (!boardTouched.current && layoutSource) setBoard(layoutSource); }, [layoutSource]);
-  useEffect(() => () => { if (boardTimer.current) clearTimeout(boardTimer.current); }, []);
-  const boardView = useMemo(() => reconcileLayout(board || layoutSource, groups), [board, layoutSource, groups]);
-  const applyBoard = (next: BlockLayout) => {
-    if (sameLayout(next, boardView)) return;
-    boardTouched.current = true;
-    setBoard(next);
-    if (boardTimer.current) clearTimeout(boardTimer.current);
-    boardTimer.current = setTimeout(guard(async () => {
-      boardTimer.current = null;
-      const id = current?.id || draft?.id;
-      if (!id) return;
-      // 写进**这一条**自己的 ext 字段（entry update --layout 的同一条入口）。
-      await api(`/api/entries/${encodeURIComponent(id)}`, { method: 'PATCH', body: { layout: next } });
-      toast('版式已保存（只影响这一条）');
-    }), 700);
-  };
+  // —— 结构树操作：全部走服务端同一入口，写完重读这一条（树以服务端为准）——
+  const entryIdOf = () => current?.id || draft?.id || '';
+  const moveBlock = guard(async (key: string, target: BlockMove) => {
+    const id = entryIdOf();
+    if (!id) return;
+    await api(`/api/entries/${encodeURIComponent(id)}/blocks/move`, {
+      method: 'POST',
+      body: { key, to: target.to ?? 'root', before: target.before ?? '', side: target.side },
+    });
+    await load(id);
+  });
+  const setBlock = guard(async (key: string, patch: { collapsed?: boolean; title?: string; ratios?: number[] }) => {
+    const id = entryIdOf();
+    if (!id) return;
+    await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, { method: 'PATCH', body: patch });
+    await load(id);
+  });
+  const removeBlock = guard(async (key: string) => {
+    const id = entryIdOf();
+    if (!id) return;
+    await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, { method: 'DELETE' });
+    await load(id);
+  });
+  /** 预设结构：四象限（row + 两个 stack + 四块空文本）/ 纵向小节。 */
+  const addPreset = guard(async (kind: 'quad' | 'stack') => {
+    const id = entryIdOf();
+    if (!id) return;
+    const post = (body: Record<string, unknown>) => api(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
+    const tag = Date.now().toString(36).slice(-5);
+    if (kind === 'stack') {
+      await post({ key: `sec_${tag}`, kind: 'container', layout: 'stack', title: '小节', label: '小节' });
+    } else {
+      const row = `quad_${tag}`;
+      const q1 = `qa_${tag}`;
+      const q2 = `qb_${tag}`;
+      await post({ key: row, kind: 'container', layout: 'row', title: '', label: '' });
+      await post({ key: q1, kind: 'container', parent: row, title: '象限一', label: '象限一' });
+      await post({ key: q2, kind: 'container', parent: row, title: '象限二', label: '象限二' });
+      for (const [parent, n] of [[q1, 1], [q1, 2], [q2, 3], [q2, 4]] as Array<[string, number]>) {
+        await post({ key: `t${n}_${tag}`, type: 'text', label: `文本 ${n}`, parent });
+      }
+    }
+    await load(id);
+    toast(kind === 'quad' ? '已插入四象限' : '已插入纵向小节');
+  });
 
   const patchField = (key: string, value: unknown) => setDraft((d) => (d ? { ...d, values: { ...d.values, [key]: value } } : d));
 
-  // #69：把字段拖进另一组（含「未归组」） 改这一条的组字段 keys（服务端写时复制），
-  // 然后重读这条：分组、版式、顺序都是服务端重算后的那一份。
   // #70：默认条目（工作区条目）——设为 / 取消默认；置顶条在内容区头部（App 的 PinBar）。
   const defaultEntryId = String((boot?.settings as { defaultEntry?: unknown } | undefined)?.defaultEntry ?? '').trim();
   const toggleDefaultEntry = guard(async () => {
@@ -276,21 +273,6 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
     await api('/api/settings', { method: 'PATCH', body: { set: { defaultEntry: next } } });
     toast(next ? '已设为默认条目（在顶部置顶）' : '已取消默认条目（置顶已解除）');
     await reload();
-  });
-
-  const moveField = guard(async (key: string, toGroup: string) => {
-    const id = current?.id || draft?.id;
-    if (!id) return;
-    const to = toGroup === FLAT_SECTION_ID ? '' : toGroup;
-    await api(`/api/entries/${encodeURIComponent(id)}/field-move`, {
-      method: 'POST',
-      body: { key, to },
-    });
-    await load(id);
-    // 服务端已重算 ext（版式 + 顺序）：丢掉本地版式草稿，让新结果生效
-    boardTouched.current = false;
-    setBoard(null);
-    toast(to ? `已把「${key}」移进分组「${to}」` : `已把「${key}」移出分组（未归组）`);
   });
 
   // 脏值判定的字段集合 = **本条目的结构行**（含条目内自建的扩展字段），
@@ -462,10 +444,16 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
           key,
           label: af.label.trim() || undefined,
           type: af.type || 'text',
-          group: af.group || undefined,
           value: af.value === '' ? undefined : af.value,
         },
       });
+      // 归属：新行默认落在根；选了容器就用结构树 move 搬进去（与拖拽同一条入口）。
+      if (af.group) {
+        await api(`/api/entries/${encodeURIComponent(draft.id)}/blocks/move`, {
+          method: 'POST',
+          body: { key, to: af.group },
+        });
+      }
       toast(`已添加扩展字段 ${af.label.trim() || key}`);
       setAf(null);
       await load(draft.id);
@@ -696,8 +684,8 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
           dirtyCount={dirty.count}
           skippedExcluded={skippedExcluded}
           templateId={templateId}
-          groups={groups}
-          boardView={boardView}
+          structure={structure}
+          fieldDefs={fieldDefs}
           fieldActions={fieldActions}
           onSave={save}
           onCopyRef={copyEntryRef}
@@ -705,11 +693,16 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
           onDraftTitle={(title) => setDraft((d) => (d ? { ...d, title } : d))}
           onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
           onEditTags={() => setTagEdit({ scope: 'entry', tags: current?.tags || [] })}
-          onAddField={() => setAf({ key: '', label: '', type: 'text', group: groups[0]?.id || '', value: '' })}
+          onAddField={() => setAf({ key: '', label: '', type: 'text', group: groupOptions[0]?.id || '', value: '' })}
           onRestoreField={restoreField}
-          onBoard={applyBoard}
           onPatchField={patchField}
-          onMoveField={moveField}
+          onMoveBlock={moveBlock}
+          onSetBlock={setBlock}
+          onRemoveBlock={removeBlock}
+          onAddPreset={addPreset}
+          boardNotice={current && !(current.structure && current.structure.length)
+            ? '服务端没有下发结构树：面板连的是旧进程（重启 nx-sk serve 后会恢复容器与编排）'
+            : undefined}
           isDefaultEntry={!!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id)}
           onToggleDefault={toggleDefaultEntry}
           onCommitField={commitField}
@@ -760,7 +753,7 @@ export default function TemplateView({ templateId: rawId, listHidden = false, si
         af={af}
         afBusy={afBusy}
         templateTitle={data.template.title}
-        groups={groups}
+        groups={groupOptions}
         fieldTypes={boot?.fieldTypes}
         fieldTypeLabels={boot?.fieldTypeLabels}
         onChange={setAf}

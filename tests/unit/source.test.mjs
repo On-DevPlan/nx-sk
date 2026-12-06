@@ -210,8 +210,8 @@ test('存量条目模板缺 source 时 normalize 读一次即自愈', async () =
 
   const store = await templates.listTemplates();
   const sec = store.templates.find((s) => s.id === 'oldsec');
-  // v11：ext 不再是字段（版式/排序住在 entries.ext 列）；袋子也不占组。
-  assert.equal(sec.fields, 3, '归一后自带 source 字段（main 组 + a + source）');
+  // v13：容器不是字段——模板「字段数」只算叶子（main 容器 + a + source 三行，其中 2 个字段）。
+  assert.equal(sec.fields, 2, '归一后自带 source 字段（容器 main + 字段 a + 字段 source）');
   assert.equal(sec.groups, 1, '只剩用户声明的组（袋子不占组）');
 });
 

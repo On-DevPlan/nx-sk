@@ -43,12 +43,18 @@ interface TemplateRow {
 }
 
 /**
- * 字段的**读侧形状**：服务端在字典原样之外补了两个派生键——
- *   · `group`：它属于哪个组（组字段的 keys 决定，见 shared/fields/structure.ts）；
- *   · `keys`：组字段自己的成员清单。
- * 面板据此渲染分组与拖拽落点，不需要自己再推一遍结构。
+ * 字段字典一项的**读侧形状**（v13）：就是结构树的一行——
+ *   · `kind`：'container' = 容器行（props 带 layout/title，没有值）；
+ *   · `parent`：归属容器 key（null = 正文根）；
+ *   · `sort`：兄弟间的顺序。
+ * fieldList 已按树的先序（DFS）排好：容器行在前，成员紧跟。归属与顺序只有这一份。
  */
-export type FieldRow = FieldDef & { group?: string; keys?: string[] };
+export type FieldRow = FieldDef & {
+  kind?: string;
+  parent?: string | null;
+  sort?: number;
+  props?: { layout?: string; title?: string; collapsed?: boolean };
+};
 
 /** `/api/templates/:id` 的条目模板全量（属性编辑器的数据源）。 */
 export interface TemplateFull {

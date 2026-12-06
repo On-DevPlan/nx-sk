@@ -218,6 +218,55 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .blk-cell.dragging { opacity: .45; }
 .blk-cell.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .blk-cell.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+/* #74/#75：壳（blockShell）自己就是落点，反馈画在块上，不依赖外面的网格单元 */
+.blk.dragging, .blk-cell.dragging { opacity: .45; }
+.blk.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.blk.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+/* 把手可聚焦（Alt+方向键挪位）：聚焦时给出与 hover 一致的提示 */
+.blk-head:focus-visible, .panel-head:focus-visible, .group-title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* 拖动中：所有能接的容器浮出一圈弱线（正文板自己声明「现在可以往哪儿放」） */
+.board.is-dragging .panel { box-shadow: inset 0 0 0 1px var(--line); }
+/* 嵌套组 = 网格里的一块「带标题的容器」，不是一行标题 */
+.panel.nested {
+  margin: 0;
+  padding: 2px 0 4px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: var(--radius-box);
+}
+.group-cell { height: 100%; }
+.panel-empty {
+  margin: 2px 6px 6px;
+  padding: 10px 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  text-align: center;
+}
+.flow-group.dragging { opacity: .5; }
+.group-title { cursor: grab; user-select: none; }
+.group-title:active { cursor: grabbing; }
+/* 拖影：一枚紧凑的 chip（而不是整块面板的浏览器默认虚影） */
+.dnd-chip {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 320px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
+.dnd-chip-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dnd-chip-sub { font-size: 10px; opacity: .7; font-family: ui-monospace, Consolas, monospace; }
 .blk {
   display: flex;
   flex-direction: column;
@@ -1768,4 +1817,56 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .entry-list-col { flex: 1 1 auto !important; width: 100%; }
   .entry-list-col .card { max-height: 38vh; overflow: auto; }
   .cols > .col:not(.entry-list-col) { flex: 1 1 auto; width: 100%; min-height: 0; }
+}
+
+/* ── 结构树正文（v12，任务 #76）────────────────────────────────────────
+   一个块壳承担三种形态：字段块（.blk）、纵向容器（.panel-stack）、
+   并列容器（.panel-row + .panel-cols）。窄屏把并列退化成纵向（响应式交给 CSS，
+   不存断点坐标）。比例拽线用指针事件，触屏也能拖。 */
+.board-tree { display: flex; flex-direction: column; gap: 8px; }
+.board-tree > .panel, .board-tree > .blk { margin-bottom: 0; }
+.panel-stack { border-radius: 6px; }
+.panel-row { border-radius: 6px; }
+.panel-row > .panel-head { opacity: .9; }
+.panel-cols { padding: 0 6px 4px; min-height: 28px; }
+.panel-cols-inner { display: flex; width: 100%; align-items: stretch; }
+.panel-col { position: relative; min-width: 0; display: flex; flex-direction: column; }
+.panel-col > .panel, .panel-col > .blk { margin-bottom: 0; height: 100%; }
+/* 分割线：平时不可见，hover 浮现 6px 热区（命中区比线宽大，才好抓） */
+.ratio-handle {
+  flex: 0 0 6px;
+  margin: 0 -3px;
+  cursor: col-resize;
+  position: relative;
+  z-index: 2;
+  touch-action: none;
+}
+.ratio-handle::after {
+  content: '';
+  position: absolute;
+  inset: 0 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background .12s;
+}
+.ratio-handle:hover::after { background: var(--accent); opacity: .55; }
+.panel-title-edit {
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--bg, transparent);
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  padding: 0 4px;
+  min-width: 60px;
+  max-width: 220px;
+}
+/* 四方向落点反馈：左右缘是竖线（并排），上下缘是横线（插位） */
+.blk.drop-left, .panel.drop-left { box-shadow: inset 2px 0 0 var(--accent); }
+.blk.drop-right, .panel.drop-right { box-shadow: inset -2px 0 0 var(--accent); }
+/* 窄屏：并列退化成纵向；分割线没有意义 */
+@media (max-width: 720px) {
+  .panel-cols-inner { flex-direction: column; }
+  .panel-col { flex-grow: 0 !important; }
+  .ratio-handle { display: none; }
 }

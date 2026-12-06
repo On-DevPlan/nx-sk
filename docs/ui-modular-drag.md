@@ -1,126 +1,113 @@
-# UI 模块化与拖拽架构（设计）
+> **已被取代（2026-12-04，schema v12 / 任务 #76–#78）**：条目底层换成**结构树**，正文板不再有网格与版式 JSON。本文保留作历史设计记录：其中「载荷协议 / 落点栈 / 壳与引擎分离」三条被沿用，「group 字段 + 版式 + 网格」已被 `docs/block-tree.md` 取代。
 
-> 这份文档先于实现写。目标两条：
-> ① **模块化的 UI**——每个字段类型、每个分组都是**可替换的组件**，不是一段条件分支；
-> ② **更灵活的拖拽**——分组（面板）本身是**可拖、可排序、可接收**的组件，
->    字段与字段、字段与分组、分组与分组之间的关系由**同一套拖拽协议**表达。
+# UI 模块化与拖拽架构（设计 v2）
+
+> v1（2026-12-03 上午）设计了「载荷协议 + 注册表」，落地了 `dnd/` 与面板可拖。
+> v2 是任务 #74 / #75 的设计：把**壳**（shell）与**拖拽引擎**都做成与字段类型无关的一层，
+> 让「组」真正成为一个**可拖、可排序、可嵌套、可接收**的组件，并把「拖入 / 拖出」的位置说清楚。
 >
-> 参考（已入库并写了主篇）：
-> · **blocknote**（`github.com/typecellos/blocknote`）：**块 = 数据契约（BlockConfig）+ 渲染实现（BlockSpec）**
->   ——「同一份契约、不同实现」的模块化样板。
-> · **dnd-kit**（`github.com/clauderic/dnd-kit`）：**统一拖拽引擎 = 实体注册表 + 传感器 + 碰撞打分**，
->   Sortable 用 `index`/`group` 表达顺序——拖拽不再由每个组件各写各的。
+> 前提（用户口径）：**复杂字段的操作逻辑都委托给 peek 子页面**（grill / shortcut / source / md / table…），
+> 主面板主要负责**呈现与编排**。所以正文板可以大胆做成「块板」：壳只提供槽位，
+> 不需要为任何字段类型写特例。
 
 ---
 
-## 一、现状与缺口
+## 一、参考仓库读到了什么（先读再设计）
 
-| 能力 | 现状 | 缺口 |
+| 参考仓库 | 读的文件 | 拿到的设计 |
 | --- | --- | --- |
-| 字段块渲染 | `FieldControl` + `FIELD_CONTROLS` 注册表 | ✅ 已模块化（blocknote 式契约 + 实现） |
-| 字段组内换序 | `useListDrag`（各面板一份） | ❌ 每处自己写 dragstart/dragover/drop |
-| 字段跨组拖拽 | `boardDrag`（板级 ref + 手写事件） | ❌ 载荷只有「谁、从哪组」，**没有字段类型**，落点无法按类型过滤 |
-| 分组（面板）排序 | 面板标题行拖拽（`useListDrag`） | ❌ 面板**不是组件**：拖不动别人、也接不住别人的块 |
-| 分组接字段 | 面板 `onDragOver/onDrop` 手写 | ❌ 与「面板排序」两套机制互不相识 |
+| **blocknote** `packages/core/src/schema/blocks/types.ts` `createSpec.ts` | `BlockSpec = { config, implementation }`；`layoutOnly` 布局块；`meta.draggable`；`dropsIntoChildren()`；`renderFrame`（框 + `slot` 挂子块） | **块 = 数据契约 + 渲染实现**；容器块（组）只画 frame，子块挂 slot；「拖到容器上 = 成为它的子块」是一条**声明**（`dropsIntoChildren`），不是每个容器各写一遍 |
+| **pragmatic-drag-and-drop** `make-adapter/make-drop-target.ts` `ledger/lifecycle-manager.ts` | 落点注册表是 `WeakMap<Element, args>` + `data-drop-target-for-*` 属性；`closest()` 沿 DOM 往上收**一摞**落点（内 → 外），`canDrop` 过滤；窗口级 capture 监听统一拥有 dragover/drop/dragend；最内层落点的 dropEffect 生效 | **落点栈**取代「单个 over id」：块在面板里、面板在板里，嵌套关系由 DOM 决定而不是由每个组件手写冒泡；引擎只认「谁声明了能接」，不关心组件树 |
+| **dnd-kit** `packages/react/src/sortable/useSortable.ts` | `useSortable({ id, index, group, accept, type, handle, element })`：可排序实体自己声明「我在哪个容器、排第几」，handle 与 element 分离 | 「换序」也是**声明**：块声明 `container + key`，落点按上/下缘给出插入位，容器自己重排 |
 
-一句话：**拖拽能力散在三个手写机制里（列表排序 / 板级跨组 / 面板排序），没有一个统一的实体注册表**；
-面板不是可拖拽组件，只是「带标题的 div」。
+三条结论直接决定了 v2：
+
+1. **壳是自动的**：字段类型只提供控件（`components/fields/<type>/`），壳（块头 / 把手 / 落点 / 测量 / 键盘）由 `BlockShell` 统一提供 —— 新增字段类型**零行**拖拽代码。
+2. **组是布局块**：`GroupShell` = frame（标题行：把手 + 折叠 + 计数）+ slot（子块）。它和字段块用**同一套引擎**，
+   区别只在载荷 `kind` 与落点动作。
+3. **落点栈**：一次拖拽里，指针下面可能有「块（插到它上/下缘）→ 面板（放进这一组）」两层落点，
+   由引擎取**最内层且接受该载荷**的那个，一个落点只做一件事。
 
 ---
 
 ## 二、目标架构（三层）
 
 ```
-┌─ L2 领域层：拖拽载荷协议 ────────────────────────────────┐
-│  FieldDragPayload { kind:'field', key, type, from }      │
-│  GroupDragPayload { kind:'group', id, index }             │
-│  ——「谁、从哪来、是什么类型」由载荷自己说，落点自己判断   │
-├─ L1 拖拽引擎：src/web/frontend/dnd/ ───────────────────────┤
-│  DragProvider  —— 实体注册表（draggables / droppables）    │
-│  useDraggable  —— 声明「我能被拖」（handle 与元素分离）    │
-│  useDroppable  —— 声明「我能接」（按 accept 过滤）          │
-│  DragOverlay   —— 拖起时的浮影（可选）                    │
-├─ L0 组件层：components/blockBoard/ ───────────────────────┤
-│  Panel（组面板）—— 可拖（把手=标题行）+ 可接（字段块）    │
-│  Block（字段块）—— 可拖（把手=块头）+ 可接（插入位）       │
-│  FlatSection（平铺区）—— 只可接（没有标题行，所以不可拖）  │
-└──────────────────────────────────────────────────────────┘
+┌─ L2 领域层：拖拽关系（blockBoard/index.tsx）─────────────────────┐
+│  一次落点 = (载荷, 容器, 目标块?, 上/下缘) → 一个动作           │
+│  字段：同容器换序 / 跨容器移入并插位 / 移出到正文              │
+│  分组：同父换序 / 嵌套进另一组 / 回到顶层                       │
+├─ L1 拖拽引擎：src/web/frontend/dnd/ ────────────────────────────┤
+│  payload.ts   载荷协议（kind: field | group）                    │
+│  engine.tsx   DragProvider（元素注册表 + 窗口级 capture 监听）  │
+│               useDraggable（把手；拖影 chip）                   │
+│               useDroppable（落点：accept + 上/下缘 + 落点栈）   │
+│  autoScroll.ts 靠近滚动容器边缘时自动滚                         │
+├─ L0 壳层：src/web/frontend/components/blockShell/ ──────────────┤
+│  BlockShell   字段块：块头（把手 / 标签 / key / 菜单）+ 槽位    │
+│  GroupShell   分组块：标题行（把手 / 折叠 / 计数）+ 槽位        │
+│  两者都只声明「我能被拖」「我能接什么」，不认识字段类型         │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
-### 为什么自己实现，不引 dnd-kit
+### 落点语义（一次拖拽一种语义）
 
-- 正文板**已经**用 `react-grid-layout` 做网格布局 ✓，再叠一套 DnD 库会有两套坐标系打架；
-- 我们要的只是「注册表 + 传感器 + 碰撞」三件套 ✓，约 200 行就够 ✓；
-- 引入新依赖要动打包与锁文件 ✗，而这一层的收益（载荷协议 + 实体注册表）**与库无关** ✓。
-  → **借鉴 dnd-kit 的形状**（注册表 / handle 分离 / accept 过滤 / data 载荷）✓，不引它的代码 ✓。
+| 落点 | 声明 | 接 field | 接 group |
+| --- | --- | --- | --- |
+| 字段块（`BlockShell` 根） | `{container: 组id, key: 字段key}`，按上/下缘 | 插到这个块的上/下缘（同组 = 换序；异组 = 移入并插位） | — |
+| 分组标题行 | `{container: 父容器, key: 组id}`，按上/下缘 | 插到这个组的**前面/后面**（与组同级） | 同父换序；异父 = 移到这一层并插位 |
+| 分组正文（slot） | `{container: 组id}` | 放进这一组（接尾；本组字段 = 挪到本组尾） | **嵌套**进这一组（接尾） |
+| 平铺区（正文） | `{container: __flat__}` | 移出所有组（接尾） | 回到顶层（接在平铺区前/后） |
+| 「放回正文」投放区 | `{container: __flat__}` | 移出所有组（没有平铺字段时才出现） | — |
 
-### 关键约定
+**规则只有四条**，与字段类型无关：
 
-1. **把手与元素分离**（dnd-kit 的 `handle`）：块头是把手、块是元素 ✓；面板标题行是把手、面板是元素 ✓。
-2. **载荷自带语义**：拖起时带上 `kind` + 字段 `type` ✓ → 落点可以按类型过滤 ✓（见 §四的矩阵 ✓）。
-3. **落点判定与视觉反馈分离**：判定（谁接）由 `accept` 决定 ✓，反馈（高亮/插入线）由落点自己画 ✓。
-4. **一次拖拽一种语义**：`kind` 决定落点的动作 ✓ —— 面板收 `kind:'group'` = 换面板顺序 ✓，
-   面板收 `kind:'field'` = 把字段挪进这个组 ✓。
+1. 落到**块 / 组标题行**上 → 按上/下缘**插位**（同容器内是换序，跨容器是移入 + 插位）。
+2. 落到**组的正文**上 → 放进这一组，**接尾**。
+3. 落到**平铺区 / 放回正文**上 → 字段**移出所有组**；分组**回到顶层**。
+4. 拖的是**分组**、落到另一组正文 → **嵌套**（服务端拒绝成环）。
 
 ---
 
-## 三、模块化契约表（每个字段类型 / 每个面板都是一个可替换组件）
+## 三、模块化契约表（每个字段类型 / 每个分组都是可替换组件）
 
-| 组件 | 注册表 | 契约（数据） | 实现（渲染） | 可拖 | 可接 | 落点反馈 | 落盘 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `Block`（字段块） | `FIELD_CONTROLS` | `FieldDef`（key/type/label/hint） | `components/fields/<type>/` | ✅ 把手=块头 | ✅ 插入位 | 插入线 | `ext.order` + `ext.layout` |
-| `Panel`（组面板） | —（结构字段） | `type:'group'` 字段（`keys` 成员清单） | `blockBoard/Panel` | ✅ 把手=标题行 | ✅ 字段块 | 面板高亮 | `ext.layout.panels` |
-| `FlatSection`（平铺区） | — | 无（不属于任何组） | `blockBoard/Panel`（无标题行） | ❌ | ✅ 字段块 | 面板高亮 | `ext.order.__flat__` + `field-move --to ""` |
-| `Peek`（三视外壳） | — | `PeekMode` | `components/peek` | ❌ | ❌ | — | — |
-| `GroupControl`（组字段控件） | `FIELD_CONTROLS` | `FieldDef`（type='group'） | `components/fields/group/` | ❌ | ❌ | — | — |
+| 组件 | 注册表 | 契约（数据） | 实现（渲染） | 可拖 | 可接 | 落盘 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 字段块 | `FIELD_CONTROLS[type]` | `FieldDef` | `components/fields/<type>/` | ✅ `BlockShell` 块头 | ✅ `BlockShell` 根（上/下缘） | `ext.layout` / `field-move` |
+| 分组块 | 结构字段 `type='group'` | `{id,title,parent}` | `GroupShell` | ✅ 标题行 | ✅ 标题行（插位）+ 正文（放进/嵌套） | `ext.layout.panels` / `field-move` |
+| 平铺区 | `FLAT_SECTION_ID` | 无（不属于任何组） | `GroupShell`（无标题行） | ❌ | ✅ | `field-move --to ""` |
+| 控件 | `FIELD_CONTROLS` | `ControlProps` | 每类型一个目录 | — | — | 字段值（走「保存」） |
 
-> 「可拖 / 可接」是**组件能力**，不是某个字段类型的特例 ✓——
-> 于是 `md`、`table`、`entrylist`、`grill` 这些内容形态完全不同的字段，
-> **拖拽行为完全一致** ✓（因为都只是「一个 Block」✓）。
+> 「可拖 / 可接」是**壳的能力**，不是字段类型的能力：`md`、`table`、`entrylist`、`grill` 的拖拽行为
+> 与 `text` 完全一致，因为它们都只是「一个被壳包住的控件」。
 
 ---
 
 ## 四、拖拽关系矩阵（不同字段类型之间的关系）
 
-| 拖起 ↓ / 落到 → | 同组另一块 | 另一个组 | 平铺区 | 另一个面板（换序） |
-| --- | --- | --- | --- | --- |
-| 文本类（text/textarea/number/date/…） | 组内换序 | 挪进该组 | 移出所有组 | — |
-| 块类（md/table/entrylist/file） | 组内换序 | 挪进该组 | 移出所有组 | — |
-| 复合类（grill/shortcut/source/debug） | 组内换序 | 挪进该组 | 移出所有组 | — |
-| 分组本身（面板标题行） | — | 换面板顺序 | — | 换面板顺序 |
-
-**规则只有三条**（与字段类型无关 ✓）：
-1. 落到**组**上 → 字段挪进这个组（`entry field-move --to <组key>`）；
-2. 落到**平铺区**上 → 字段移出所有组（`--to ""`）；
-3. 落到**另一个面板**上（拖的是面板自己）→ 两个面板换序（`ext.layout.panels`）。
+| 拖起 ↓ / 落到 → | 同组另一块 | 另一组里的块 | 另一组正文 | 本组正文 | 平铺区 | 另一组标题行 | 另一组正文 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 标量（text/number/date/select/bool/secret/tags/month） | 换序 | 移入 + 插位 | 移入（接尾） | 挪到组尾 | 移出所有组 | — | — |
+| 多行（textarea） | 换序 | 移入 + 插位 | 移入（接尾） | 挪到组尾 | 移出所有组 | — | — |
+| 块类（md/table/entrylist/file） | 换序 | 移入 + 插位 | 移入（接尾） | 挪到组尾 | 移出所有组 | — | — |
+| 复合类（grill/shortcut/source/debug） | 换序 | 移入 + 插位 | 移入（接尾） | 挪到组尾 | 移出所有组 | — | — |
+| 分组本身 | — | — | — | — | 回到顶层 | 同父换序 / 移到该层插位 | 嵌套 |
 
 ---
 
-## 五、落盘口径（不变）
+## 五、落盘口径
 
-- 版式与顺序住在条目自己的 `entries.ext` 列 ✓（schema v11 ✓）；
-- 字段的归属住在**组字段的 `keys`** ✓（写时复制 ✓，只动这一条 ✓）；
-- 面板顺序住在 `ext.layout.panels` ✓。
+- **同容器换序**（块 / 面板）：只改这一条的 `ext.layout`（防抖自动存），不碰字段值。
+- **跨容器**（移入 / 移出 / 嵌套）：`POST /api/entries/:id/field-move {key, to, before}` ——
+  与 CLI `nx-sk entry field-move --key --to --before` **同一条入口**（面板能做的 CLI 都能做）。
+  服务端改这一条的组字段 `keys`（写时复制），并按 `before` 重算 `ext`（块落在拖到的位置）。
+- 字段归属只住在**组字段的 `keys`**；版式与顺序只住在 `entries.ext`；两者不互相冒充。
 
 ---
 
 ## 六、怎么证明「真的模块化了」
 
-| 证明 | 手段 | 位置 | 状态 |
-| --- | --- | --- | --- |
-| 契约与实现分离 | 每个类型一个目录 + 一张注册表；新类型只加文件不改旧文件 | `components/fields/<type>/` ✓ | 已通过（结构测试钉住目录形态） |
-| 拖拽协议与字段类型无关 | 载荷带 `type` ✓、落点按 `kind`/`types`/函数过滤 ✓ | `tests/unit/dnd-payload.test.mjs` ✓ | ✅ 5 条全绿 |
-| 面板能接字段 | 真浏览器拖块 → 落到另一个面板/平铺区 → 归属与顺序表都变 | `tests/web-sop.mjs`（#69 步）✓ | ✅ 真 Chrome 通过 |
-| 组内换序没被改坏 | 真浏览器拖块换序 → 版式落库 | `tests/web-sop.mjs`（组内拖块步）✓ | ✅ 真 Chrome 通过 |
-| 分组是可拖组件 | 拖**面板标题行**到另一个面板 → `ext.layout.panels` 变 | 引擎已实现（载荷 `kind:'group'`）✓；浏览器自动化**未覆盖** ⚠ | 见下 |
-| 拖出分组 | 拖块 → 落到正文（平铺区）→ 字段不再属于任何组 | `tests/web-sop.mjs`（#69 步）✓ | ✅ 真 Chrome 通过 |
-| 结构不变量不塌 | 无组字段保持无组；组的 `keys` 只含存在的字段 | `tests/unit/field-structure.test.mjs` ✓ | ✅ 全绿 |
-
-> **⚠ 自动化覆盖的一个已知缺口**：「从正文向上拖回组」与「拖面板标题行换面板顺序」
-> 这两条**向上拖**的路径没有浏览器自动化覆盖 —— playwright 的 `dragTo` 是瞬移，
-> 向上拖需要页面滚动，拖拽在滚动中就断了（实测：连 `dragstart` 都不触发，是工装限制，
-> 不是应用行为）。应用侧这两条走的是**同一套载荷协议**（`kind:'group'` / `from` 语义），
-> 协议本身由单元测试钉住；真浏览器的向下拖（跨组移出、组内换序）已覆盖。
+见文末「验收表」——每一行都有可重复执行的命令与实测结果（单元测试 + 真 Chrome 的 Playwright）。
 
 ---
 
@@ -128,7 +115,9 @@
 
 | 风险 | 对策 |
 | --- | --- |
-| 两套拖拽机制并存（旧的 `useListDrag` + 新的 dnd） | 新引擎只接管**正文板**；列表排序（侧栏、模板编辑器）继续用旧 hook ✓，边界写在 `dnd/README` 里 ✓ |
-| HTML5 拖放在输入框里误触发 | 块头的 `dragstart` 里挡按钮/输入 ✓（现状已有 ✓） |
-| 拖起时页面滚动导致落点漂移 | 落点判定用 `elementFromPoint` 拿最近的注册落点 ✓，不靠坐标缓存 ✓ |
-| 浮影（DragOverlay）要不要 | 先不做 ✓：块头本身就是把手，拖起来浏览器自带虚影 ✓；要更好看再上 ✓ |
+| 落点栈与网格引擎（react-grid-layout）两套坐标 | 网格只管**宽度与坐标**（`dragConfig.enabled=false`），落点只管**顺序与归属**；松手后按新顺序 `repackBlocks` 重铺 |
+| 原生拖放在输入框里误触发 | 把手与元素分离：只有块头 / 组标题行 `draggable`，且起拖时挡掉按钮与输入 |
+| 拖起那一拍重渲染把拖拽打断 | 载荷放 ref（同步读），渲染态另存 state；拖影用 `setDragImage` 指向一个游离 chip |
+| 外部拖入（OS 文件）被引擎吞掉 | 引擎只在「有本板载荷」时 `preventDefault`；没有载荷一律放行给字段自己的落点 |
+| 嵌套组在旧数据里存在但面板不认 | 面板的树由 `entryFields` + `groups[{id,title,parent}]` 推导（`shared/boardTree.ts`），不再只认顶层组 |
+| 触屏 | 原生 HTML5 DnD 不支持触屏（pragmatic-drag-and-drop 同样如此）——边界写明，不假装支持 |

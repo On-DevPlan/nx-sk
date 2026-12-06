@@ -33,8 +33,15 @@
  * 把默认 tag 带进 entries.tags，agent 可用 tag 直接检索，不必记模板 id。
  * v10（2026-11-22，任务 #63）：条目一句话说明——entries.description（API 上的 `desc`）。
  * 默认条目 + `status` 上下文靠它让 agent 分清「这条是干什么的」；它不是字段，不进完整度。
+ * v11（2026-11-29，任务 #69）：条目版式与排序——entries.ext 列（这一条怎么显示，不是字段）。
+ * v12（2026-12-04，任务 #76）：条目结构树——entry_fields 加 kind / parent / sort 三列。
+ * 归属（孩子自己的 parent）与顺序（兄弟间的 sort）从此只有一份；type='group' 的组字段
+ * 折成 kind='container' 的容器行（本步保留 group 类型名做读兼容，第 3 步再删）。
+ * entries.ext 的 layout / order 清空——结构树接手后它们不再是真相。
+ * v13（2026-12-04，任务 #80）：模板字典也换成结构树——template_fields 加 kind / parent，
+ * `sort` 改作兄弟序；type='group' 的组字段折成 kind='container' 的容器行（group 不再是字段类型）。
  */
-export const CURRENT_SCHEMA_VERSION = 11;
+export const CURRENT_SCHEMA_VERSION = 13;
 
 /**
  * 运行时最低 Node 版本。

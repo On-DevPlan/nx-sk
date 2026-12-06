@@ -47,7 +47,7 @@ test('bootstrap：顶层键与字段类型下发', async () => {
 
 test('template dump：字段字典 + 条目 + 完整度', async () => {
   const d = await dump('demo');
-  for (const k of ['template', 'groups', 'layout', 'fields', 'count', 'entries', 'generatedAt', 'mask', 'groupIndex']) {
+  for (const k of ['template', 'groups', 'fields', 'count', 'entries', 'generatedAt', 'mask', 'groupIndex']) {
     assert.ok(k in d, `template dump 缺 ${k}`);
   }
   assert.deepEqual(keysOf(d.template), [
@@ -73,7 +73,9 @@ test('template dump：字段字典 + 条目 + 完整度', async () => {
     // #20：`detachedFields`（已脱离模板字段清单）随 serializeEntry 恒输出
     assert.deepEqual(keysOf(e), [
       // v10：desc 是条目属性（不是字段），与 title/tags 同级恒输出
-      'completeness', 'createdAt', 'desc', 'detachedFields', 'entryFields', 'excluded', 'id', 'missing', 'template',
+      'completeness', 'createdAt', 'desc', 'detachedFields', 'entryFields', 'excluded', 'id', 'missing',
+      // v12：条目自己的结构树（面板按它渲染正文）
+      'structure', 'template',
       ...(e.tables ? ['tables'] : []), 'tags', 'title', 'updatedAt', 'values',
     ].sort());
     assert.deepEqual(Object.keys(e.values).sort(), fieldKeys, 'values 的键集必须恒等于字段字典');

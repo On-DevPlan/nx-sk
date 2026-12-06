@@ -8,9 +8,8 @@
 // **只在首启导入旧 store.json 时生效**（输入 version < STORE_VERSION）；
 // 从 DB 读出来的形状 version 恒为 STORE_VERSION，那些迁移函数一条都不会跑。
 import { blankTemplate, ensureSourceBuiltin, seedEntries, seedTemplates } from './fields.ts';
-import { normalizeStructure } from '../shared/fields/structure.ts';
+import { normalizeDefTree } from '../shared/defTree.ts';
 import { normalizeFileRecord, type FileRecord } from './attachments.ts';
-import { sanitizeLayout } from '../shared/blockLayout.ts';
 import { nowIso } from './ids.ts';
 import type {
   Entry as StoreEntry,
@@ -47,6 +46,9 @@ export interface Store {
  * templateFieldId 非 NULL = 出身模板（复合串 "<templateId>:<key>"），NULL = 扩展字段。
  * Store 对象形状不含它（values 仍是逐键的 JSON 形状）——它由 readStore 组装、
  * facade 用 WeakMap 记账，经 entryStructures(store) 取用。
+ *
+ * v12（任务 #76）：它是**结构树的一行**。归属（parent）与顺序（sort）就在行上；
+ * kind='container' 的行没有值，props 住在 spec 里（layout/title/collapsed/ratios）。
  */
 export interface EntryFieldView {
   id: string;
@@ -59,6 +61,12 @@ export interface EntryFieldView {
   templateFieldId: string | null;
   spec: Record<string, unknown>;
   meta: Record<string, unknown>;
+  /** v12：field（有值）或 container（无值，props 在 spec）。 */
+  kind: 'field' | 'container';
+  /** v12：父行的 key；null = 根（正文）。 */
+  parent: string | null;
+  /** v12：兄弟间的顺序（密集整数）。 */
+  sort: number;
 }
 
 /**
@@ -89,7 +97,6 @@ interface RawTemplate {
   fields?: unknown;
   /** 模板默认 tags（v9）。 */
   tags?: unknown;
-  layout?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -163,7 +170,6 @@ function normalizeTemplate(raw: RawTemplate | null | undefined): StoreTemplate |
     fields: Array.isArray(raw.fields) ? raw.fields.map((x) => ({ ...x, key: String(x.key), label: String(x.label || x.key) })) : [],
     // 版式（块布局）是**显示关系**，与字段字典分开存：结构归条目模板，版式归这一份 JSON。
     // 读的时候一律过 sanitizeLayout——手搓的脏 JSON 不许进 store，也不许让面板白屏。
-    layout: sanitizeLayout(raw.layout as Record<string, unknown> | null | undefined),
     createdAt: (raw.createdAt as string | null) || null,
     updatedAt: (raw.updatedAt as string | null) || null,
   };
@@ -177,10 +183,11 @@ function normalizeTemplate(raw: RawTemplate | null | undefined): StoreTemplate |
   // 不再被塞进合成的「未分组」根组（见 normalizeStructure 的规则 4/6）。
   // 0.44：KV 模板标记退役——旧库里 kv:true 的模板也按普通模板归一（旧键条目保留为普通条目），
   // 密钥的新形状只是一个名为 keys 的 entrylist 字段。
-  out.fields = normalizeStructure(out.fields as any) as typeof out.fields;
+  // v13：模板字典是结构树（kind/parent/sort）。旧的 group+keys 在这一步折一次，
+  // 之后运行时不认旧形状。
+  out.fields = normalizeDefTree(out.fields as any) as typeof out.fields;
   out.fields = ensureSourceBuiltin(out.fields as any, { skip: out.blank }) as typeof out.fields;
-  // 袋补完再修一次：它的归属由内置规则决定（布局/排序是 entries.ext 列，不再是字段）
-  out.fields = normalizeStructure(out.fields as any) as typeof out.fields;
+  out.fields = normalizeDefTree(out.fields as any) as typeof out.fields;
   return out;
 }
 

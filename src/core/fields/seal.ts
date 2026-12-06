@@ -37,7 +37,6 @@ export const FIELD_SEAL: Record<FieldType, SealHook | null> = {
   debug: sealDebug,
   // grill 本身不加密；若字段显式 sensitive，走通用标量封装。
   grill: null,
-  group: null,
 };
 
 /** 取某类型的写入封装；没有类型级逻辑时返回 null（调用方再走敏感标量分支）。 */

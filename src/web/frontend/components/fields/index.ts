@@ -24,7 +24,6 @@ import { ShortcutControl } from './shortcut/index.tsx';
 import { SecretControl } from './secret/index.tsx';
 import { FileControl } from './file/index.tsx';
 import { MdControl } from './md/index.tsx';
-import { GroupControl } from './group/index.tsx';
 import { DebugControl } from './debug/index.tsx';
 import { GrillControl } from './grill/index.tsx';
 
@@ -44,7 +43,6 @@ export const FIELD_CONTROLS: Record<FieldType, Control> = {
   secret: SecretControl,
   file: FileControl,
   md: MdControl,
-  group: GroupControl,
   debug: DebugControl,
   grill: GrillControl,
 };

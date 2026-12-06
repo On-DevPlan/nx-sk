@@ -52,10 +52,12 @@ export {
   mergeTemplate,
   fieldByKey,
   fieldByLabel,
+  projectedFields,
 } from './fields/diff.ts';
 
-// 层级（组 = 字段）的唯一实现：后端与面板共用同一份（面板从 shared 直接 import）。
-export { normalizeStructure, structureOf, boardGroupsOf, isGroupDef, groupKeysOf } from '../shared/fields/structure.ts';
+// 结构树的唯一实现（v13）：后端与面板共用同一份（面板从 shared 直接 import）。
+export { isContainerDef, normalizeDefTree } from '../shared/defTree.ts';
+export { structureView } from '../shared/structureTree.ts';
 
 export {
   findTemplate,

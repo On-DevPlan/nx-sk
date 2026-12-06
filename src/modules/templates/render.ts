@@ -68,7 +68,8 @@ export function renderTemplateDump(d: Awaited<ReturnType<typeof dump>>) {
     lines.push('', `── ${e.title || e.id}（${e.id}）　完整度 ${e.completeness.filled}/${e.completeness.total} = ${e.completeness.ratio}%`);
     let cur: string | null | undefined = null;
     for (const f of d.fields) {
-      if (f.group !== cur) { cur = f.group; lines.push(`  ${groupTitle(cur)}`); }
+      const g = typeof f.group === 'string' ? f.group : undefined;
+      if (g !== cur) { cur = g; lines.push(`  ${groupTitle(cur)}`); }
       const v = e.values[f.key];
       lines.push(`    ${f.label}: ${formatValue(v) || '（未填写）'}`);
     }

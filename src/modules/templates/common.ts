@@ -1,7 +1,7 @@
 // 条目模板（template）服务层的公共底座：定位、计数、摘要。
 import { notFound } from '../../core/errors.ts';
 import { findTemplate, templateNames } from '../../core/fields.ts';
-import { structureOf } from '../../shared/fields/structure.ts';
+import { normalizeDefTree } from '../../shared/defTree.ts';
 import type { Store, StoreTemplate } from '../../core/store.ts';
 
 export function mustFind(store: Store, ref: unknown): StoreTemplate {
@@ -27,35 +27,23 @@ export interface TemplateSummaryInput {
 }
 
 /**
- * 字段字典的**读侧形状**：原样字段 + 派生的 `group`（归属组 key）。
+ * 字段字典的**读侧形状**（v13）：一棵摊平的种子树。
  *
- * 组的归属只住在组字段的 `keys` 里；但面板/CLI 读的时候要「这条字段在哪组」，
- * 所以在读出口补一次（同一份推导，见 shared/fields/structure.ts）。
+ * 输出顺序 = 树的 DFS（容器行在前，成员紧跟）；每一项自带 `kind`（container/field）、
+ * `parent`（归属容器 key）、`sort`（兄弟序）、容器行带 `props`（layout/title/collapsed）。
+ * 不再有派生的 `group` 与 `keys`——归属与顺序就住在行上，只有这一份。
  */
-export function fieldListOf(fields: Array<{ key: string; type?: string; keys?: unknown }>): Array<Record<string, unknown>> {
-  const view = structureOf(fields);
-  const byKey = new Map(fields.map((f) => [String(f.key), f] as const));
-  const emit = (key: string, out: Array<Record<string, unknown>>) => {
-    const def = byKey.get(key);
-    if (!def || out.some((x) => x.key === key)) return;
-    out.push({
-      ...def,
-      group: view.parentOf.get(key) || undefined,
-      keys: Array.isArray(def.keys) ? (def.keys as string[]) : undefined,
-    });
-    // 组字段后面紧跟它的成员（按 keys 顺序）——面板按这个顺序渲染，和块面板一致。
-    for (const child of view.groups.get(key) || []) emit(child, out);
-  };
-  const out: Array<Record<string, unknown>> = [];
-  for (const root of view.roots) emit(root, out);
-  // 兜底：没有任何组接管的字段（手改脏数据 / ensureRoot:false）也要出现。
-  for (const f of fields) emit(String(f.key), out);
-  return out;
+export function fieldListOf(fields: Array<{ key: string; type?: string; kind?: string; parent?: string | null; sort?: number; props?: Record<string, unknown> }>): Array<Record<string, unknown>> {
+  // v13：读侧就是树本身——normalizeDefTree 保证 DFS 顺序（容器在前、成员紧跟）
+  // 与 kind/parent/sort 齐全；不再派生 group / keys。
+  return normalizeDefTree(fields as never) as unknown as Array<Record<string, unknown>>;
 }
 
-export function summarize(store: Store, s: TemplateSummaryInput) {  // 0.42：分组数不再读 `template.groups`（那份结构已经不存在）——
-  // 顶层组 = 字段字典里没被别的组接走的 group 字段。
-  const roots = structureOf(s.fields as Array<{ key: string; type?: string; keys?: unknown }>).roots.length;
+export function summarize(store: Store, s: TemplateSummaryInput) {
+  // 0.42：分组数不再读 `template.groups`（那份结构已经不存在）——
+  // v13：顶层容器 = parent 为空的容器行；字段数只算叶子（容器不是字段）。
+  const roots = (s.fields as Array<{ kind?: string; type?: string; parent?: string | null }>)
+    .filter((f) => (f.kind === 'container' || f.type === 'container') && !f.parent).length;
   return {
     id: s.id,
     title: s.title,
@@ -66,7 +54,7 @@ export function summarize(store: Store, s: TemplateSummaryInput) {  // 0.42：�
     titleLabel: s.titleLabel,
     tags: (s.tags || []).map(String),
     groups: roots,
-    fields: s.fields.length,
+    fields: (s.fields as Array<{ kind?: string; type?: string }>).filter((f) => f.kind !== 'container' && f.type !== 'container').length,
     entries: countEntries(store, s.id),
   };
 }

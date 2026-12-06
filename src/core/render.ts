@@ -17,8 +17,8 @@ import type { EntryFieldView } from './store-shape.ts';
 import { isDetachedField } from './store-shape.ts';
 // 版式（块布局）的对齐规则也只有一份：读出去之前先按当前字段自愈一遍，
 // 面板与 CLI 才看到同一份「现在实际怎么摆」。
-import { groupsForLayout, reconcileLayout } from '../shared/blockLayout.ts';
-import { boardGroupsOf, isGroupDef, structureOf } from '../shared/fields/structure.ts';
+import { isGroupDef } from '../shared/fields/structure.ts';
+import { defsToTree, isContainerDef } from '../shared/defTree.ts';
 export { isBlank, isStoredEmpty } from './values.ts';
 export { displaySensitive } from './sensitive.ts';
 
@@ -138,22 +138,26 @@ export function serializeEntry(
   // defs 带上出身标记（template），面板的移除入口据此区分「脱离」与「硬删」文案。
   const liveRows = ownRows ? ownRows.filter((r) => !isDetachedField(r)) : null;
   const detachedRows = ownRows ? ownRows.filter((r) => isDetachedField(r)) : [];
-  const rawDefs: ReadField[] = liveRows
-    ? liveRows.map((r) => ({ ...(r.spec as unknown as ReadField), template: r.templateFieldId != null }))
+  // v12：容器行没有值、也没有字段类型——它不是「一行字段」，读侧从这里起就摘掉。
+  const valueRows = liveRows ? liveRows.filter((r) => r.kind !== 'container') : null;
+  const rawDefs: ReadField[] = valueRows
+    ? valueRows.map((r) => ({ ...(r.spec as unknown as ReadField), template: r.templateFieldId != null }))
     : template.fields;
-  // 归属（`group`）是**推导**出来的：组=字段之后，结构只住在组字段的 keys 里，
-  // 但笔者的读侧（面板块、`entry get`）一直要「这条字段属于哪组」。字典里找不到的
-  // 扩展字段按不变量归根组——与 normalizeStructure 的孤儿处理同一口径。
-  const view = structureOf(template.fields as unknown as FieldDef[]);
-  const fallbackGroup = view.roots[0];
-  // 组字段（type='group'）只是容器：它没有值，也不该作为「一行字段」出现在表单/读侧。
-  // 组标题由 `groups`（boardGroupsOf）下发、面板按块渲染；这里滤掉组行，否则每个块里
-  // 会多出一行指向自己的组标题，`entry get` 也会打印一条没有值的字段。
+  // 归属（`group`）是读侧投影：v13 起它就在每一行自己的 `parent` 上（模板行取定义上的 parent）。
+  // 读侧（面板块、`entry get`）一直要「这条字段属于哪组」，这里统一算一次。
+  const parentOfKey = new Map<string, string | undefined>();
+  if (liveRows) {
+    for (const r of liveRows) parentOfKey.set(r.key, r.parent ?? undefined);
+  } else {
+    for (const d of template.fields) parentOfKey.set(String(d.key), (d as { parent?: string | null }).parent ?? undefined);
+  }
+  const fallbackGroup = template.fields.find((f) => isContainerDef(f))?.key;
+  // 容器不是「一行字段」：它没有值、不该出现在表单/读侧。标题由 `groups` 下发。
   const defs: ReadField[] = rawDefs
-    .filter((d) => !isGroupDef(d as unknown as FieldDef))
+    .filter((d) => !isContainerDef(d) && !isGroupDef(d as unknown as FieldDef))
     .map((d) => ({
       ...d,
-      group: view.parentOf.get(String(d.key)) || fallbackGroup,
+      group: parentOfKey.get(String(d.key)) || fallbackGroup,
     }) as ReadField);
   const c = completeness(template, entry, liveRows);
   const values: Record<string, unknown> = {};
@@ -228,8 +232,8 @@ export function completeness(
   ownRows?: EntryFieldView[] | null,
 ) {
   const fields: ReadField[] = ownRows
-    ? ownRows.filter((r) => r.templateFieldId != null && !isDetachedField(r)).map((r) => r.spec as unknown as ReadField)
-    : template?.fields || [];
+    ? ownRows.filter((r) => r.kind !== 'container' && r.templateFieldId != null && !isDetachedField(r)).map((r) => r.spec as unknown as ReadField)
+    : (template?.fields || []).filter((d) => !isContainerDef(d) && !isGroupDef(d as unknown as FieldDef));
   // 组字段是**容器**不是值：它没有可填的内容，不能进分母（否则一个空组能凭空把完成度拉低）。
   // ext 是**系统字段**（这一条自己的版式与顺序）：它不是「该填的格子」，
   // 既不该进分母，也不该被算成「主动不填」——那个清单说的是用户自己的取舍。
@@ -260,7 +264,10 @@ export function dumpTemplate(
   { mask = false, decrypt, structures }: { mask?: boolean; decrypt?: (blob: unknown) => string; structures?: Map<string, EntryFieldView[]> } = {},
 ) {
   const mine = entries.filter((e) => e.template === template.id);
-  const parentOf = structureOf(template.fields as any).parentOf;
+  // v13：模板字典是结构树。对外仍给 {id,title} 的 groups + 字段上的 group（读侧投影）。
+  const tree = defsToTree(template.fields as unknown as Parameters<typeof defsToTree>[0]);
+  const parentOf = new Map(tree.filter((r) => r.parent).map((r) => [r.key, String(r.parent)]));
+  const kidsOf = (p: string) => tree.filter((r) => r.parent === p).map((r) => r.key);
   return {
     template: {
       id: template.id,
@@ -274,18 +281,28 @@ export function dumpTemplate(
       tags: template.tags || [],
       fields: template.fields.length,
     },
-    // 分组清单由字段推导（组=字段）：对外仍给 {id,title}，CLI/面板的读法不变。
-    groups: boardGroupsOf(template.fields as any).map((g) => ({ id: g.id, title: String(g.title) })),
+    // 分组清单 = 容器行（v13）：对外仍给 {id,title}，CLI/面板的读法不变。
+    groups: tree.filter((r) => r.kind === 'container').map((r) => ({ id: r.key, title: String(r.props.title || r.label) })),
     // 正文版式：分组面板的顺序、每块的位置/宽度/高度（按断点）。字段增删后在这里
     // 对齐一次，所以读到的永远能直接渲染——不会出现「引用了已删字段的空块」。
-    layout: reconcileLayout(template.layout, groupsForLayout(template)),
-    fields: template.fields.map((x) => ({
+    fields: template.fields.map((x) => (isContainerDef(x) ? {
+      // 容器行：**只读投影**成旧的 group+keys 形状（模板编辑器过渡期还在读）。
+      key: x.key,
+      label: (x as { props?: { title?: string } }).props?.title || x.label,
+      type: 'group',
+      keys: kidsOf(String(x.key)),
+      group: (x as { parent?: string | null }).parent || undefined,
+      hint: x.hint || '',
+      options: null, fields: null, columns: null, totals: null,
+      summary: undefined, maxRows: null, sensitive: false,
+      fill: 'normal', fillLabel: FILL_LABELS.normal,
+    } : {
       key: x.key,
       label: x.label,
       type: x.type,
-      // 归属是推导出来的（组字段的 keys 决定谁在哪组），字段定义里不再有 group 键。
+      // 归属是读侧投影：就在定义自己的 parent 上。
       group: parentOf.get(x.key) || undefined,
-      keys: Array.isArray((x as { keys?: unknown }).keys) ? ((x as { keys?: string[] }).keys as string[]) : undefined,
+      keys: undefined,
       hint: x.hint || '',
       options: x.options || null,
       // 结构清单的列（子字段）必须跟着字典出去，否则面板渲染不出列、agent 不知道行里该有什么键

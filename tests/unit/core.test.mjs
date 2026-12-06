@@ -231,11 +231,13 @@ test('normalizeTemplate 收口自愈：老形状（groups + field.group）读一
     entries: [],
   });
   const sec = store.templates.find((s) => s.id === 'servers');
-  // 组折成字段（旧分组 id 就是组字段 key），外貌与「原始资料」袋一致
-  const groupKeys = sec.fields.filter((f) => f.type === 'group').map((f) => f.key);
-  assert.ok(groupKeys.includes('basic'), JSON.stringify(groupKeys));
+  // v13：组折成**容器行**（kind='container'），归属写在孩子的 parent 上
+  const containers = sec.fields.filter((f) => f.kind === 'container').map((f) => f.key);
+  assert.ok(containers.includes('basic'), JSON.stringify(containers));
   assert.ok(!('groups' in sec), '存储里不再有 groups');
-  assert.equal(sec.fields.find((f) => f.key === 'host').group, undefined, '字段定义里不再有 group');
+  const host = sec.fields.find((f) => f.key === 'host');
+  assert.equal(host.parent, 'basic', '字段的归属是它自己的 parent');
+  assert.ok(!('keys' in sec.fields.find((f) => f.key === 'basic')), '容器不再存 keys');
   // 自带的「原始资料」袋也一并补齐（它不占组）
   assert.ok(sec.fields.some((f) => f.type === 'source' && f.key === 'source'));
   assert.ok(!sec.fields.some((f) => f.key === 'sourceGroup'), '袋子不占组：不该有 sourceGroup 容器');

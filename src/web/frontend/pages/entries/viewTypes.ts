@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { BlockLayout } from '../../../../shared/blockLayout.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
 
@@ -21,7 +20,6 @@ export interface TemplateDumpInfo {
 export interface TemplateDump {
   template: TemplateDumpInfo;
   groups: Array<{ id: string; title: string }>;
-  layout: BlockLayout | null;
   fields: FieldDef[];
   count: number;
   entries: SerializedEntry[];

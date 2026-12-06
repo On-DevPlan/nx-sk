@@ -569,50 +569,24 @@ step('改字段标签（key 不动，已填的值不丢）', apiSetField.status 
 const apiFieldBack = await j('/api/templates/job');
 step('改的是 label，key 仍是 phone', apiFieldBack.body.data.fieldList.some((f) => f.key === 'phone' && f.label === '手机号(改)'));
 
-// ── 正文版式（块布局）：面板拖完块回写的就是这条 PATCH ──
-// 版式与字段字典**分开存**（template.layout），字段增删后要能自愈。这条链路最容易
-// 「后端存进去了、面板读不回来」，所以 HTTP 与 CLI 两头都钉一下。
-const layoutPatch = await j('/api/templates/job', {
-  method: 'PATCH',
-  body: { layout: { mode: 'grid', panels: ['basic'], groups: { basic: { layouts: { lg: [{ i: 'name', x: 0, y: 0, w: 8, h: 2 }] } } } } },
-});
-step('PATCH 写版式（面板拖块后回写的就是它）', layoutPatch.status === 200 && layoutPatch.body.data.changed.includes('layout'));
+// ── 版式已退役（schema v12/v13：结构树接手）──
+// 模板与条目的「怎么摆」都在结构树里（容器 props + parent/sort），不再有网格版式 JSON。
+// 结构编排的行为由 tests/web-tree.mjs（真浏览器）与 entry-tree 单测覆盖；这里只钉 API 形状：
 const layoutDump = await j('/api/templates/job/dump');
-const lgItems = layoutDump.body.data.layout.groups.basic.layouts.lg;
-step('dump 带出版式，并按当前字段补齐了块', lgItems.length > 1 && lgItems[0].i === 'name' && lgItems[0].w === 8);
+step('dump 不再带版式（结构树接手）', !('layout' in layoutDump.body.data));
 const layoutCli = await cliJson(['template', 'get', 'job']);
-step('CLI 读到的版式与面板同源', layoutCli.layout.mode === 'grid' && layoutCli.layout.groups.basic.layouts.lg[0].w === 8);
-const apiRmLayoutField = await j('/api/templates/job', { method: 'PATCH', body: { 'remove-field': 'qq' } });
-const layoutAfterRm = (await j('/api/templates/job/dump')).body.data.layout.groups.contact.layouts.lg;
-step('删字段后版式自愈（不留孤儿块）', apiRmLayoutField.status === 200 && !layoutAfterRm.some((x) => x.i === 'qq'));
-const cliClearLayout = await cliJson(['template', 'update', 'job', '--clear-layout']);
-const layoutCleared = (await cliJson(['template', 'get', 'job'])).layout.groups.basic.layouts.lg;
-step('CLI --clear-layout 回到默认编排', cliClearLayout.changed.includes('layout') && layoutCleared[0].w === 6 && layoutCleared[0].y === 0);
-
-// ── 条目自己的版式（entries.ext 列，schema v11）：面板拖块写的是**这一条**，不是条目模板 ──
-// 版式与排序住在条目自己的 entries.ext 列里（落库），同模板的另一条不受影响。
+step('CLI get 不再带版式', !('layout' in layoutCli));
+const apiRmField = await j('/api/templates/job', { method: 'PATCH', body: { 'remove-field': 'qq' } });
+step('删字段仍可用（版式退役不影响字典维护）', apiRmField.status === 200);
 const extEntry = await j('/api/entries', { method: 'POST', body: { template: 'job', title: '版式条目', set: { name: '甲' } } });
 const extId = extEntry.body.data.id;
-const extPatch = await j(`/api/entries/${extId}`, {
-  method: 'PATCH',
-  body: { layout: { mode: 'grid', panels: ['basic'], groups: { basic: { layouts: { lg: [{ i: 'name', x: 0, y: 0, w: 4, h: 2 }] } } } } },
-});
-step('PATCH 写条目自己的版式（写进 entries.ext 列）', extPatch.status === 200 && extPatch.body.data.layoutChanged === true);
 const extGet = await j(`/api/entries/${extId}`);
-step('条目读回自己的 ext 版式与顺序', !!extGet.body.data.ext
-  && extGet.body.data.ext.order.groups.basic[0] === 'name'
-  && extGet.body.data.ext.layout.groups.basic.layouts.lg[0].w === 4);
+step('条目读侧不再有 ext/layout（结构树是唯一真相）',
+  extGet.body.data.ext === undefined && !('layout' in extGet.body.data)
+  && Array.isArray(extGet.body.data.structure));
 step('布局不是字段：fieldTypes 里没有 ext，未填清单里也没有它',
   !extGet.body.data.missing.some((m) => m.key === 'ext') && extGet.body.data.fieldTypes.ext === undefined);
-const extOther = await j('/api/entries', { method: 'POST', body: { template: 'job', title: '版式条目二', set: { name: '乙' } } });
-step('同模板的另一条不被牵连（改一条不动全部）',
-  (await j(`/api/entries/${extOther.body.data.id}`)).body.data.ext === null);
-const extClear = await cliJson(['entry', 'update', extId, '--clear-layout']);
-step('CLI --clear-layout 清掉这一条自己的版式', extClear.layoutChanged === true
-  && (await j(`/api/entries/${extId}`)).body.data.ext === null);
-// 这两条是本段自己造的，删掉——后面的断言要按「job 模板里只有两条」数。
 await j(`/api/entries/${extId}`, { method: 'DELETE' });
-await j(`/api/entries/${extOther.body.data.id}`, { method: 'DELETE' });
 
 const apiNotFound = await j('/api/entries/不存在的东西');
 step('不存在的条目报 404 NOT_FOUND', apiNotFound.status === 404 && apiNotFound.body.code === 'NOT_FOUND');

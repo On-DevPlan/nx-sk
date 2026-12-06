@@ -37,7 +37,7 @@
 ### 1.2 明确拒绝的做法
 
 - **富血值对象**（`TableValue` 类实例）：值必须能无损进出 JSON、能在加密边界上原样回传、能被 `template dump` 直读。类实例三个都破坏。
-- **动态 `registerField()` 插件 API**：字段类型是封闭集合（18 种，见 `FIELD_TYPES`；版式/排序住在 entries.ext 列，不是字段），静态对象字面量可被静态分析、可被编译期穷举、不依赖 import 顺序。
+- **动态 `registerField()` 插件 API**：字段类型是封闭集合（见 `FIELD_TYPES`；结构/顺序住在条目的结构树，不是字段），静态对象字面量可被静态分析、可被编译期穷举、不依赖 import 顺序。
 - **为内部消费 codegen JSON Schema**：`validateFieldDef` 已是权威校验，`template dump` 已是 agent 可读结构；再生成一份只会产生第二个真相。
 
 ---
@@ -159,7 +159,7 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 4. 若需要密钥/文件系统，写 `src/core/fields/<type>/seal.ts` 导出 `seal` 并在 `FIELD_SEAL` 注册（否则显式 `null`）；
 5. `src/web/frontend/components/fields/<type>/index.tsx` 写控件并在 `FIELD_CONTROLS` 注册；
 6. `src/shared/blockLayout.ts` 的 `WIDE_TYPES` / `DEFAULT_PX`（两处都要改）；
-   **系统字段例外**：`ext` 这类字段不渲染块（`groupsForLayout` 会把它摘掉），所以不进这两处清单；
+   **容器例外**：`kind='container'` 的行不渲染控件（它只排子块），所以不进这两处清单；
 7. demo 种子（`src/core/fields.ts`）补一条样例值，契约测试会遍历全部类型；
 8. 在 `tests/unit/fields.test.ts` 补 `coerce` / `format` 断言，按 B03 同步三份文档。
 
@@ -169,7 +169,7 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 
 **系统字段（system field）是一类特殊类型**：`ext` 是唯一一个——每个非空白条目模板由
 `ensureExtBuiltin`（`core/fields/ext/builtin.ts`）自动补上，值按条目各存一份，
-面板不渲染它（不占块、不进完整度、不进 `groupsForLayout`），写入只走 `entry update --layout`。
+容器不是字段（不占完整度、不进字段清单），它的排列只走 `entry block-set`。
 加同类字段时记住这三条：**内置规则只写一处**、**读侧统一摘掉**、**完整度不统计**。
 
 ---

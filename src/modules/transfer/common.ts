@@ -55,7 +55,9 @@ export function uniqueTemplateId(store: Store, base: string): string {
 /** 条目的字段定义清单：自身结构行优先、条目模板字典兜底（v3 写时复制，包里要带扩展行的值）。
  *  任务 #20：脱离行（meta.detached）不算——值已不进 values，定义也不进导出包。 */
 export function entryDefs(template: StoreTemplate, ownRows: EntryFieldView[] | null | undefined): FieldDefLike[] {
-  return ownRows ? ownRows.filter((r) => !isDetachedField(r)).map((r) => r.spec as unknown as FieldDefLike) : (template.fields || []) as unknown as FieldDefLike[];
+  return ownRows
+    ? ownRows.filter((r) => r.kind !== 'container' && !isDetachedField(r)).map((r) => r.spec as unknown as FieldDefLike)
+    : (template.fields || []) as unknown as FieldDefLike[];
 }
 
 /** 字段定义的宽松读取形状（transfer 只碰这几个键）。 */

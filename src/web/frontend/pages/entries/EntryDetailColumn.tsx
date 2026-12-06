@@ -2,8 +2,9 @@ import { TagsOutlined } from '@ant-design/icons';
 import { Empty, Tag } from '../../components/ui/index.tsx';
 import { MoreMenu } from '../../components/menu/index.tsx';
 import BlockBoard from '../../components/blockBoard/index.tsx';
-import type { BoardGroup, FieldActions } from '../../components/blockBoard/index.tsx';
-import type { BlockLayout } from '../../../../shared/blockLayout.ts';
+import type { BlockMove, FieldActions } from '../../components/blockBoard/index.tsx';
+import type { BlockView } from '../../../../shared/structureTree.ts';
+import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
 import type { Draft, TemplateDump } from './viewTypes.ts';
 
@@ -18,8 +19,8 @@ export default function EntryDetailColumn({
   dirtyCount,
   skippedExcluded,
   templateId,
-  groups,
-  boardView,
+  structure,
+  fieldDefs,
   fieldActions,
   onSave,
   onCopyRef,
@@ -29,9 +30,12 @@ export default function EntryDetailColumn({
   onEditTags,
   onAddField,
   onRestoreField,
-  onBoard,
   onPatchField,
-  onMoveField,
+  onMoveBlock,
+  onSetBlock,
+  onRemoveBlock,
+  onAddPreset,
+  boardNotice,
   isDefaultEntry,
   onToggleDefault,
   onCommitField,
@@ -45,8 +49,10 @@ export default function EntryDetailColumn({
   dirtyCount: number;
   skippedExcluded: Array<{ key: string; label: string }>;
   templateId: string;
-  groups: BoardGroup[];
-  boardView: BlockLayout;
+  /** 条目自己的结构树（正文板直接按它渲染）。 */
+  structure: BlockView[];
+  /** 叶子字段定义（控件要 options / columns 等）。 */
+  fieldDefs: FieldDef[];
   fieldActions: FieldActions;
   onSave: () => void;
   onCopyRef: (entry: { id: string; title: string } | null) => void;
@@ -57,10 +63,16 @@ export default function EntryDetailColumn({
   onEditTags: () => void;
   onAddField: () => void;
   onRestoreField: (key: string, label: string) => void;
-  onBoard: (next: BlockLayout) => void;
   onPatchField: (key: string, value: unknown) => void;
-  /** #69：把字段拖进另一组（跨面板落点）。 */
-  onMoveField: (key: string, toGroup: string) => void;
+  /** 结构树的一次移动（换序 / 移入 / 并排 / 回根）——服务端唯一入口。 */
+  onMoveBlock: (key: string, target: BlockMove) => void;
+  /** 容器属性：折叠 / 标题 / 并列比例。 */
+  onSetBlock: (key: string, patch: { collapsed?: boolean; title?: string; ratios?: number[] }) => void;
+  onRemoveBlock: (key: string) => void;
+  /** 预设结构：四象限 / 纵向小节。 */
+  onAddPreset: (kind: 'quad' | 'stack') => void;
+  /** 正文顶部的提示（如服务端没下发结构树）。 */
+  boardNotice?: string;
   /** #70：当前条目是不是默认条目（决定菜单文案：设为 / 取消默认） */
   isDefaultEntry: boolean;
   /** #70：设为 / 取消默认条目（默认条目与其子条目会置顶到内容区头部） */
@@ -179,9 +191,8 @@ export default function EntryDetailColumn({
           ) : null}
 
           <BlockBoard
-            groups={groups}
-            board={boardView}
-            onBoard={onBoard}
+            structure={structure}
+            fieldDefs={fieldDefs}
             draft={draft.values}
             onPatch={onPatchField}
             templateTitle={data.template.title}
@@ -190,7 +201,11 @@ export default function EntryDetailColumn({
             entryId={draft.id}
             onCommitField={onCommitField}
             fieldActions={fieldActions}
-            onMoveField={onMoveField}
+            onMove={onMoveBlock}
+            onSetBlock={onSetBlock}
+            onRemoveBlock={onRemoveBlock}
+            onAddPreset={onAddPreset}
+            notice={boardNotice}
           />
 
           <div className="rowgap pad entry-hints">

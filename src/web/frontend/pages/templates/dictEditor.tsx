@@ -91,8 +91,8 @@ const colKind = (c: ColRow) => (c.type === 'formula-num' || c.type === 'formula-
 // 清单类字段（entrylist / table）：列是字段自己的结构，所以已有字段**不提供就地换成这两种类型**
 // ——换过去等于换一个字段。要建就在「新增字段」里连列一起建。
 
-/** 落点：插到某行前/后（key=该行），或面板空白区（key=null，追加到该组末尾）。 */
-interface FieldDrop { group: string; key: string | null; after: boolean }
+/** 落点：插到某行前/后（key=该行，与它同父），或面板空白区（key=null，追加到容器末尾）。 */
+interface FieldDrop { parent: string | null; key: string | null; after: boolean }
 
 const formOf = (f: TemplateFull): EditFormData => ({
   title: f.title,
@@ -113,9 +113,8 @@ export default function DictEditor({ templateId, initial, types, labels, builtin
   // 面板顺序就是顶层组字段在字典里的顺序——**没有第二份分组清单**，所以「拖分组」
   // 走的是和「拖字段」同一条写路径（PATCH fields），不再有 `PATCH groups` 那条旧路。
   const panels = useMemo(() => groupPanelsOf(fields), [fields]);
-  // 没有任何组接管的字段（手改 store 的脏数据）：单独一区，拖进分组即可。
-  // 组字段自己**不算**孤儿——它就是分组本身，旧算法把它判成孤儿才多出一个假面板。
-  const loose = useMemo(() => fields.filter((f) => f.type !== 'group' && !f.group), [fields]);
+  // 没归到任何容器的字段（parent=null 的叶子）：单独一区，拖进容器即可。
+  const loose = useMemo(() => fields.filter((f) => !isContainerRow(f) && (f.parent ?? null) === null), [fields]);
 
   // 服务端回读后（改名成功 / 被拒绝）以服务端为准，本地草稿不留在旧值上
   useEffect(() => { setForm(formOf(full)); }, [full]);
@@ -175,7 +174,9 @@ export default function DictEditor({ templateId, initial, types, labels, builtin
   const groupDrag = useListDrag((from, insertAt) => {
     const next = reorderAt(panels, from, insertAt);
     if (!next || next === panels) return;
-    const flat = [...next.flatMap((p) => [p.def, ...p.rows]), ...loose];
+    // 容器带着整棵子树走（rows 是它的全部后代，嵌套容器的 parent 指向子树内部）。
+    const flat = [...next.flatMap((p) => [p.def, ...p.rows.map((r) => r.f)]), ...loose]
+      .map((f, i) => ({ ...f, sort: i }));
     // 只比较 key 签名：原地放回不写库
     if (flat.every((r, i) => r.key === fields[i]?.key)) return;
     void patch({ fields: flat });
@@ -196,17 +197,16 @@ export default function DictEditor({ templateId, initial, types, labels, builtin
     e.stopPropagation(); // 别让冒泡把面板空白区的落点盖上来
     const r = e.currentTarget.getBoundingClientRect();
     const after = e.clientY - r.top > r.height / 2;
-    // 落点分组 = **被拖到的那一行**所在的分组（孤儿区的行用它自己的 group，挪不出区）
-    const g = f.group || 'other';
-    const t: FieldDrop = { group: g, key: f.key, after };
-    setDrop((prev) => (prev && prev.group === t.group && prev.key === t.key && prev.after === t.after ? prev : t));
+    // 落点归属 = **被拖到的那一行**自己的 parent（拖到根字段行 = 移出容器）
+    const t: FieldDrop = { parent: f.parent ?? null, key: f.key, after };
+    setDrop((prev) => (prev && prev.parent === t.parent && prev.key === t.key && prev.after === t.after ? prev : t));
   }, [dragKey]);
   const bodyOver = useCallback((e: ReactDragEvent<HTMLElement>, gid: string) => {
     if (!dragKey) return;
     if ((e.target as HTMLElement).closest('.drow')) return; // 行自己处理过了
     e.preventDefault();
-    const t: FieldDrop = { group: gid, key: null, after: false };
-    setDrop((prev) => (prev && prev.group === t.group && prev.key === null ? prev : t));
+    const t: FieldDrop = { parent: gid, key: null, after: false };
+    setDrop((prev) => (prev && prev.parent === t.parent && prev.key === null ? prev : t));
   }, [dragKey]);
   const doDrop = useCallback(() => {
     if (!dragKey || !drop) { endField(); return; }
@@ -214,6 +214,18 @@ export default function DictEditor({ templateId, initial, types, labels, builtin
     const t = drop;
     endField();
     if (!moved) return;
+    const byKey = new Map(fields.map((f) => [f.key, f] as const));
+    const parentOf = (f: FieldRow | undefined) => f?.parent ?? null;
+    // 落点归属：插到某行前/后 = 与那行同父；面板空白区 = 该容器。
+    const targetParent = t.key ? parentOf(byKey.get(t.key)) : t.parent;
+    // 防呆：容器不能拖进它自己的子树（会把子树从树上剪下来）。
+    if (isContainerRow(moved)) {
+      let anc = targetParent;
+      while (anc) {
+        if (anc === moved.key) return;
+        anc = parentOf(byKey.get(anc));
+      }
+    }
     const rest = fields.filter((f) => f.key !== moved.key);
     let idx: number;
     if (t.key) {
@@ -221,21 +233,23 @@ export default function DictEditor({ templateId, initial, types, labels, builtin
       if (ti < 0) return;
       idx = t.after ? ti + 1 : ti;
     } else {
-      // 面板空白区：接到该组最后一个字段后面
+      // 面板空白区：接到该容器**直接子代**最后一块后面（DFS 里就是它子树的末尾）
       let li = -1;
-      rest.forEach((f, i) => { if ((f.group || 'other') === t.group) li = i; });
+      rest.forEach((f, i) => { if ((f.parent ?? null) === targetParent) li = i; });
       idx = li + 1;
     }
     const next = [...rest];
-    next.splice(idx, 0, { ...moved, group: t.group });
+    next.splice(idx, 0, { ...moved, parent: targetParent });
+    // 数组顺序即先序：整份重编 sort 再发。
+    const flat = next.map((f, i) => ({ ...f, sort: i }));
     // 只比较「顺序 + 归属」签名：原地放回不写库
-    const sig = (a: FieldRow[]) => a.map((f) => `${f.key}@${f.group || 'other'}`).join('|');
-    if (sig(next) === sig(fields)) return;
-    void patch({ fields: next });
+    const sig = (a: FieldRow[]) => a.map((f) => `${f.key}@${f.parent ?? ''}`).join('|');
+    if (sig(flat) === sig(fields)) return;
+    void patch({ fields: flat });
   }, [dragKey, drop, fields, endField, patch]);
   const rowCls = (f: FieldRow) => `drow${dragKey === f.key ? ' dragging' : ''}${
     dragKey && drop && drop.key === f.key ? (drop.after ? ' drop-after' : ' drop-before') : ''}`;
-  const bodyCls = (gid: string) => `dgrp-body${dragKey && drop && drop.key === null && drop.group === gid ? ' drop-into' : ''}`;
+  const bodyCls = (gid: string) => `dgrp-body${dragKey && drop && drop.key === null && drop.parent === gid ? ' drop-into' : ''}`;
 
   // —— 字段/分组结构操作（与旧弹窗同一套 PATCH 语义）——
   const setField = (key: string, p: Record<string, unknown>) => { void patch({ 'set-field': { key, ...p } }); };
@@ -324,7 +338,7 @@ export default function DictEditor({ templateId, initial, types, labels, builtin
         <button type="button" className="btn small ghost" onClick={onClose}>← 返回条目模板</button>
         <strong>条目模板属性</strong>
         <Tag>{templateId}</Tag>
-        <span className="muted">{panels.length} 分组 · {fields.filter((f) => f.type !== 'group').length} 字段</span>
+        <span className="muted">{panels.length} 分组 · {fields.filter((f) => !isContainerRow(f)).length} 字段</span>
         <span className="grow" />
         {busy ? <span className="muted">保存中…</span> : null}
       </div>
@@ -412,22 +426,50 @@ export default function DictEditor({ templateId, initial, types, labels, builtin
               </span>
             </header>
             <div className={bodyCls(p.id)} onDragOver={(e) => bodyOver(e, p.id)} onDrop={(e) => { e.preventDefault(); doDrop(); }}>
-              {list.length ? list.map((f) => (
-                <FieldBlock
-                  key={f.key}
-                  f={f}
-                  types={types}
-                  labels={labels}
-                  locked={!!builtin.field && f.key === builtin.field}
-                  cls={rowCls(f)}
-                  onRowOver={(e) => rowOver(e, f)}
-                  onDropRow={doDrop}
-                  onStart={(e) => startField(e, f.key)}
-                  onEnd={endField}
-                  onSet={(pat) => setField(f.key, pat)}
-                  onFill={(pol) => setFill(f.key, pol)}
-                  onRemove={() => removeField(f.key)}
-                />
+              {list.length ? list.map(({ f, depth }) => (
+                isContainerRow(f) ? (
+                  <div
+                    key={f.key}
+                    className={rowCls(f)}
+                    style={{ marginLeft: depth * 18 }}
+                    onDragOver={(e) => rowOver(e, f)}
+                    onDrop={(e) => { e.preventDefault(); doDrop(); }}
+                  >
+                    <span
+                      className="tf-grip"
+                      draggable
+                      onDragStart={(e: ReactDragEvent<HTMLElement>) => {
+                        if ((e.target as HTMLElement).closest('input,button,select')) { e.preventDefault(); return; }
+                        startField(e, f.key);
+                      }}
+                      onDragEnd={endField}
+                      title="拖动：换序 / 拖进别的容器 = 挪过去"
+                      aria-label="拖动容器"
+                    />
+                    <span className="tag">容器</span>
+                    <ContainerTitleInput f={f} onRename={(title) => renameGroup(f.key, title)} />
+                    <span className="right">
+                      <button type="button" className="btn small ghost danger-ghost" onClick={() => removeGroup(f.key)} title="删除这个容器（必须为空）">删除</button>
+                    </span>
+                  </div>
+                ) : (
+                  <div key={f.key} style={{ marginLeft: depth * 18 }}>
+                    <FieldBlock
+                      f={f}
+                      types={types}
+                      labels={labels}
+                      locked={!!builtin.field && f.key === builtin.field}
+                      cls={rowCls(f)}
+                      onRowOver={(e) => rowOver(e, f)}
+                      onDropRow={doDrop}
+                      onStart={(e) => startField(e, f.key)}
+                      onEnd={endField}
+                      onSet={(pat) => setField(f.key, pat)}
+                      onFill={(pol) => setFill(f.key, pol)}
+                      onRemove={() => removeField(f.key)}
+                    />
+                  </div>
+                )
               )) : <div className="dgrp-empty hint">这组还没有字段：把字段拖进来，或在下方「新增字段」里选它。</div>}
             </div>
           </div>
@@ -531,35 +573,66 @@ export default function DictEditor({ templateId, initial, types, labels, builtin
   );
 }
 
-/** 一个分组面板：组字段本身 + 紧跟它的成员（含嵌套组与普通字段，顺序即 keys 顺序）。 */
-interface GroupPanel { id: string; title: string; def: FieldRow; rows: FieldRow[] }
+/** 一个分组面板：顶层容器行本身 + 它的全部后代（嵌套容器行也在内，depth = 缩进层）。 */
+interface GroupPanel { id: string; title: string; def: FieldRow; rows: Array<{ f: FieldRow; depth: number }> }
+
+/** 这一项是不是容器行（v13：kind='container'）。 */
+function isContainerRow(f: FieldRow): boolean {
+  return f.kind === 'container' || String(f.type) === 'container';
+}
 
 /**
- * 字段字典 → 分组面板清单。
+ * 字段字典（树的先序数组）→ 分组面板清单。
  *
- * **按归属分派，不按位置相邻**：字段的 `group` 属性说了算（后端 fieldList 已给全）。
- * 组是**可选的** UI 容器——字段可以不属于任何组（那是「平铺区」，正常状态），
- * 所以「组字段后面紧跟的字段」不等于「它的成员」：尾部没有组的字段会被误吞进最后一个组
- * （「原始资料」袋就会这样被吞进某个组，面板上看着像它属于那个组）。
- * 组字段自己绝不能被当成孤儿——它就是分组本身。
+ * 面板 = parent 为空的容器行；rows = 它的全部后代（嵌套容器行也在内，depth 用来缩进）。
+ * fieldList 已经是 DFS 先序，所以一个栈就能算深度：栈里是从面板根到当前父的容器链。
+ * parent 为空的叶子不属于任何面板（loose 区单独渲染）。
  */
 function groupPanelsOf(fields: FieldRow[]): GroupPanel[] {
-  const out: GroupPanel[] = [];
+  const panels: GroupPanel[] = [];
   const byId = new Map<string, GroupPanel>();
   for (const f of fields) {
-    if (f.type === 'group' && !f.group) {
-      const p: GroupPanel = { id: f.key, title: f.label || f.key, def: f, rows: [] };
-      out.push(p);
+    if (isContainerRow(f) && (f.parent ?? null) === null) {
+      const p: GroupPanel = { id: f.key, title: f.props?.title || f.label || f.key, def: f, rows: [] };
+      panels.push(p);
       byId.set(f.key, p);
     }
   }
+  const stack: string[] = []; // 从面板根（不含）到当前父的容器链
+  let cur: GroupPanel | null = null;
   for (const f of fields) {
-    if (f.type === 'group' && !f.group) continue; // 组字段自己 = 面板
-    const gid = (f as { group?: string }).group;
-    const p = gid ? byId.get(gid) : null;
-    if (p) p.rows.push(f);
+    const container = isContainerRow(f);
+    const p = f.parent ?? null;
+    if (container && p === null) { cur = byId.get(f.key) ?? null; stack.length = 0; continue; }
+    if (p === null && !container) continue; // loose 区
+    while (stack.length && stack[stack.length - 1] !== p) stack.pop();
+    if (!cur) continue;
+    cur.rows.push({ f, depth: stack.length });
+    if (container) stack.push(f.key);
   }
-  return out;
+  return panels;
+}
+
+/** 嵌套容器的标题输入：失焦提交（走 rename-group，服务端会同步 props.title）。 */
+function ContainerTitleInput({ f, onRename }: { f: FieldRow; onRename: (title: string) => void }) {
+  const [title, setTitle] = useState(f.props?.title || f.label || f.key);
+  useEffect(() => { setTitle(f.props?.title || f.label || f.key); }, [f.key, f.props?.title, f.label]);
+  const commit = () => {
+    const v = title.trim();
+    if (!v || v === (f.props?.title || f.label || f.key)) { setTitle(f.props?.title || f.label || f.key); return; }
+    onRename(v);
+  };
+  return (
+    <input
+      className="dgrp-title"
+      style={{ width: 160 }}
+      value={title}
+      onChange={(e) => setTitle(e.target.value)}
+      onBlur={commit}
+      onKeyDown={blurOnEnter}
+      title="容器名：正文里这个小节的标题"
+    />
+  );
 }
 
 /** 分组头的两个输入（id / 名字）：本地草稿、失焦才提交——与旧 GroupRow 一致。 */

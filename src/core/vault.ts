@@ -108,7 +108,7 @@ export async function sensitiveViewer(
   for (const f of template?.fields || []) defs.set(f.key, f as unknown as FieldDef);
   if (structures) {
     for (const e of entries) {
-      for (const r of structures.get(e.id) || []) defs.set(r.key, r.spec as unknown as FieldDef);
+      for (const r of structures.get(e.id) || []) { if (r.kind !== 'container') defs.set(r.key, r.spec as unknown as FieldDef); }
     }
   }
   const allFields = [...defs.values()];

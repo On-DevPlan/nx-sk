@@ -35,8 +35,6 @@ export interface Template {
   // 0.42：模板不再有 `groups[]`——「组」是 fields 里 type='group' 的一条字段，
   // 用 `keys` 引用同模板其他字段。层级只有这一份结构，见 shared/fields/structure.ts。
   fields: FieldDef[];
-  // 播种/新建的草稿在 normalize 之前可能没有 layout；读路径一律过 sanitizeLayout
-  layout?: unknown;
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -81,6 +79,18 @@ export interface SerializedEntry {
   entryFields?: FieldDef[];
   /** 任务 #20：从本条目脱离（meta.detached）的模板字段清单——面板管理条与 restore 入口的依据。 */
   detachedFields?: Array<{ key: string; label: string }>;
+  /** v12：条目自己的结构树（摊平 + depth），面板按它渲染正文。 */
+  structure?: Array<{
+    key: string;
+    kind: 'field' | 'container';
+    type: string;
+    label: string;
+    hint: string;
+    parent: string | null;
+    sort: number;
+    depth: number;
+    props?: Record<string, unknown>;
+  }>;
   [key: string]: unknown;
 }
 

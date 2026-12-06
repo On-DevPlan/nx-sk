@@ -1,43 +1,46 @@
-// 条目模板结构对比与合并：分组推导、字段漂移、模板增量合并。
+// 条目模板结构对比与合并（v13）：模板字典与条目模板字典都是**结构树**。
 //
-// 0.42 起「分组」不再是一份数组：组是 type='group' 的字段（shared/fields/structure.ts）。
-// 所以这里不再有 syncTemplateGroups——字段引用与组声明本来就是同一份数据，不会分叉。
-
+// 字段漂移只比字段自身属性（归属是结构，不由单条定义表达）；
+// 模板增量合并按树补：缺的节点带上模板里的 parent/sort 插进来，容器与成员自然成形。
 import type { FieldDef } from '../../shared/fields/types.ts';
-import { boardGroupsOf, groupKeysOf, isGroupDef, structureOf } from '../../shared/fields/structure.ts';
+import {
+  defsToTree, normalizeDefTree, type DefNode,
+} from '../../shared/defTree.ts';
 import type { StoreTemplate } from '../store.ts';
 import type { FieldTemplateDef } from './templates.ts';
 import { templateFieldDefs } from './templates.ts';
 
-/** 由字段字典推导面板分组（顶层组 + 直接成员），供 render/面板用。 */
+/** 由字段字典推导面板分组（容器 + 直接成员），供 render/面板用（读侧投影）。 */
 export function groupFields(fields: readonly FieldDef[] | null | undefined) {
-  return boardGroupsOf(fields || []).map((g) => ({ id: g.id, title: g.title, fields: g.fields }));
+  // 入参可能是旧的作者态（字段带 group 属性）——先归一再摊树。
+  const list = normalizeDefTree((fields || []) as unknown as DefNode[]);
+  const tree = defsToTree(list);
+  return tree.filter((r) => r.kind === 'container').map((r) => ({
+    id: r.key,
+    title: String(r.props.title || r.label || r.key),
+    fields: tree.filter((x) => x.parent === r.key),
+  }));
 }
 
-/** 字段所属组的 key（不在任何组里 = undefined）；面板/CLI 显示成员归属用。 */
+/** 字段所属容器的 key（不在任何容器里 = undefined）。 */
 export function groupKeyOf(fields: readonly FieldDef[] | null | undefined, key: string): string | undefined {
-  return structureOf(fields || []).parentOf.get(key);
+  const hit = (fields || []).find((f) => String(f.key) === String(key)) as DefNode | undefined;
+  return hit?.parent ? String(hit.parent) : undefined;
 }
 
 /**
  * 同一 key 的字段在「条目模板 vs 模板」之间哪些属性不同；空数组 = 定义一致。
  *
- * 比较前先**归一**：`fill` 缺省就是 `normal`（`validateFieldDef` 只在非 normal 时落盘），
- * `options`/`maxItems` 缺失与空数组/空值等价。不归一的话，一份「模板里没写 fill、
- * 条目模板里写了 fill:normal」的等价定义会被报成漂移，噪音会淹没真正的差异。
+ * 比较前先**归一**：`fill` 缺省就是 `normal`，`options`/`maxItems` 缺失与空值等价。
+ * 归属（parent）与成员关系不进这里——它们是结构，不是单条定义的属性。
  */
-// entrylist 的子字段也要参与漂移对比：清单列是结构的一部分，模板把「密码」列标了
-// sensitive 而条目模板里没有，这种差异必须报出来——否则密文边界在两份定义间悄悄分叉。
-// table 的列与统计行同理：列类型（勾选/下拉/数字）和公式改了，值的样子就变了。
-// 0.42：`group` 换成了组字段的 `keys`——组也是字段，成员的增删同样是结构漂移。
-const FIELD_CMP_KEYS = ['label', 'type', 'keys', 'hint', 'options', 'maxItems', 'sensitive', 'fill', 'fields', 'columns', 'totals'];
+const FIELD_CMP_KEYS = ['label', 'type', 'hint', 'options', 'maxItems', 'sensitive', 'fill', 'fields', 'columns', 'totals'];
 
 /** 字段比较用的读取侧形状（只声明参与漂移对比的键）。 */
 interface LooseField {
   key?: unknown;
   label?: unknown;
   type?: unknown;
-  keys?: unknown;
   hint?: unknown;
   options?: unknown;
   maxItems?: unknown;
@@ -57,7 +60,6 @@ function normalizedFieldDef(f: LooseField | null | undefined): Record<string, un
   return {
     label: String(f?.label ?? f?.key ?? ''),
     type: f?.type || 'text',
-    keys: Array.isArray(f?.keys) ? f.keys.map(String) : [],
     hint: f?.hint ? String(f.hint) : '',
     options: Array.isArray(options) ? options.map(String) : [],
     maxItems: Number.isFinite(maxItems) ? maxItems : null,
@@ -85,75 +87,83 @@ export function fieldDrift(sectionField: LooseField | null | undefined, template
 }
 
 /**
- * 模板增量合并：把模板里**尚未出现在条目模板**的字段（含组字段）补进去（只增，绝不改/删）。
+ * 模板增量合并：把模板里**尚未出现在条目模板**的节点（字段与容器）补进去（只增，绝不改/删）。
  *
- * 为什么需要它：条目模板实例化时字段字典是**深拷贝**（见 instantiateTemplate），
- * 从此「条目模板自己的字段集独立演化」。于是模板后续新增的字段（例如给求职加
- * 「附件资料」组里的 4 个 `file` 字段）**不会回溯**到已经存在的条目模板——
- * 面板按条目模板自己的字典渲染，老条目模板里就永远看不到上传入口。
- *
- * 合并规则（尽量少动用户数据）：
- *   - 字段：条目模板已有的字段原样保留（含用户改过的 label/hint/fill/key 顺序）；
- *     缺的模板字段插到「模板顺序里它前一个字段」之后，未在模板中的自定义字段保持原位。
- *   - 组：模板新增的组成员要**并进**条目模板里同名组字段的 keys（否则新字段会变成孤儿）；
- *     模板新增的组本身也按模板顺序补一条组字段。
- *   - 「原始资料」袋不在模板里（由 ensureSourceBuiltin 收口），合并时不碰。
- *
- * 另外回传 `changedFields`：**同名字段定义已分叉**的清单（只报告，绝不自动改）。
- * 光有「只增不改」的话，模板改了默认 label/hint 是**完全无声**的 ——
- * 用户会以为「同步过了 = 跟模板一致」，实际不一致。把差异摆出来，改不改由人定。
+ * 规则：
+ *   · 条目模板已有的 key 原样保留（含用户改过的 label/hint/fill/顺序），只回报定义漂移；
+ *   · 缺的节点按模板的 parent/sort 挂进树：父容器缺就先补容器，成员关系自然成立；
+ *   · 「原始资料」袋不在模板里（由 ensureSourceBuiltin 收口），合并时不碰。
  */
 export function mergeTemplate(entryTemplate: StoreTemplate | null | undefined, preset: FieldTemplateDef | null | undefined) {
-  const existingFields: FieldDef[] = entryTemplate?.fields || [];
+  const existingFields: FieldDef[] = (entryTemplate?.fields || []) as FieldDef[];
   if (!entryTemplate || !preset) return { fields: existingFields, addedGroups: [], addedFields: [], changedFields: [] };
-  const tplFields = templateFieldDefs(preset);
-  const existingByKey = new Map(existingFields.map((f) => [f.key, f] as const));
-  const tplOrder = new Map(tplFields.map((f, i) => [f.key, i] as const));
+  // 两侧都先归成结构树（入口形状可能是旧的 group + keys）。
+  const existing = normalizeDefTree(existingFields as unknown as DefNode[]);
+  const tpl = normalizeDefTree(templateFieldDefs(preset) as unknown as DefNode[]);
+  const tplTree = defsToTree(tpl);
 
-  // 1. 字段增量（组字段也走同一条：先当字段插进去，下面再决定 keys）
-  const fields: FieldDef[] = [...existingFields];
+  const byKey = new Map(existing.map((f) => [String(f.key), { ...f }] as const));
   const addedFields: string[] = [];
   const addedGroups: string[] = [];
   const changedFields: Array<{ key: string; diff: string[] }> = [];
-  for (const tf of tplFields) {
-    const hit = existingByKey.get(tf.key);
+  const missing: DefNode[] = [];
+
+  for (const node of tplTree) {
+    const hit = byKey.get(node.key);
     if (hit) {
-      if (!isGroupDef(tf)) {
-        const diff = fieldDrift(hit, tf);
-        if (diff.length) changedFields.push({ key: tf.key, diff });
+      if (node.kind !== 'container') {
+        const diff = fieldDrift(hit, node.spec as LooseField);
+        if (diff.length) changedFields.push({ key: node.key, diff });
       }
       continue;
     }
-    const ti = tplOrder.get(tf.key) as number;
-    let insertAt = fields.length;
-    for (let i = 0; i < fields.length; i += 1) {
-      const oi = tplOrder.get(fields[i].key);
-      if (oi !== undefined && oi > ti) { insertAt = i; break; }
+    const parent = node.parent && byKey.has(node.parent) ? node.parent : null;
+    const def: DefNode = node.kind === 'container'
+      ? { key: node.key, label: node.props.title || node.label, type: 'container', kind: 'container', parent, props: { ...node.props } }
+      : { ...(node.spec || {}), key: node.key, label: node.label, type: node.type, parent };
+    byKey.set(node.key, def);
+    missing.push(def);
+    addedFields.push(node.key);
+    if (node.kind === 'container') addedGroups.push(node.key);
+  }
+
+  // 排序：保持已有兄弟顺序，缺的节点插到「模板里它前一个已存在的兄弟」之后
+  // （没有前驱就插到后一个已存在兄弟之前；都没有就接尾）。
+  const merged = [...existing.map((f) => byKey.get(String(f.key))!), ...missing];
+  const groups = new Map<string | null, DefNode[]>();
+  for (const d of merged) {
+    const p = d.parent ?? null;
+    const list = groups.get(p) || [];
+    list.push(d);
+    groups.set(p, list);
+  }
+  const tplChildren = new Map<string | null, string[]>();
+  for (const r of tplTree) {
+    const p = r.parent ?? null;
+    tplChildren.set(p, [...(tplChildren.get(p) || []), r.key]);
+  }
+  for (const [p, list] of groups) {
+    list.sort((a, b) => sortVal(a) - sortVal(b));
+    const seq = tplChildren.get(p) || [];
+    for (const key of seq) {
+      const node = list.find((d) => String(d.key) === key);
+      if (!node) continue;
+      const at = list.indexOf(node);
+      const prev = seq.slice(0, seq.indexOf(key)).reverse().find((k) => list.some((d) => String(d.key) === k));
+      const next = seq.slice(seq.indexOf(key) + 1).find((k) => list.some((d) => String(d.key) === k));
+      const target = prev ? list.findIndex((d) => String(d.key) === prev) + 1
+        : next ? list.findIndex((d) => String(d.key) === next) : at;
+      list.splice(at, 1);
+      list.splice(Math.max(0, target > at ? target - 1 : target), 0, node);
     }
-    fields.splice(insertAt, 0, { ...tf } as FieldDef);
-    existingByKey.set(tf.key, tf as FieldDef);
-    addedFields.push(tf.key);
-    if (isGroupDef(tf)) addedGroups.push(tf.key);
+    list.forEach((d, i) => { d.sort = i; });
   }
 
-  // 2. 组成员的增量：模板的组成员并入条目模板同名组（组标题、顺序都沿用条目模板自己的）
-  const tplGroups = new Map(tplFields.filter(isGroupDef).map((g) => [String(g.key), groupKeysOf(g)] as const));
-  for (let i = 0; i < fields.length; i += 1) {
-    const f = fields[i];
-    if (!isGroupDef(f)) continue;
-    const tplKeys = tplGroups.get(String(f.key));
-    if (!tplKeys) continue;
-    const keys = groupKeysOf(f);
-    // 模板里的成员按**模板顺序**排（新字段要落在它模板序的位置上），
-    // 条目模板自己的额外成员留在后面——只增不改，但不打乱模板给的次序。
-    const merged: string[] = [];
-    for (const k of tplKeys) if (existingByKey.has(k) && !merged.includes(k)) merged.push(k);
-    for (const k of keys) if (!merged.includes(k)) merged.push(k);
-    fields[i] = { ...f, keys: merged } as FieldDef;
-  }
-
-  return { fields, addedGroups, addedFields, changedFields };
+  // 对外仍投影成旧形状（模板编辑器过渡期读 group/keys）；存储里的真相是树。
+  return { fields: projectedFields(merged as never), addedGroups, addedFields, changedFields };
 }
+
+const sortVal = (d: DefNode): number => (Number.isFinite(Number(d.sort)) ? Number(d.sort) : 0);
 
 export function fieldByKey(template: Pick<StoreTemplate, 'fields'> | null | undefined, key: unknown): FieldDef | null {
   return (template?.fields || []).find((x) => x.key === key) || null;
@@ -164,3 +174,25 @@ export function fieldByLabel(template: Pick<StoreTemplate, 'fields'> | null | un
   return (template?.fields || []).find((x) => x.label === s || x.key === s) || null;
 }
 
+/**
+ * 兼容转出：树 → 旧的「组字段 + keys」投影（**只读**，面板/模板编辑器过渡期还在读）。
+ *
+ * 这只是 API 边界的投影：存储里没有 keys，改了投影不会回写结构。
+ * 等编辑器改完（后续任务）就删。
+ */
+export function projectedFields(fields: readonly FieldDef[] | null | undefined): FieldDef[] {
+  const tree = defsToTree((fields || []) as unknown as DefNode[]);
+  const kidsOf = (p: string | null) => tree.filter((x) => x.parent === p).map((x) => x.key);
+  return tree.map((r) => {
+    if (r.kind === 'container') {
+      return {
+        key: r.key, label: r.props.title || r.label || r.key, type: 'group',
+        keys: kidsOf(r.key), collapsed: r.props.collapsed === true,
+      } as unknown as FieldDef;
+    }
+    return {
+      ...(r.spec || {}), key: r.key, label: r.label || r.key, type: r.type,
+      group: r.parent ?? undefined,
+    } as unknown as FieldDef;
+  });
+}

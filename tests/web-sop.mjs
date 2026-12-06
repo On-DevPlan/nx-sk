@@ -258,105 +258,43 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       assert.deepEqual(clipped, [], `这些块的内容被网格高度裁掉了: ${clipped.join(' ')}`);
     });
 
-    await step('组内拖块换序（版式落库：写进这一条自己的 entries.ext 列）', async () => {
-      const panel = page.locator('.panel').filter({ has: page.locator('.blk-head') }).first();
-      const heads = panel.locator('.blk .blk-head');
-      const before = await panel.evaluate((p) => [...p.querySelectorAll('.blk')].map((b) => b.getAttribute('data-block')));
-      assert.ok(before.length >= 2, `这一组只有 ${before.length} 块，无法换序`);
-      // 拖之前先记住条目模板的版式：拖块只该改**这一条**，模板那份是默认编排，不该被动。
-      const secBefore = await fetch(`${base}/api/templates/sop`).then((r) => r.json());
-      await heads.nth(1).dragTo(heads.nth(0));
-      await page.waitForTimeout(800);
-      const after = await panel.evaluate((p) => [...p.querySelectorAll('.blk')].map((b) => b.getAttribute('data-block')));
-      assert.notDeepEqual(after, before, '拖块头没有换序');
-      await page.waitForTimeout(1600);
+    await step('正文板按结构树渲染：块壳 + 容器（折叠 / 展开）', async () => {
+      await page.waitForTimeout(400);
+      assert.ok(await page.locator('.board-tree').count(), '没有结构树正文');
       const entryId = await page.evaluate(() => (location.hash.match(/entry=([^&]+)/) || [])[1]);
       const ent = await fetch(`${base}/api/entries/${entryId}`).then((r) => r.json());
-      const extLayout = ent.data.ext?.layout;
-      assert.ok(extLayout, '这一条没有自己的版式（ext 字段里没有 layout）');
-      // 在版式里找同时含这两块的那一组，按 y/x 排序后的首个应该是拖动后的第一块
-      const gid = Object.keys(extLayout.groups).find((gid) => {
-        const items = Object.values(extLayout.groups[gid].layouts)[0] || [];
-        return items.some((i) => i.i === after[0]) && items.some((i) => i.i === after[1]);
-      });
-      assert.ok(gid, '这一条的版式里找不到这一组');
-      const hit = extLayout.groups[gid];
-      // 拖拽只写**当前断点**（不同断点列宽不同，顺序各存各的），所以只要有一个断点
-      // 的首块是拖动后的第一块，就算落库成功。
-      const ordered = Object.values(hit.layouts)
-        .map((items) => items.slice().sort((a, b) => (a.y - b.y) || (a.x - b.x))[0]?.i)
-        .filter(Boolean);
-      assert.ok(ordered.includes(after[0]), `没有任何断点记下新顺序（首块: ${ordered.join(' / ')}）`);
-      // 顺序表也记下了同一份「谁在前」——不必再从坐标反推。
-      assert.equal(ent.data.ext.order?.groups?.[gid]?.[0], after[0], '顺序表里没有记下新顺序');
-      // 条目模板的版式没被动：改一条不动全部。
-      const secAfter = await fetch(`${base}/api/templates/sop`).then((r) => r.json());
-      assert.deepEqual(secAfter.data.layout, secBefore.data.layout, '条目模板的版式不该被这一条的拖动改掉');
+      const leaves = ent.data.structure.filter((n) => n.kind === 'field').length;
+      const blocks = await page.locator('.board-tree .blk').count();
+      assert.equal(blocks, leaves, `DOM 里的字段块数（${blocks}）应等于结构树里的字段数（${leaves}）`);
+      const panel = page.locator('.board-tree .panel').first();
+      assert.ok(await panel.count(), '没有容器壳');
+      const toggle = panel.locator('.panel-toggle').first();
+      await toggle.click();
+      await page.waitForTimeout(300);
+      assert.ok(await panel.evaluate((p) => p.classList.contains('collapsed')), '折叠没生效');
+      await toggle.click();
+      await page.waitForTimeout(300);
+      assert.equal(await panel.evaluate((p) => p.classList.contains('collapsed')), false, '展开没生效');
     });
 
-    await step('#68 表单视图拖字段标签行换序（与块布局同一份顺序，切回块布局不变）', async () => {
-      // 先切到表单视图
-      await page.getByRole('button', { name: '更多版式操作' }).click();
-      await page.getByRole('menuitem', { name: '切换为表单视图' }).click();
-      await page.waitForSelector('.board.mode-flow');
-      const group = page.locator('.board.mode-flow .field').first().locator('xpath=ancestor::div[contains(@class,"grid")]');
-      const rows = group.locator('.field');
-      const before = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-block')));
-      assert.ok(before.length >= 2, `这一组只有 ${before.length} 个字段，无法换序`);
-      // 拖第 2 行的标签行到第 1 行 → 插到它前面
-      await rows.nth(1).locator('.flabel-drag').dragTo(rows.nth(0));
-      await page.waitForTimeout(1200);
-      const after = await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-block')));
-      assert.notDeepEqual(after, before, '表单视图里字段拖不动（组内换序回归）');
-      assert.equal(after[0], before[1], '拖完第一行应是原来的第二行');
-      // 顺序落进这条条目的 ext（order.groups 按组映射）
-      const entryId2 = await page.evaluate(() => (location.hash.match(/entry=([^&]+)/) || [])[1]);
-      const ent2 = await fetch(`${base}/api/entries/${entryId2}`).then((r) => r.json());
-      const seq = Object.values(ent2.data.ext?.order?.groups || {}).find((list) => list.includes(before[1]));
-      assert.ok(seq && seq[0] === before[1], `ext.order.groups 没记下表单视图的新顺序：${JSON.stringify(seq)}`);
-      // 切回块布局：顺序表同源——首块跟着变
-      await page.getByRole('button', { name: '更多版式操作' }).click();
-      await page.getByRole('menuitem', { name: '切换为块布局' }).click();
-      await page.waitForSelector('.board.mode-grid');
-      await page.waitForTimeout(600);
-      const gridFirst = await page.locator('.panel').filter({ has: page.locator('.blk-head') }).first()
-        .evaluate((p) => p.querySelector('.blk')?.getAttribute('data-block'));
-      assert.equal(gridFirst, before[1], '切回块布局后首块不是表单视图拖出来的第一个');
-    });
-
-    await step('#69 跨组拖拽：字段拖出到正文（平铺区）/ 从正文拖回组（entries.ext 按组映射）', async () => {
-      const entryId3 = await page.evaluate(() => (location.hash.match(/entry=([^&]+)/) || [])[1]);
-      const getEnt = async () => (await fetch(`${base}/api/entries/${entryId3}`).then((r) => r.json())).data;
-      let ent = await getEnt();
-      // 有字段的**组**（面板标题 = 组 title）；平铺区没有标题行，不算组。
-      const group = page.locator('.panel').filter({ has: page.locator('.panel-title') })
-        .filter({ has: page.locator('.blk-head') }).first();
-      // 平铺区：没有标题行的那块正文（不属于任何组的字段就落这儿）
-      const flatPanel = page.locator('.panel.panel-flat');
-      assert.ok(await flatPanel.count(), '没有出现平铺区（没有组的字段该落在这里）');
-      const title = (await group.locator('.panel-title').textContent())?.trim();
-      const gA = ent.groups.find((g) => g.title === title);
-      assert.ok(gA, `找不到组：${title}`);
-      const keyA = await group.locator('.blk').first().getAttribute('data-block');
-      assert.equal(ent.entryFields.find((f) => f.key === keyA).group, gA.id, '前置：首块属于该组');
-      // ① 拖出分组 = 拖到正文（平铺区）。组是可选的容器，「不属于任何组」是正常状态。
-      await group.locator('.blk .blk-head').first().dragTo(flatPanel.locator('.blk').first());
-      await page.waitForTimeout(1500);
-      ent = await getEnt();
-      assert.equal(ent.entryFields.find((f) => f.key === keyA).group, undefined, '拖出后不归任何组');
-      assert.ok((ent.ext?.order?.groups?.__flat__ || []).includes(keyA), 'entries.ext 顺序表应把它记进平铺区');
-      // ② 移回组：用 API 覆盖（真浏览器里「从正文向上拖回组」需要页面滚动，
-      //    playwright 的 dragTo 是瞬移、拖拽起不来——这是工装限制，不是应用行为）。
-      const mvBack = await fetch(`${base}/api/entries/${entryId3}/field-move`, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ key: keyA, to: gA.id }),
-      });
-      assert.equal(mvBack.status, 200, '移回组的接口失败');
-      await page.reload({ waitUntil: 'networkidle' });
-      await page.waitForTimeout(800);
-      ent = await getEnt();
-      assert.equal(ent.entryFields.find((f) => f.key === keyA).group, gA.id, '移回组失败');
-      assert.ok(!(ent.ext?.order?.groups?.__flat__ || []).includes(keyA), '顺序表里它不该还在平铺区');
+    await step('拖块头换序：结构树的 sort 变了，值不变', async () => {
+      const entryId = await page.evaluate(() => (location.hash.match(/entry=([^&]+)/) || [])[1]);
+      const get = async () => (await fetch(`${base}/api/entries/${entryId}`).then((r) => r.json())).data;
+      const before = await get();
+      const byParent = new Map();
+      for (const n of before.structure.filter((x) => x.kind === 'field')) {
+        byParent.set(n.parent, [...(byParent.get(n.parent) || []), n]);
+      }
+      const pair = [...byParent.values()].find((list) => list.length >= 2)?.slice(0, 2);
+      assert.ok(pair, '没有同一个容器下的两个字段块，无法换序');
+      const [a, b] = pair;
+      const sel = (k) => `.board-tree [data-block="${String(k).replace(/"/g, '\\"')}"]`;
+      await page.locator(`${sel(b.key)} > .blk-head`).dragTo(page.locator(`${sel(a.key)} > .blk-head`));
+      await page.waitForTimeout(1400);
+      const after = await get();
+      const order = after.structure.filter((n) => n.parent === a.parent && n.kind === 'field').map((n) => n.key);
+      assert.ok(order.indexOf(b.key) < order.indexOf(a.key), `结构树顺序没变: ${order.join(',')}`);
+      assert.deepEqual(after.values[a.key], before.values[a.key], '拖块不该动值');
     });
 
     await step('#70 默认条目：侧栏右键设为默认 → 头部置顶条（含子条目）→ 取消置顶', async () => {
@@ -436,8 +374,10 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       assert.notDeepEqual(after, before, '字段拖不动（组内换序回归）');
       const full = await fetch(`${base}/api/templates/sop`).then((r) => r.json());
       const gid = await panel.locator('.dgrp-id').inputValue();
-      const keys = full.data.fieldList.find((f) => f.type === 'group' && f.key === gid)?.keys;
-      assert.deepEqual(keys, after, '字段顺序没落库');
+      // v13：归属与顺序在行上（parent/sort）；容器行也算一块，对比时按直接子代过滤。
+      const kids = full.data.fieldList.filter((f) => f.parent === gid).map((f) => f.key);
+      const domKeys = after.filter((k) => kids.includes(k));
+      assert.deepEqual(kids, domKeys, '字段顺序没落库');
       // 顺带钉住：组字段自己不許出现在「未归入任何分组」那区里（它就是分组本身）；
       // 而「原始资料」袋（不占组）出现在那区是**对的**——平铺区就是它该在的地方。
       const groupKeys = full.data.fieldList.filter((f) => f.type === 'group').map((f) => f.key);
