@@ -117,6 +117,8 @@ export interface PeekProps {
   newTabHref?: string;
   /** 「编辑默认视图」的持久化键（source / shortcut）；不给则二级菜单不出现。 */
   persistKey?: string;
+  /** side 形态右侧面板权重（百分比；artifact 用更宽的阅读面）。 */
+  sideWeight?: number;
   /** 没有存过默认值时用哪个形态（source=side，shortcut=fullpage）。 */
   defaultMode?: PeekMode;
   children: ReactNode;
@@ -124,7 +126,7 @@ export interface PeekProps {
 
 export function Peek({
   ariaLabel, title, subtitle, meta, mode, onMode, onClose, className,
-  newTabHref, persistKey, defaultMode = 'side', children,
+  newTabHref, persistKey, sideWeight, defaultMode = 'side', children,
 }: PeekProps) {
   const panelRef = useRef<HTMLElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
@@ -285,7 +287,7 @@ export function Peek({
           }}
         />
       ) : null}
-      <FlexPeekShell mode={mode} persistKey={persistKey}>
+      <FlexPeekShell mode={mode} persistKey={persistKey} sideWeight={sideWeight}>
         <aside
           ref={panelRef}
           className={`peek peek-${mode}${className ? ` ${className}` : ''}`}

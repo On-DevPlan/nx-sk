@@ -182,7 +182,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     .map((t) => ({ type: String(t), label: boot?.fieldTypeLabels?.[t] || String(t) })), [boot]);
   // 空块转换只开放「不需要额外列/子字段配置」的类型：source 是内置袋，
   // table/entrylist/file/shortcut 直接转会得到缺配置的空壳。
-  const convertTypes = useMemo(() => addTypes.filter((t) => !['table', 'entrylist', 'file', 'shortcut', 'debug', 'grill'].includes(t.type)), [addTypes]);
+  const convertTypes = useMemo(() => addTypes.filter((t) => !['table', 'entrylist', 'file', 'shortcut', 'debug', 'grill', 'artifact'].includes(t.type)), [addTypes]);
   const skippedExcluded = useMemo(
     () => (current?.excluded || []).filter((m) => norm(current?.values?.[m.key]) === ''),
     [current],

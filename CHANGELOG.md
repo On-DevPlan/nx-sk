@@ -4,7 +4,24 @@
 
 ## [Unreleased]
 
+### Added（任务 #91 · artifact 字段：AI 回答字段化）
+
+- 新增顶层字段类型 `artifact`：一条 AI 回答以自描述 JSON 存储，主页只显示摘要卡，详情在既有 Peek 三态
+  （side / center / fullpage）中打开；支持点击卡片、Esc / 遮罩 / × 关闭、焦点归还。
+- 30 种 block renderer：heading / lead / text / callout / metrics / keyvalue / badges / checklist / progress /
+  steps / timeline / table / barchart / linechart / donut / heatmap / compare / matrix / tabs / accordion /
+  code / diff / quote / links / files / tree / kanban / swatches / gauge / divider；未知 type 降级为文本。
+- 新增 `src/shared/fields/artifact/` 解析器与 `src/core/fields/artifact/` behavior，并接入 FIELD_TYPES /
+  FIELD_TYPE_LABELS / FIELD_BEHAVIOR / FIELD_SEAL / FIELD_CONTROLS / DOC_CONTROLS。
+- 交互：checklist 勾选随 artifact 值落盘；tabs / code / swatches / 列表操作均可在 Peek 内完成；
+  点击成本目标：看结论/对比 0 次、勾选/切换/复制/关闭各 1 次。
+- 文档：`docs/artifact-field-research.md`（框架/案例/点击成本/色彩约束）、`docs/field-notion-ux.md`
+  第 18 节；README 与 doc-mode 字段数更新为 18。
+- 验证：`tests/unit/artifact-field.test.mjs` + `tests/web-artifact.mjs`（空态→示例→保存→刷新→Peek→
+  未知 type→删除）；`pnpm test` 全绿（unit 261 / web 6）。
+
 ### Changed（任务 #90 · 定位符点击直达）
+
 
 - **debug 引用的定位符 = 入口，不再只是剪贴板文本**：点格子直接在面板里打开被引用位置——
   条目 locator 打开条目页；字段 locator 打开条目页并把对应块滚到视口、聚焦高亮；

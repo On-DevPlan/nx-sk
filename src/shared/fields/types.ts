@@ -15,7 +15,7 @@
 export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
   'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'debug',
-  'grill',
+  'grill', 'artifact',
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -44,6 +44,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   md: '图文（可贴图）',
   debug: '资源引用（可检索）',
   grill: 'Grill & Ack（对齐确认单）',
+  artifact: 'AI Artifact（字段化回答）',
 };
 
 export type FillPolicy = 'normal' | 'optional' | 'avoid';
@@ -196,6 +197,38 @@ export interface RefDoc {
 }
 
 // ---------------------------------------------------------------------------
+// artifact（AI 回答的字段化呈现）
+//
+// 一份 artifact = 一段可读的元信息 + 一组有类型的 block。block 的形状刻意宽松：
+// 每种 type 自己约定 props，前端注册表负责渲染；未知 type 统一降级成文本。
+// 这样 agent 只要产出 JSON，新增字段只加前端 renderer，不需要动存储层。
+// ---------------------------------------------------------------------------
+
+export interface ArtifactBlock {
+  /** 渲染器类型（heading / metrics / table / timeline …） */
+  type: string;
+  /** 稳定 id：锚点、深链、测试定位共用 */
+  id: string;
+  /** 其余 props 由各 renderer 自己约定 */
+  [k: string]: unknown;
+}
+
+export interface ArtifactFieldDef extends FieldDefBase {
+  type: 'artifact';
+}
+
+export interface ArtifactDoc {
+  v?: number;
+  kicker?: string;
+  title?: string;
+  summary?: string;
+  updated?: string;
+  source?: string;
+  tags?: string[];
+  fields: ArtifactBlock[];
+}
+
+// ---------------------------------------------------------------------------
 // grill（Grill & Ack）
 //
 // AI 写问题、用户逐条回答，再把 ack 写回同一份 JSON。字段值不是另一张表，
@@ -275,7 +308,7 @@ export interface ContainerDef extends Omit<FieldDefBase, 'type'> {
 }
 
 /** 模板字典的一项：字段定义，或一个容器行。 */
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | ContainerDef;
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | ArtifactFieldDef | ContainerDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =
@@ -289,6 +322,7 @@ export type FieldValue =
   | TableDoc
   | RefDoc
   | GrillDoc
+  | ArtifactDoc
   | ShortcutGroup[]
   | SourceItem[];
 

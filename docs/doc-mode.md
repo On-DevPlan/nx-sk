@@ -77,7 +77,7 @@
 
 - 模式开关：`pages/entries/EntryDetailColumn.tsx`（条目头菜单）+ `entries.view_mode`。
 - 文档渲染：`components/blockBoard/index.tsx`（`variant="doc"`）+ `components/blockShell/BlockShell.tsx`（`doc`）。
-- 字段 doc 适配：`components/fields/<type>/doc.ts`（17 个类型各自一个组件）+
+- 字段 doc 适配：`components/fields/<type>/doc.ts`（18 个类型各自一个组件）+
   `components/fields/doc.ts`（`Record<FieldType, Control>` 分发 + text 回退）。
   依赖单向：`fields/<type>/doc.ts → fields/index.ts → 控件目录`；新增类型漏适配由
   `tsc` 与 `tests/unit/doc-adapters.test.mjs` 同时报红。

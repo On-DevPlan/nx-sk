@@ -108,8 +108,9 @@ CLI 与 API 同源，skill 驱动 agent**。落到具体功能上：
 - **敏感字段**落盘即密文；读出来默认原文，`--mask` 打码。数据只在本机 `~/nx-sk/`。
 
 > v15 起没有条目模板；新建条目 = 空白或从现有条目复制结构。完整迁移口径见
-> `docs/v15-template-removal.md`，文档模式见 `docs/doc-mode.md`，17 种字段的场景/Notion 对照
-> 见 [`docs/field-notion-ux.md`](./docs/field-notion-ux.md)。
+> `docs/v15-template-removal.md`，文档模式见 `docs/doc-mode.md`，18 种字段的场景/Notion 对照
+> 见 [`docs/field-notion-ux.md`](./docs/field-notion-ux.md)；
+> 生成式 UI / artifact 调研见 [`docs/artifact-field-research.md`](./docs/artifact-field-research.md)。
 
 ## 条目与目录（v15）
 

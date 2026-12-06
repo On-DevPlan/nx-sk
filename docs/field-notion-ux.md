@@ -3,7 +3,7 @@
 > 任务 #90 追加要求：**每一个 field 都要考虑实际场景进行适配，并给出理由**。
 > 理由统一按这个句式写：**如果在 Notion 当中存在，应该的用户体验形态是……**
 >
-> 本文覆盖 `FIELD_TYPES` 的全部 17 种类型（`src/shared/fields/types.ts`）。
+> 本文覆盖 `FIELD_TYPES` 的全部 18 种类型（`src/shared/fields/types.ts`）。
 > 「卡片模式」= 结构化表单；「文档模式」= 一个条目当一篇页面写。两种模式共用同一份
 > `entry_fields` 结构与 `field_data` 值，只换组织方式，不换数据。
 
@@ -201,13 +201,22 @@
 - **适配理由**：对齐需要**逐题状态**和**一次性确认**，普通 checkbox 列表会丢掉「哪些题必答、
   答案是什么」；也不拆成多条条目，避免确认单散落在目录树里。
 
+## 18. `artifact` AI Artifact（字段化回答）
+
+- **实际场景**：AI 给出一段调研、分析或操作说明，需要边读边对照、勾选、复制，而不是只读一段 Markdown。
+- **如果在 Notion 当中存在，应该的用户体验形态是**：一条回答就是一个可展开的 artifact 页面——结论、指标、表格、时间线、行动清单各就各位；主页面只留摘要，点开后在侧边/居中/整页的 Peek 里阅读和操作。
+- **nx-sk 的形态**：card/doc 都只露一张摘要卡（标题 / 一句摘要 / 字段数）；点开进入 Peek 三态，内部由 30 种 block renderer 渲染（结构 / 叙事 / 数值 / 关系 / 行动 / 元信息）。
+- **两种模式**：card 是「条目字段里的一张 AI 回答摘要」，doc 是「正文里的一条 artifact 引用」；内容完全相同，只有外壳随模式变。
+- **适配理由**：主页面必须能一眼扫过，所以不在主页面铺 30 个 block；Peek 保留上下文、读完即关，适合临时深读。block 是数据而不是 JSX，新增一种字段只加一个 renderer + 注册表一行，未知 type 自动降级为文本。
+
 ---
+
 
 ## 与实现位置的对应
 
 | 类型 | doc 适配 | 控件 |
 | --- | --- | --- |
-| 全部 17 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
+| 全部 18 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
 | 注册表 / 兜底 | `src/web/frontend/components/fields/doc.ts` | `.../fields/index.ts` |
 | 文档模式样式 | `src/web/frontend/styles.css`（`.doc-field[...]` / `.entry-doc`） | — |
 

@@ -26,6 +26,7 @@ import { FileControl } from './file/index.tsx';
 import { MdControl } from './md/index.tsx';
 import { DebugControl } from './debug/index.tsx';
 import { GrillControl } from './grill/index.tsx';
+import { ArtifactControl } from './artifact/index.tsx';
 
 export const FIELD_CONTROLS: Record<FieldType, Control> = {
   text: TextControl,
@@ -45,6 +46,7 @@ export const FIELD_CONTROLS: Record<FieldType, Control> = {
   md: MdControl,
   debug: DebugControl,
   grill: GrillControl,
+  artifact: ArtifactControl,
 };
 
 /**

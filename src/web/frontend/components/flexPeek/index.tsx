@@ -52,11 +52,11 @@ const GLOBAL_OPTS = {
   enableEdgeDock: false,
 };
 
-function sideJson(): IJsonModel {
+function sideJson(panelWeightOverride?: number): IJsonModel {
   // 窄屏下列宽按权重走会只剩一条缝，默认直接把面板放成 86vw（旧 CSS 是 94vw）；
   // 宽屏保持 38% ≈ 500~560px，和原 side peek 的观感一致。
   const narrow = typeof window !== 'undefined' && window.innerWidth < 900;
-  const panelWeight = narrow ? 86 : 38;
+  const panelWeight = panelWeightOverride ?? (narrow ? 86 : 38);
   const ghostWeight = 100 - panelWeight;
   return {
     global: GLOBAL_OPTS,
@@ -107,8 +107,8 @@ function singleJson(): IJsonModel {
   };
 }
 
-function makeModel(mode: 'side' | 'center' | 'fullpage', persistKey?: string): Model {
-  if (mode === 'side') {
+function makeModel(mode: 'side' | 'center' | 'fullpage', persistKey?: string, sideWeight?: number): Model {
+  if (mode === 'side' && (typeof window === 'undefined' || window.innerWidth >= 900)) {
     const saved = readJson(layoutKey(persistKey));
     if (saved) {
       try {
@@ -122,25 +122,27 @@ function makeModel(mode: 'side' | 'center' | 'fullpage', persistKey?: string): M
       }
     }
   }
-  return Model.fromJson(mode === 'side' ? sideJson() : singleJson());
+  return Model.fromJson(mode === 'side' ? sideJson(sideWeight) : singleJson());
 }
 
 export interface FlexPeekShellProps {
   mode: 'side' | 'center' | 'fullpage';
   /** 分栏宽度持久化键（source / shortcut）；不给则只在本此打开内有效。 */
   persistKey?: string;
+  /** side 形态下右侧面板的权重（百分比；缺省 38；移动端固定 86）。 */
+  sideWeight?: number;
   children: ReactNode;
 }
 
-export function FlexPeekShell({ mode, persistKey, children }: FlexPeekShellProps) {
+export function FlexPeekShell({ mode, persistKey, sideWeight, children }: FlexPeekShellProps) {
   const keyRef = useRef(layoutKey(persistKey));
   const modelRef = useRef<Model | null>(null);
-  if (!modelRef.current) modelRef.current = makeModel(mode, persistKey);
+  if (!modelRef.current) modelRef.current = makeModel(mode, persistKey, sideWeight);
   // 形态切换时重建模型（side 有分栏、center/fullpage 单栏）
   const modeRef = useRef(mode);
   if (modeRef.current !== mode) {
     modeRef.current = mode;
-    modelRef.current = makeModel(mode, persistKey);
+    modelRef.current = makeModel(mode, persistKey, sideWeight);
   }
 
   const factory = (node: TabNode) => {
