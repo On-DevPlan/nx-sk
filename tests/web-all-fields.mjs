@@ -191,6 +191,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
       await page.waitForTimeout(200);
       return dockLoc.isVisible().catch(() => false);
     }, 10_000);
+    await waitUntil(async () => (await dockLoc.innerText()).trim() === `nx-sk://entry/${target.id}`);
     assert.equal((await dockLoc.innerText()).trim(), `nx-sk://entry/${target.id}`);
     await dockLoc.click();
     await waitEntry(target.id);
