@@ -154,6 +154,9 @@ export function FlexPeekShell({ mode, persistKey, children }: FlexPeekShellProps
         <Layout
           model={modelRef.current}
           factory={factory}
+          // 拖分栏线时实时改尺寸。默认 false 只画一条 outline、松手才落位——
+          // 观感就是「拖了但面板不跟手」；peek 是主交互面，必须跟手。
+          realtimeResize
           onModelChange={(model) => {
             if (mode === 'side') writeJson(keyRef.current, model);
             return undefined;

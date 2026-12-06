@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Fixed（任务 #84 · peek 侧边栏分栏拖拽不跟手）
+
+- `FlexPeekShell` 的 flexlayout 开启 `realtimeResize`：拖 side peek 的左分栏线时面板
+  实时跟随指针；原先默认只画一条 outline、松手才落位，观感就是「拖了不动」。
+- 回归：`tests/web-tree.mjs` 增加一条「还没松手宽度就已变化」的断言。
+
 ### Changed（任务 #83 · 旧 group 模型收尾：删除 shared/fields/structure.ts）
 
 - **删除最后一个旧模型文件** `src/shared/fields/structure.ts`（`isGroupDef` / `structureOf` /

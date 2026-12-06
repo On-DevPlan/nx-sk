@@ -119,6 +119,28 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       assert.equal(await page.locator('.board-tree .blk').count(), ent.structure.filter((n) => n.kind === 'field').length);
     });
 
+    await step('peek 侧边栏：拖分栏线实时跟手（不等松手）', async () => {
+      await page.locator('.source-strip').click();
+      await page.locator('.nx-flexpeek').waitFor({ timeout: 15_000 });
+      const before = await page.locator('.peek').boundingBox();
+      assert.ok(before, 'peek 没渲染出来');
+      const sp = await page.locator('.flexlayout__splitter').first().boundingBox();
+      assert.ok(sp, '没有分栏线');
+      const sx = sp.x + sp.width / 2;
+      const sy = sp.y + sp.height / 2;
+      await page.mouse.move(sx, sy);
+      await page.mouse.down();
+      await page.mouse.move(sx - 160, sy, { steps: 8 });
+      // 关键：还没松手，peek 宽度就必须已经跟着走（默认只画 outline，松手才落位）
+      const during = await page.locator('.peek').boundingBox();
+      assert.ok(during && Math.abs(during.width - before.width) > 100,
+        `拖拽中 peek 宽度没变：${before.width} → ${during?.width}（不跟手）`);
+      await page.mouse.up();
+      await page.waitForTimeout(250);
+      await page.keyboard.press('Escape');
+      await page.locator('.nx-flexpeek').waitFor({ state: 'detached', timeout: 5_000 });
+    });
+
     await step('换序：把乙拖到甲的上缘 → 结构里乙在甲前', async () => {
       const box = await page.locator(`${sel('a')} > .blk-head`).boundingBox();
       await head('b').dragTo(page.locator(sel('a')), { targetPosition: { x: Math.max(8, (box?.width || 60) / 2), y: 6 } });
