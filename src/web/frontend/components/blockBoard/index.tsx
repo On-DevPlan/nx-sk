@@ -253,7 +253,7 @@ function BlockBoardInner({
         <div className="board-bar">
           {notice
             ? <span className="tag bad" title={notice}>{notice}</span>
-            : <span className="hint">拖块头：上/下缘换序，左右缘并排，拖到容器里归位；Tab 缩进 / Shift+Tab 提升</span>}
+            : <span className="hint">拖块头排序；Tab / Shift+Tab 缩进</span>}
           <span className="right rowgap">
             {onAddPreset ? (
               <MoreMenu
