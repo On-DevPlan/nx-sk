@@ -3,9 +3,9 @@
 // 它与卡片模式的 FieldControl 是**同一份控件契约**（def/value/onChange/ctx），
 // 区别只在：ctx.doc = true，外层套 doc 布局类；控件内部不再有卡片边框。
 import type { ReactNode } from 'react';
-import { controlOf } from '../index.ts';
-import type { ControlProps } from '../types.ts';
-import type { FieldType } from '../../../../../shared/fields/types.ts';
+import { controlOf } from '../fields/index.ts';
+import type { ControlProps } from '../fields/types.ts';
+import type { FieldType } from '../../../../shared/fields/types.ts';
 import { DOC_ADAPTERS } from './registry.ts';
 
 /**

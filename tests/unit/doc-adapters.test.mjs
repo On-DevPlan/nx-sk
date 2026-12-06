@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
-const { DOC_ADAPTERS } = await import('../../src/web/frontend/components/fields/doc/registry.ts');
+const { DOC_ADAPTERS } = await import('../../src/web/frontend/components/docField/registry.ts');
 const LAYOUTS = ['paragraph', 'prose', 'inline', 'grid', 'list', 'peek', 'panel'];
 
 test('doc 适配表覆盖所有字段类型', () => {

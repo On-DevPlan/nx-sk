@@ -5,7 +5,7 @@
 //     表格/清单要保留内部数据线、source/shortcut 要收成弱入口；
 //   · 这些差异是**产品语义**，集中登记后，新增字段类型时漏掉 doc 适配会在测试里红；
 //   · 渲染层（./index.tsx）只按这张表套 class / layout，不写类型特例分支。
-import type { FieldType } from '../../../../../shared/fields/types.ts';
+import type { FieldType } from '../../../../shared/fields/types.ts';
 
 /** doc 里这一块的摆放语义（渲染层与 CSS 按它决定留白/边框）。 */
 export type DocLayout = 'paragraph' | 'prose' | 'inline' | 'grid' | 'list' | 'peek' | 'panel';
