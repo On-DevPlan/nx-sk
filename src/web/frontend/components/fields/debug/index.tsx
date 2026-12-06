@@ -360,7 +360,7 @@ export function DebugControl({ value, onChange, ctx }: ControlProps) {
       {warnings.length ? <div className="hint">引用已忽略 {warnings.length} 条：{warnings.slice(0, 3).join('　')}</div> : null}
 
       <div className="dbg-add-row" title="格子内联显示内容；悬浮底部预览整块；点格子在面板里打开">
-        <button type="button" className="btn small icon-btn" onClick={() => setPickerOpen((v) => !v)} title="引用资源（检索条目/字段/附件）" aria-label="引用资源"><Icon name="search" size="sm" /></button>
+        <button type="button" className="btn small ghost icon-btn" onClick={() => setPickerOpen((v) => !v)} title="引用资源（检索条目/字段/附件）" aria-label="引用资源"><Icon name="search" size="sm" /></button>
       </div>
 
       {pickerOpen ? (

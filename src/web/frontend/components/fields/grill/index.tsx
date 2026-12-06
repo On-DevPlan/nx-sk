@@ -49,6 +49,8 @@ export function GrillControl({ def, value, onChange, ctx }: ControlProps) {
   const p = grillProgress(doc);
   const acked = doc.ack.status === 'acknowledged';
   const empty = !doc.questions.length && !doc.title && !doc.intro && !doc.prompt;
+  // doc 模式不露字段 key：标签恰好等于 key 时退回内容标题 / 「对齐确认」。
+  const label = def.label && def.label !== def.key ? def.label : (doc.title || '对齐确认');
 
   return (
     <div className="grill-field">
@@ -57,16 +59,16 @@ export function GrillControl({ def, value, onChange, ctx }: ControlProps) {
         className={`grill-chip${acked ? ' acked' : ''}`}
         onClick={() => setOpen(true)}
         aria-expanded={open}
-        title={`打开「${def.label || doc.title || '对齐确认'}」：${acked ? '已确认' : `待确认 ${p.answered}/${p.total}`}`}
+        title={`打开「${label}」：${acked ? '已确认' : `待确认 ${p.answered}/${p.total}`}`}
       >
         <span className="grill-pulse" aria-hidden />
-        <span className="grill-chip-title">{def.label || doc.title || '对齐确认'}</span>
+        <span className="grill-chip-title">{label}</span>
         <span className="grill-chip-count">{empty ? '空' : `${p.answered}/${p.total}`}</span>
         <span className="grill-chip-state">{acked ? '已确认' : p.all ? '待确认' : '未答完'}</span>
       </button>
       {open ? (
         <GrillPanel
-          label={def.label || doc.title || '对齐确认'}
+          label={label}
           entryTitle={typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined}
           doc={doc}
           onDoc={emit}
