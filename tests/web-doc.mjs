@@ -149,6 +149,12 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
     const slashMenu = page.locator('.ant-dropdown').first();
     await slashMenu.waitFor({ timeout: 5_000 });
     assert.ok(await slashMenu.innerText().then((t) => t.includes('文本')), '斜杠菜单里应有文本块选项');
+    const slashFilter = page.locator('.doc-slash-filter');
+    await slashFilter.fill('文');
+    await page.waitForTimeout(150);
+    const filteredText = await slashMenu.innerText();
+    assert.ok(filteredText.includes('文'), '斜杠过滤后应保留文本类选项');
+    assert.equal(filteredText.includes('数字'), false, '斜杠过滤应去掉不匹配类型');
     const tableItem = slashMenu.locator('.ant-dropdown-menu-item').filter({ hasText: '表格' }).first();
     if (await tableItem.count()) await tableItem.click();
     else await slashMenu.locator('.ant-dropdown-menu-item').first().click();
