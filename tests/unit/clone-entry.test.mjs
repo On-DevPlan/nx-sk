@@ -36,6 +36,15 @@ test('entry add --from：只复制结构，不复制值；源条目不动', asyn
   assert.deepEqual(shapeOf(srcAgain.structure), shapeOf(before.structure), '源条目的结构不能被 clone 改动');
 });
 
+test('clone 时可以同时写初值：结构来自源，值只落在副本', async () => {
+  const src = await service.addEntry({ title: '带值源', set: { a: 'A', b: 'B' } });
+  const copy = await service.addEntry({ from: src.id, title: '带值副本', set: { a: 'X' } });
+  const got = await service.getEntry(copy.id);
+  assert.equal(got.values.a, 'X', 'clone 同时 --set 的初值应生效');
+  assert.equal(got.values.b, null, '没给初值的字段应保持空');
+  assert.equal((await service.getEntry(src.id)).values.a, 'A', '源值不能被 clone 改');
+});
+
 test('clone 后各自演化：改源条目的块不影响副本', async () => {
   const src = await service.addEntry({ title: '演化源', set: { a: '1' } });
   const clone = await service.addEntry({ from: src.id, title: '演化副本' });
