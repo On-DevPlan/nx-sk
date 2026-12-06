@@ -269,7 +269,7 @@ function BlockBoardInner({
     const end = t.selectionEnd ?? 0;
     if (start !== end || start < t.value.length) return;
     e.preventDefault();
-    onAddAfter?.(key, 'md');
+    onAddAfter?.(key, 'text');
   };
 
   return (

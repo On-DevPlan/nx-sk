@@ -137,6 +137,9 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
       inBlock: !!(document.activeElement && document.activeElement.closest('.board-doc [data-block]')),
     }));
     assert.ok(['TEXTAREA', 'INPUT'].includes(focused.tag) && focused.inBlock, '续块后光标没有进入新块');
+    const afterEnter = await api(`/api/entries/${created.id}`);
+    const newBlk = afterEnter.structure.find((n) => String(n.key).startsWith('blk_'));
+    assert.equal(newBlk?.type, 'text', '默认续块应是 text 块，不是 md');
     assert.equal(await page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').first().inputValue(),
       'SURVIVE-1', 'Enter 续块后未保存的输入被服务器旧值冲掉了');
 

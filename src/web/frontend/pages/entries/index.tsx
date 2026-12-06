@@ -226,7 +226,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     await load(id);
     await reload();
   });
-  const addBlockAfter = guard(async (key: string | null, type = 'md') => {
+  const addBlockAfter = guard(async (key: string | null, type = 'text') => {
     const id = entryIdOf();
     if (!id) return;
     const node = key ? structure.find((n) => n.key === key) : null;
@@ -235,7 +235,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     const at = key ? siblings.findIndex((n) => n.key === key) : -1;
     const before = at >= 0 ? siblings[at + 1]?.key : undefined;
     const blockKey = `blk_${(globalThis.crypto?.randomUUID?.() || Date.now().toString(36)).slice(0, 12)}`;
-    const label = type === 'md' ? '文本' : (boot?.fieldTypeLabels?.[type as keyof typeof boot.fieldTypeLabels] || type);
+    const label = (type === 'text' || type === 'md') ? '文本' : (boot?.fieldTypeLabels?.[type as keyof typeof boot.fieldTypeLabels] || type);
     const body = { key: blockKey, type, label, parent: parent ?? undefined, before };
     await api(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
     await load(id);
