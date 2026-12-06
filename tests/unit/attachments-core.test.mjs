@@ -1,5 +1,4 @@
-// 附件库测试：本机路径移动/复制导入、去重、Web 上传、改分类、还原（可逆）、
-// 以及简历（job）条目模板的 file 字段读写 + 附件中心「由条目模板驱动」的分组。
+// 附件库核心测试（v15 无模板）：本机路径移动/复制导入、去重、Web 上传、改分类、还原（可逆）。
 import assert from 'node:assert/strict';
 import fsp from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,9 +8,7 @@ import { useTempHome } from '../helpers.mjs';
 const home = await useTempHome();
 
 const svc = await import('../../src/modules/files/service.ts');
-const core = await import('../../src/core/attachments.ts');
 const { filesDir } = await import('../../src/core/paths.ts');
-const entries = await import('../../src/modules/entries/service.ts');
 
 async function makeSource(dir, name, content) {
   await fsp.mkdir(join(home, dir), { recursive: true });
