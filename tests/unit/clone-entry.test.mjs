@@ -45,6 +45,17 @@ test('clone 时可以同时写初值：结构来自源，值只落在副本', as
   assert.equal((await service.getEntry(src.id)).values.a, 'A', '源值不能被 clone 改');
 });
 
+test('空块转换只允许不需要额外配置的标量类型', async () => {
+  const e = await service.addEntry({ title: '转换源' });
+  await service.addEntryBlock(e.id, { key: 'x', type: 'text', label: 'X' });
+  await assert.rejects(
+    () => service.setEntryBlock(e.id, { key: 'x', type: 'table' }),
+    /暂不支持把空块转成 table/,
+  );
+  const ok = await service.setEntryBlock(e.id, { key: 'x', type: 'md' });
+  assert.equal(ok.structure.find((n) => n.key === 'x')?.type, 'md');
+});
+
 test('clone 后各自演化：改源条目的块不影响副本', async () => {
   const src = await service.addEntry({ title: '演化源', set: { a: '1' } });
   const clone = await service.addEntry({ from: src.id, title: '演化副本' });
