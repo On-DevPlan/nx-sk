@@ -249,8 +249,18 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     await load(created.id);
     await reload();
   });
-  // 复制会切走当前条目：先过导航守卫，避免悄悄丢草稿。
-  const cloneEntry = () => requestNavigate(() => { void doCloneEntry(); });
+  // 复制会切走当前条目：先过导航守卫，避免悄悄丢草稿；pending ref 挡住极端连点。
+  const clonePending = useRef(false);
+  const cloneEntry = () => {
+    if (clonePending.current) return;
+    clonePending.current = true;
+    const release = () => { clonePending.current = false; };
+    requestNavigate(() => {
+      void (async () => {
+        try { await doCloneEntry(); } finally { release(); }
+      })();
+    }, release);
+  };
   /** 放弃未保存改动：把草稿还原成服务端当前值（不能走 load(preserve=true)，那会保留草稿）。 */
   const discardChanges = () => {
     if (!current) return;
