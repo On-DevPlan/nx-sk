@@ -33,6 +33,12 @@ test('每个类型的 doc 组件绑定自己的控件（不是复制粘贴错行
   }
 });
 
+test('doc 模式 panel chip 去边框规则与文档一致', () => {
+  const css = readFileSync(new URL('../../src/web/frontend/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.doc-field\[data-doc-layout="panel"\] \.dbg-chip/, 'debug doc chip 缺去边框规则');
+  assert.match(css, /\.doc-field\[data-doc-layout="panel"\] \.grill-chip/, 'grill doc chip 缺去边框规则');
+});
+
 test('docs/field-notion-ux.md 覆盖每种字段的场景与 Notion 对照', () => {
   const doc = readFileSync(new URL('../../docs/field-notion-ux.md', import.meta.url), 'utf8');
   const sections = doc.split(/^## \d+\. /m).slice(1);
