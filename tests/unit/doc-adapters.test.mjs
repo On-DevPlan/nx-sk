@@ -1,23 +1,18 @@
-// 文档模式的字段适配表：每种 FIELD_TYPE 必须显式登记一个 doc 布局。
+// 文档模式的字段适配注册表：每种 FIELD_TYPE 必须有自己的 doc 组件。
 //
-// 这条测试防的是「加了新字段类型，卡片模式能渲染、doc 模式悄悄退回默认」——
-// 用户要求每个 field 都有自己的整页文档 UI。
+// 防「加了新字段类型，卡片模式能渲染、doc 模式悄悄退回默认」——用户要求每个 field
+// 都有自己的整页文档 UI。这里做源码级覆盖检查；组件签名由 tsc 的 Record 兜底。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 
 const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
-const { DOC_ADAPTERS } = await import('../../src/web/frontend/components/docField/registry.ts');
-const LAYOUTS = ['paragraph', 'prose', 'inline', 'grid', 'list', 'peek', 'panel'];
+const registry = readFileSync(new URL('../../src/web/frontend/components/docField/registry.tsx', import.meta.url), 'utf8');
 
-test('doc 适配表覆盖所有字段类型', () => {
-  assert.deepEqual(Object.keys(DOC_ADAPTERS).sort(), [...FIELD_TYPES].sort());
-});
-
-test('每个适配都有 doc 类名与已知布局', () => {
+test('doc 适配注册表覆盖所有字段类型', () => {
   for (const type of FIELD_TYPES) {
-    const def = DOC_ADAPTERS[type];
-    assert.ok(def, `${type} 缺 doc 适配`);
-    assert.match(def.className, /^doc-field-/, `${type} 的 doc class 命名不对`);
-    assert.ok(LAYOUTS.includes(def.layout), `${type} 的 doc layout 未知：${def.layout}`);
+    assert.match(registry, new RegExp(`^\\s{2}${type}:\\s*\\w+`, 'm'), `${type} 缺独立的 doc 组件`);
   }
+  const keys = [...registry.matchAll(/^\s{2}(\w+):\s*\w+/gm)].map((m) => m[1]);
+  assert.deepEqual(keys.sort(), [...FIELD_TYPES].sort());
 });
