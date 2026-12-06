@@ -273,17 +273,22 @@ nx-sk status                                       # ② 拿到默认条目 + �
 nx-sk entry update --set 字段=值                    # ③ 省略条目 = 改默认条目
 ```
 
-用 CLI 填一份档案：
+用 CLI 填一份档案（v15 没有模板；字段直接长在条目上）：
 
 ```bash
-nx-sk entry fields --template job --json          # ① 看字段字典
-nx-sk entry add --template job --set 姓名=张三 --set 电话=13800000000 --json
-nx-sk entry update 张三 --data @补全.json --dry-run   # ② 批量补，先试运行
+nx-sk entry add --title 张三 --set 姓名=张三 --set 电话=13800000000 --json
+nx-sk entry get 张三 --json                          # 看结构 + 完整度 + 未填清单
+nx-sk entry update 张三 --data @补全.json --dry-run  # ② 批量补，先试运行
 nx-sk entry update 张三 --data @补全.json
-nx-sk template dump job --json                    # ③ 复核：完整度 + 未填清单
 ```
 
-存一个大模型 key —— 密钥只是普通条目模板里的**一个安全 list&lt;kv&gt; 字段**（名称 → 值，**值不会以明文进库**）：
+新建条目时如果需要现成结构，从一条已有条目复制（只抄结构，不抄值）：
+
+```bash
+nx-sk entry add --from 某个条目 --title 新条目 --view-mode doc
+```
+
+存一个大模型 key —— 密钥只是普通条目里的**一个安全 list&lt;kv&gt; 字段**（名称 → 值，**值不会以明文进库**）：
 
 ```bash
 nx-sk key set OPENAI_KEY sk-xxxxxxxx     # 写入：不存在则新建，存在则覆盖
