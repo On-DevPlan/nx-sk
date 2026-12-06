@@ -44,7 +44,8 @@
 - **行动**：checklist / kanban / links / files
 - **交互**：tabs / code（复制）/ swatches（复制色值）
 
-新增一种字段：`renderers.tsx` 写一个只读 props 的函数 + 在 `ARTIFACT_RENDERERS` 加一行；
+agent 写入新字段时先 `entry block-add --type artifact` 建块，再 `entry set` 写 JSON 值；
+新增一种 block：`renderers.tsx` 写一个只读 props 的函数 + 在 `ARTIFACT_RENDERERS` 加一行；
 `demo.ts` 放一条夹具。`tests/unit/artifact-field.test.mjs` 检查 demo 里的每种 type 都有 renderer。
 
 ## 点击成本
