@@ -245,7 +245,20 @@ function BlockBoardInner({
       const end = t.selectionEnd ?? 0;
       if (start === 0 && end === 0 && t.value === '') {
         e.preventDefault();
+        const node = structure.find((n) => n.key === key);
+        const siblings = node ? childrenOf(node.parent) : [];
+        const at = siblings.findIndex((n) => n.key === key);
+        const target = siblings[at - 1] || siblings[at + 1];
         onRemoveBlock(key);
+        if (target) {
+          setTimeout(() => {
+            const next = document.querySelector<HTMLElement>(
+              `[data-block="${target.key.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"] textarea,`
+              + ` [data-block="${target.key.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"] input`,
+            );
+            next?.focus({ preventScroll: true });
+          }, 220);
+        }
       }
       return;
     }

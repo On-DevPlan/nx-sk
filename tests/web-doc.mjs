@@ -179,6 +179,11 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
     await emptyField.press('Backspace');
     await page.waitForTimeout(700);
     assert.equal(await page.locator('.board-doc .blk').count(), beforeBk, '空块 Backspace 没有删除');
+    const focusedAfterBk = await page.evaluate(() => ({
+      tag: document.activeElement?.tagName || '',
+      inBlock: !!(document.activeElement && document.activeElement.closest('.board-doc [data-block]')),
+    }));
+    assert.ok(focusedAfterBk.inBlock, 'Backspace 删除后焦点应回到相邻块，不能掉到 body');
 
     // 窄屏：文档栏不产生横向滚动
     await page.setViewportSize({ width: 390, height: 800 });

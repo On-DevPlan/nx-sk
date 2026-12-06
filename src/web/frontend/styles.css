@@ -1973,12 +1973,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   margin: 10px 0 0;
   border: 0;
   background: none;
-  padding: 4px 6px;
-  color: var(--soft-2);
-  font-size: 12px;
+  padding: 6px 8px;
+  color: var(--mid);
+  font-size: 14px;
   cursor: pointer;
   border-radius: 6px;
-  opacity: .85;
+  opacity: .9;
   transition: opacity .12s, color .12s;
 }
 .board-doc .doc-add-tail:hover { opacity: 1; color: var(--ink); background: var(--hover); }
