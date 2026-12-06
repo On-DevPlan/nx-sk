@@ -348,8 +348,10 @@ test('web SOP：条目模板 / 条目 / 字段 / 保存 / 拖拽 / 删除', { sk
       await page.locator('.entry-title-input').waitFor({ timeout: 15_000 });
     });
 
-    await step('条目模板批量删除默认收起', async () => {
+    await step('条目模板页只列条目模板（不展开条目），批量删除默认收起', async () => {
       await page.goto(`${base}/#/templates`, { waitUntil: 'networkidle' });
+      assert.equal(await page.locator('.tree-ent').count(), 0, '条目模板页不该把条目列在模板下面');
+      assert.equal(await page.locator('.tree-chev').count(), 0, '模板列表不该再有展开箭头');
       assert.equal(await page.locator('.tree-check').count(), 0, '默认页不该摆批量勾选框');
       await page.getByRole('button', { name: '更多条目模板操作' }).click();
       await page.getByRole('menuitem', { name: '批量删除…' }).click();

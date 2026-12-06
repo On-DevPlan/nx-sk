@@ -7,14 +7,7 @@ import { Empty, Modal, Tag } from '../../components/ui/index.tsx';
 import { checkZipFile, fmtBytes, postZip } from '../../api/zip.ts';
 import DictEditor from './dictEditor.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
-/** `/api/templates/tree` 里的一行条目。 */
-interface TreeEntryRow {
-  id: string;
-  title: string;
-  ratio: number;
-}
-
-/** `/api/templates/tree` 里的一节条目模板（含它的条目列表）。 */
+/** `/api/templates/tree` 里的一行条目模板。 */
 interface TreeTemplateRow {
   id: string;
   title: string;
@@ -23,15 +16,11 @@ interface TreeTemplateRow {
   template?: string | null;
   fields: number;
   entries: number;
-  entryList: TreeEntryRow[];
-  /** 搜索时临时展开（不写回展开态）。 */
-  forcedOpen?: boolean;
 }
 
-/** `/api/templates/tree` 的响应（外部 JSON 边界）。 */
+/** `/api/templates/tree` 的响应（外部 JSON 边界；条目索引不再在这个页面使用）。 */
 interface TreeData {
   count: number;
-  totalEntries: number;
   templates: TreeTemplateRow[];
 }
 
@@ -100,27 +89,20 @@ interface GlobalApplyResult {
 
 interface ZipState { fileName: string; buffer: ArrayBuffer; preview: GlobalPreview }
 
-// 选中项用带前缀的 key：条目模板与条目在同一个集合里，前缀就是它们的「类型」。
-// 好处是「全选 / 反选 / 计数」只处理一个 Set，不必维护两份状态再想办法对齐。
+// 选中项用带前缀的 key：只有条目模板一种类型，前缀保留是为了和持久化的
+// ui 选择（`sec:` / `ent:`）保持同构，不至于读旧状态时串味。
 const SK = (id: string) => `sec:${id}`;
-const EK = (id: string) => `ent:${id}`;
 
 /**
- * 条目模板管理：**一棵树**（条目模板 → 条目），不是一张平铺列表。
+ * 条目模板管理：**一张条目模板列表**，不在这里展开条目。
  *
- * 为什么改成树：条目模板一多，平铺列表就只剩「一堆看起来一样的行」——
- * 分不清哪些是条目模板哪些是条目、看不见条目模板里有什么、删除只能一条一条点。
- * 树把两件事同时解决：**层次**（条目模板 = 文件夹，条目 = 里面的文件）和**批量**
- * （勾选可以跨条目模板，删除一次走完）。
- *
- * 三条刻意的规则：
- *   1. **勾条目模板只选模板本身**。删除模板不删任何条目；条目要删就在树上单独勾。
- *   2. **勾条目不会顺带勾条目模板**。删掉全部条目 ≠ 删掉这个空模板，这是两件事。
- *   3. 两类选择可以同时存在：提交时先删除条目模板，再删选中的条目（含各自子树）。
- *   3. 搜索时**只展开命中的**，不改变原本的展开状态 —— 清空搜索就回到原样。
+ * 条目模板只是「新建条目时复制一份的初始字段」；某个模板下实际有哪些条目，
+ * 属于侧栏目录树的职责。把条目塞进这一页会让人分不清「在管模板还是在管内容」，
+ * 也让批量删除的语义变成两类对象混在一起。这里只保留条目模板本身：
+ * 新建 / 改名 / 编辑结构 / 导入 / 拖拽排序 / 删除模板（条目回落到空白模板）。
  */
 export default function TemplatesView() {
-  const { reload, toast, guard, dialog, boot, patchUi, ui } = useStore();
+  const { reload, toast, guard, dialog, boot, patchUi } = useStore();
   // 字段类型是**后端定义的封闭枚举**（core/fields.FIELD_TYPES），面板不再自己抄一份：
   // 抄一份的后果是「后端加了一种类型，这里的下拉框永远看不到它」，而且没人会发现。
   const types = boot?.fieldTypes || [];
@@ -146,10 +128,6 @@ export default function TemplatesView() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropMark, setDropMark] = useState<{ id: string; at: 'before' | 'after' } | null>(null);
   const canDrag = !q.trim() && !busy && !batch;
-  // 展开态记在 ui（localStorage）里：条目模板多时「上次展开到哪」是跨会话有意义的选择
-  const [open, setOpen] = useState<Record<string, boolean>>(
-    () => (ui.treeOpen && typeof ui.treeOpen === 'object' ? ui.treeOpen as Record<string, boolean> : {}),
-  );
   const zipInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -164,8 +142,7 @@ export default function TemplatesView() {
       // 选中项里清掉已经不存在的（别的标签页删过），否则「已选 3」里有两个是幽灵
       setSel((prev) => {
         if (!prev.size) return prev;
-        const alive = new Set<string>();
-        for (const s of t.templates) { alive.add(SK(s.id)); for (const e of s.entryList) alive.add(EK(e.id)); }
+        const alive = new Set(t.templates.map((s) => SK(s.id)));
         const next = new Set([...prev].filter((k) => alive.has(k)));
         return next.size === prev.size ? prev : next;
       });
@@ -176,51 +153,26 @@ export default function TemplatesView() {
 
   useEffect(() => { load(); }, [load]);
 
-  /** 搜索：条目模板命中就整棵留下；只有条目命中时只留命中的条目，并**临时**展开那一节。 */
+  /** 搜索：只匹配条目模板本身（id / 标题 / 描述）。 */
   const view = useMemo<TreeTemplateRow[]>(() => {
     if (!data) return [];
     // 顺序以 order 为准（拖拽排序写回的就是它）；order 相同再按 id，保证刷新前后可复现
     const base = [...data.templates].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id.localeCompare(b.id));
     const kw = q.trim().toLowerCase();
     if (!kw) return base;
-    const out: TreeTemplateRow[] = [];
-    for (const s of base) {
-      const secHit = [s.id, s.title, s.description || ''].join(' ').toLowerCase().includes(kw);
-      const hits = s.entryList.filter((e) => String(e.title || '').toLowerCase().includes(kw));
-      if (!secHit && !hits.length) continue;
-      out.push(secHit ? s : { ...s, entryList: hits, forcedOpen: true });
-    }
-    return out;
+    return base.filter((s) => [s.id, s.title, s.description || ''].join(' ').toLowerCase().includes(kw));
   }, [data, q]);
 
-  const setOpenMap = (next: Record<string, boolean>) => { setOpen(next); patchUi({ treeOpen: next }); };
-  const toggleOpen = (id: string) => setOpenMap({ ...open, [id]: !open[id] });
-  const allOpen = (v: boolean) => {
-    const next: Record<string, boolean> = {};
-    for (const s of data?.templates || []) next[s.id] = v;
-    setOpenMap(next);
-  };
+  const secState = (s: TreeTemplateRow) => ({ isSec: sel.has(SK(s.id)) });
 
-  const secState = (s: TreeTemplateRow) => ({ isSec: sel.has(SK(s.id)), total: s.entryList.length });
-
-  /** 勾条目模板只选模板本身；条目要在树上单独勾，两类删除分开执行。 */
+  /** 勾选只代表「删除这个条目模板」；它下面的条目不跟着死，回落到空白模板。 */
   const toggleSec = (s: TreeTemplateRow) => setSel((prev) => {
     const next = new Set(prev);
     if (next.has(SK(s.id))) next.delete(SK(s.id)); else next.add(SK(s.id));
     return next;
   });
 
-  const toggleEnt = (e: TreeEntryRow) => setSel((prev) => {
-    const next = new Set(prev);
-    if (next.has(EK(e.id))) next.delete(EK(e.id)); else next.add(EK(e.id));
-    return next;
-  });
-
-  const visibleKeys = useMemo(() => {
-    const keys: string[] = [];
-    for (const s of view) { keys.push(SK(s.id)); for (const e of s.entryList) keys.push(EK(e.id)); }
-    return keys;
-  }, [view]);
+  const visibleKeys = useMemo(() => view.map((s) => SK(s.id)), [view]);
   const allOn = visibleKeys.length > 0 && visibleKeys.every((k) => sel.has(k));
   const someOn = !allOn && visibleKeys.some((k) => sel.has(k));
   const toggleAll = () => setSel((prev) => {
@@ -230,53 +182,33 @@ export default function TemplatesView() {
     return next;
   });
 
-  /** 删除计划：条目模板真正删除（条目落到空白模板），条目才真正删除；两者互不连带。 */
+  /** 删除计划：只统计选中的条目模板（条目回落到空白模板，不在这一页删）。 */
   const plan = useMemo(() => {
-    const secs: TreeTemplateRow[] = [];
-    const ents: Array<TreeEntryRow & { templateTitle?: string }> = [];
-    for (const s of data?.templates || []) {
-      if (sel.has(SK(s.id))) secs.push(s);
-      for (const e of s.entryList) {
-        if (sel.has(EK(e.id))) ents.push({ ...e, templateTitle: s.title });
-      }
-    }
-    return { secs, ents, total: secs.length + ents.length };
+    const secs = (data?.templates || []).filter((s) => sel.has(SK(s.id)));
+    return { secs, total: secs.length };
   }, [data, sel]);
 
-  const confirmRemove = async ({ secs = [], ents = [] }: {
-    secs?: TreeTemplateRow[];
-    ents?: Array<TreeEntryRow & { templateTitle?: string }>;
-  }) => {
-    const parts = [];
-    if (secs.length) parts.push(`删除 ${secs.length} 个条目模板（条目不删，落到空白模板）`);
-    if (ents.length) parts.push(`删除 ${ents.length} 条条目（含子树）`);
-    const detail = [
-      ...secs.map((s) => `删除条目模板：${s.title}（${s.id}）· ${s.entries} 条条目将落到空白模板`),
-      ...ents.map((e) => `删除条目：${e.templateTitle ? `${e.templateTitle} › ` : ''}${e.title || '（无名）'}（${e.id}）`),
-    ].join('\n');
+  const confirmRemove = async ({ secs = [] }: { secs?: TreeTemplateRow[] }) => {
+    const detail = secs
+      .map((s) => `删除条目模板：${s.title}（${s.id}）· ${s.entries} 条条目将落到空白模板`)
+      .join('\n');
     return dialog({
-      message: `确认${parts.join('，')}？条目模板删掉只影响「以后用什么结构建条目」，已有条目的结构行与值原样保留；删除条目不可恢复——要留底先在「导出导入」页导一份。`,
-      detail: detail.length > 1600 ? `${detail.slice(0, 1600)}\n…（共 ${secs.length + ents.length} 项）` : detail,
+      message: `确认删除 ${secs.length} 个条目模板？删除只影响「以后用什么结构建条目」，已有条目的结构行与值原样保留并回落到空白模板。`,
+      detail: detail.length > 1600 ? `${detail.slice(0, 1600)}\n…（共 ${secs.length} 项）` : detail,
       danger: true,
       confirmText: '继续',
     });
   };
 
-  const doRemove = async (secs: TreeTemplateRow[], ents: Array<TreeEntryRow & { templateTitle?: string }>) => {
+  const doRemove = async (secs: TreeTemplateRow[]) => {
     setBusy(true);
     try {
       if (secs.length) {
         await api('/api/templates/remove-many', { method: 'POST', body: { ids: secs.map((s) => s.id), force: true } });
       }
-      if (ents.length) {
-        await api('/api/entries/remove-many', { method: 'POST', body: { ids: ents.map((e) => e.id) } });
-      }
       setSel(new Set());
       setBatch(false);
-      const bits = [];
-      if (secs.length) bits.push(`删除 ${secs.length} 个条目模板`);
-      if (ents.length) bits.push(`删除 ${ents.length} 条条目`);
-      toast(`已${bits.join(' + ')}`);
+      toast(`已删除 ${secs.length} 个条目模板`);
       await load();
       await reload();
     } finally {
@@ -287,17 +219,12 @@ export default function TemplatesView() {
   const removeSelected = guard(async () => {
     if (!plan.total) return;
     if (!(await confirmRemove(plan))) return;
-    await doRemove(plan.secs, plan.ents);
+    await doRemove(plan.secs);
   });
 
   const removeTemplateOne = guard(async (s: TreeTemplateRow) => {
     if (!(await confirmRemove({ secs: [s] }))) return;
-    await doRemove([s], []);
-  });
-
-  const removeEntryOne = guard(async (s: TreeTemplateRow, e: TreeEntryRow) => {
-    if (!(await confirmRemove({ ents: [{ ...e, templateTitle: s.title }] }))) return;
-    await doRemove([], [{ ...e, templateTitle: s.title }]);
+    await doRemove([s]);
   });
 
   /** 重命名：只改标题，不动字段字典与条目；和「编辑」里的基本属性走同一条 PATCH。 */
@@ -367,10 +294,10 @@ export default function TemplatesView() {
 
   const endDrag = () => { setDragId(null); setDropMark(null); };
 
-  /** 进条目模板 / 进条目：写地址栏 + 记选择（面板据此切视图）。 */
-  const go = (sid: string, eid = '') => {
+  /** 进条目模板：写地址栏 + 记选择（面板据此切视图）。 */
+  const go = (sid: string) => {
     window.location.hash = `#/${sid}`;
-    patchUi({ view: sid, entry: eid });
+    patchUi({ view: sid, entry: '' });
   };
 
   const openDump = guard(async (s: TreeTemplateRow) => {
@@ -465,19 +392,17 @@ export default function TemplatesView() {
     >
       <div className="toolbar rowgap pad">
         <strong>条目模板</strong>
-        <span className="muted">{data.count} 个 · {data.totalEntries} 条条目</span>
+        <span className="muted">{data.count} 个条目模板</span>
         <span className="grow" />
         <input
           className="tree-search"
-          placeholder="搜索条目模板 / 条目"
+          placeholder="搜索条目模板"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
         <MoreMenu
           label="更多条目模板操作"
           items={[
-            { key: 'expand', label: '展开全部', onClick: () => allOpen(true) },
-            { key: 'collapse', label: '收起全部', onClick: () => allOpen(false) },
             { key: 'reload', icon: 'reload', label: '刷新', onClick: () => load() },
             { key: 'import', icon: 'upload', label: '导入 ZIP', onClick: () => zipInput.current?.click() },
             'divider',
@@ -506,8 +431,8 @@ export default function TemplatesView() {
           </label>
           <span className="hint">
             {plan.total
-              ? `已选 ${plan.secs.length} 个条目模板（删除，条目不删）${plan.ents.length ? ` + ${plan.ents.length} 条条目（删除）` : ''}`
-              : '勾条目模板 = 删除这个条目模板，已有条目落到空白模板、内容不动；勾条目 = 删除该条目及其子树。两类可以同时选'}
+              ? `已选 ${plan.secs.length} 个条目模板（删除，条目不删）`
+              : '勾条目模板 = 删除这个条目模板，已有条目落到空白模板、内容不动'}
           </span>
           <span className="grow" />
           <button type="button" className="btn small ghost" onClick={() => { setSel(new Set()); setBatch(false); }}>退出</button>
@@ -527,7 +452,6 @@ export default function TemplatesView() {
           <TreeTemplate
             key={s.id}
             s={s}
-            open={s.forcedOpen || !!open[s.id]}
             state={secState(s)}
             mark={dropMark?.id === s.id ? dropMark.at : null}
             dragging={dragId === s.id}
@@ -537,23 +461,18 @@ export default function TemplatesView() {
             onDragOver={(e) => overRow(e, s.id)}
             onDrop={(e) => dropOnRow(e, s.id)}
             onDragEnd={endDrag}
-            onToggleOpen={() => toggleOpen(s.id)}
             onToggle={() => toggleSec(s)}
             onGo={() => go(s.id)}
             onRename={() => renameTemplate(s)}
             onEdit={() => openEdit(s)}
             onDump={() => openDump(s)}
             onRemove={() => removeTemplateOne(s)}
-            isSel={(e) => sel.has(EK(e.id))}
-            onToggleEntry={toggleEnt}
-            onGoEntry={(e) => go(s.id, e.id)}
-            onRemoveEntry={(e) => removeEntryOne(s, e)}
           />
         )) : (
           <div className="pad">
             <Empty>
               {q
-                ? `没有匹配「${q}」的条目模板或条目。`
+                ? `没有匹配「${q}」的条目模板。`
                 : '还没有条目模板。点「新建条目模板」，用预置（求职 / 密钥 / 项目 / 实习 / 校内实践）起步，或建一个空条目模板自己定义字段。'}
             </Empty>
           </div>
@@ -561,8 +480,9 @@ export default function TemplatesView() {
       </div>
 
       <div className="pad hint">
-        条目模板 = 一组初始化字段。树里一条 = 一个条目模板，展开是「用它初始化过的条目」（只作索引，不是目录）；
-        删除条目模板不会删条目，已有条目落到空白模板。拖动左侧把手可调整条目模板顺序。条目的层级在左侧目录树里看。
+        条目模板 = 一组初始化字段。这里只管理条目模板本身：新建、改名、编辑字段与结构、
+        拖动左侧把手调整顺序、删除（已有条目不会跟着删，会落到空白模板并保留原结构与值）。
+        某个模板下实际有哪些条目，在左侧目录树里看。
       </div>
 
       {dragDepth > 0 ? <div className="drop-mask"><div>松开导入为新条目模板</div></div> : null}
@@ -627,19 +547,16 @@ function modalTitle(m: ModalState) {
 }
 
 /**
- * 树里的一节：条目模板行 + （展开时）它的条目。
+ * 一行条目模板：拖拽把手 + 批量勾选 + 名称 + 结构/条目计数 + 行内操作。
  *
- * 两类选择互不联动：条目模板勾上只代表「删除这个条目模板」，
- * 它下面的条目要删得单独勾。原生 checkbox，不再做半选。
+ * 条目列表不在这里展开——条目是内容，归侧栏目录树管；这里只处理模板本身。
  */
 function TreeTemplate({
-  s, open, state, mark, dragging, canDrag, batch, onDragStart, onDragOver, onDrop, onDragEnd,
-  onToggleOpen, onToggle, onGo, onRename, onEdit, onDump, onRemove,
-  isSel, onToggleEntry, onGoEntry, onRemoveEntry,
+  s, state, mark, dragging, canDrag, batch, onDragStart, onDragOver, onDrop, onDragEnd,
+  onToggle, onGo, onRename, onEdit, onDump, onRemove,
 }: {
   s: TreeTemplateRow;
-  open: boolean;
-  state: { isSec: boolean; total: number };
+  state: { isSec: boolean };
   mark: 'before' | 'after' | null;
   dragging: boolean;
   canDrag: boolean;
@@ -648,96 +565,55 @@ function TreeTemplate({
   onDragOver: (e: ReactDragEvent<HTMLElement>) => void;
   onDrop: (e: ReactDragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
-  onToggleOpen: () => void;
   onToggle: () => void;
   onGo: () => void;
   onRename: () => void;
   onEdit: () => void;
   onDump: () => void;
   onRemove: () => void;
-  isSel: (e: TreeEntryRow) => boolean;
-  onToggleEntry: (e: TreeEntryRow) => void;
-  onGoEntry: (e: TreeEntryRow) => void;
-  onRemoveEntry: (e: TreeEntryRow) => void;
 }) {
   return (
-    <>
-      <div
-        className={`tree-row tree-sec${state.isSec ? ' on' : ''}${dragging ? ' dragging' : ''}${mark ? ` drop-${mark}` : ''}`}
-        onDragOver={onDragOver}
-        onDrop={onDrop}
-      >
-        <span
-          className="tree-grip"
-          draggable={canDrag}
-          onDragStart={onDragStart}
-          onDragEnd={onDragEnd}
-          title="拖动调整条目模板顺序"
-          aria-label="拖动调整条目模板顺序"
-        />
-        <button
-          type="button"
-          className="tree-chev"
-          onClick={onToggleOpen}
-          title={open ? '收起条目' : `展开条目（${s.entryList.length}）`}
-          aria-expanded={open}
-        >
-          {open ? '▾' : '▸'}
+    <div
+      className={`tree-row tree-sec${state.isSec ? ' on' : ''}${dragging ? ' dragging' : ''}${mark ? ` drop-${mark}` : ''}`}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
+      <span
+        className="tree-grip"
+        draggable={canDrag}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        title="拖动调整条目模板顺序"
+        aria-label="拖动调整条目模板顺序"
+      />
+      {batch ? (
+        <input type="checkbox" className="tree-check" checked={state.isSec} onChange={onToggle}
+          title="勾上 = 删除这个条目模板（已有条目落到空白模板，不删条目）" />
+      ) : <span className="tree-check-slot" aria-hidden="true" />}
+      <span className="tree-title">
+        <button type="button" className="tree-link" onClick={onGo} title="进入这个条目模板">
+          {s.title}
         </button>
-        {batch ? (
-          <input type="checkbox" className="tree-check" checked={state.isSec} onChange={onToggle}
-            title="勾上 = 删除这个条目模板（已有条目落到空白模板，不删条目）" />
-        ) : <span className="tree-check-slot" aria-hidden="true" />}
-        <span className="tree-title">
-          <button type="button" className="tree-link" onClick={onGo} title="进入这个条目模板">
-            {s.title}
-          </button>
-          <span className="mono muted tree-id">{s.id}</span>
-          {s.template && s.template !== s.id ? <Tag>{s.template}</Tag> : null}
-          {s.description ? <span className="tree-desc muted nowrap">{s.description}</span> : null}
-        </span>
-        <span className="tree-meta">
-          {s.fields} 字段 · {s.entries} 条目
-        </span>
-        <span className="tree-acts">
-          <MoreMenu
-            label={`更多操作：${s.title}`}
-            items={[
-              { key: 'rename', label: '改名', onClick: onRename },
-              { key: 'edit', label: '编辑字段与结构', onClick: onEdit },
-              { key: 'dump', icon: 'eye', label: '信息', onClick: onDump },
-              'divider',
-              { key: 'remove', icon: 'x', label: '删除条目模板', danger: true, onClick: onRemove },
-            ]}
-          />
-        </span>
-      </div>
-
-      {open ? (
-        <div className="tree-children">
-          {s.entryList.length ? s.entryList.map((e) => (
-            <div key={e.id} className={`tree-row tree-ent${isSel(e) ? ' on' : ''}`}>
-              {batch ? (
-                <input type="checkbox" className="tree-check" checked={isSel(e)}
-                  onChange={() => onToggleEntry(e)} title="只选中这一条条目" />
-              ) : <span className="tree-check-slot" aria-hidden="true" />}
-              <span className="tree-title">
-                <button type="button" className="tree-link" onClick={() => onGoEntry(e)} title="打开这条条目">
-                  {e.title || '（无名）'}
-                </button>
-                <span className="mono muted tree-id">{e.id}</span>
-              </span>
-              <span className="tree-meta">
-                <span className={`tag${e.ratio >= 100 ? ' strong' : ''}`}>{e.ratio}%</span>
-              </span>
-              <span className="tree-acts">
-                <button type="button" className="tf-mini" title="删除这条条目" onClick={() => onRemoveEntry(e)}>×</button>
-              </span>
-            </div>
-          )) : <div className="tree-empty hint">这个条目模板还没有条目</div>}
-        </div>
-      ) : null}
-    </>
+        <span className="mono muted tree-id">{s.id}</span>
+        {s.template && s.template !== s.id ? <Tag>{s.template}</Tag> : null}
+        {s.description ? <span className="tree-desc muted nowrap">{s.description}</span> : null}
+      </span>
+      <span className="tree-meta">
+        {s.fields} 字段 · {s.entries} 条目
+      </span>
+      <span className="tree-acts">
+        <MoreMenu
+          label={`更多操作：${s.title}`}
+          items={[
+            { key: 'rename', label: '改名', onClick: onRename },
+            { key: 'edit', label: '编辑字段与结构', onClick: onEdit },
+            { key: 'dump', icon: 'eye', label: '信息', onClick: onDump },
+            'divider',
+            { key: 'remove', icon: 'x', label: '删除条目模板', danger: true, onClick: onRemove },
+          ]}
+        />
+      </span>
+    </div>
   );
 }
 
