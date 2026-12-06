@@ -179,6 +179,30 @@ test('v15：复用 v7 时代的同名 folder 条目，不再复制出一条同�
   assert.equal(store.entries.find((e) => e.id === 'e_old')?.parent, 'e_folder', '旧条目应仍挂在它下面');
 });
 
+test('v15：模板条目被移到别的 folder 时，不污染那个 folder', async () => {
+  const { dbPath } = await makeV14Db();
+  const db = openRaw(dbPath);
+  db.run("DELETE FROM folders WHERE entry_id = 'e_same'");
+  db.run("DELETE FROM entries WHERE id = 'e_same'");
+  // 用户把 template_id=t1 的条目移到了无关的 root folder「工作资料」。
+  db.run(
+    'INSERT INTO entries (id, template_id, title, description, ext, tags, view_mode, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    ['e_other', '__blank__', '工作资料', '我的真实目录', 'null', '[]', 'card', AT, AT],
+  );
+  db.run('INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (?,?,?,?)', ['e_other', null, 20, AT]);
+  db.run('UPDATE folders SET parent_id = ? WHERE entry_id = ?', ['e_other', 'e_old']);
+  db.close();
+
+  const { loadStore, entryStructures } = await import('../../src/core/store.ts');
+  const store = await loadStore();
+  const other = store.entries.find((e) => e.id === 'e_other');
+  assert.equal(other?.desc, '我的真实目录', '无关 folder 的说明不能被改');
+  const otherRows = entryStructures(store).get('e_other') || [];
+  assert.equal(otherRows.some((r) => r.key === 'a'), false, '无关 folder 不能拿到模板结构');
+  assert.equal(store.entries.find((e) => e.id === 'e_old')?.parent, 'e_other', '用户移动后的目录关系应保留');
+  assert.ok(store.entries.some((e) => e.id === 'e_tpl_t1'), '没有可复用 folder 时应新建转换条目');
+});
+
 test('v15：升级前留一份库快照（migrate/<ts>-pre-v14-to-v15.db）', async () => {
   const { dir } = await makeV14Db();
   await (await import('../../src/core/store.ts')).loadStore();

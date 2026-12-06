@@ -26,13 +26,13 @@
    - `entry_fields` 逐行复制 `key/label/type/hint/spec/fill/kind/parent/sort`；
    - **不写 `field_data`**：转换出的条目值是空的；
    - 缺 `source` 的补一行内置「原始资料」；
-3. 已有条目一行不动（结构与值原样）；
+3. 除「被复用的 v7 folder 条目」会补上模板说明 / tag / 排序与结构外，其他已有条目一行不动；
 4. 删除 `attachments` 里 `kind='section'` / `target_kind='section'` 的内部指针；
 5. 删除设置键 `defaultTemplate / navGroups / navHidden / navOrder`；
 6. `DROP TABLE template_fields; DROP TABLE templates;`
    `ALTER TABLE entries DROP COLUMN template_id;`
    `ALTER TABLE entry_fields DROP COLUMN template_field_id;`
-7. 断言：转换数量、结构行数、表/列已消失、悬空 parent/环；失败整个迁移回滚。
+7. 断言：转换数量、转换条目的结构行数、表/列已消失；失败整个迁移回滚。
 
 `bootstrap` 在升级前会照例在 `migrate/<时间>-pre-v14-to-v15.db` 留一份库快照。
 

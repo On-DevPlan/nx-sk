@@ -75,19 +75,10 @@ export function applyV15(db: Conn): void {
     return cand;
   };
 
-  // v7 给每个旧模板建过一个同名 folder 条目，旧条目都挂在它下面。
-  // v15 优先复用这个 folder 条目（把模板结构写进它），不再新建一条同名条目；
-  // 否则「求职」会同时有 folder 与 e_tpl_job 两条，标题定位二义。
-  const folderByTemplate = new Map<string, string>();
-  for (const r of db.all(
-    `SELECT e.template_id AS tid, f.parent_id AS fid
-       FROM entries e JOIN folders f ON f.entry_id = e.id
-      WHERE e.template_id <> '__blank__' AND f.parent_id IS NOT NULL
-      ORDER BY f.parent_id, e.id`,
-  ) as Row[]) {
-    const tid = String(r.tid);
-    if (!folderByTemplate.has(tid)) folderByTemplate.set(tid, String(r.fid));
-  }
+  // v7 给每个旧模板建过一个**同名 root blank 条目**（folder），旧条目都挂在它下面。
+  // v15 只按「root + template_id='__blank__' + 标题相同」认这个 folder 并复用：
+  // 不能拿「某条 template_id=模板 的条目当前的 parent」当候选——用户可能把条目移到
+  // 任意 folder（甚至叶子）里，那样会把模板结构写进无关条目、改掉它的说明/排序。
   const blankRootByTitle = new Map<string, string>();
   for (const r of db.all(
     `SELECT e.id AS id, e.title AS title
@@ -105,10 +96,9 @@ export function applyV15(db: Conn): void {
   const convertedIds: string[] = [];
   for (const t of expected) {
     const templateId = String(t.id);
-    // 1) 有旧条目指向这个模板 → 用它们共同的父 folder；
-    // 2) 模板没有任何旧条目 → 按标题找 v7 建的同名 root folder；
-    // 3) 都没有才新建。
-    let entryId = folderByTemplate.get(templateId) || blankRootByTitle.get(String(t.title || '')) || '';
+    // 1) 模板没有任何旧条目 → 按标题找 v7 建的同名 root folder；
+    // 2) 都没有才新建。绝不拿「某条目的当前 parent」当候选。
+    let entryId = blankRootByTitle.get(String(t.title || '')) || '';
     if (entryId && !reusedFolderIds.has(entryId)) {
       reusedFolderIds.add(entryId);
       db.run(

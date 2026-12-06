@@ -165,9 +165,9 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
     assert.ok(entry.structure.some((n) => String(n.key).startsWith('blk_')), '新块没有落进结构树');
     // 空块转类型：只换 type，不动 key / 位置 / 值
     const block = entry.structure.find((n) => String(n.key).startsWith('blk_'));
-    await api(`/api/entries/${created.id}/blocks/${block.key}`, 'PATCH', { type: 'table' });
+    await api(`/api/entries/${created.id}/blocks/${block.key}`, 'PATCH', { type: 'text' });
     const converted = await api(`/api/entries/${created.id}`);
-    assert.equal(converted.structure.find((n) => n.key === block.key)?.type, 'table', '块类型没有转换');
+    assert.equal(converted.structure.find((n) => n.key === block.key)?.type, 'text', '块类型没有转换');
 
     // 窄屏：文档栏不产生横向滚动
     await page.setViewportSize({ width: 390, height: 800 });

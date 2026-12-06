@@ -161,7 +161,8 @@ export default function BlockShell({
                 trigger={['click']}
                 placement="bottomLeft"
                 menu={{
-                  items: (addTypes || []).map((t) => ({ key: t.type, label: t.label })),
+                  items: (menuMode === 'convert' && convertTypes?.length ? convertTypes : (addTypes || []))
+                    .map((t) => ({ key: t.type, label: t.label })),
                   onClick: ({ key }) => {
                     setTypeMenu(false);
                     if (menuMode === 'convert' && onConvert) onConvert(String(key));

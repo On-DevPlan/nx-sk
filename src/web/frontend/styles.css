@@ -2055,3 +2055,6 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .board-doc .blk-head,
   .board-doc .panel-head { opacity: 1; background: color-mix(in srgb, var(--paper) 88%, transparent); }
 }
+@media (hover: none) {
+  .board-doc .source-strip { opacity: .6; }
+}

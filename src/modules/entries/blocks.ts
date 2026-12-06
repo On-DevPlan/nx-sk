@@ -158,6 +158,12 @@ export async function setEntryBlock(ref: unknown, ctx: {
     if (!(FIELD_TYPES as readonly string[]).includes(nextType)) {
       throw badInput(`未知字段类型 "${nextType}"（可用: ${FIELD_TYPES.join(', ')}）`);
     }
+    // 只允许「不需要额外列/子字段配置」的纯标量转换：table/entrylist/file/shortcut
+    // 直接转会得到缺 columns/fields 的空壳。UI 过滤是第一道，服务端这道是硬约束。
+    const convertible = new Set(['text', 'textarea', 'md', 'number', 'date', 'month', 'bool', 'select', 'tags']);
+    if (!convertible.has(nextType)) {
+      throw badInput(`暂不支持把空块转成 ${nextType}（缺少列/子字段配置；请用 block-add 新加）`);
+    }
     if (key === SOURCE_FIELD.key) throw badInput(`「${SOURCE_FIELD.label}」是内置字段，不能转换类型。`);
     const v = values[key];
     const empty = v === undefined || v === null || v === ''
