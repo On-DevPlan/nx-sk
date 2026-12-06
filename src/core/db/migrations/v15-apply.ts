@@ -63,6 +63,17 @@ export function applyV15(db: Conn): void {
 
   const templates = db.all('SELECT * FROM templates ORDER BY rowid') as Row[];
   const expected = templates.filter((t) => !(Number(t.blank) === 1 || String(t.id) === '__blank__'));
+  // 标题是 CLI 的定位键：转换出的条目重名会让 `entry get <标题>` 二义。
+  // 与已有条目同名时加「（模板）」后缀，再撞就加序号。
+  const takenTitles = new Set((db.all('SELECT title FROM entries') as Row[]).map((r) => String(r.title || '')));
+  const uniqueTitle = (raw: unknown): string => {
+    const base = String(raw || '');
+    if (!takenTitles.has(base)) { takenTitles.add(base); return base; }
+    let cand = `${base}（模板）`;
+    for (let n = 2; takenTitles.has(cand); n += 1) cand = `${base}（模板${n}）`;
+    takenTitles.add(cand);
+    return cand;
+  };
 
   let converted = 0;
   let structureRows = 0;
@@ -74,7 +85,7 @@ export function applyV15(db: Conn): void {
        VALUES (:id, :title, :description, 'null', :tags, 'card', :createdAt, :updatedAt)`,
       {
         id: entryId,
-        title: String(t.title || ''),
+        title: uniqueTitle(t.title),
         description: String(t.description ?? ''),
         tags: tagsJson(t.tags),
         createdAt: t.created_at == null ? at : String(t.created_at),

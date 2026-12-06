@@ -62,6 +62,12 @@ async function makeV14Db() {
     ['e_old', 't1', '老条目', '老说明', 'null', '[]', 'doc', AT, AT],
   );
   db.run('INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (?,?,?,?)', ['e_old', null, 0, AT]);
+  // 已有一条与模板同名的条目：转换时必须改名，否则标题定位二义。
+  db.run(
+    'INSERT INTO entries (id, template_id, title, description, ext, tags, view_mode, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    ['e_same', 't1', '模板一', '', 'null', '[]', 'card', AT, AT],
+  );
+  db.run('INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (?,?,?,?)', ['e_same', null, 1, AT]);
   db.run(
     'INSERT INTO entry_fields (id, entry_id, template_field_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     ['ef_old', 'e_old', 't1:a', 'a', 'A', 'text', '', SPEC({ key: 'a', label: 'A', type: 'text' }), null, 0, '{}', 'field', null, 0],
@@ -106,10 +112,12 @@ test('v15：非空白模板转成条目（结构一致、值全空），已有�
   assert.equal(columnsOf(dbPath, 'entries').includes('template_id'), false, 'entries.template_id 应删除');
   assert.equal(columnsOf(dbPath, 'entry_fields').includes('template_field_id'), false, 'entry_fields.template_field_id 应删除');
 
-  // 模板一 → 一个条目。
-  const converted = store.entries.find((e) => e.title === '模板一');
+  // 模板一 → 一个条目（与已有条目重名时改名）。
+  const converted = store.entries.find((e) => e.id === 'e_tpl_t1');
   assert.ok(converted, '非空白模板应转成条目');
   assert.equal(converted.id, 'e_tpl_t1');
+  assert.equal(converted.title, '模板一（模板）', '与已有条目重名时应加后缀');
+  assert.equal(store.entries.filter((e) => e.title === '模板一').length, 1, '标题仍应唯一');
   assert.equal(converted.desc, '说明一');
   assert.deepEqual(converted.tags, ['alpha']);
   assert.equal(converted.viewMode, 'card');
