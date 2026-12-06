@@ -6,14 +6,13 @@ import type { BlockMove, FieldActions } from '../../components/blockBoard/index.
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
-import type { Draft, EntryDetail } from './viewTypes.ts';
+import type { Draft } from './viewTypes.ts';
 
 /**
  * 右栏：选中条目的详情（面包屑 / 标题 / 添加字段 / 已脱离字段 / 块版式 / 底部动作条）。
  * 纯展示——草稿、脏值、版式与保存类动作全部由容器持有并用 props 传入。
  */
 export default function EntryDetailColumn({
-  data,
   draft,
   current,
   dirtyCount,
@@ -45,7 +44,6 @@ export default function EntryDetailColumn({
   onRemoveEntry,
   onOpenHistory,
 }: {
-  data: EntryDetail | null;
   draft: Draft | null;
   current: SerializedEntry | null;
   dirtyCount: number;

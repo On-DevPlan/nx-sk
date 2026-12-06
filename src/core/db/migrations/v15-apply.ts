@@ -33,7 +33,7 @@ function columnExists(db: Conn, table: string, name: string): boolean {
 }
 
 /** 给没有任何结构行的旧条目补一个内置「原始资料」行（根，末尾）。 */
-function ensureSourceRow(db: Conn, entryId: string, at: string): void {
+function ensureSourceRow(db: Conn, entryId: string): void {
   const have = db.get(
     "SELECT 1 AS x FROM entry_fields WHERE entry_id = :id AND key = :k",
     { id: entryId, k: SOURCE_FIELD.key },
@@ -114,7 +114,7 @@ export function applyV15(db: Conn): void {
       structureRows += 1;
     });
     // 模板行里没有 source（罕见：手改过库）→ 补一个内置袋，保证「每个条目都有乱入区」。
-    if (!fields.some((f) => String(f.key) === SOURCE_FIELD.key)) ensureSourceRow(db, entryId, at);
+    if (!fields.some((f) => String(f.key) === SOURCE_FIELD.key)) ensureSourceRow(db, entryId);
     converted += 1;
   }
 
@@ -122,7 +122,7 @@ export function applyV15(db: Conn): void {
   const orphans = db.all(
     'SELECT id FROM entries WHERE id NOT IN (SELECT DISTINCT entry_id FROM entry_fields)',
   ) as Row[];
-  for (const r of orphans) ensureSourceRow(db, String(r.id), at);
+  for (const r of orphans) ensureSourceRow(db, String(r.id));
 
   // 指向模板的内部指针没有意义了；物理删除（不是软删：目标概念已消失）。
   db.run("DELETE FROM attachments WHERE kind = 'section' OR target_kind = 'section'");

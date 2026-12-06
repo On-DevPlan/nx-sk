@@ -107,7 +107,7 @@ export default function App() {
   // 导航是**数据驱动**的：只有工具页（条目是首页内容视图）。
   const nav = useMemo(() => {
     const tools = VIEWS.filter((v) => v.tab !== false)
-      .map((v) => ({ id: v.id, title: v.title, order: v.order, component: v.component }))
+      .map((v) => ({ id: v.id, title: v.title, order: v.order, kind: 'view' as const, component: v.component }))
       .sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
     return { tools, all: tools };
   }, []);

@@ -558,7 +558,7 @@ export default function AppSidebar({
 }
 
 const toolIcon = (id: string) => {
-  const Icon = TOOL_ICONS[id] || AppstoreOutlined;
+  const Icon = TOOL_ICONS[id] || ProfileOutlined;
   return <Icon className="sb-icon" />;
 };
 

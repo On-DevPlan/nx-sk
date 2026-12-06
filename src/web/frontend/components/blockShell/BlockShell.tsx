@@ -152,7 +152,7 @@ export default function BlockShell({
                 trigger={['click']}
                 placement="bottomLeft"
                 menu={{
-                  items: (addTypes?.length ? addTypes : [{ type: 'md', label: '文本' }]).map((t) => ({ key: t.type, label: t.label })),
+                  items: (addTypes || []).map((t) => ({ key: t.type, label: t.label })),
                   onClick: ({ key }) => { setTypeMenu(false); onAddAfter(String(key)); },
                 }}
               >

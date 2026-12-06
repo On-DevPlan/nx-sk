@@ -42,7 +42,7 @@ function startServer(port, home) {
 async function waitUp(base, tries = 160) {
   for (let i = 0; i < tries; i += 1) {
     try {
-      const r = await fetch(`${base}/api/templates`);
+      const r = await fetch(`${base}/api/bootstrap`);
       if (r.ok) return await r.json();
     } catch { /* 还没起来 */ }
     await new Promise((r) => setTimeout(r, 250));
@@ -77,7 +77,7 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
   try {
     await waitUp(base);
     const created = await api('/api/entries', 'POST', {
-      template: 'demo', title: '文档模式用例', 'view-mode': 'doc',
+      title: '文档模式用例', 'view-mode': 'doc',
       set: { name: '文档模式用例' },
     });
     assert.equal(created.viewMode, 'doc', '创建时应接受 view-mode=doc');
@@ -88,7 +88,7 @@ test('web 文档模式：无字段名/无边框 / hover 把手 / 添加块 / 切
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
-    await page.goto(`${base}/#/demo?entry=${created.id}`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
 
     const info = await page.evaluate(() => {

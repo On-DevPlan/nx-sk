@@ -40,7 +40,7 @@ function startServer(port, home) {
 async function waitUp(base, tries = 160) {
   for (let i = 0; i < tries; i += 1) {
     try {
-      const r = await fetch(`${base}/api/templates`);
+      const r = await fetch(`${base}/api/bootstrap`);
       if (r.ok) return await r.json();
     } catch { /* 还没起来 */ }
     await new Promise((r) => setTimeout(r, 250));
@@ -93,24 +93,17 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
   try {
     await waitUp(base);
     // 用例数据：一个容器（g1）里放三个字段；外加一个根上的「原始资料」袋。
-    await api('/api/templates', 'POST', {
-      id: 'wt', title: '树用例',
-      groups: [{ id: 'g1', title: '一组' }],
-      fields: [
-        { key: 'a', label: '甲', type: 'text', group: 'g1' },
-        { key: 'b', label: '乙', type: 'text', group: 'g1' },
-        { key: 'c', label: '丙', type: 'text', group: 'g1' },
-      ],
-    });
-    const created = await api('/api/entries', 'POST', { template: 'wt', title: '树条目', set: { a: 'A', b: 'B', c: 'C' } });
+    const created = await api('/api/entries', 'POST', { title: '树条目', set: { a: 'A', b: 'B', c: 'C' } });
     entryId = created.id;
+    await api(`/api/entries/${entryId}/blocks`, 'POST', { key: 'g1', kind: 'container', layout: 'stack', title: '一组' });
+    for (const key of ['a', 'b', 'c']) await api(`/api/entries/${entryId}/blocks/move`, 'POST', { key, to: 'g1' });
 
     browser = await chromium.launch({ executablePath: chromePath(), headless: true });
     page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    await page.goto(`${base}/#/wt?entry=${entryId}`, { waitUntil: 'networkidle' });
+    await page.goto(`${base}/#/entries?entry=${entryId}`, { waitUntil: 'networkidle' });
     await page.locator('.board-tree').waitFor({ timeout: 15_000 });
 
     await step('初始：结构树渲染出容器与字段块', async () => {

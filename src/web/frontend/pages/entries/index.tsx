@@ -480,7 +480,6 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
         )}
 
         <EntryDetailColumn
-          data={detail}
           draft={draft}
           current={current}
           dirtyCount={dirty.count}

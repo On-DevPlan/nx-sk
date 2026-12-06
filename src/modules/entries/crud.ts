@@ -165,15 +165,22 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
     id: newId('e'), title: finalTitle, desc: String(desc ?? '').trim(), tags: givenTags,
     viewMode: mode,
     parent: parentId, sort: nextSort(store, parentId),
-    values, createdAt: nowIso(), updatedAt: nowIso(),
+    // 从现有条目复制结构时先不写值：克隆会重建行集，早写的数据行会被 CASCADE 带走。
+    values: source ? {} : values,
+    createdAt: nowIso(), updatedAt: nowIso(),
   };
   if (dryRun) {
     return { status: 'skipped', dryRun: true, wouldCreate: { ...entry, values: maskAll(values, null) }, createdFields: newFields.map((f) => f.key) };
   }
   await mutateStore((s) => { s.entries.push(entry); });
   // v15：新建条目 = 空白（writeStore 已补内置 source）或从现有条目复制结构（不复制值）。
-  if (source) await cloneStructure(source.id, entry.id);
-  if (newFields.length) await upsertEntryFields(entry.id, newFields);
+  if (source) {
+    await cloneStructure(source.id, entry.id);
+    // 结构克隆完成后再写值（updateEntry 会按目标条目自己的结构解析字段）。
+    if (Object.keys(incoming).length) await updateEntry(entry.id, { set: incoming });
+  } else if (newFields.length) {
+    await upsertEntryFields(entry.id, newFields);
+  }
 
   const after = await loadStore();
   const finalEntry = after.entries.find((x) => x.id === entry.id)!;

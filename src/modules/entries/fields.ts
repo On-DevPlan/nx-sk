@@ -13,18 +13,6 @@ import { flattenTree, rowsToTree } from '../../shared/structureTree.ts';
 import { getEntry, renderEntryGet, updateEntry } from './crud.ts';
 import { defsForEntry, resolveEntry, resolveEntryOr } from './shared.ts';
 
-/** 字段台账的读侧形状：渲染只读这些键，不同字段类型各带其中一部分。 */
-interface FieldDictEntry {
-  key: string;
-  label: string;
-  type: string;
-  kind?: string;
-  parent?: string | null;
-  hint?: string;
-  options?: string[] | null;
-  sensitive?: boolean;
-}
-
 /** 字段字典：agent 在填之前必须先看这个。v15 起按**条目**列，不再有模板字典。 */
 export async function fieldDictionary({ entry }: { entry?: string } = {}) {
   const store = await loadStore();

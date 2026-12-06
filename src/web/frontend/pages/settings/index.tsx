@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentType } from 'react';
 import {
-  AimOutlined, CloudDownloadOutlined, CodeOutlined, DatabaseOutlined,
+  AimOutlined, CodeOutlined, DatabaseOutlined,
   LockOutlined, SwapOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
