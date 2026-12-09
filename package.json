@@ -42,7 +42,7 @@
     "typecheck": "tsc -b",
     "test:unit": "node --test \"tests/**/*.test.mjs\" \"tests/**/*.test.ts\"",
     "test:smoke": "node tests/smoke.mjs",
-    "test:web": "node --test tests/web-sop.mjs tests/web-grill.mjs tests/web-tree.mjs tests/web-doc.mjs tests/web-all-fields.mjs tests/web-artifact.mjs",
+    "test:web": "node --test tests/web-sop.mjs tests/web-grill.mjs tests/web-tree.mjs tests/web-doc.mjs tests/web-all-fields.mjs tests/web-artifact.mjs tests/web-doc-group.mjs",
     "test": "pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test:smoke && pnpm run test:unit && pnpm run test:web"
   },
   "dependencies": {

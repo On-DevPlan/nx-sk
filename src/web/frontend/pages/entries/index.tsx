@@ -172,6 +172,20 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
         depth: 0,
       }));
   }, [current]);
+  /** 文档视图是线性阅读：容器（group）只在卡片视图里承担编排，文档里把子块提到正文。 */
+  const renderStructure = useMemo<BlockView[]>(() => {
+    if (current?.viewMode !== 'doc') return structure;
+    const out: BlockView[] = [];
+    const visit = (parent: string | null) => {
+      structure.filter((n) => (n.parent ?? null) === parent).sort((a, b) => a.sort - b.sort)
+        .forEach((n) => {
+          if (n.kind === 'container') visit(n.key);
+          else out.push({ ...n, parent: null, depth: 0 } as BlockView);
+        });
+    };
+    visit(null);
+    return out;
+  }, [structure, current?.viewMode]);
   const fieldDefs = useMemo<FieldDef[]>(() => current?.entryFields || [], [current]);
   const shortcutDefs = useMemo(() => fieldDefs.filter((f) => f.type === 'shortcut'), [fieldDefs]);
   const groupOptions = useMemo(() => structure
@@ -599,7 +613,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
           current={current}
           dirtyCount={dirty.count}
           skippedExcluded={skippedExcluded}
-          structure={structure}
+          structure={renderStructure}
           fieldDefs={fieldDefs}
           fieldActions={fieldActions}
           onSave={save}
