@@ -31,7 +31,8 @@ function toIds(value: any) {
   return out;
 }
 
-export function FileControl({ def, value, onChange }: ControlProps) {
+export function FileControl({ def, value, onChange, ctx }: ControlProps) {
+  const doc = ctx?.doc === true;
   // store 目前还是 JSX（P5 才迁 TS），`createContext(null)` 让 TS 把它推成 never；
   // 这里显式放宽，行为与重构前完全一致。
   const { toast, guard, patchUi } = useStore() as any;
@@ -163,17 +164,44 @@ export function FileControl({ def, value, onChange }: ControlProps) {
         </div>
       ) : null}
       <div className="file-pick-row">
-        <button
-          type="button"
-          className="btn small"
-          disabled={full || !available.length}
-          onClick={() => setPickerOpen((v) => !v)}
-          title="从附件库挑附件（可搜索；未引用的排在前面）"
-        >
-          从附件库选…
-        </button>
-        <button type="button" className="btn small icon-btn" disabled={full} onClick={() => uploadRef.current?.click()} title="上传文件并关联到本字段" aria-label="上传文件"><Icon name="upload" size="sm" /></button>
-        <button type="button" className="btn small ghost" onClick={() => { patchUi({ view: 'files' }); window.location.hash = '#/files'; }}>附件中心</button>
+        {doc ? (
+          <>
+            <button
+              type="button"
+              className="btn small"
+              disabled={full}
+              onClick={() => uploadRef.current?.click()}
+              title="上传文件并关联到本字段"
+            >
+              <Icon name="upload" size="sm" /> 添加附件
+            </button>
+            {available.length ? (
+              <button
+                type="button"
+                className="btn small ghost"
+                disabled={full}
+                onClick={() => setPickerOpen((v) => !v)}
+                title="从附件库挑附件（可搜索；未引用的排在前面）"
+              >
+                从附件库选…
+              </button>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="btn small"
+              disabled={full || !available.length}
+              onClick={() => setPickerOpen((v) => !v)}
+              title="从附件库挑附件（可搜索；未引用的排在前面）"
+            >
+              从附件库选…
+            </button>
+            <button type="button" className="btn small icon-btn" disabled={full} onClick={() => uploadRef.current?.click()} title="上传文件并关联到本字段" aria-label="上传文件"><Icon name="upload" size="sm" /></button>
+            <button type="button" className="btn small ghost" onClick={() => { patchUi({ view: 'files' }); window.location.hash = '#/files'; }}>附件中心</button>
+          </>
+        )}
         <input
           ref={uploadRef}
           type="file"

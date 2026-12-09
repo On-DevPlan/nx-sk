@@ -30,6 +30,22 @@ export const DOC_ENTER_TYPES: ReadonlySet<string> = new Set(['text', 'textarea',
 /** 不允许「空块转类型」的字段（内置 source 袋）。 */
 export const DOC_CONVERT_EXCLUDED: ReadonlySet<string> = new Set(['source']);
 
+/** 文档里按正文段落排版的字段：不显示属性名，直接占满内容列。 */
+export const DOC_BODY_TYPES: ReadonlySet<string> = new Set(['text', 'textarea', 'md']);
+
+/** 文档里按「属性名 + 行内值」排版的字段：名字在左，值在右（Notion 页面属性）。 */
+export const DOC_INLINE_TYPES: ReadonlySet<string> = new Set([
+  'number', 'date', 'month', 'bool', 'select', 'tags', 'secret',
+  'source', 'shortcut', 'debug', 'grill',
+]);
+
+/** 文档里按「小节标题 + 整宽控件」排版的字段（表格/清单/附件等重控件）。 */
+export function docKindFor(type: string): 'body' | 'inline' | 'section' {
+  if (DOC_BODY_TYPES.has(type)) return 'body';
+  if (DOC_INLINE_TYPES.has(type)) return 'inline';
+  return 'section';
+}
+
 export const DOC_CONTROLS: Record<FieldType, Control> = {
   text: TextDoc,
   textarea: TextareaDoc,

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { TagsOutlined } from '@ant-design/icons';
 import { Empty, Tag } from '../../components/ui/index.tsx';
 import { MoreMenu } from '../../components/menu/index.tsx';
@@ -101,6 +102,14 @@ export default function EntryDetailColumn({
   /** 任务 #27：打开本条目全字段变化时间线。 */
   onOpenHistory: () => void;
 }) {
+  const titleRef = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft?.title]);
+
   return (
     <div className="col">
       {!draft ? (
@@ -141,11 +150,19 @@ export default function EntryDetailColumn({
               但仍然是可编辑的输入，不让用户以为要另开弹窗改名 */}
           <div className="entry-title pad">
             <div className="entry-title-label">{'名称'}</div>
-            <input
+            <textarea
+              ref={titleRef}
               className="entry-title-input"
+              rows={1}
               value={draft.title}
               onChange={(e) => onDraftTitle(e.target.value)}
               onBlur={onCommitTitle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+              }}
               aria-label={'名称'}
             />
             {current ? <Tag kind={current.missing.length ? '' : 'strong'}>完整度 {current.completeness.ratio}%</Tag> : null}

@@ -12,7 +12,7 @@ import { Icon } from '../../../asset/icon/index.tsx';
 import { reorderAt, useListDrag } from '../../listDrag/index.tsx';
 import type { ControlProps } from '../types.ts';
 
-export function EntryListControl({ def, value, onChange }: ControlProps) {
+export function EntryListControl({ def, value, onChange, ctx }: ControlProps) {
   const { ui } = useStore();
   const mask = !!ui.mask;
   const subs = Array.isArray(def.fields) ? def.fields : [];
@@ -67,7 +67,9 @@ export function EntryListControl({ def, value, onChange }: ControlProps) {
       ))}
       <div className="entrylist-add">
         <button type="button" className="btn small ghost icon-btn" title="添加一行" aria-label="添加一行" onClick={addRow}><Icon name="plus" size="sm" /></button>
-        <span className="hint" title="变长清单：空行保存时自动剔除；拖行首（cursor 变抓手处）可调顺序">{rows.length ? `${rows.length} 行` : '还没有行'}</span>
+        {ctx?.doc === true
+          ? <span className="entrylist-add-label">新建一行</span>
+          : <span className="hint" title="变长清单：空行保存时自动剔除；拖行首（cursor 变抓手处）可调顺序">{rows.length ? `${rows.length} 行` : '还没有行'}</span>}
       </div>
     </div>
   );

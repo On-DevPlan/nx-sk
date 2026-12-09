@@ -263,7 +263,13 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     // 解析未完成就点击：旧实现会读缓存 undefined 直接导航；新实现 await 解析后复制。
     await page.route('**/api/resources/resolve-batch', async (route) => {
       await new Promise((r) => setTimeout(r, 1200));
-      await route.continue();
+      // reload 可能让排队中的请求先被取消：此时 continue 会抛 already handled，
+      // 属于本用例要制造的竞态，不是产品错误。
+      try {
+        await route.continue();
+      } catch (e) {
+        if (!/already handled/i.test(String(e?.message || e))) throw e;
+      }
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
     const deadChip = page.locator('[data-locator="nx-sk://entry/e_missing_dead"]');

@@ -14,7 +14,7 @@ import { DragProvider, useDragState, useDroppable, type DropEdge } from '../../d
 import type { DragPayload } from '../../dnd/payload.ts';
 import { MoreMenu } from '../menu/index.tsx';
 import { FieldControl } from '../fieldEditor/index.tsx';
-import { DocFieldControl, DOC_CONVERT_EXCLUDED, DOC_ENTER_TYPES } from '../fields/doc.ts';
+import { DocFieldControl, DOC_CONVERT_EXCLUDED, DOC_ENTER_TYPES, docKindFor } from '../fields/doc.ts';
 import BlockShell from '../blockShell/BlockShell.tsx';
 import RowColumns from '../blockShell/RowColumns.tsx';
 import type { FieldActions, KeyMove } from '../blockShell/types.ts';
@@ -214,8 +214,19 @@ function BlockBoardInner({
         docEmpty={isBlankValue(draft[node.key])}
       >
         {def ? (
-          variant === 'doc'
-            ? <DocFieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
+          variant === 'doc' ? (() => {
+            const docKind = docKindFor(String(def.type));
+            return (
+              <div className={`doc-field-row doc-field-row--${docKind}`}>
+                {docKind === 'body' ? null : (
+                  <span className="doc-prop-label" title={`${def.label}（${def.key}）`}>{def.label}</span>
+                )}
+                <div className="doc-prop-value">
+                  <DocFieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
+                </div>
+              </div>
+            );
+          })()
             : <FieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
         ) : (
           <div className="hint pad">这个字段的定义没读到（刷新一次试试）</div>

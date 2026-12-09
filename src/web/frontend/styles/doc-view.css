@@ -1,0 +1,440 @@
+/* ══════════════════════════════════════════════════════════════════
+   文档视图 v2（Notion page 口径）
+
+   · 页面级标题 / 描述 / 标签；
+   · 正文类字段（text / textarea / md）直接排版，不显示属性名；
+   · 标量属性（数字 / 日期 / 月份 / 勾选 / 单选 / 标签 / 密文）用
+     「属性名 + 行内值」两列，像 Notion 的页面属性；
+   · 重控件（表格 / 清单 / 附件 / 原始资料 / 快捷键 / 引用 / 确认单 /
+     Artifact）用「小节标题 + 整宽」。
+   只覆盖 doc 作用域，卡片/表单视图不受影响。
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 页面骨架与标题 ───────────────────────────────────────────── */
+.board-doc { max-width: 760px; padding: 6px 0 120px; }
+.card.entry-doc { padding-top: 22px; }
+.entry-doc .entry-title { flex-wrap: wrap; align-items: flex-start; padding: 0 0 2px; gap: 0; }
+.entry-doc .entry-title-input {
+  flex: 0 0 100%;
+  height: auto;
+  padding: 2px 0;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -.035em;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.entry-doc .entry-title-input:hover { background: transparent; }
+.entry-doc .entry-title-input:focus {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.entry-doc .entry-title-input::placeholder { color: var(--soft-2); }
+.entry-doc .tag-row { display: flex; margin-top: 8px; }
+.entry-doc .chip-tag {
+  height: 21px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--soft-2);
+  color: var(--mid);
+  font-size: 11.5px;
+}
+.entry-doc .tag-edit-btn { opacity: 0; transition: opacity .12s; }
+.entry-doc .entry-title:hover .tag-edit-btn,
+.entry-doc .entry-title:focus-within .tag-edit-btn { opacity: 1; }
+.entry-doc .entry-desc { padding-top: 8px; padding-bottom: 16px; }
+.entry-doc .entry-desc-input {
+  height: 24px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--mid);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.entry-doc .entry-desc-input:hover,
+.entry-doc .entry-desc-input:focus {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--ink);
+}
+
+/* ── 块与正文密度 ─────────────────────────────────────────────── */
+.board-doc .board-tree { gap: 0; }
+.board-doc .blk,
+.board-doc .panel { padding: 1px 0; }
+.board-doc .blk-body { font-size: 16px; line-height: 1.66; }
+.board-doc .doc-field-row--body { padding: 2px 0; }
+.board-doc .doc-field-row--body textarea,
+.board-doc .doc-field-row--body input { font-size: 16px !important; line-height: 1.66 !important; }
+
+/* ── 标量属性：Notion 页面属性两列 ─────────────────────────────── */
+.board-doc .doc-field-row--inline {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: start;
+  margin: 0 -8px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  transition: background .1s;
+}
+.board-doc .doc-field-row--inline:hover { background: var(--soft); }
+.board-doc .doc-prop-label {
+  min-width: 0;
+  padding-top: 2px;
+  color: var(--mid);
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.board-doc .doc-field-row--inline .doc-prop-value {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  min-height: 25px;
+}
+.board-doc .doc-field-row--inline .doc-field { width: 100%; }
+.board-doc .doc-field-number input { width: 8ch; font-variant-numeric: tabular-nums; }
+.board-doc .doc-field-date input,
+.board-doc .doc-field-month input { width: auto; color: var(--ink); }
+
+/* ── 重控件：小节标题 + 整宽 ──────────────────────────────────── */
+.board-doc .doc-field-row--section { margin: 18px 0 4px; }
+.board-doc .doc-field-row--section .doc-prop-label {
+  display: block;
+  margin: 0 0 6px;
+  padding: 0;
+  color: var(--mid);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+.board-doc .doc-field-row--section .doc-prop-value { min-width: 0; }
+
+/* ── Markdown / 正文排版放大到阅读级 ─────────────────────────── */
+.board-doc .md-preview,
+.board-doc .md-inline {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1.7;
+}
+.board-doc .md-body p { margin: 0 0 10px; }
+.board-doc .md-body h1 { margin: 30px 0 8px; font-size: 30px; font-weight: 700; letter-spacing: -.025em; }
+.board-doc .md-body h2 { margin: 24px 0 6px; font-size: 24px; font-weight: 650; letter-spacing: -.02em; }
+.board-doc .md-body h3 { margin: 20px 0 4px; font-size: 19px; font-weight: 650; }
+.board-doc .md-body h4,
+.board-doc .md-body h5,
+.board-doc .md-body h6 { font-size: 16px; margin: 16px 0 4px; }
+.board-doc .md-body ul,
+.board-doc .md-body ol { margin: 0 0 10px; padding-left: 24px; }
+.board-doc .md-body li { margin: 3px 0; }
+.board-doc .md-body blockquote {
+  margin: 12px 0;
+  padding-left: 14px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--mid);
+}
+.board-doc .md-body code { font-size: 14px; }
+.board-doc .md-body pre { padding: 12px 14px; border-radius: 6px; background: var(--soft); }
+.board-doc .md-body pre code { font-size: 13px; }
+.board-doc .md-body table { font-size: 14px; }
+.board-doc .md-body th,
+.board-doc .md-body td { padding: 6px 10px; }
+.board-doc .md-body .md-table { margin: 10px 0; }
+
+/* ── secret：默认打码 + 眼睛显形 ───────────────────────────────── */
+.doc-secret { display: flex; align-items: center; gap: 3px; max-width: 100%; }
+.doc-secret input {
+  width: 26ch;
+  max-width: 100%;
+  letter-spacing: .12em;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px !important;
+}
+.doc-secret.is-revealed input { letter-spacing: 0; }
+.doc-secret-eye {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--mid);
+  cursor: pointer;
+  opacity: .5;
+  transition: opacity .12s, background .12s;
+}
+.doc-secret-eye:hover:not(:disabled),
+.doc-secret-eye.is-on { opacity: 1; background: var(--hover); color: var(--ink); }
+.doc-secret-eye:disabled { opacity: .2; cursor: default; }
+
+/* ── tags：Notion 式灰标签 ─────────────────────────────────────── */
+.doc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 1px 0;
+  border-radius: 4px;
+  cursor: text;
+}
+.doc-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: var(--soft-2);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1;
+}
+.doc-tag-add {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--mid);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .12s, background .12s;
+}
+.doc-field-row:hover .doc-tag-add,
+.doc-tags:focus-within .doc-tag-add { opacity: 1; }
+.doc-tag-add:hover { background: var(--hover); color: var(--ink); }
+.doc-tags-input { width: 100%; font-size: 14px !important; }
+.doc-empty-value { color: var(--mid); opacity: .5; font-size: 13px; }
+
+/* ── select：胶囊 + 原生下拉浮层 ───────────────────────────────── */
+.doc-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--soft-2);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.doc-select.is-empty { color: var(--mid); background: transparent; }
+.doc-select-pill { white-space: nowrap; }
+.doc-select-caret { color: var(--mid); font-size: 10px; line-height: 1; }
+.doc-select-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.doc-select:hover { background: var(--hover); }
+.doc-select:focus-within { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
+
+/* ── bool：单个 Notion 复选框 ──────────────────────────────────── */
+.doc-bool {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+}
+.doc-bool input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.doc-bool-box {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 3px;
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  background: transparent;
+  transition: background .1s, border-color .1s;
+}
+.doc-bool.is-checked .doc-bool-box { background: var(--accent); border-color: var(--accent); }
+.doc-bool input:focus-visible + .doc-bool-box { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+
+/* ── 原始资料：属性行里只留折叠符 + 条数 ───────────────────────── */
+.board-doc .source-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  opacity: 1;
+}
+.board-doc .source-strip:hover { background: var(--hover); }
+.board-doc .source-strip .tag {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--soft-2);
+  color: var(--mid);
+  font-size: 11px;
+}
+.board-doc .source-strip-label,
+.board-doc .source-strip-preview,
+.board-doc .source-strip .hint { display: none; }
+
+/* ── 文件 / 表格 / 清单：弱化容器边框，保留内容结构 ───────────── */
+.board-doc .file-preview { border: 0; background: transparent; padding: 1px 0; }
+.board-doc .file-picker { gap: 4px; }
+.board-doc .tablefield,
+.board-doc .entrylist { border: 0; background: transparent; }
+.board-doc .entrylist-head { background: var(--soft); }
+
+/* ── 悬浮操作与尾部入口 ────────────────────────────────────────── */
+.board-doc .doc-add-tail { opacity: .45; margin-top: 6px; }
+.board-doc .doc-add-tail:hover,
+.board-doc .doc-add-tail:focus-visible { opacity: 1; }
+.board-doc .doc-empty-start { color: var(--mid); opacity: .55; }
+
+@media (max-width: 760px) {
+  .board-doc { max-width: none; }
+  .entry-doc .entry-title-input { font-size: 30px; }
+  .board-doc .doc-field-row--inline { grid-template-columns: 1fr; row-gap: 1px; }
+  .board-doc .doc-prop-label { padding-top: 0; font-size: 12.5px; }
+  .board-doc .doc-field-row--inline .doc-prop-value { min-height: 22px; }
+}
+/* ── 轻量属性：原始资料 / 快捷键 / 引用 / 确认单也走两列 ───────── */
+.board-doc .doc-field-row--inline .source-strip,
+.board-doc .doc-field-row--inline .shortcut-strip {
+  width: auto;
+  max-width: 100%;
+}
+.board-doc .shortcut-strip { display: inline-flex; align-items: center; gap: 5px; }
+.board-doc .shortcut-strip > .btn { display: none; } /* 「详细」与整条 strip 重复 */
+.board-doc .shortcut-strip .shortcut-groups { color: var(--ink); font-size: 13px; }
+.board-doc .doc-field-debug .dbg-field { display: flex; flex-direction: column; gap: 4px; }
+.board-doc .doc-field-debug .dbg-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.board-doc .doc-field-debug .dbg-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 24px; padding: 0 8px;
+  border: 0 solid transparent; border-radius: 4px;
+  background: var(--soft-2);
+  font-size: 12.5px;
+}
+.board-doc .doc-field-debug .dbg-chip:hover { background: var(--hover); }
+.board-doc .doc-field-debug .dbg-chip-sub { display: none; }
+/* × 保留在 Tab 顺序里（键盘删除是验收项），只是不占视觉注意力 */
+.board-doc .doc-field-debug .dbg-chip-x { opacity: 0; width: 18px; padding: 0; }
+.board-doc .doc-field-debug .dbg-chip:hover .dbg-chip-x,
+.board-doc .doc-field-debug .dbg-chip:focus-within .dbg-chip-x { opacity: 1; }
+.board-doc .doc-field-debug .dbg-add-row { margin-top: 2px; }
+.board-doc .doc-field-debug .dbg-add-row .btn { width: 24px; height: 24px; opacity: .5; }
+.board-doc .doc-field-debug .dbg-add-row .btn:hover { opacity: 1; }
+.board-doc .doc-field-debug .dbg-pick-panel { max-width: 560px; }
+.board-doc .doc-field-grill .grill-field { display: flex; align-items: center; gap: 6px; }
+.board-doc .doc-field-grill .grill-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 24px; padding: 0 8px;
+  border: 0 solid transparent; border-radius: 4px;
+  background: var(--soft-2);
+  font-size: 12.5px;
+}
+.board-doc .doc-field-grill .grill-chip:hover { background: var(--hover); }
+
+/* ── 表格 / 清单：阅读级字号 + Notion 表线 ─────────────────────── */
+.board-doc .tf-body { font-size: 14px; }
+.board-doc .tf-head { background: var(--soft); }
+.board-doc .tf-th { color: var(--ink); font-weight: 600; font-size: 12.5px; }
+.board-doc .tf-td { min-height: 34px; }
+.board-doc .tf-input { font-size: 14px; }
+.board-doc .entrylist { gap: 0; }
+.board-doc .entrylist-head {
+  padding: 0 2px 4px;
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 12.5px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.board-doc .entrylist-row {
+  padding: 3px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.board-doc .entrylist-row:last-of-type { border-bottom: 0; }
+.board-doc .entrylist-row input { font-size: 13.5px; padding: 2px 4px; }
+.board-doc .entrylist-add { margin-top: 4px; }
+
+/* 文档里的次要动作按 Notion 的「文字按钮」处理，不用实心主按钮 */
+.board-doc .file-picker .btn.small {
+  background: transparent;
+  border: 0;
+  color: var(--mid);
+  padding: 2px 6px;
+}
+.board-doc .file-picker .btn.small:hover { background: var(--hover); color: var(--ink); }
+.board-doc .entrylist-add-label { color: var(--mid); font-size: 12px; }
+
+/* 标题用 textarea 才能像 Notion 一样换行；行数由内容决定 */
+.entry-doc .entry-title-input {
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  font-family: inherit;
+  white-space: pre-wrap;
+}
+@media (max-width: 760px) {
+  .card.entry-doc { padding-left: 16px; padding-right: 16px; }
+  .board-doc .doc-field-row--inline { margin: 0; padding: 3px 0; }
+  .entry-doc .entry-title-input { font-size: 28px; }
+}
+
+/* 快捷键：文档里不展示「组」这层结构，只给拍平后的「说明 + 键位」 */
+.board-doc .doc-shortcut-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 24px; padding: 0 8px;
+  border-radius: 4px;
+  background: var(--soft-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.board-doc .doc-shortcut-desc { color: var(--ink); }
+.board-doc .doc-shortcut-keys {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--mid);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 17px;
+}
+.board-doc .doc-shortcut-more { color: var(--mid); font-size: 12px; }

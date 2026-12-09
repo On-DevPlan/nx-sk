@@ -83,6 +83,9 @@ export function ShortcutControl({ def, value, onChange, ctx }: ControlProps) {
   // 「编辑默认视图」可改写默认形态；没存过就是 fullpage（#5 的原始要求）。
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('shortcut', 'fullpage'));
   const total = groups.reduce((n, g) => n + g.shortcuts.length, 0);
+  const doc = ctx?.doc === true;
+  // 文档模式不展示「组」这层内部结构：把所有组里的快捷键拍平，直接给「说明 + 键位」。
+  const flat = groups.flatMap((g) => g.shortcuts);
   const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
   const newTabHref = entryId ? `#/entries?entry=${encodeURIComponent(entryId)}` : undefined;
 
@@ -92,15 +95,33 @@ export function ShortcutControl({ def, value, onChange, ctx }: ControlProps) {
         <button type="button" className="shortcut-strip-main" onClick={() => setOpen(true)} aria-expanded={open} title="打开快捷键面板">
           <span className="source-caret" aria-hidden>{open ? '▾' : '▸'}</span>
           <span className="source-strip-label">{def.label || '快捷键'}</span>
-          <span className="tag">{groups.length} 组</span>
-          <span className="tag">{total} 条</span>
-          {groups.length
-            ? <span className="shortcut-groups">{groups.map((g) => `${g.name} × ${g.shortcuts.length}`).join('　·　')}</span>
-            : <span className="hint">（空）</span>}
-          <span className="grow" />
-          <span className="hint">点「详细」看键位</span>
+          {doc ? (
+            flat.length ? (
+              <>
+                {flat.slice(0, 4).map((item) => (
+                  <span className="doc-shortcut-chip" key={item.id}>
+                    <span className="doc-shortcut-desc">{item.description || '快捷键'}</span>
+                    {item.combo.length ? (
+                      <kbd className="doc-shortcut-keys">{item.combo.map((k) => k.label).join('+')}</kbd>
+                    ) : null}
+                  </span>
+                ))}
+                {flat.length > 4 ? <span className="doc-shortcut-more">+{flat.length - 4}</span> : null}
+              </>
+            ) : <span className="doc-empty-value">Empty</span>
+          ) : (
+            <>
+              <span className="tag">{groups.length} 组</span>
+              <span className="tag">{total} 条</span>
+              {groups.length
+                ? <span className="shortcut-groups">{groups.map((g) => `${g.name} × ${g.shortcuts.length}`).join('　·　')}</span>
+                : <span className="hint">（空）</span>}
+              <span className="grow" />
+              <span className="hint">点「详细」看键位</span>
+            </>
+          )}
         </button>
-        <button type="button" className="btn small" onClick={() => setOpen(true)}>详细</button>
+        {doc ? null : <button type="button" className="btn small" onClick={() => setOpen(true)}>详细</button>}
       </div>
       {open ? (
         <ShortcutPanel

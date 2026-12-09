@@ -2,7 +2,28 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
-## [Unreleased]
+## [0.47.0] - 2026-12-09（任务 #86 / #89 / #90 / #91 · schema v15 / 文档视图 / artifact）
+
+### Changed（条目文档视图 Notion 化）
+
+- 文档视图改成 Notion page 结构：40px 页面标题（textarea，可换行）、弱化的条目说明、
+  条目级标签 chips；正文限宽 760px，正文 16px / 1.66 行高，Markdown 标题/引用/代码/
+  表格放大到阅读级。
+- 字段按「正文 / 属性 / 小节」三类兼容：`text`、`textarea`、`md` 直接正文排版；`number`、
+  `date`、`month`、`bool`、`select`、`tags`、`secret`、`source`、`shortcut`、`debug`、`grill`
+  走「属性名 + 行内值」两列；`table`、`entrylist`、`file`、`artifact` 走「小节标题 + 整宽」。
+- 标量属性新增文档态控件：secret 默认打码 + 眼睛显形；tags 显示为灰色 chips；
+  select 显示为胶囊 + 原生下拉；bool 用单个 Notion 复选框。其余类型沿用原控件并补齐
+  无边框、阅读级字号、行线与小节标题样式。
+- 文件字段在文档里收成「添加附件 / 从附件库选」文字按钮；清单补「新建一行」；
+  表格/清单提升到 14px、表头加深、补行分隔线。
+- 快捷键字段在文档里不再展示「组」这层内部结构：所有组拍平为「说明 + 键位」chips，
+  组名/组数/条数只在点开的详细面板里出现。
+- 移动端：属性两列折叠为单列、文档左右留 16px、标题按内容换行，消除横向溢出。
+- 样式单独落在 `src/web/frontend/styles/doc-view.css`（只作用于 `.board-doc` / `.entry-doc`），
+  卡片视图保持原样。
+- 验证：`pnpm run typecheck`、`pnpm run lint`（0 error）、`test:unit`（261）、
+  7 个 web 套件全绿（doc / all-fields / grill / tree / sop / artifact / doc-group）。
 
 ### Added（任务 #91 · artifact 字段：AI 回答字段化）
 
