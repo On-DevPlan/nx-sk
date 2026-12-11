@@ -34,6 +34,8 @@ export default function EntryDetailColumn({
   onSetBlock,
   onRemoveBlock,
   onAddPreset,
+  onCreateGroup,
+  onPickGroupFields,
   boardNotice,
   viewMode,
   onSetViewMode,
@@ -76,6 +78,10 @@ export default function EntryDetailColumn({
   onRemoveBlock: (key: string) => void;
   /** 预设结构：四象限 / 纵向小节。 */
   onAddPreset: (kind: 'quad' | 'stack') => void;
+  /** card：点字段左侧虚线 = 在它前面新建空分组并弹「选字段」窗。 */
+  onCreateGroup?: (beforeKey: string | null) => void;
+  /** card：悬浮分组 → 点「+ 字段」= 打开「选字段」窗往这个分组里挪。 */
+  onPickGroupFields?: (groupKey: string) => void;
   /** 正文顶部的提示（如服务端没下发结构树）。 */
   boardNotice?: string;
   /** v14：呈现方式（card / doc）。 */
@@ -115,7 +121,7 @@ export default function EntryDetailColumn({
       {!draft ? (
         <div className="card"><Empty>左边选一条，或新建一条</Empty></div>
       ) : (
-        <div className={`card${viewMode === 'doc' ? ' entry-doc' : ''}`}>
+        <div className={`card${viewMode === 'doc' ? ' entry-doc' : ' entry-card'}`}>
           {/* 顶栏固定在窗口右上角：长条目模板滚到一半也能看见「保存」——
               否则改完一个字段要翻到表单最底点保存，翻页越多越容易漏保存。 */}
           {/* 任务 #29：面包屑只留窗口顶栏那一条，这里不再重复「条目模板 › 条目」；
@@ -244,6 +250,8 @@ export default function EntryDetailColumn({
             onSetBlock={onSetBlock}
             onRemoveBlock={onRemoveBlock}
             onAddPreset={onAddPreset}
+            onCreateGroup={onCreateGroup}
+            onPickGroupFields={onPickGroupFields}
             notice={boardNotice}
           />
 

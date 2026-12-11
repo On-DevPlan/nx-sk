@@ -88,16 +88,34 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
   const get = () => api(`/api/entries/${entryId}`);
   const keyOf = (n) => String(n?.key ?? '');
   const sel = (k) => `.board-tree [data-block="${String(k).replace(/"/g, '\\"')}"]`;
-  const head = (k) => page.locator(`${sel(k)} > .blk-head, ${sel(k)} > .panel-head`).first();
+  const head = (k) => page.locator(`${sel(k)} > .blk-head, ${sel(k)} > .panel-head, ${sel(k)} > .panel-rail`).first();
   const wait = (ms = 1000) => page.waitForTimeout(ms);
 
   try {
     await waitUp(base);
     // 用例数据：一个容器（g1）里放三个字段；外加一个根上的「原始资料」袋。
-    const created = await api('/api/entries', 'POST', { title: '树条目', set: { a: 'A', b: 'B', c: 'C' } });
+    const created = await api('/api/entries', 'POST', {
+      title: '树条目',
+      set: { a: 'A', b: 'B', c: 'C' },
+    });
     entryId = created.id;
     await api(`/api/entries/${entryId}/blocks`, 'POST', { key: 'g1', kind: 'container', layout: 'stack', title: '一组' });
     for (const key of ['a', 'b', 'c']) await api(`/api/entries/${entryId}/blocks/move`, 'POST', { key, to: 'g1' });
+    // 根上的一个字段（给「点虚线新建分组」用）：先加块、再给值。
+    await api(`/api/entries/${entryId}/blocks`, 'POST', { key: 'duty', type: 'text', label: '职务名称', value: '高级工程师' });
+    // 原始资料袋里放三条（任务 #93：箭头 ▸ 就地展开看的就是它们）：
+    // 当前版本三条（一条文字、一条网址、一条「同名」的新版）+ 被取代的旧版两条（只该在资料袋里翻）。
+    await api(`/api/entries/${entryId}`, 'PATCH', {
+      set: {
+        source: [
+          { kind: 'text', name: '1111', text: '第一条原文', addedAt: '2026-12-10T09:00:00.000Z' },
+          { kind: 'url', name: '321323', url: 'https://example.com/a', addedAt: '2026-12-10T10:00:00.000Z' },
+          { kind: 'text', name: '旧版', text: '被取代的旧原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
+          { kind: 'text', name: '同名', text: '旧的一版', addedAt: '2026-12-08T09:00:00.000Z' },
+          { kind: 'text', name: '同名', text: '新的一版', addedAt: '2026-12-11T09:00:00.000Z' },
+        ],
+      },
+    });
 
     browser = await chromium.launch({ executablePath: chromePath(), headless: true });
     page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
@@ -111,6 +129,96 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       const ent = await get();
       assert.ok(ent.structure.some((n) => n.key === 'g1' && n.kind === 'container'));
       assert.equal(await page.locator('.board-tree .blk').count(), ent.structure.filter((n) => n.kind === 'field').length);
+    });
+
+    await step('原始资料：箭头 = 就地展开/收起只读清单，整条 = 打开资料袋', async () => {
+      const field = page.locator('.source-field');
+      const caret = field.locator('.source-caret-btn');
+      const strip = field.locator('.source-strip');
+      // 默认收起：没有就地清单，箭头是 ▸，资料袋也没开
+      assert.equal(await field.locator('.source-inline').count(), 0, '默认不该展开');
+      assert.equal((await caret.innerText()).trim(), '▸', '收起时箭头应是 ▸');
+      assert.equal(await caret.getAttribute('aria-expanded'), 'false');
+      assert.equal(await page.locator('.nx-flexpeek').count(), 0, '默认不该开着资料袋');
+
+      // 点箭头：就地展开（不是开资料袋），列出当前版本两条 + 一句「旧版留痕」
+      await caret.click();
+      await field.locator('.source-inline').waitFor({ timeout: 5_000 });
+      assert.equal((await caret.innerText()).trim(), '▾', '展开后箭头应是 ▾');
+      assert.equal(await caret.getAttribute('aria-expanded'), 'true');
+      assert.equal(await page.locator('.nx-flexpeek').count(), 0, '点箭头不该打开资料袋');
+      const rows = field.locator('.source-inline-item');
+      assert.equal(await rows.count(), 3, '就地清单只列当前版本');
+      // 只断言「种类 + 名字」（时间按本机时区格式化，不钉死具体钟点）
+      const texts = (await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+      assert.ok(texts[0].startsWith('文字 1111'), `第一条应是「文字 1111」：${texts[0]}`);
+      assert.ok(texts[1].startsWith('网址 321323'), `第二条应是「网址 321323」：${texts[1]}`);
+      assert.ok(texts[2].startsWith('文字 同名'), `第三条应是「文字 同名」（同名两条里的新版）：${texts[2]}`);
+      assert.ok((await field.locator('.source-inline-note').innerText()).includes('2 条已被取代'), '旧版只留一句说明');
+
+      // 再点一次：收起
+      await caret.click();
+      assert.equal(await field.locator('.source-inline').count(), 0, '再点箭头应收起');
+      assert.equal((await caret.innerText()).trim(), '▸');
+
+      // 点清单里的第二条：资料袋打开并**选中它**（不是第一条），焦点落在它上面
+      await caret.click();
+      await rows.nth(1).click();
+      await page.locator('.nx-flexpeek').waitFor({ timeout: 15_000 });
+      const selected = page.locator('.peek .source-item.sel');
+      assert.ok((await selected.innerText()).includes('321323'), `资料袋没选中点的那条：${await selected.innerText()}`);
+      await page.waitForFunction(() => document.activeElement?.classList.contains('source-item'), null, { timeout: 5_000 });
+      assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('sel')), true, '打开时焦点没落在选中的那条上');
+
+      // 袋**已经开着**时再点就地清单的另一条：切过去（不能因为没重挂载就哑掉）
+      await rows.nth(2).click();
+      await page.waitForFunction(() => document.activeElement?.classList.contains('sel')
+        && /同名/.test(document.activeElement?.textContent || ''), null, { timeout: 5_000 });
+      assert.ok((await selected.innerText()).includes('同名'), `袋开着时再点另一条没切过去：${await selected.innerText()}`);
+
+      // 点整条（不是箭头）：只开资料袋，就地清单保持收起
+      await caret.click();
+      await strip.click();
+      assert.equal(await field.locator('.source-inline').count(), 0, '点整条不该展开就地清单');
+      await page.keyboard.press('Escape');
+      await page.locator('.nx-flexpeek').waitFor({ state: 'detached', timeout: 5_000 });
+      // 关掉后焦点回到折叠条（可访问性：焦点归还）
+      await page.waitForFunction(() => document.activeElement?.classList.contains('source-strip'), null, { timeout: 5_000 });
+    });
+
+    await step('原始资料：全是旧版的袋子，展开后不说「袋子是空的」', async () => {
+      // 同一个条目换一份数据：两条都在、都被取代（折叠条上写着「2 旧 2」）。
+      await api(`/api/entries/${entryId}`, 'PATCH', {
+        set: {
+          source: [
+            { kind: 'text', name: '旧甲', text: '旧甲原文', addedAt: '2026-12-08T09:00:00.000Z', superseded: true },
+            { kind: 'text', name: '旧乙', text: '旧乙原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
+          ],
+        },
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      const field = page.locator('.source-field');
+      await field.waitFor({ timeout: 15_000 });
+      assert.ok((await field.locator('.source-strip').innerText()).replace(/\s+/g, ' ').includes('2 旧 2'), '折叠条应写着 2 条 / 旧 2');
+      await field.locator('.source-caret-btn').click();
+      const note = field.locator('.source-inline-note');
+      await note.waitFor({ timeout: 5_000 });
+      assert.ok((await note.innerText()).includes('2 条都已被取代'), `全是旧版时的说明不对：${await note.innerText()}`);
+      assert.equal(/袋子是空的/.test(await note.innerText()), false, '袋里有东西时不该说「袋子是空的」');
+      // 还原成原来的三条数据，后面的用例还要用
+      await api(`/api/entries/${entryId}`, 'PATCH', {
+        set: {
+          source: [
+            { kind: 'text', name: '1111', text: '第一条原文', addedAt: '2026-12-10T09:00:00.000Z' },
+            { kind: 'url', name: '321323', url: 'https://example.com/a', addedAt: '2026-12-10T10:00:00.000Z' },
+            { kind: 'text', name: '旧版', text: '被取代的旧原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
+            { kind: 'text', name: '同名', text: '旧的一版', addedAt: '2026-12-08T09:00:00.000Z' },
+            { kind: 'text', name: '同名', text: '新的一版', addedAt: '2026-12-11T09:00:00.000Z' },
+          ],
+        },
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('.source-field').waitFor({ timeout: 15_000 });
     });
 
     await step('peek 侧边栏：拖分栏线实时跟手（不等松手）', async () => {
@@ -190,14 +298,51 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       assert.equal(ent.values.a, 'A');
     });
 
-    await step('容器嵌套：新建小节，把一组拖进去', async () => {
-      await api(`/api/entries/${entryId}/blocks`, 'POST', { key: 'box', kind: 'container', layout: 'stack', title: '盒子', label: '盒子' });
-      await page.reload({ waitUntil: 'networkidle' });
-      await page.locator('.board-tree').waitFor({ timeout: 15_000 });
-      await head('g1').dragTo(page.locator(`${sel('box')} .panel-empty`));
-      await wait(1200);
+    await step('分组是范围线：不画头、不接落点；悬浮才出分组信息', async () => {
+      // group 不再是容器：没有标题行，悬浮在左侧竖线上才浮出信息（标题 / + 字段 / 菜单）。
+      assert.equal(await page.locator(`${sel('g1')} > .panel-head`).count(), 0, 'group 不该再有标题行');
+      assert.equal(await page.locator(`${sel('g1')} > .panel-rail`).count(), 1, 'group 应该是一条范围线');
+      assert.equal(await page.locator(`${sel('g1')} .panel-empty`).count(), 0, 'group 里不该有落点条');
+      const info = page.locator(`${sel('g1')} > .panel-rail > .panel-info`);
+      assert.equal(await info.evaluate((el) => getComputedStyle(el).opacity), '0', '分组信息平时不该露出来');
+      await page.locator(`${sel('g1')} > .panel-rail`).hover();
+      await wait(300);
+      assert.equal(await info.evaluate((el) => getComputedStyle(el).opacity), '1', '悬浮竖线应浮出分组信息');
+      assert.ok((await info.innerText()).includes('一组'), '分组信息里应有标题');
+    });
+
+    await step('点根上字段左侧的虚线：新建空分组「未命名」，弹窗可搜可勾', async () => {
+      // 根上的字段（原始资料）悬浮时左边出虚线，点它 = 在它前面新建一个空分组。
+      const rootRail = page.locator('.board-tree > .blk > .blk-group-rail').first();
+      await rootRail.click({ force: true });
+      await page.locator('.dialog').waitFor({ timeout: 10_000 });
+      const ent0 = await get();
+      const made = ent0.structure.find((n) => n.kind === 'container' && n.parent === null && n.key !== 'g1');
+      assert.ok(made, '应该新建了一个根上的分组');
+      assert.equal(String(made.props?.title || ''), '未命名', '新分组标题应是「未命名」');
+      assert.equal(ent0.structure.filter((n) => n.parent === made.key).length, 0, '新分组必须是空的（不把剩下字段包进去）');
+      // 弹窗里能搜到字段并勾选，提交后字段移进这个分组（值不动）。
+      const search = page.locator('.dialog input[aria-label="搜索字段"]');
+      await search.fill('职务名称');
+      await page.locator('.dialog .group-field-row', { hasText: '职务名称' }).locator('input[type="checkbox"]').check();
+      await page.locator('.dialog .dialog-foot .btn:not(.ghost)').click();
+      await page.locator('.dialog').waitFor({ state: 'detached', timeout: 10_000 });
+      await wait(600);
       const ent = await get();
-      assert.equal(ent.structure.find((n) => n.key === 'g1')?.parent, 'box', '容器没嵌套进去');
+      const duty = ent.structure.find((n) => n.key === 'duty');
+      assert.equal(duty?.parent, made.key, '勾中的字段应移进新分组');
+      assert.equal(ent.values.duty, '高级工程师', '移字段不动值');
+      // 一个都不勾 = 空分组：再点一次末尾的虚线，这次什么都不选。
+      await page.locator('.blk-group-rail--tail').click({ force: true });
+      await page.locator('.dialog').waitFor({ timeout: 10_000 });
+      await page.locator('.dialog .dialog-foot .btn:not(.ghost)').click();
+      await page.locator('.dialog').waitFor({ state: 'detached', timeout: 10_000 });
+      await wait(600);
+      const ent2 = await get();
+      const empties = ent2.structure.filter((n) => n.kind === 'container' && n.parent === null
+        && n.key !== 'g1' && n.key !== made.key);
+      assert.equal(empties.length, 1, '不勾选也应留下一个空分组');
+      assert.equal(ent2.structure.filter((n) => n.parent === empties[0].key).length, 0, '空分组里不该有字段');
     });
 
     await step('键盘换序：Alt+↑ 把最后一个根块挪到前一个兄弟之前', async () => {

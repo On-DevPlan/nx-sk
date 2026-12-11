@@ -50,6 +50,16 @@ export const FIELD_CONTROLS: Record<FieldType, Control> = {
 };
 
 /**
+ * 自己已经画了字段名与说明的控件（壳里就不要再画一遍块头文字，
+ * 也不该为它留一条空行 —— 那正是「看起来套了两层」的来源）。
+ *
+ * 原始资料的折叠条自带「▸ 原始资料 · 条数 · 摘要」，壳再画一行「原始资料 + 长描述」
+ * 就成了两层重复。壳不认识任何字段类型（tests/unit/ui-modularity 钉住这条边界），
+ * 所以「谁自带标题」由这张登记表说了算。
+ */
+export const SELF_HEAD_TYPES: ReadonlySet<string> = new Set(['source']);
+
+/**
  * 取某类型的控件。类型不在清单里（历史脏数据）时退到单行文本 ——
  * 与重构前 `fieldEditor` 最后一支 `return <input type="text">` 的可见行为一致。
  */

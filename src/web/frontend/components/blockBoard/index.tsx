@@ -57,6 +57,10 @@ export interface BlockBoardProps {
   onRemoveBlock: (key: string) => void;
   /** 预设：四象限 / 纵向容器。 */
   onAddPreset?: (kind: 'quad' | 'stack') => void;
+  /** card：点根上字段左侧的虚线 = 在它前面新建一个空分组（弹窗由调用方开）。 */
+  onCreateGroup?: (beforeKey: string | null) => void;
+  /** card：悬浮某个分组 → 点「+ 字段」= 打开「选字段」窗往这个分组里挪。 */
+  onPickGroupFields?: (groupKey: string) => void;
   /** v14：card = 卡片块版式；doc = 整页文档式（无标题/无边框，hover 才有把手）。 */
   variant?: 'card' | 'doc';
   /** doc：在某块下方加一个新块（key 为 null = 文档末尾）。 */
@@ -81,7 +85,8 @@ export default function BlockBoard(props: BlockBoardProps) {
 function BlockBoardInner({
   structure, fieldDefs, draft, onPatch, entryTitle, entryId, onCommitField,
   fieldActions, onMove, onSetBlock, onRemoveBlock, onAddPreset, notice,
-  variant = 'card', onAddAfter, addTypes, onConvertBlock, convertTypes,
+  variant = 'card', onAddAfter, addTypes, onConvertBlock, convertTypes, onCreateGroup,
+  onPickGroupFields,
 }: BlockBoardProps) {
   const { payload } = useDragState();
   const ctx = useMemo<BoardContext>(
@@ -171,14 +176,20 @@ function BlockBoardInner({
     if (node.kind === 'container') {
       const kids = childrenOf(node.key);
       const isRow = node.props?.layout === 'row';
+      // 卡片模式的 group 是范围线：不可拖、不接落点（分组只表达范围）。
+      // doc 模式不渲染容器（调用方已拍平），这里仍按原逻辑走。
+      const rail = variant !== 'doc';
       return (
         <BlockShell
           key={node.key}
           node={node}
           doc={variant === 'doc'}
+          noDrop={rail}
+          noDrag={rail}
+          empty={kids.length === 0}
+          onPickFields={rail && onPickGroupFields ? () => onPickGroupFields(node.key) : undefined}
           accept={(p) => accept(p, node.key)}
           onDropOn={(p, edge) => dropOn(p, node, edge)}
-          onDropInto={(p) => onMove(p.key, { to: node.key })}
           onKey={(dir) => keyMove(node, dir)}
           onToggle={() => onSetBlock(node.key, { collapsed: !(node.props?.collapsed === true) })}
           onRename={(title) => onSetBlock(node.key, { title })}
@@ -203,6 +214,11 @@ function BlockBoardInner({
         node={node}
         def={def}
         doc={variant === 'doc'}
+        onCreateGroup={
+          variant === 'card' && node.parent === null && onCreateGroup
+            ? () => onCreateGroup(node.key)
+            : undefined
+        }
         actions={fieldActions}
         accept={(p) => accept(p, node.key)}
         onDropOn={(p, edge) => dropOn(p, node, edge)}
@@ -319,6 +335,15 @@ function BlockBoardInner({
           >
             <span className="doc-add-plus">+</span> 添加块
           </button>
+        ) : null}
+        {variant === 'card' && onCreateGroup ? (
+          <button
+            type="button"
+            className="blk-group-rail blk-group-rail--tail"
+            title="在末尾新建分组"
+            aria-label="在末尾新建分组"
+            onClick={() => onCreateGroup(null)}
+          />
         ) : null}
       </div>
     </div>

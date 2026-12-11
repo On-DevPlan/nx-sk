@@ -169,18 +169,18 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .board-bar .right { opacity: .35; transition: opacity .12s; }
 .board:hover .board-bar .right { opacity: 1; }
 
-.panel { margin-bottom: 6px; }
-/* Notion 式块轮廓：静止态不铺底色也不画边，hover 才现出一圈 1px 弱线 */
-.panel:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.panel { margin-bottom: 10px; }
+/* 容器**不画任何外框**（静止 / hover / 拖拽中都不画）：层级靠「标题行的字重 + 子块缩进」表达，
+   一圈圈线框叠起来反而看不出谁在谁里面。只有拖到它身上时才整块高亮（.drop-into-group）。 */
 /* 面板标题行也是抓手：整条可拖（与块头同一套手感），hover 给浅底；可拖性只靠 cursor:grab 表达 */
 .panel-head {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 28px;
+  min-height: 30px;
   padding: 0 8px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mid);
   cursor: grab;
   user-select: none;
@@ -188,7 +188,7 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 }
 .panel-head:hover { background: var(--hover); }
 .panel-head:active { cursor: grabbing; }
-.panel-head .panel-title { color: var(--ink); font-weight: 600; font-size: 12px; letter-spacing: .2px; }
+.panel-head .panel-title { color: var(--ink); font-weight: 700; font-size: 13px; letter-spacing: .2px; }
 .panel-count { color: var(--mid); font-size: 10px; font-variant-numeric: tabular-nums; }
 .panel-acts { opacity: 0; transition: opacity .12s; }
 .panel:hover .panel-acts,
@@ -207,7 +207,8 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 /* 落点：一条 2px 的实线，比「整块高亮」更清楚会插到哪儿（与表格搬行同一套语义） */
 .panel.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .panel.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
-.panel-body { padding: 0 6px; }
+/* 子块比容器标题缩进一档：没有线框时，缩进就是「谁在谁里面」的唯一线索 */
+.panel-body { display: flex; flex-direction: column; gap: 6px; padding: 0 6px 0 12px; }
 .blk-grid { min-height: 4px; }
 
 /* 块：默认「看不见」——没边框也没底色；hover 才浮出极浅底色与把手。
@@ -228,13 +229,10 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-/* 拖动中：所有能接的容器浮出一圈弱线（正文板自己声明「现在可以往哪儿放」） */
-.board.is-dragging .panel { box-shadow: inset 0 0 0 1px var(--line); }
-/* 嵌套组 = 网格里的一块「带标题的容器」，不是一行标题 */
+/* 嵌套组 = 网格里的一块「带标题的容器」，不是一行标题；同样不画框 */
 .panel.nested {
   margin: 0;
   padding: 2px 0 4px;
-  box-shadow: inset 0 0 0 1px var(--line);
   border-radius: var(--radius-box);
 }
 .group-cell { height: 100%; }
@@ -245,6 +243,134 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   border-radius: 8px;
   text-align: center;
 }
+
+/* ── group = 左侧范围线（卡片模式）──────────────────────────────────────────
+   分组不再是一个「容器」：左边一条浅色竖线标出这一组的范围，字段直接平铺在正文里。
+   竖线只有悬浮时才浮出分组信息（标题 / + 字段 / 菜单），平时什么都不显示。 */
+.panel.panel-rail-mode {
+  position: relative;
+  margin: 0;
+  /* 自己的 18px 轨道槽：嵌套分组的线各占一格，互不遮挡 */
+  padding: 0 0 0 18px;
+}
+.panel-rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  cursor: default;
+}
+/* 折叠的分组：子块都不渲染了，块高会塌成 0 —— 范围线跟着消失，
+   于是连「悬浮出菜单 → 展开」的入口都没了。给它留一个最小高度。 */
+.panel.panel-rail-mode.collapsed { min-height: 16px; }
+/* 线本身：浅色、2px、整段贯通 */
+.panel-rail::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  transition: background .12s;
+}
+.panel-rail:hover::before,
+.panel-rail:focus-visible::before { background: var(--accent); }
+/* 分组信息：悬浮在线上才出现，压在线的右侧、浮在字段上面 */
+.panel-info {
+  position: absolute;
+  left: 14px;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow-float);
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s;
+}
+.panel-rail:hover .panel-info,
+.panel-rail:focus-within .panel-info { opacity: 1; pointer-events: auto; }
+.panel-info .panel-title { color: var(--ink); font-weight: 600; }
+.panel-info-empty { color: var(--mid); }
+.panel-info-add {
+  border: 0;
+  background: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.panel-info-add:hover { background: var(--hover); }
+.panel-info-menu { opacity: 1; }
+/* 范围线模式：子块不再额外缩进（竖线已经表达了归属） */
+.panel-rail-mode > .panel-body,
+.panel-rail-mode > .panel-cols { padding: 0; }
+
+/* 根上的字段（没有 group）：悬浮时左侧出现一条虚线，点它 = 在这里新建分组 */
+/* 卡片模式：左侧留一条 18px 的槽给范围线 / 虚线，块本身不再裁掉外面的线 */
+.board:not(.board-doc) .board-tree { padding-left: 18px; }
+.board:not(.board-doc) .blk { position: relative; overflow: visible; }
+.blk-group-rail {
+  position: absolute;
+  left: -16px;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .12s;
+}
+.blk-group-rail::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  bottom: 2px;
+  border-left: 2px dashed var(--line-strong);
+}
+.blk:hover > .blk-group-rail,
+.blk-group-rail:focus-visible { opacity: 1; }
+.blk-group-rail:hover::before,
+.blk-group-rail:focus-visible::before { border-left-color: var(--accent); }
+/* 末尾那条：整条可点，给没有字段的条目一个建组入口 */
+.blk-group-rail--tail {
+  position: relative;
+  left: 0;
+  width: 100%;
+  height: 16px;
+  margin-top: 2px;
+  opacity: 1;
+}
+
+/* 「选字段」弹窗的清单：搜索框下面一列可勾选的字段 */
+.group-field-list { display: flex; flex-direction: column; gap: 2px; max-height: 46vh; overflow: auto; }
+.group-field-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.group-field-row:hover { background: var(--hover); }
+.group-field-row.on { background: var(--accent-soft); }
+.group-field-name { color: var(--ink); font-weight: 500; }
+.group-field-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mid); }
 .flow-group.dragging { opacity: .5; }
 .group-title { cursor: grab; user-select: none; }
 .group-title:active { cursor: grabbing; }
@@ -277,8 +403,6 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   border-radius: var(--radius-box);
   overflow: hidden;
 }
-/* Notion 式块轮廓：静止不画边不铺底，hover 才现出一圈 1px 弱线 */
-.blk:hover { box-shadow: inset 0 0 0 1px var(--line); }
 /* 块头 = 拖拽把手：整条都能按下去，光标是 grab，hover 给一层浅底——
    可拖性只靠 cursor 表达（验收反馈：⠿ 图标丑，删） */
 .blk-head {
@@ -288,7 +412,7 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   min-height: 26px;
   padding: 0 4px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mid);
   cursor: grab;
   user-select: none;
@@ -296,19 +420,64 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 }
 .blk-head:hover { background: var(--hover); }
 .blk-head:active { cursor: grabbing; }
-.blk-label { color: var(--mid); }
-.blk-head:hover .blk-label { color: var(--ink); }
-.blk-hint { max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: var(--soft-2); font-style: italic; }
-.blk-key { margin-left: auto; font-size: 10px; color: var(--soft-2); opacity: 0; transition: opacity .12s; }
-.blk-head:hover .blk-key { opacity: 1; }
+/* 块头 = 字段名 + 一句正常描述。描述就是描述：不斜体、不缩成 10px、不再摆 key 与内部标记 */
+.blk-label { color: var(--ink); font-weight: 500; }
+.blk-desc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--mid);
+}
 /* 任务 #20/#24 + 任务 #9：块头字段操作入口（更多菜单触发钮）。
    按钮本体已统一为 .icon-btn 基座（components/menu 的 MoreMenu），
-   这里只留块头的 hover 浮现节奏（与 .blk-key 同一套，静止态不抢正文注意力）。
+   这里只留块头的 hover 浮现节奏（静止态不抢正文注意力）。
    下拉面板由 antd Dropdown 按 ConfigProvider 主题渲染（= 条目头菜单同款，验收纠偏：
    其他菜单跟随条目样式），不在 css 里另画一份。 */
 .blk-menu-btn { opacity: 0; transition: opacity .12s; }
 .blk-head:hover .blk-menu-btn,
 .blk-menu-btn:focus-visible { opacity: 1; }
+/* 控件自带标题（原始资料折叠条等）：壳头**不占一行**。
+   之前只是把壳头里的文字藏了，那条 26px 的空行还杵在控件上面，
+   悬浮时又亮成第二条灰条 —— 看起来就像「套了两层」。
+   现在壳头收成一颗浮在控件右端的小 chip（与分组信息浮层同一套样式），
+   静止时不可见；悬浮 / 聚焦才出现（把手 + 更多菜单），块高 = 控件自己的高。 */
+.blk-head--float {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  min-height: 0;
+  height: 20px;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px 0 4px;
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow-float);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s;
+}
+.blk:hover > .blk-head--float,
+.blk-head--float:focus-within,
+.blk-head--float:focus-visible { opacity: 1; pointer-events: auto; }
+.blk-head--float:hover { background: var(--hover); }
+.blk-head--float .blk-grip {
+  color: var(--soft-2);
+  font-size: 9px;
+  letter-spacing: -3px;
+  line-height: 1;
+  padding: 0 1px;
+}
+/* 壳头自己已经只在悬浮时出现，菜单钮就不用再等「悬浮到壳头上」才现身 */
+.blk-head--float .blk-menu-btn { opacity: 1; }
+/* 原始资料的就地清单展开后块变高：壳头 chip 仍钉在**入口那一行**的右端，
+   不跟着块的中线跑到清单中间去挡住条目（不支持 :has 的浏览器退回原位，只是会被挡一下）。 */
+.blk:has(.source-field.expanded) > .blk-head--float { top: 4px; transform: none; }
 /* 字段详情弹窗：定义行 + 只读值预览 */
 .fldinfo { border: var(--border); border-radius: 6px; overflow: hidden; }
 .fldinfo-row { display: flex; gap: 12px; padding: 6px 10px; font-size: 12px; border-top: var(--border); }
@@ -1241,12 +1410,27 @@ a.file-name:hover { text-decoration: underline; }
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
 
 /* ============ 原始资料袋（source） ============ */
-/* 折叠条 → 右侧抽屉：左清单 + 中正文。容器一律不投影（全站不变量：立体感只给可按的元素）。 */
-.source-field { display: flex; flex-direction: column; gap: 4px; }
+/* 一行入口（箭头 + 折叠条）→ 就地清单；折叠条本身 → 右侧资料袋（左清单 + 中正文）。
+   容器一律不投影（全站不变量：立体感只给可按的元素）。 */
+.source-field { display: flex; flex-direction: column; gap: 2px; }
+/* 入口行：箭头与折叠条是**两个并排的按钮**（不是嵌套）。箭头只管就地展开/收起，
+   折叠条只管打开资料袋——画了折叠符就得真的能展开、收起。 */
+.source-strip-row { display: flex; align-items: stretch; min-width: 0; }
+.source-caret-btn {
+  flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  /* 24px 是 WCAG 2.2 AA 2.5.8 的点击目标下限：它紧贴折叠条（无间距），只能靠自身尺寸达标 */
+  width: 24px; min-height: var(--row-h); padding: 0;
+  background: transparent; border: 0; border-radius: var(--radius-btn);
+  cursor: pointer; font: inherit; color: inherit;
+  transition: background .15s ease;
+}
+.source-caret-btn:hover { background: var(--hover); }
+/* 折叠条就是一行文字：卡片模式里也不再套一圈框 / 铺一层底（那一圈是「外层包裹的线」里最碍眼的一条） */
 .source-strip {
-  display: flex; align-items: center; gap: 6px; width: 100%;
+  display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0;
   min-height: var(--row-h); padding: 3px 8px;
-  background: var(--soft); border: var(--border); border-radius: var(--radius-btn);
+  background: transparent; border: 0; border-radius: var(--radius-btn);
   cursor: pointer; text-align: left; font: inherit; color: inherit;
   transition: background .15s ease;
 }
@@ -1254,6 +1438,25 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .source-strip-label { font-weight: 600; }
 .source-strip-preview { color: var(--mid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 42%; }
 .source-caret { color: var(--mid); }
+/* 就地展开的清单：只读，点一条 = 进资料袋看它。与折叠条的文字左对齐（箭头宽 + 条内边距）。 */
+/* 清单再长也不把整张表单顶下去：超过一屏就在这一块里自己滚。 */
+.source-inline { display: flex; flex-direction: column; padding: 0 0 2px 24px; max-height: 260px; overflow: auto; }
+.source-inline-item {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  min-height: 24px; padding: 3px 8px;
+  background: transparent; border: 0; border-radius: var(--radius-btn);
+  cursor: pointer; text-align: left; font: inherit; color: inherit;
+  transition: background .15s ease;
+}
+.source-inline-item:hover { background: var(--hover); }
+.source-inline-note { padding: 3px 8px; color: var(--mid); font-size: 11px; }
+/* 入口行与就地清单的焦点指示器：WCAG 2.2 要求可见且至少 2px（3:1 对比），与块头同一套。 */
+.source-caret-btn:focus-visible,
+.source-strip:focus-visible,
+.source-inline-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 
 /* peek 外壳：同一种内容的三态呈现。
    - side：贴窗口右侧，**不遮不挡**——左边条目还能读、还能滚（默认，也是 source 迁移前的现状；
@@ -1460,7 +1663,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .peek :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .source-strip, .source-item { transition: none; }
+  .source-strip, .source-caret-btn, .source-item, .source-inline-item { transition: none; }
 }
 
 /* shortcut（快捷键）：折叠条只报「几组/几条」，详细面板才是键位与说明的正文。
@@ -1938,8 +2141,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .board-doc .panel-head:hover .doc-menu-btn { opacity: 1; }
 /* 文档里不出现字段名、key、填写提示与各类小标签 */
 .board-doc .blk-label,
-.board-doc .blk-hint,
-.board-doc .blk-key,
+.board-doc .blk-desc,
 .board-doc .blk-head .tag:not(.bad),
 .board-doc .panel-head .tag { display: none; }
 .board-doc .blk-body {
@@ -2023,6 +2225,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .board-doc .source-field:hover .source-strip,
 .board-doc .source-strip:focus-visible { opacity: 1; }
+/* 箭头钮与折叠条同进同出：只让折叠条隐身的话，文档里会多出一个永远亮着的孤零零箭头
+   （docs/doc-mode.md：空袋子 hover / focus 才出现）。就地清单已经展开时入口行当然留着。 */
+.board-doc .source-caret-btn { opacity: 0; transition: opacity .12s; }
+.board-doc .source-field:hover .source-caret-btn,
+.board-doc .source-field.expanded .source-caret-btn,
+.board-doc .source-caret-btn:focus-visible { opacity: 1; }
 .board-doc .shortcut-field { border: 0; background: transparent; padding-left: 0; }
 .board-doc .source-strip:hover { background: var(--hover); }
 /* 文档里 source 只留一个极弱的折叠符：标签/计数/预览都是表单语言 */
@@ -2057,6 +2265,12 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .entry-doc .card,
 .card.entry-doc,
 .cols > .col > .card.entry-doc { border: 0; box-shadow: none; background: transparent; border-radius: 0; }
+/* 卡片模式同样不套外框：整页只剩内容，层级由「小节标题 / 字段名 / 描述」的字号字重区分，
+   而不是靠一层层线框把同一个东西包起来（外层那条 1px 边框最误导层级）。 */
+.card.entry-card,
+.cols > .col > .card.entry-card { border: 0; box-shadow: none; background: transparent; border-radius: 0; }
+/* 顶栏那条分隔线同理：条目 id + 更多菜单本来就不需要一道线把自己和正文隔开 */
+.entry-card > .colhead.sticky-head { box-shadow: none; }
 @media (max-width: 720px) {
   .board-doc .blk-head,
   .board-doc .panel-head { left: -26px; width: 24px; padding: 0; }
@@ -2074,7 +2288,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .board-doc .panel-head { opacity: 1; background: color-mix(in srgb, var(--paper) 88%, transparent); }
 }
 @media (hover: none) {
-  .board-doc .source-strip { opacity: .6; }
+  .board-doc .source-strip, .board-doc .source-caret-btn { opacity: .6; }
 }
 .board-doc textarea.doc-text-line {
   resize: none;

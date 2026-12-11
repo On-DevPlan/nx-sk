@@ -1,8 +1,10 @@
 // 原始资料袋（`type: 'source'`）的面板控件。
 //
-// 形态：**折叠条 → 右侧侧边栏（不是模态弹窗）**。
-//   - 折叠态只占一行（条目表单底部），标着「原始资料 · N 条」——它是个暂存区，
+// 形态：**一行入口 → 就地清单 / 右侧侧边栏（不是模态弹窗）**。
+//   - 入口只占一行（条目表单底部），标着「原始资料 · N 条」——它是个暂存区，
 //     不该在日常填表时占地方；但也不能藏到找不着的地方（「整理」之前得看得见）。
+//     这一行是**两个按钮**：箭头 ▸/▾ = 就地展开/收起袋里的清单（只读，看一眼有什么）；
+//     其余整条 = 打开资料袋（增删改都在那里）。
 //   - 侧边栏里左边是清单（拖进来的一堆东西），右边是选中那条的正文 ——
 //     master-detail 是这类「一堆待处理素材」唯一说得清的布局。
 //   - **不遮不挡**：它是常驻窗口右侧的侧栏（portal 到 body，fixed 定位），
@@ -16,7 +18,7 @@
 //   3. **焦点不被遮住 / 关掉要还回来**：打开时聚焦清单，关掉时焦点回到折叠条。
 //
 // P3.5：实现从 `components/sourcePanel.jsx` 原样迁入本文件（控件不再有第二份实现）。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/client.ts';
 import { fileToDataUrl, listAttachments } from '../../../api/files.ts';
 import { toggleTaskAtLine } from '../../../../../shared/fields/md/source.ts';
@@ -28,32 +30,8 @@ import { Peek, peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import { useStore } from '../../../store.tsx';
 import type { ControlProps } from '../types.ts';
-
-const KIND_LABEL: Record<string, string> = { text: '文字', file: '附件', url: '网址' };
-const KIND_TAG: Record<string, string> = { text: '', file: 'bad', url: '' };
-
-function fmtTime(iso: any) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-/** 一条资料的人读标题（没名字时按内容推断）。 */
-function titleOf(item: any) {
-  if (!item) return '';
-  if (item.name) return item.name;
-  if (item.kind === 'url') return item.url || '网址';
-  if (item.kind === 'file') return '附件';
-  // 与 core/source.js 的 inferName 同口径：逐行压掉图片语法（第一行常常只是一张图）
-  for (const line of String(item.text || '').split('\n')) {
-    if (!line.trim()) continue;
-    const stripped = line.replace(/!\[([^\]]*)\]\(\s*[^)\s]+\s*\)/g, '').trim();
-    if (stripped) return stripped.slice(0, 40);
-  }
-  return '一段文字';
-}
+import SourceInlineList from './InlineList.tsx';
+import { KIND_LABEL, KIND_TAG, fmtTime, titleOf } from './meta.ts';
 
 // —— 清单 / 预览之间的拖拽线 ——
 // 与侧栏、条目列表同一种手感：拖动只改本地 state（不落盘），松手写 localStorage，
@@ -80,14 +58,24 @@ interface SourceDrawerProps {
   onClose: () => void;
   title?: string;
   entryId?: string;
+  /** 从就地清单点进来时带着的那一条 id（不给 = 默认第一条）。 */
+  initialSelId?: string | null;
+  /**
+   * 「现在选中这一条」的请求（就地清单点了一条就带 nonce 发过来）。
+   * 袋**已经开着**时再点另一条也靠它：不重挂载（重挂载会丢掉正在写的草稿），只换选中。
+   */
+  selectReq?: { id: string; n: number } | null;
 }
 
 /**
  * 抽屉本体。单独一个组件：它有自己的焦点生命周期（打开聚焦、关闭归还），
  * 混在字段控件里会让两件事互相干扰。
  */
-function SourceDrawer({ items, onChange, onClose, title, entryId }: SourceDrawerProps) {  const { toast, guard } = useStore() as any;
-  const [selId, setSelId] = useState(items[0]?.id || null);
+function SourceDrawer({
+  items, onChange, onClose, title, entryId, initialSelId, selectReq,
+}: SourceDrawerProps) {
+  const { toast, guard } = useStore() as any;
+  const [selId, setSelId] = useState(() => initialSelId || items[0]?.id || null);
   const [dragOver, setDragOver] = useState(false);
   const [editorOver, setEditorOver] = useState(false);
   const [files, setFiles] = useState<Record<string, any>>({});
@@ -97,7 +85,19 @@ function SourceDrawer({ items, onChange, onClose, title, entryId }: SourceDrawer
   const [editId, setEditId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [uploading, setUploading] = useState(0);
-  const listRef = useRef<any>(null);
+  // 清单节点：ref 给「已挂载」之后才能做的事（聚焦）用，state 只为触发下面那个 effect。
+  // 不能只在挂载 effect 里读 ref——Peek 的面板内容由 flexlayout 渲染，比本组件的 effect 晚提交，
+  // 那时 ref 还是 null，focus() 根本不会发生（实测：打开后焦点一直留在折叠条上）。
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [listEl, setListEl] = useState<HTMLDivElement | null>(null);
+  const focusOnOpen = useRef(true);
+  // 每加一 = 「把焦点交给当前选中的那条」。用 state 而不是 rAF：焦点要等**选中态已经画进 DOM**
+  // 之后才找得到 `.sel`（rAF 跑在 React 提交之前，拿到的是旧选中项——实测焦点留在旧条目上）。
+  const [focusTick, setFocusTick] = useState(0);
+  const setListRef = useCallback((el: HTMLDivElement | null) => {
+    listRef.current = el;
+    setListEl(el);
+  }, []);
   const fileRef = useRef<any>(null);
   const imgRef = useRef<any>(null);
   const taRef = useRef<any>(null);
@@ -145,11 +145,30 @@ function SourceDrawer({ items, onChange, onClose, title, entryId }: SourceDrawer
   }, []);
   useEffect(() => { loadFiles(true); }, [loadFiles]);
 
-  // 打开时聚焦清单第一项：键盘用户一进来就知道自己在哪
+  // 打开时聚焦清单里**选中的那条**（从就地清单点进来时就是它；否则是第一条）：
+  // 键盘用户一进来就知道自己在哪。只在「这次打开」做一次——之后形态切换导致清单重挂载时不再抢焦点。
   useEffect(() => {
-    const first = listRef.current?.querySelector('button');
-    first?.focus();
-  }, []);
+    if (!listEl || !focusOnOpen.current) return;
+    focusOnOpen.current = false;
+    const target = listEl.querySelector<HTMLElement>('.source-item.sel') || listEl.querySelector<HTMLElement>('button');
+    target?.focus();
+  }, [listEl]);
+
+  // 袋已经开着时再点就地清单的某一条：切到那一条，并把焦点交给它。
+  // 首次打开时这条请求与上面的挂载聚焦指向同一条；清单还没挂上时这里什么也不做，交给上面那个 effect。
+  useEffect(() => {
+    if (!selectReq) return;
+    setSelId(selectReq.id);
+    setFocusTick((n) => n + 1);
+  }, [selectReq]);
+
+  // 选中态落进 DOM 之后再聚焦。清单还没挂上（flexlayout 还没画出面板内容）就什么都不做。
+  useEffect(() => {
+    if (!focusTick) return;
+    const root = listRef.current;
+    const target = root?.querySelector<HTMLElement>('.source-item.sel') || root?.querySelector<HTMLElement>('button');
+    target?.focus();
+  }, [focusTick]);
 
   // MdView 的 byId 要 **Map**（imageRecord 用 .get() 取），对象查不到图片
   const byId = useMemo(() => new Map(Object.entries(files)), [files]);
@@ -442,7 +461,7 @@ function SourceDrawer({ items, onChange, onClose, title, entryId }: SourceDrawer
               </div>
             </div>
 
-            <div className="source-items" ref={listRef}>
+            <div className="source-items" ref={setListRef}>
               {current.length ? current.map((it) => (
                 <button
                   type="button"
@@ -452,7 +471,7 @@ function SourceDrawer({ items, onChange, onClose, title, entryId }: SourceDrawer
                 >
                   <span className={`tag ${KIND_TAG[it.kind] || ''}`}>{KIND_LABEL[it.kind] || it.kind}</span>
                   <span className="source-item-name">{titleOf(it)}</span>
-                  {it.at ? <span className="source-item-time">{fmtTime(it.at)}</span> : null}
+                  {it.at || it.addedAt ? <span className="source-item-time">{fmtTime(it.at || it.addedAt)}</span> : null}
                 </button>
               )) : (
                 <div className="hint pad">袋子是空的。写一段文字（可带图），或把文件拖到这一栏。</div>
@@ -580,15 +599,23 @@ interface SourceFieldControlProps {
 }
 
 /**
- * 折叠条 + 抽屉。
+ * 一行入口（箭头 + 折叠条）+ 就地清单 + 资料袋。
  *
- * 折叠条是这一屏唯一该出现的东西——日常填表不该被暂存区挤占；
- * 想整理时才点开抽屉（那里才有左清单与正文）。
+ * 日常填表不该被暂存区挤占，所以默认只占一行；
+ * 想「瞄一眼袋里有什么」点箭头就地展开（只读）；想整理才点开资料袋（那里才有左清单与正文）。
  */
 function SourceFieldControl({ def, value, onChange }: SourceFieldControlProps) {
   const items = Array.isArray(value) ? value : [];
   const [open, setOpen] = useState(false);
+  // 箭头 ▸/▾ 管的是**就地展开**（袋里有什么），不是抽屉：画了折叠符就得真的能展开、收起。
+  const [expanded, setExpanded] = useState(false);
+  // 从就地清单点某一条进来时，资料袋打开后选中它（null = 默认第一条）。
+  const [openSelId, setOpenSelId] = useState<string | null>(null);
+  // 「选中这一条」的请求：n 每次不同，袋已经开着时再点另一条也能触发切换。
+  const [selectReq, setSelectReq] = useState<{ id: string; n: number } | null>(null);
+  const reqN = useRef(0);
   const stripRef = useRef<any>(null);
+  const listId = useId();
 
   // Esc 由 Peek 外壳统一处理（三态一致），这里只保留焦点归还。
   const close = useCallback(() => {
@@ -596,28 +623,61 @@ function SourceFieldControl({ def, value, onChange }: SourceFieldControlProps) {
     requestAnimationFrame(() => stripRef.current?.focus());
   }, []);
 
+  const openBag = (id?: string) => {
+    if (id) {
+      reqN.current += 1;
+      setSelectReq({ id, n: reqN.current });
+    } else {
+      // 点整条 = 「打开资料袋」而不是「看某一条」：把上一次的选中请求清掉，
+      // 否则重开时抽屉会被上一回点过的那条带跑（不是默认的第一条）。
+      setSelectReq(null);
+    }
+    setOpenSelId(id ?? null);
+    setOpen(true);
+  };
+
   // 摘要只显示**当前版本**（被取代的旧条不进摘要——它们是留痕，不是现状）
   const preview = items.filter((x) => !x.superseded).slice(0, 2).map(titleOf).join('　·　');
   const oldCount = items.filter((x) => x.superseded).length;
 
   return (
-    <div className="source-field">
-      <button
-        type="button"
-        ref={stripRef}
-        className="source-strip"
-        onClick={() => setOpen(true)}
-        aria-expanded={open}
-        title="打开原始资料袋"
-      >
-        <span className="source-caret" aria-hidden>{open ? '▾' : '▸'}</span>
-        <span className="source-strip-label">{def.label || '原始资料'}</span>
-        <span className="tag">{items.length}</span>
-        {oldCount ? <span className="tag">旧 {oldCount}</span> : null}
-        {preview ? <span className="source-strip-preview">{preview}</span> : <span className="hint">（空）</span>}
-        <span className="grow" />
-        <span className="hint">整理前先乱入这里</span>
-      </button>
+    <div className={`source-field${expanded ? ' expanded' : ''}`}>
+      {/* 两个按钮并排（不是嵌套）：箭头 = 展开/收起就地清单；这一行 = 打开资料袋 */}
+      <div className="source-strip-row">
+        <button
+          type="button"
+          className="source-caret-btn"
+          onClick={() => setExpanded((v) => !v)}
+          aria-expanded={expanded}
+          aria-controls={expanded ? listId : undefined}
+          aria-label={expanded ? '收起原始资料清单' : '展开原始资料清单'}
+          title={expanded ? '收起清单' : '展开看看袋里有什么'}
+        >
+          <span className="source-caret" aria-hidden>{expanded ? '▾' : '▸'}</span>
+        </button>
+        <button
+          type="button"
+          ref={stripRef}
+          className="source-strip"
+          onClick={() => openBag()}
+          aria-expanded={open}
+          aria-label={`打开原始资料袋（${items.length} 条）`}
+          title="打开原始资料袋"
+        >
+          <span className="source-strip-label">{def.label || '原始资料'}</span>
+          <span className="tag">{items.length}</span>
+          {oldCount ? <span className="tag">旧 {oldCount}</span> : null}
+          {preview ? <span className="source-strip-preview">{preview}</span> : <span className="hint">（空）</span>}
+          <span className="grow" />
+          <span className="hint">整理前先乱入这里</span>
+        </button>
+      </div>
+
+      {expanded ? (
+        <div id={listId} className="source-inline-wrap">
+          <SourceInlineList items={items} onOpen={openBag} />
+        </div>
+      ) : null}
 
       {open ? (
         <SourceDrawer
@@ -626,6 +686,8 @@ function SourceFieldControl({ def, value, onChange }: SourceFieldControlProps) {
           onClose={close}
           title={def.entryTitle}
           entryId={def.entryId}
+          initialSelId={openSelId}
+          selectReq={selectReq}
         />
       ) : null}
     </div>

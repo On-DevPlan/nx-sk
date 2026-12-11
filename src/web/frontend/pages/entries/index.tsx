@@ -9,11 +9,13 @@ import { copyText, entryRefText, ENTRY_VIEW_ID, entryHash } from '../../util/ent
 import { NAVIGATE_REQUEST, requestNavigate } from '../../util/navigateGuard.ts';
 import type { NavigateRequestDetail } from '../../util/navigateGuard.ts';
 import type { BlockMove, BlockView } from '../../components/blockBoard/index.tsx';
+import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import type { ViewProps } from '../../route/registry.ts';
 import { Tag } from '../../components/ui/index.tsx';
 import EntryListColumn from './EntryListColumn.tsx';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
 import AddFieldModal from './AddFieldModal.tsx';
+import GroupFieldsModal, { type GroupFieldOption } from './GroupFieldsModal.tsx';
 import TagEditorModal from './TagEditorModal.tsx';
 import FieldModals from './FieldModals.tsx';
 import { norm, syncEntryHash } from './viewTypes.ts';
@@ -35,6 +37,9 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   draftRef.current = draft;
   const [af, setAf] = useState<{ key: string; label: string; type: string; group: string; value: string } | null>(null);
   const [afBusy, setAfBusy] = useState(false);
+  /** 新建分组后弹「选字段」窗；`beforeKey` = 点的是哪个字段左侧的虚线（null = 末尾）。 */
+  const [groupModal, setGroupModal] = useState<{ groupKey: string; beforeKey: string | null } | null>(null);
+  const [groupBusy, setGroupBusy] = useState(false);
   const [tagEdit, setTagEdit] = useState<{ tags: string[] } | null>(null);
   const [tagBusy, setTagBusy] = useState(false);
   const [fieldView, setFieldView] = useState<{ def: FieldDef } | null>(null);
@@ -317,6 +322,69 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     await load(id);
     toast(kind === 'quad' ? '已插入四象限' : '已插入纵向小节');
   });
+
+  /**
+   * 点某个字段左侧的虚线：在它**前面**新建一个空分组（标题「未命名」），然后弹「选字段」窗。
+   * 不把剩下的字段整包收进去——勾几个挪几个，一个都不勾就是空分组。
+   */
+  const createGroup = guard(async (beforeKey: string | null) => {
+    const id = entryIdOf();
+    if (!id) return;
+    const groupKey = `grp_${(globalThis.crypto?.randomUUID?.() || Date.now().toString(36)).slice(0, 12)}`;
+    // body 交给变量：分组键里带 `before` 展开，展开形态由代码评审把关（与 addPreset 同一写法）。
+    const body: Record<string, unknown> = { key: groupKey, kind: 'container', layout: 'stack', title: '未命名', label: '未命名' };
+    if (beforeKey) body.before = beforeKey;
+    await api(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
+    await load(id);
+    setGroupModal({ groupKey, beforeKey });
+  });
+
+  /** 悬浮某个已有分组 → 点「+ 字段」：同一个弹窗，字段挪进这个分组。 */
+  const pickGroupFields = (groupKey: string) => setGroupModal({ groupKey, beforeKey: null });
+
+  /** 弹窗里选中的字段：逐个 move 进这个分组（只改结构，不碰值）。 */
+  const submitGroupFields = guard(async (keys: string[]) => {
+    if (!groupModal || !draft) return;
+    const id = entryIdOf();
+    if (!id) return;
+    setGroupBusy(true);
+    try {
+      for (const key of keys) {
+        await api(`/api/entries/${encodeURIComponent(id)}/blocks/move`, {
+          method: 'POST',
+          body: { key, to: groupModal.groupKey },
+        });
+      }
+      await load(id);
+      toast(keys.length ? `已把 ${keys.length} 个字段移入分组` : '已新建空分组');
+      setGroupModal(null);
+    } finally {
+      setGroupBusy(false);
+    }
+  });
+
+  /**
+   * 弹窗里的可选项：当前条目所有字段块，**除了已经在这个分组里的**。
+   * 「往组里加字段」不该把组里已有的字段再列一遍——勾它一次 = 一次 `move` 到同组，
+   * 结果是把它挪到组尾（静默重排，用户只是想加字段）。
+   */
+  const groupFieldOptions = useMemo<GroupFieldOption[]>(() => {
+    if (!groupModal) return [];
+    const titleOf = (key: string | null) => {
+      if (!key) return null;
+      const n = structure.find((x) => x.key === key);
+      // 标题不拿 key 兜底（与壳同一条纪律）：空标题的行容器别在弹窗里漏出 quad_x。
+      return n ? displayTitle(n) : null;
+    };
+    return structure
+      .filter((n) => n.kind === 'field' && n.key !== groupModal.groupKey && (n.parent ?? null) !== groupModal.groupKey)
+      .map((n) => ({ key: n.key, label: String(n.label || n.key), hint: String(n.hint || ''), fromTitle: titleOf(n.parent ?? null) }));
+  }, [groupModal, structure]);
+  const groupModalTitle = useMemo(() => {
+    if (!groupModal) return '未命名';
+    const n = structure.find((x) => x.key === groupModal.groupKey);
+    return n ? displayTitle(n) : '未命名';
+  }, [groupModal, structure]);
 
   const patchField = (key: string, value: unknown) => setDraft((d) => (d ? { ...d, values: { ...d.values, [key]: value } } : d));
 
@@ -629,6 +697,8 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
           onSetBlock={setBlock}
           onRemoveBlock={removeBlock}
           onAddPreset={addPreset}
+          onCreateGroup={createGroup}
+          onPickGroupFields={pickGroupFields}
           boardNotice={current && !(current.structure && current.structure.length)
             ? '服务端没有下发结构树：面板连的是旧进程（重启 nx-sk serve 后会恢复容器与编排）'
             : undefined}
@@ -688,6 +758,15 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
         busy={tagBusy}
         onClose={() => { if (!tagBusy) setTagEdit(null); }}
         onSubmit={saveTags}
+      />
+
+      <GroupFieldsModal
+        open={!!groupModal}
+        groupTitle={groupModalTitle}
+        options={groupFieldOptions}
+        busy={groupBusy}
+        onClose={() => { if (!groupBusy) setGroupModal(null); }}
+        onSubmit={submitGroupFields}
       />
     </div>
   );

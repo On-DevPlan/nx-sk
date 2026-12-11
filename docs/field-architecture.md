@@ -126,7 +126,7 @@
 | --- | --- | --- | --- |
 | `grill` | 对齐确认单：逐题回答 + 备注 + 确认回写 | 一个小状态按钮 | `components/fields/grill/panel/` |
 | `shortcut` | 键位库：键盘图、录入、导入导出 | 折叠条只报组数/条数 | `components/fields/shortcut/library/` |
-| `source` | 原始资料袋：左清单 / 中正文 | 底部一条折叠条 | `components/fields/source/`（同目录） |
+| `source` | 原始资料袋：左清单 / 中正文 | 底部一条入口行（箭头 = 就地展开只读清单，整条 = 打开资料袋） | `components/fields/source/`（同目录） |
 
 其余「内容多」的字段用的是**就地展开**，不是三视面板：`table`（列设置弹层 + 表格本体）、
 `entrylist`（密集迷你表）、`md`（行内编辑器 + 图库）、`file`（选择/上传弹层）、`debug`（引用芯片）。

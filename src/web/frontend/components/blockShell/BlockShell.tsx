@@ -10,13 +10,19 @@
 //   · 可接：落在块的上/下缘 = 插到前/后，左/右缘 = 并排；容器正文 = 放进容器；
 //   · 键盘：Alt+↑↓ 换序，Tab 缩进，Shift+Tab 提升，Alt+←/→ 与兄弟并排；
 //   · 容器头：折叠、改名、删除。
+//
+// 卡片模式（!doc）下的 group 不是「容器」而是**范围线**：左侧一条浅色竖线标出这一组的范围，
+// 字段直接平铺在正文里；悬浮在线上才浮出分组信息（标题 / 改名 / 删除）。
+// group 自己**不接落点、也不可拖**（分组只表达范围，编排走字段拖拽 + 弹窗勾选）。
+// 根上的字段（没有 group）悬浮时左侧出现一条虚线，点它 = 在这里新建分组。
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Dropdown } from 'antd';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { useDraggable, useDroppable, useDragState, type DropEdge } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
-import { MoreMenu } from '../menu/index.tsx';
+import { MoreMenu, type MoreMenuEntry } from '../menu/index.tsx';
+import { SELF_HEAD_TYPES } from '../fields/index.ts';
 import type { FieldActions, KeyMove } from './types.ts';
 
 export interface BlockShellProps {
@@ -29,14 +35,22 @@ export interface BlockShellProps {
   accept?: (p: DragPayload) => boolean;
   /** 落在块的四条边。 */
   onDropOn: (payload: DragPayload, edge: DropEdge) => void;
-  /** 落在容器正文（接尾）。只有容器有。 */
-  onDropInto?: (payload: DragPayload) => void;
+  /** 这一块**不接落点**（卡片模式的 group：它只是范围线，编排不靠往它身上拖）。 */
+  noDrop?: boolean;
+  /** 这一块**不可拖**（同上：group 不参与拖拽）。 */
+  noDrag?: boolean;
   /** 键盘编排。 */
   onKey: (dir: KeyMove) => void;
   /** 容器：折叠 / 改名 / 删除。 */
   onToggle?: () => void;
   onRename?: (title: string) => void;
   onRemove?: () => void;
+  /** 容器里一个子块都没有（空分组要有东西可看）。 */
+  empty?: boolean;
+  /** 卡片模式、这块在根上：点左侧虚线 = 在它前面新建分组。 */
+  onCreateGroup?: () => void;
+  /** 卡片模式的 group：打开「选字段」窗往这个分组里挪字段。 */
+  onPickFields?: () => void;
   /** 容器里的子块（字段壳的 children 就是控件）。 */
   children?: ReactNode;
   /** 行容器里这一列的额外 class（比例由父层给）。 */
@@ -57,28 +71,48 @@ export interface BlockShellProps {
 // Alt+↑↓ 换序，Alt+←→ 与相邻兄弟并排（Tab / Shift+Tab 另走 indent/outdent）。
 const KEY_DIRS: Record<string, KeyMove> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
-/** 块头的通用内容：字段名 / 容器标题 + 标签 + 菜单。 */
-function HeadTags({ def }: { def?: FieldDef }) {
-  if (!def) return null;
-  return (
-    <>
-      {def.sensitive ? <span className="tag bad">密文</span> : null}
-      {def.fill && def.fill !== 'normal' ? <span className="tag">{def.fillLabel || def.fill}</span> : null}
-      {def.hint ? <span className="blk-hint" title={def.hint}>{def.hint}</span> : null}
-      <span className="blk-key mono nowrap">{def.key}</span>
-    </>
-  );
+/**
+ * 字段块头里跟名字并排的那一句：**只有描述**。
+ * 不再摆 key、也不再有 optional / avoid 这类内部标记——块头是给人读的，
+ * 字段的 key 与填写策略在「编辑字段属性」里看得到。
+ * 描述以结构行的 hint 为准（块新建 / 改描述写的都是它），字段定义里的 hint 兜底。
+ */
+function HeadDesc({ node, def }: { node: BlockView; def?: FieldDef }) {
+  const parts = [(node.hint || def?.hint || '').trim(), def?.sensitive ? '密文' : ''].filter(Boolean);
+  if (!parts.length) return null;
+  return <span className="blk-desc" title={parts.join(' · ')}>{parts.join(' · ')}</span>;
+}
+
+/**
+ * 给人看的块标题。**不拿 key 兜底**：四象限预设的行容器是空标题建的，
+ * 而服务端会把空标题一路兜成 key（`addBlock` 的 `label: label || key` → `title: opts.title ?? label`，
+ * `buildTreeFromDefs` 的 `title: label ?? key`，写库 `row.props.title ?? row.label ?? row.key`），
+ * 直接用就会在界面上漏出 `quad_x` 这种内部标识。
+ * 所以「空」和「就是 key 自己」都认成没起名；字段块退回 key（它本来就是给人看的标识）。
+ */
+export function displayTitle(node: { key: string; kind: string; label?: string; props?: { title?: string } }): string {
+  const propTitle = String(node.props?.title || '').trim();
+  const label = String(node.label || '').trim();
+  const named = (propTitle && propTitle !== node.key ? propTitle : '')
+    || (label && label !== node.key ? label : '');
+  return named || (node.kind === 'container' ? '未命名' : node.key);
 }
 
 export default function BlockShell({
-  node, def, actions, accept, onDropOn, onDropInto, onKey, onToggle, onRename, onRemove, children, className = '',
+  node, def, actions, accept, onDropOn, noDrop = false, noDrag = false, onKey, onToggle, onRename, onRemove,
+  empty = false, onCreateGroup, onPickFields, children, className = '',
   doc = false, onAddAfter, addTypes, onConvert, convertTypes, docEmpty = false,
 }: BlockShellProps) {
   const isContainer = node.kind === 'container';
-  const title = node.props?.title || node.label || node.key;
+  /** 这个控件自己已经画了字段名（壳不再重复一行块头文字）。 */
+  const selfHead = !isContainer && SELF_HEAD_TYPES.has(String(def?.type));
+  /** 给人看的标题（见 `displayTitle`：不拿 key 兜底，空标题 = 「未命名」）。 */
+  const title = displayTitle(node);
   const collapsed = node.props?.collapsed === true;
   const { payload } = useDragState();
   const dragging = payload?.key === node.key;
+  /** 卡片模式的 group = 范围线：不画头、不接落点、不拖。 */
+  const rail = isContainer && !doc;
 
   const { handleProps } = useDraggable({
     payload: { kind: 'block', key: node.key, container: isContainer, from: node.parent },
@@ -91,12 +125,6 @@ export default function BlockShell({
     accept: (p) => p.key !== node.key && (accept ? accept(p) : true),
     onDrop: (p, ctx) => onDropOn(p, ctx.edge),
   });
-  const into = useDroppable({
-    id: `into:${node.key}`,
-    accept: (p) => p.key !== node.key && (accept ? accept(p) : true),
-    onDrop: (p) => onDropInto?.(p),
-  });
-
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(title);
   const [typeMenu, setTypeMenu] = useState(false);
@@ -133,7 +161,7 @@ export default function BlockShell({
         : edge === 'right' ? ' drop-right' : '';
   const rootCls = isContainer
     ? `panel${node.props?.layout === 'row' ? ' panel-row' : ' panel-stack'}${collapsed ? ' collapsed' : ''}`
-      + `${dragging ? ' dragging' : ''}${into.isInnermost ? ' drop-into-group' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`
+      + `${rail ? ' panel-rail-mode' : ''}${dragging ? ' dragging' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`
     : `blk${dragging ? ' dragging' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`;
 
   const menuTypes = menuMode === 'convert' && convertTypes?.length ? convertTypes : (addTypes || []);
@@ -148,22 +176,91 @@ export default function BlockShell({
   };
 
   return (
-    <div className={rootCls} data-block={node.key} data-kind={node.kind} data-depth={node.depth} {...side.targetProps}>
-      <div
-        className={isContainer ? 'panel-head' : 'blk-head'}
-        {...handleProps}
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-        onDoubleClick={isContainer && onRename ? () => setEditing(true) : undefined}
-        aria-label={isContainer
-          ? `容器 ${title}：按住这一行拖动，或 Alt+方向键移动，Tab 缩进`
-          : `${node.label}：按住这一行拖动，或用 Alt+方向键移动、Tab 缩进`}
-        title={doc
-          ? '拖动排序；Alt+方向键移动'
-          : isContainer
-            ? '按住拖动：上/下缘换序，左/右缘并排，拖到别的容器 = 放进去；Tab 缩进，Shift+Tab 提升'
-            : '按住拖动：插到块的上/下缘，或拖到块的左右缘并排；Alt+↑↓ 换序，Tab 缩进，Shift+Tab 提升'}
-      >
+    <div
+      className={rootCls}
+      data-block={node.key}
+      data-kind={node.kind}
+      data-depth={node.depth}
+      {...(noDrop ? {} : side.targetProps)}
+    >
+      {!isContainer && onCreateGroup ? (
+        <button
+          type="button"
+          className="blk-group-rail"
+          title="在这里新建分组"
+          aria-label="在这里新建分组"
+          onClick={onCreateGroup}
+        />
+      ) : null}
+      {rail ? (
+        <div
+          className="panel-rail"
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          aria-label={`分组 ${title}：悬浮查看信息，Alt+方向键移动，Tab 缩进`}
+          title="悬浮查看分组信息；双击标题改名"
+        >
+          <div className="panel-info">
+            {editing ? (
+              <input
+                ref={inputRef}
+                className="panel-title-edit"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onBlur={commit}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') commit();
+                  if (e.key === 'Escape') { setEditing(false); setText(title); }
+                }}
+              />
+            ) : (
+              <span className="panel-title nowrap" title="双击改名" onDoubleClick={() => setEditing(true)}>{title}</span>
+            )}
+            {empty ? <span className="panel-info-empty">空分组</span> : null}
+            {collapsed ? <span className="panel-info-empty">已折叠</span> : null}
+            {onPickFields ? (
+              <button
+                type="button"
+                className="panel-info-add"
+                title="选字段移进这个分组"
+                onClick={(e) => { e.stopPropagation(); onPickFields(); }}
+              >+ 字段</button>
+            ) : null}
+            {onRemove ? (
+              <MoreMenu
+                label={`分组操作 ${title}`}
+                buttonClass="panel-info-menu"
+                items={[
+                  { key: 'rename', icon: 'pencil', label: '改标题…', onClick: () => setEditing(true) },
+                  // 折叠是**存了库的状态**（v12/v13 迁移会从旧 group 行带过来，CLI 也能写），
+                  // 范围线模式下不能当它不存在：状态要照常生效，也得留一个改回去的入口。
+                  ...(onToggle
+                    ? [{ key: 'collapse', icon: 'eye' as const, label: collapsed ? '展开' : '折叠', onClick: () => onToggle() }]
+                    : [] as MoreMenuEntry[]),
+                  'divider',
+                  { key: 'remove', icon: 'x', danger: true, label: '删除分组（字段回到上一层）', onClick: onRemove },
+                ]}
+              />
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`${isContainer ? 'panel-head' : 'blk-head'}${selfHead && !doc ? ' blk-head--float' : ''}`}
+          {...(noDrag ? {} : handleProps)}
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          onDoubleClick={isContainer && onRename ? () => setEditing(true) : undefined}
+          aria-label={isContainer
+            ? `容器 ${title}：按住这一行拖动，或 Alt+方向键移动，Tab 缩进`
+            : `${node.label}：按住这一行拖动，或用 Alt+方向键移动、Tab 缩进`}
+          title={doc
+            ? '拖动排序；Alt+方向键移动'
+            : isContainer
+              ? '按住拖动：上/下缘换序，左/右缘并排，拖到别的容器 = 放进去；Tab 缩进，Shift+Tab 提升'
+              : '按住拖动：插到块的上/下缘，或拖到块的左右缘并排；Alt+↑↓ 换序，Tab 缩进，Shift+Tab 提升'}
+        >
         {doc ? (
           <div className="doc-head-inner">
             {onAddAfter ? (
@@ -300,8 +397,13 @@ export default function BlockShell({
           </>
         ) : (
           <>
-            <span className="blk-label nowrap" title={`${node.label}（${node.key}）`}>{node.label}</span>
-            <HeadTags def={def} />
+            {selfHead ? <span className="blk-grip" aria-hidden>⠿</span> : null}
+            {selfHead ? null : (
+              <>
+                <span className="blk-label nowrap">{node.label}</span>
+                <HeadDesc node={node} def={def} />
+              </>
+            )}
             {actions && def ? (
               <MoreMenu
                 label={`字段操作 ${def.label}`}
@@ -321,12 +423,12 @@ export default function BlockShell({
             ) : null}
           </>
         )}
-      </div>
+        </div>
+      )}
       {isContainer ? (
-        collapsed ? null : (
+        !collapsed ? (
           <div
             className={node.props?.layout === 'row' ? 'panel-cols' : 'panel-body'}
-            {...(onDropInto ? into.targetProps : {})}
           >
             {doc && title ? (
               editing ? (
@@ -348,11 +450,9 @@ export default function BlockShell({
               )
             ) : null}
             {children}
-            {onDropInto && !doc && node.props?.layout !== 'row'
-              ? <div className="panel-empty hint">拖到这里 = 放进这个容器</div>
-              : null}
+            {rail && empty ? <div className="panel-empty hint">这个分组还没有字段</div> : null}
           </div>
-        )
+        ) : null
       ) : (
         <div
         className="blk-body"
