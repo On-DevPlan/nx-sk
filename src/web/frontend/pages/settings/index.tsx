@@ -115,7 +115,8 @@ export default function SettingsView() {
           historyMode: form.historyMode || 'count',
           historyCount: form.historyCount ?? 50,
           historyDays: form.historyDays ?? 90,
-          // 任务 #96：按需求定位条目的后端。key 不在这里（只读环境变量）。
+          // 任务 #96：按需求定位条目的后端。key 不在这份 settings 里——它加密存在
+          // 本机库的 meta 表（route key set），设置页只负责存 / 清（见下方 Jev API key 行）。
           routeBackend: form.routeBackend || 'off',
           routeBaseUrl: form.routeBaseUrl || 'https://jevmodel.org',
           routeModel: form.routeModel || 'jev-latest',
