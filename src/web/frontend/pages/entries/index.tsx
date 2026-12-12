@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { EyeInvisibleOutlined, EyeOutlined } from '@ant-design/icons';
+import type { MouseEvent as ReactMouseEvent } from 'react';
+import { EyeInvisibleOutlined, EyeOutlined, MenuOutlined } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
 import { useStore, REFRESH_EVENT } from '../../store.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
@@ -8,17 +8,24 @@ import type { SerializedEntry } from '../../../../shared/model.ts';
 import { copyText, entryRefText, ENTRY_VIEW_ID, entryHash } from '../../util/entryRef.ts';
 import { NAVIGATE_REQUEST, requestNavigate } from '../../util/navigateGuard.ts';
 import type { NavigateRequestDetail } from '../../util/navigateGuard.ts';
-import type { BlockMove, BlockView } from '../../components/blockBoard/index.tsx';
+import type { BlockMove } from '../../components/blockBoard/index.tsx';
 import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import type { ViewProps } from '../../route/registry.ts';
 import { Tag } from '../../components/ui/index.tsx';
+import { capsOf } from '../../components/fields/index.ts';
+import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import EntryListColumn from './EntryListColumn.tsx';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
 import AddFieldModal from './AddFieldModal.tsx';
 import GroupFieldsModal, { type GroupFieldOption } from './GroupFieldsModal.tsx';
 import TagEditorModal from './TagEditorModal.tsx';
 import FieldModals from './FieldModals.tsx';
+import EntryOutlineRail, { loadRailCollapsed, saveRailCollapsed } from './EntryOutlineRail.tsx';
+import { entryMenuItems } from './entryMenu.ts';
 import { norm, syncEntryHash } from './viewTypes.ts';
+import { useEntryBoardDerived } from './useEntryBoardDerived.ts';
+import { jumpToBlock as jumpToBlockImpl } from './blockJump.ts';
+import { useFileDragMask } from './useFileDragMask.ts';
 import type { Draft, EntryDetail } from './viewTypes.ts';
 
 /**
@@ -48,7 +55,15 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   const [entryHistoryOpen, setEntryHistoryOpen] = useState(false);
   const [dragDepth, setDragDepth] = useState(0);
   const mask = !!ui.mask;
-
+  // 右栏（大纲 / 属性）是视图偏好：折叠状态落 localStorage，不进 ui 选择、不进数据。
+  const [railCollapsed, setRailCollapsed] = useState(loadRailCollapsed);
+  const toggleRail = useCallback(() => {
+    setRailCollapsed((prev) => {
+      const next = !prev;
+      saveRailCollapsed(next);
+      return next;
+    });
+  }, []);
   // —— 左右栏拖宽 ——
   const colsRef = useRef<HTMLDivElement>(null);
   const listWRef = useRef(Number(ui.listW) || 300);
@@ -160,52 +175,26 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey, draft?.id]);
-  const structure = useMemo<BlockView[]>(() => {
-    const fromServer = current?.structure as unknown as BlockView[] | undefined;
-    if (fromServer?.length) return fromServer;
-    const defs = (current?.entryFields || []) as unknown as Array<Record<string, unknown>>;
-    return defs
-      .filter((f) => String(f.type) !== 'group' && String(f.type) !== 'container')
-      .map((f, i) => ({
-        key: String(f.key),
-        kind: 'field' as const,
-        type: String(f.type || 'text'),
-        label: String(f.label ?? f.key),
-        hint: String(f.hint ?? ''),
-        parent: null,
-        sort: i,
-        depth: 0,
-      }));
-  }, [current]);
-  /** 文档视图是线性阅读：容器（group）只在卡片视图里承担编排，文档里把子块提到正文。 */
-  const renderStructure = useMemo<BlockView[]>(() => {
-    if (current?.viewMode !== 'doc') return structure;
-    const out: BlockView[] = [];
-    const visit = (parent: string | null) => {
-      structure.filter((n) => (n.parent ?? null) === parent).sort((a, b) => a.sort - b.sort)
-        .forEach((n) => {
-          if (n.kind === 'container') visit(n.key);
-          else out.push({ ...n, parent: null, depth: 0 } as BlockView);
+  // 结构树 / 字段定义 / 类型清单都是纯派生：抽到 useEntryBoardDerived（同目录），
+  // 页面只留草稿、保存、导航这些真正有状态的逻辑。
+  const {
+    structure, renderStructure, fieldDefs, listCountDefs, groupOptions,
+    addTypes, addableTypes, convertTypes, skippedExcluded,
+  } = useEntryBoardDerived(current, boot);
+
+  /** 大纲点击：滚到对应块并聚焦（实现见 ./blockJump.ts：折叠容器里先展开再跳）。 */
+  const jumpToBlock = useCallback((key: string) => {
+    const entryId = current?.id || draft?.id || '';
+    jumpToBlockImpl({
+      key, structure, entryId,
+      expand: async (groupKey) => {
+        await api(`/api/entries/${encodeURIComponent(entryId)}/blocks/${encodeURIComponent(groupKey)}`, {
+          method: 'PATCH', body: { collapsed: false },
         });
-    };
-    visit(null);
-    return out;
-  }, [structure, current?.viewMode]);
-  const fieldDefs = useMemo<FieldDef[]>(() => current?.entryFields || [], [current]);
-  const shortcutDefs = useMemo(() => fieldDefs.filter((f) => f.type === 'shortcut'), [fieldDefs]);
-  const groupOptions = useMemo(() => structure
-    .filter((n) => n.kind === 'container')
-    .map((n) => ({ id: n.key, title: String(n.props?.title || n.label || n.key) })), [structure]);
-  const addTypes = useMemo(() => (boot?.fieldTypes || [])
-    .filter((t) => t !== 'source')
-    .map((t) => ({ type: String(t), label: boot?.fieldTypeLabels?.[t] || String(t) })), [boot]);
-  // 空块转换只开放「不需要额外列/子字段配置」的类型：source 是内置袋，
-  // table/entrylist/file/shortcut 直接转会得到缺配置的空壳。
-  const convertTypes = useMemo(() => addTypes.filter((t) => !['table', 'entrylist', 'file', 'shortcut', 'debug', 'grill', 'artifact'].includes(t.type)), [addTypes]);
-  const skippedExcluded = useMemo(
-    () => (current?.excluded || []).filter((m) => norm(current?.values?.[m.key]) === ''),
-    [current],
-  );
+      },
+      reload: () => (entryId ? load(entryId) : Promise.resolve(null)),
+    });
+  }, [structure, current?.id, draft?.id, load]);
 
   const entryIdOf = () => current?.id || draft?.id || '';
   const moveBlock = guard(async (key: string, target: BlockMove) => {
@@ -286,7 +275,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     if (autoTimer.current) { clearTimeout(autoTimer.current); autoTimer.current = null; }
     setDraft({ id: current.id, title: current.title, desc: current.desc || '', values: { ...current.values } });
   };
-  const addBlockAfter = guard(async (key: string | null, type = 'text') => {
+  const addBlockAfter = guard(async (key: string | null, type: string = DEFAULT_FIELD_TYPE) => {
     const id = entryIdOf();
     if (!id) return;
     const node = key ? structure.find((n) => n.key === key) : null;
@@ -295,7 +284,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     const at = key ? siblings.findIndex((n) => n.key === key) : -1;
     const before = at >= 0 ? siblings[at + 1]?.key : undefined;
     const blockKey = `blk_${(globalThis.crypto?.randomUUID?.() || Date.now().toString(36)).slice(0, 12)}`;
-    const label = (type === 'text' || type === 'md') ? '文本' : (boot?.fieldTypeLabels?.[type as keyof typeof boot.fieldTypeLabels] || type);
+    const label = capsOf(type).plain ? '文本' : (boot?.fieldTypeLabels?.[type as keyof typeof boot.fieldTypeLabels] || type);
     const body = { key: blockKey, type, label, parent: parent ?? undefined, before };
     await api(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
     await load(id);
@@ -316,7 +305,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
       await post({ key: q1, kind: 'container', parent: row, title: '象限一', label: '象限一' });
       await post({ key: q2, kind: 'container', parent: row, title: '象限二', label: '象限二' });
       for (const [parent, n] of [[q1, 1], [q1, 2], [q2, 3], [q2, 4]] as Array<[string, number]>) {
-        await post({ key: `t${n}_${tag}`, type: 'text', label: `文本 ${n}`, parent });
+        await post({ key: `t${n}_${tag}`, type: DEFAULT_FIELD_TYPE, label: `文本 ${n}`, parent });
       }
     }
     await load(id);
@@ -529,7 +518,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
         body: {
           key,
           label: af.label.trim() || undefined,
-          type: af.type || 'text',
+          type: af.type || DEFAULT_FIELD_TYPE,
           value: af.value === '' ? undefined : af.value,
         },
       });
@@ -610,11 +599,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   });
 
   // 拖入文件时不再导入 ZIP：只提示（导出导入功能已随模板一起退役）。
-  const hasFiles = (e: ReactDragEvent<HTMLElement>) => [...(e.dataTransfer?.types || [])].includes('Files');
-  const onDragEnter = (e: ReactDragEvent<HTMLDivElement>) => { if (!hasFiles(e)) return; e.preventDefault(); setDragDepth((d) => d + 1); };
-  const onDragOver = (e: ReactDragEvent<HTMLDivElement>) => { if (hasFiles(e)) e.preventDefault(); };
-  const onDragLeave = () => setDragDepth((d) => Math.max(0, d - 1));
-  const onDrop = (e: ReactDragEvent<HTMLDivElement>) => { e.preventDefault(); setDragDepth(0); };
+  const { onDragEnter, onDragOver, onDragLeave, onDrop } = useFileDragMask(setDragDepth);
 
   if (err) {
     return (
@@ -642,6 +627,16 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
         <span className="grow" />
         <button
           type="button"
+          className={`btn small ghost icon-btn rail-toggle-btn${railCollapsed ? '' : ' active'}`}
+          onClick={toggleRail}
+          title={railCollapsed ? '显示右侧大纲' : '收起右侧大纲'}
+          aria-label={railCollapsed ? '显示右侧大纲' : '收起右侧大纲'}
+          aria-pressed={!railCollapsed}
+        >
+          <MenuOutlined />
+        </button>
+        <button
+          type="button"
           className={`btn small ghost icon-btn${mask ? ' active' : ''}`}
           onClick={() => patchUi({ mask: !mask })}
           title={mask ? '取消打码显示' : '打码显示（投屏/截图时用）'}
@@ -658,7 +653,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
             listW={listW}
             entries={list}
             count={list.length}
-            shortcutDefs={shortcutDefs}
+            shortcutDefs={listCountDefs}
             draftId={draft?.id}
             dragging={draggingCol}
             onPick={(e) => {
@@ -690,7 +685,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
           onCommitTitle={commitTitle}
           onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
           onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
-          onAddField={() => setAf({ key: '', label: '', type: 'text', group: groupOptions[0]?.id || '', value: '' })}
+          onAddField={() => setAf({ key: '', label: '', type: DEFAULT_FIELD_TYPE, group: groupOptions[0]?.id || '', value: '' })}
           onRestoreField={restoreField}
           onPatchField={patchField}
           onMoveBlock={moveBlock}
@@ -716,6 +711,35 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
           onRemoveEntry={removeEntry}
           onOpenHistory={() => setEntryHistoryOpen(true)}
         />
+
+        {/* 大纲是「正文的索引」：用 renderStructure——doc 模式里容器已被拍平，
+            这样点每一行都能真的滚到块（列一个点不动的分组行就是死控件）。 */}
+        {railCollapsed ? null : (
+          <EntryOutlineRail
+            draft={draft}
+            current={current}
+            structure={renderStructure}
+            fieldDefs={fieldDefs}
+            viewMode={current?.viewMode === 'doc' ? 'doc' : 'card'}
+            onJump={jumpToBlock}
+            onSetViewMode={setViewMode}
+            onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
+            onOpenHistory={() => setEntryHistoryOpen(true)}
+            onCopyRef={() => { void copyEntryRef(current || draft); }}
+            onClose={toggleRail}
+            menuItems={entryMenuItems({
+              onCopyRef: () => { void copyEntryRef(current || draft); },
+              onToggleDefault: () => { void toggleDefaultEntry(); },
+              onOpenHistory: () => setEntryHistoryOpen(true),
+              onSetViewMode: () => { void setViewMode(); },
+              onCloneEntry: cloneEntry,
+              onRemoveEntry: () => { void removeEntry(); },
+            }, {
+              viewMode: current?.viewMode === 'doc' ? 'doc' : 'card',
+              isDefaultEntry: !!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id),
+            })}
+          />
+        )}
       </div>
 
       {dragDepth > 0 ? (
@@ -742,7 +766,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
         afBusy={afBusy}
         entryTitle={detail?.title || ''}
         groups={groupOptions}
-        fieldTypes={boot?.fieldTypes}
+        fieldTypes={addableTypes}
         fieldTypeLabels={boot?.fieldTypeLabels}
         onChange={setAf}
         onClose={() => { if (!afBusy) setAf(null); }}

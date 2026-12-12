@@ -7,6 +7,8 @@ import 'flexlayout-react/style/light.css';
 import './styles.css';
 // Notion 式文档视图（条目 doc 模式）的排版覆盖：必须排在 styles.css 之后。
 import './styles/doc-view.css';
+// IDE 外壳（任务 #94）：左筛选 / 右大纲。排在最后，覆盖上面两层的布局默认值。
+import './styles/ide-shell.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

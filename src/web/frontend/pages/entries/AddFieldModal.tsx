@@ -19,6 +19,7 @@ export default function AddFieldModal({
   entryTitle: string;
   /** 可选的归属容器（组；含嵌套组）。平铺区不是组，不在选项里。 */
   groups: Array<{ id: string; title: string }>;
+  /** 可添加的类型（已按能力表 addable 过滤；内置资料袋不在其中）。 */
   fieldTypes: FieldType[] | undefined;
   fieldTypeLabels: Record<FieldType, string> | undefined;
   onChange: (next: { key: string; label: string; type: string; group: string; value: string }) => void;

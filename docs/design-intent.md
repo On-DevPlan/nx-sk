@@ -7,6 +7,7 @@
 > - `docs/behavior-parity.md`：行为等价清单（重构对账依据，硬约束）
 > - `docs/reuse-from-project-graph.md`：组件解耦的借鉴与不借鉴（指到具体文件）
 > - `docs/refactor-plan.md`：分阶段执行计划
+> - `docs/ide-shell.md`：面板外壳（左目录 / 中正文 / 右大纲）与字段能力表
 
 ---
 

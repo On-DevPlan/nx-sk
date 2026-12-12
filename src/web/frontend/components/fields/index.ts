@@ -8,6 +8,7 @@
 // 加一种类型要顺着读到底、漏一个只会静默退化成文本框，没有任何断言会红。
 // 收成一张表之后，加类型只需要「加控件文件 + 加一行」。
 import type { FieldType } from '../../../../shared/fields/types.ts';
+import { FIELD_TYPES } from '../../../../shared/fields/types.ts';
 import type { Control } from './types.ts';
 import { TextControl } from './text/index.tsx';
 import { TextareaControl } from './textarea/index.tsx';
@@ -20,7 +21,7 @@ import { TagsControl } from './tags/index.tsx';
 import { EntryListControl } from './entrylist/index.tsx';
 import { TableControl } from './table/index.tsx';
 import { SourceControl } from './source/index.tsx';
-import { ShortcutControl } from './shortcut/index.tsx';
+import { ShortcutControl, shortcutCount } from './shortcut/index.tsx';
 import { SecretControl } from './secret/index.tsx';
 import { FileControl } from './file/index.tsx';
 import { MdControl } from './md/index.tsx';
@@ -50,14 +51,90 @@ export const FIELD_CONTROLS: Record<FieldType, Control> = {
 };
 
 /**
+ * 字段类型的**能力表**：页面层（条目页 / 正文板 / 列表行）只读这张表，
+ * 不再自己写 `type === 'source'` 这类分支。
+ *
+ * 为什么放在控件注册表旁边：能力是「这个控件长什么样、能怎么用」的一部分，
+ * 与控件同生共死；拆到页面里就变成第二个真相，加类型时必漏一处。
+ * `Record<FieldType, …>` 保证加类型时这里必须补一行（`tsc -b` 报缺属性）。
+ */
+export interface FieldCapability {
+  /** 出现在「添加字段」的类型下拉里（`source` 是内置袋，不手动添加）。 */
+  addable: boolean;
+  /** 空块可就地转换：需要额外列/子字段配置的类型不给转，否则转出空壳。 */
+  convertible: boolean;
+  /** 控件自带标题：壳不再画块头文字（否则看起来套了两层）。 */
+  selfHead: boolean;
+  /** 新块默认标题用「文本」而不是类型标签（纯正文类字段）。 */
+  plain: boolean;
+  /** 条目列表行显示「N 组 · M 条」这类计数摘要。 */
+  listCount: boolean;
+}
+
+const CAP = (patch: Partial<FieldCapability> = {}): FieldCapability => ({
+  addable: true, convertible: true, selfHead: false, plain: false, listCount: false, ...patch,
+});
+
+export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
+  text: CAP({ plain: true }),
+  textarea: CAP({ plain: true }),
+  number: CAP(),
+  date: CAP(),
+  month: CAP(),
+  bool: CAP(),
+  select: CAP(),
+  tags: CAP(),
+  // 需要先配列 / 子字段，空块直接转只会得到空壳
+  entrylist: CAP({ convertible: false }),
+  table: CAP({ convertible: false }),
+  // 内置资料袋：不是手动添加的类型，且折叠条自带标题
+  source: CAP({ addable: false, convertible: false, selfHead: true }),
+  secret: CAP(),
+  file: CAP({ convertible: false }),
+  md: CAP({ plain: true }),
+  shortcut: CAP({ convertible: false, listCount: true }),
+  debug: CAP({ convertible: false }),
+  grill: CAP({ convertible: false }),
+  artifact: CAP({ convertible: false }),
+};
+
+/** 未知类型（历史脏数据）按 text 的能力处理，与 `controlOf` 的兜底同一口径。 */
+export function capsOf(type: string): FieldCapability {
+  return (FIELD_CAPS as Record<string, FieldCapability>)[type] ?? FIELD_CAPS.text;
+}
+
+/**
+ * 列表行上的「计数摘要」：每个需要摘要的类型自己给一个纯读函数。
+ *
+ * 为什么不让列表页自己调 `shortcutCount`：那是页面在认识字段类型（同一类泄漏：
+ * 再加一个要计数的类型，得回头改列表页）。这里一张表，`listCount` 能力只是它的
+ * 派生标记，两边不会漂移（`tests/unit/field-self-contained.test.mjs` 钉住）。
+ */
+export interface FieldListCount {
+  groups: number;
+  items: number;
+}
+
+export const FIELD_LIST_COUNT: Partial<Record<FieldType, (value: unknown) => FieldListCount | null>> = {
+  // 与重构前一致：0 组 0 条也照样给一枚 tag（列表行的节奏不变）。
+  shortcut: (value) => shortcutCount(value),
+};
+
+/** 取某类型的计数摘要读法；没有的类型返回 null（列表行就不画那枚 tag）。 */
+export function listCountOf(type: string): ((value: unknown) => FieldListCount | null) | null {
+  return (FIELD_LIST_COUNT as Record<string, (value: unknown) => FieldListCount | null>)[type] ?? null;
+}
+
+/**
  * 自己已经画了字段名与说明的控件（壳里就不要再画一遍块头文字，
  * 也不该为它留一条空行 —— 那正是「看起来套了两层」的来源）。
  *
- * 原始资料的折叠条自带「▸ 原始资料 · 条数 · 摘要」，壳再画一行「原始资料 + 长描述」
- * 就成了两层重复。壳不认识任何字段类型（tests/unit/ui-modularity 钉住这条边界），
- * 所以「谁自带标题」由这张登记表说了算。
+ * 从能力表派生，不再单独维护第二份名单：`selfHead` 只有一处声明。
+ * 壳不认识任何字段类型（tests/unit/ui-modularity 钉住这条边界）。
  */
-export const SELF_HEAD_TYPES: ReadonlySet<string> = new Set(['source']);
+export const SELF_HEAD_TYPES: ReadonlySet<string> = new Set(
+  FIELD_TYPES.filter((t) => FIELD_CAPS[t].selfHead),
+);
 
 /**
  * 取某类型的控件。类型不在清单里（历史脏数据）时退到单行文本 ——

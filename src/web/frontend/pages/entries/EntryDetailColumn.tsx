@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { TagsOutlined } from '@ant-design/icons';
 import { Empty, Tag } from '../../components/ui/index.tsx';
 import { MoreMenu } from '../../components/menu/index.tsx';
+import { entryMenuItems } from './entryMenu.ts';
 import BlockBoard from '../../components/blockBoard/index.tsx';
 import type { BlockMove, FieldActions } from '../../components/blockBoard/index.tsx';
 import type { BlockView } from '../../../../shared/structureTree.ts';
@@ -140,15 +141,16 @@ export default function EntryDetailColumn({
                 任务 #9：更多按钮 + 下拉面板全站统一为 components/menu 的 MoreMenu。 */}
             <MoreMenu
               label="更多条目操作"
-              items={[
-                { key: 'copy', icon: 'copy', label: '复制条目定位', onClick: () => onCopyRef(current || draft) },
-                { key: 'default', label: isDefaultEntry ? '取消默认条目（取消置顶）' : '设为默认条目（置顶）', onClick: onToggleDefault },
-                { key: 'history', icon: 'history', label: '变化历史', onClick: onOpenHistory },
-                { key: 'mode', label: viewMode === 'doc' ? '切换为卡片视图' : '切换为文档视图', onClick: onSetViewMode },
-                { key: 'clone', icon: 'copy', label: '复制为新条目（只抄结构）', onClick: onCloneEntry },
-                'divider',
-                { key: 'remove', icon: 'x', label: '删除条目', danger: true, onClick: onRemoveEntry },
-              ]}
+              searchable
+              searchPlaceholder="搜索操作…"
+              items={entryMenuItems({
+                onCopyRef: () => onCopyRef(current || draft),
+                onToggleDefault,
+                onOpenHistory,
+                onSetViewMode,
+                onCloneEntry,
+                onRemoveEntry,
+              }, { viewMode, isDefaultEntry })}
             />
           </div>
 

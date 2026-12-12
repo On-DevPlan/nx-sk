@@ -2,6 +2,55 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-12 IDE 三栏外壳 + 字段自封闭（任务 #94）
+
+> 任务里提到的「要不要换框架重做」**不做**：本轮只把现有外壳改成 IDE 形态，
+> 框架（React + antd）不变。三件事：字段自封闭、功能列表 + 更多 + filter、左中右三栏。
+
+### Added（IDE 三栏外壳）
+
+- 条目页右侧新增**大纲栏**（左目录 / 中正文 / 右大纲）：属性区（完整度进度、呈现方式、标签、id）
+  + 字段大纲（按结构树前序排列，容器缩进一档）+ 操作区（复制定位 / 变化历史）。
+  点大纲一行 = 滚到对应块并聚焦；宽度可拖（200–380px，双击复位）、可折叠，
+  两者都是视图偏好，落 `localStorage` 的 `nx-sk-rail-w` / `nx-sk-rail-collapsed`。
+  拖宽按右栏自己的右边缘算（不是窗口宽），避免 `.cols` 内边距带来的 14px 偏移。
+  窄屏（< 1100px）整条收起，切换按钮同时隐藏，不留死控件。
+- 大纲用 `renderStructure`：文档模式里容器已被拍平，所以不会列出「点了不动的分组行」。
+- 大纲支持**筛选**：字段搜索（保留命中项的祖先容器）+「只看空」开关（跳过内置资料袋——
+  它是暂存区，不计完整度）。
+- 大纲的「空」与服务端完整度**同一判据**：`isBlank` 下沉到 `shared/values.ts`，面板不再自己写
+  `undefined/null/''/[]`（原先 debug 的 `{refs: []}` 会被大纲当成已填、完整度却算缺）。
+- 点大纲里**已折叠分组**中的字段：先展开祖先再滚过去（原先正文没渲染它，点了没反应）。
+- 「更多」菜单顶部新增**操作搜索框**（Notion 的 Search actions）：按名字/英文别名过滤动作，
+  只影响显示、不影响点击；筛完只剩一条时不残留孤立分隔线。条目头与右栏共用同一份动作清单
+  （`pages/entries/entryMenu.ts`）。打开菜单即聚焦搜索框（浮层在 portal 里，`autoFocus` 靠不住），
+  不点输入框直接打字就能筛。
+- 侧栏收起后的条目列表新增**筛选条**：标题/tag/说明搜索 + 状态 chips（全部 / 已填满 / 未填满 / 无标题），
+  计数显示「命中 / 总数」。
+
+### Changed（字段自封闭）
+
+- 新增**字段能力表** `FIELD_CAPS`（`components/fields/index.ts`，`Record<FieldType, …>`）：
+  能不能手动添加 / 空块能不能转 / 是否自带标题 / 列表是否显示计数 / 是否纯正文。
+  `SELF_HEAD_TYPES` 改为从它派生，页面不再自己列 `['table','entrylist',…]` 这类类型清单。
+  「添加字段」弹窗也按 `addable` 过滤（原先仍会列出内置资料袋，能再加一个 source 袋）；
+  列表行的计数摘要走 `FIELD_LIST_COUNT` 注册表，列表页不再直接 import 某个字段目录的读函数。
+- `DEFAULT_FIELD_TYPE` 收进 `shared/fields/types.ts`：页面 / 正文板 / 字段编辑器里散落的
+  `'text'` 字面量全部改用它。
+- 新增 `tests/unit/field-self-contained.test.mjs`（5 条）：字段类型目录互不 import、
+  不反向依赖页面/壳/引擎、类型名只出现在注册表与字段目录、页面不得直接 import 字段目录实现、
+  能力只有一份声明。已实测能红（临时插入 `'shortcut'` 字面量或列表页直接 import shortcut 即失败）。
+- 条目页的纯派生（结构树 / 可渲染树 / 字段定义 / 类型清单）抽到
+  `pages/entries/useEntryBoardDerived.ts`，页面本体回落到 800 行以内。
+
+### 验证
+
+- `pnpm lint` 0 error；`pnpm typecheck` 通过；`pnpm build` 成功；`pnpm test:unit` 265 pass。
+- `pnpm test:smoke` 28 项全过；`pnpm test:web` 8 个套件全过（新增 `tests/web-ide-shell.mjs`，
+  含文档模式无容器行、折叠分组子行先展开再跳、空引用文档算空、1100px 边界、菜单打开即聚焦）。
+- 真机走查（1440×950 / 1000×800，Chrome）：右栏大纲 11 行、跳转聚焦、搜索「学校」剩 2 行、
+  「只看空」剩 1 行、折叠后刷新仍收起、更多菜单搜「历史」剩 1 条且点击打开变化历史、控制台 0 error。
+
 ## [0.48.0] - 2026-12-12 分组改为范围线 + 虚线新建空组
 
 ### Changed（分组与新建组）

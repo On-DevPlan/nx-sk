@@ -10,6 +10,7 @@
 import { useMemo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
+import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import { DragProvider, useDragState, useDroppable, type DropEdge } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
 import { MoreMenu } from '../menu/index.tsx';
@@ -299,7 +300,7 @@ function BlockBoardInner({
     const end = t.selectionEnd ?? 0;
     if (start !== end || start < t.value.length) return;
     e.preventDefault();
-    onAddAfter?.(key, 'text');
+    onAddAfter?.(key, DEFAULT_FIELD_TYPE);
   };
 
   return (

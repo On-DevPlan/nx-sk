@@ -1,0 +1,198 @@
+/* ══════════════════════════════════════════════════════════════════
+   IDE 外壳（任务 #94）：左目录 / 中正文 / 右大纲。
+
+   三条与全站一致的取舍：
+     · 不画线框分层——右栏靠一条极弱的左边界与 --soft 底表达「这是另一块」；
+     · 密度沿用 token（行高 28、字号 12），右栏只是正文的索引，不抢注意力；
+     · 折叠 / 宽度是视图偏好，键前缀 nx-sk-rail-*，与 ui 选择分开。
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 左栏：筛选条（搜索 + 状态 chips） ───────────────────────────── */
+.list-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 10px 8px;
+  border-bottom: var(--border);
+}
+.list-filter-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip-filter {
+  font: inherit;
+  font-size: 11px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mid);
+  cursor: pointer;
+  transition: background .12s, color .12s;
+}
+.chip-filter:hover { background: var(--hover); color: var(--ink); }
+.chip-filter.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+
+/* ── 「更多」菜单的搜索框（Notion 的 Search actions） ───────────────
+   popupRender 包住「搜索框 + antd 菜单」两层，所以这一层要自己画出菜单的
+   底板与投影：否则搜索框会飘在菜单卡片外面，看起来像两条无关的浮层。 */
+.more-menu {
+  min-width: 236px;
+  padding: 4px;
+  background: var(--paper);
+  border-radius: 8px;
+  box-shadow: var(--shadow-float);
+}
+.more-menu-search { padding: 0 0 4px; border-bottom: var(--border); margin-bottom: 4px; }
+.more-menu-search .ant-input-affix-wrapper { border-radius: 6px; }
+/* 菜单本体已经在外层卡片里，不再叠第二层投影 */
+.more-menu .ant-dropdown-menu { box-shadow: none !important; background: transparent; }
+
+/* ── 右栏：条目大纲 / 属性 ────────────────────────────────────────── */
+.entry-rail {
+  flex: 0 0 auto;
+  align-self: stretch;
+  position: sticky;
+  top: 0;
+  /* 视口高度减去顶栏（面包屑 + 工具条 + 可能的置顶条）的余量：
+     用固定余量而不是 100vh，是因为 sticky 的高度不能把底部的「保存」推出屏幕。 */
+  max-height: calc(100vh - 140px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--soft);
+  border-radius: var(--radius-box);
+}
+/* 左缘拖宽热区：骑在 .cols 的 14px 间隙上，不改变间距节奏 */
+.rail-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -7px;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 6;
+}
+.rail-resizer:hover, .rail-resizer.active { background: var(--hover); }
+.rail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px 0 12px;
+  flex-shrink: 0;
+}
+.rail-title { font-size: 11px; font-weight: 600; letter-spacing: .4px; color: var(--mid); }
+.rail-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 6px 12px;
+  border-radius: 0 0 var(--radius-box) var(--radius-box);
+}
+.rail-sec { padding: 4px 0 10px; }
+.rail-sec + .rail-sec { border-top: var(--border); padding-top: 8px; }
+.rail-sec-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .4px;
+  color: var(--mid);
+}
+.rail-count { margin-left: auto; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* 属性：两列「名称 + 值」，与文档视图的页面属性同一读法 */
+.rail-props { display: flex; flex-direction: column; gap: 4px; padding: 0 6px; }
+.rail-prop { display: flex; align-items: baseline; gap: 8px; min-height: 22px; }
+.rail-prop-k { flex: 0 0 52px; font-size: 11px; color: var(--mid); }
+.rail-prop-v { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.rail-id { font-size: 10px; color: var(--mid); }
+.rail-tags { flex-wrap: wrap; }
+.rail-meter {
+  height: 3px;
+  margin: 0 6px 2px 66px;
+  border-radius: 999px;
+  background: var(--soft-2);
+  overflow: hidden;
+}
+.rail-meter > span { display: block; height: 100%; background: var(--accent); }
+.rail-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.rail-link:hover { background: var(--hover); }
+
+/* 大纲：一行一块，层级用缩进（与正文结构树同序） */
+.rail-outline { display: flex; flex-direction: column; gap: 1px; }
+.rail-outline-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  border-radius: 5px;
+  padding-right: 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.rail-outline-row:hover { background: var(--hover); }
+.rail-outline-row.is-container { font-weight: 600; }
+.rail-outline-row.is-empty .rail-outline-label { color: var(--soft-2); }
+.rail-outline-label { flex: 1; min-width: 0; }
+.rail-outline-tag {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--mid);
+  background: var(--soft-2);
+  border-radius: 999px;
+  padding: 0 6px;
+  line-height: 1.7;
+}
+.rail-actions { display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
+.rail-action { justify-content: flex-start; gap: 6px; width: 100%; }
+
+/* 窄屏：三栏放不下，右栏整条收起——**连切换按钮一起收**。
+   只藏面板、留着按钮，用户会点一颗没有任何反应的钮（那正是「死控件」）。 */
+@media (max-width: 1100px) {
+  .entry-rail { display: none; }
+  .rail-toggle-btn { display: none; }
+}
+@media (max-width: 720px) {
+  .list-filter-tabs { display: none; }
+}
+
+/* ── 右栏筛选条（字段搜索 + 只看空） ─────────────────────────────── */
+.rail-filter { display: flex; flex-direction: column; gap: 4px; padding: 0 6px 6px; }
+.rail-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mid);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background .12s, color .12s;
+}
+.rail-filter-toggle:hover { background: var(--hover); color: var(--ink); }
+.rail-filter-toggle.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }

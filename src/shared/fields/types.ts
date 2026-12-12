@@ -20,6 +20,9 @@ export const FIELD_TYPES = [
 
 export type FieldType = (typeof FIELD_TYPES)[number];
 
+/** 新建空块 / 未知类型兜底用的类型。**不要**在别处再写一次字面量 `'text'`。 */
+export const DEFAULT_FIELD_TYPE: FieldType = 'text';
+
 /**
  * 类型的人读标签 —— 只用于**面板下拉框**。
  *

@@ -1,0 +1,330 @@
+// 右侧栏（任务 #94）：条目页的「大纲 / 属性」面板。
+//
+// 为什么需要它：正文只回答「这一条写了什么」，回答不了「这一条由哪些块组成、现在填到哪」。
+// Obsidian / IDE 的右栏就是这个位置：左侧是目录（条目树），中间是正文，右侧是当前文档的
+// 结构（大纲 + 属性）。三者同屏，读长条目时不用来回滚。
+//
+// 纪律：
+//   · 纯展示——草稿、脏值、保存全在容器（pages/entries/index.tsx），这里只收 props；
+//   · 点击大纲项 = 滚到对应块并聚焦（复用正文已有的 data-block 锚点，不另建一套定位）；
+//   · 宽度与折叠是**视图偏好**，落 localStorage（键 nx-sk-rail-*），不进 ui 选择、不进数据。
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
+import { CloseOutlined, FilterOutlined, SearchOutlined } from '@ant-design/icons';
+import { Input } from 'antd';
+import { Icon } from '../../asset/icon/index.tsx';
+import { MoreMenu } from '../../components/menu/index.tsx';
+import type { MoreMenuEntry } from '../../components/menu/index.tsx';
+import { capsOf } from '../../components/fields/index.ts';
+import type { FieldDef } from '../../../../shared/fields/types.ts';
+import type { SerializedEntry } from '../../../../shared/model.ts';
+import type { BlockView } from '../../../../shared/structureTree.ts';
+import { isBlank } from '../../../../shared/values.ts';
+import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
+
+const RAIL_W_KEY = 'nx-sk-rail-w';
+const RAIL_COLLAPSED_KEY = 'nx-sk-rail-collapsed';
+const RAIL_W_DEFAULT = 248;
+const RAIL_W_MIN = 200;
+const RAIL_W_MAX = 380;
+
+function loadRailW(): number {
+  try {
+    const n = Number(localStorage.getItem(RAIL_W_KEY));
+    return Number.isFinite(n) && n >= RAIL_W_MIN && n <= RAIL_W_MAX ? n : RAIL_W_DEFAULT;
+  } catch {
+    return RAIL_W_DEFAULT;
+  }
+}
+
+export function loadRailCollapsed(): boolean {
+  try {
+    const saved = localStorage.getItem(RAIL_COLLAPSED_KEY);
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+  } catch { /* 隐私模式 */ }
+  return false;
+}
+
+export function saveRailCollapsed(v: boolean): void {
+  try { localStorage.setItem(RAIL_COLLAPSED_KEY, v ? '1' : '0'); } catch { /* 隐私模式 */ }
+}
+
+/** 大纲条目：容器与字段都列，层级用缩进表达（与正文同一棵树）。 */
+interface OutlineRow {
+  key: string;
+  kind: 'field' | 'container';
+  depth: number;
+  label: string;
+  type: string;
+  /** 字段有值（空块在大纲里弱化显示）。 */
+  filled: boolean;
+  /** 自带标题的内置袋（原始资料）：它是暂存区，不是「该填的格子」。 */
+  builtin: boolean;
+  /** 在已折叠的分组里：正文不渲染它，点它要先展开祖先（否则就是一颗死控件）。 */
+  folded: boolean;
+}
+
+export default function EntryOutlineRail({
+  draft,
+  current,
+  structure,
+  fieldDefs,
+  viewMode,
+  onJump,
+  onSetViewMode,
+  onEditTags,
+  onOpenHistory,
+  onCopyRef,
+  onClose,
+  menuItems,
+}: {
+  draft: { id: string; title: string; desc: string; values: Record<string, unknown> } | null;
+  current: SerializedEntry | null;
+  structure: BlockView[];
+  fieldDefs: FieldDef[];
+  viewMode: 'card' | 'doc';
+  /** 滚到某个块并聚焦（key 就是结构树的 key）。 */
+  onJump: (key: string) => void;
+  onSetViewMode: () => void;
+  onEditTags: () => void;
+  onOpenHistory: () => void;
+  onCopyRef: () => void;
+  onClose: () => void;
+  /** 右栏头部的「更多」菜单（与条目头同一份动作，任务 #94：功能列表 + 更多按钮 + filter）。 */
+  menuItems: MoreMenuEntry[];
+}) {
+  // —— 左缘拖宽：与左右栏同一条纪律（拖动只改本地预览，松手才落盘） ——
+  // 宽度按「右栏自己的右边缘 - 指针 x」算，不用 window.innerWidth：
+  // 右栏右缘在 .cols 的 14px 内边距之内，用窗口宽会恒偏 14px。
+  const asideRef = useRef<HTMLElement>(null);
+  const rightEdge = useRef(0);
+  const [w, setW] = useState(loadRailW);
+  const wRef = useRef(w);
+  const [dragging, setDragging] = useState(false);
+  // 大纲的筛选：搜索 + 「只看空字段」开关（Notion 的 filter）。纯视图状态，不落盘。
+  const [q, setQ] = useState('');
+  const [onlyEmpty, setOnlyEmpty] = useState(false);
+  const startDrag = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    rightEdge.current = asideRef.current?.getBoundingClientRect().right ?? window.innerWidth;
+    setDragging(true);
+  };
+  useEffect(() => {
+    if (!dragging) return undefined;
+    const move = (ev: MouseEvent) => {
+      const next = Math.round(Math.min(RAIL_W_MAX, Math.max(RAIL_W_MIN, rightEdge.current - ev.clientX)));
+      wRef.current = next;
+      setW(next);
+    };
+    const up = () => {
+      setDragging(false);
+      try { localStorage.setItem(RAIL_W_KEY, String(wRef.current)); } catch { /* 隐私模式 */ }
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+    document.body.classList.add('col-resizing');
+    return () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      document.body.classList.remove('col-resizing');
+    };
+  }, [dragging]);
+
+  const resetW = useCallback(() => {
+    wRef.current = RAIL_W_DEFAULT;
+    setW(RAIL_W_DEFAULT);
+    try { localStorage.setItem(RAIL_W_KEY, String(RAIL_W_DEFAULT)); } catch { /* 隐私模式 */ }
+  }, []);
+
+  // 大纲 = 结构树的前序遍历（容器的子块缩进一档），与正文的层级完全一致。
+  // 放进 useMemo：下面的筛选要拿它当依赖，每次渲染重建数组会让筛选白算一遍。
+  const rows = useMemo<OutlineRow[]>(() => {
+    const defByKey = new Map(fieldDefs.map((f) => [String(f.key), f]));
+    const out: OutlineRow[] = [];
+    const walk = (parent: string | null, depth: number, folded: boolean) => {
+      structure.filter((n) => (n.parent ?? null) === parent).sort((a, b) => a.sort - b.sort)
+        .forEach((n) => {
+          const def = defByKey.get(n.key);
+          out.push({
+            key: n.key,
+            kind: n.kind,
+            depth,
+            label: displayTitle(n),
+            type: n.kind === 'container' ? 'container' : String(def?.type || n.type || ''),
+            filled: n.kind === 'container' || !isBlank(draft?.values?.[n.key]),
+            builtin: n.kind === 'field' && capsOf(String(def?.type || n.type)).selfHead,
+            folded,
+          });
+          // 折叠容器的子块正文里不渲染，大纲里标成 folded（点击先展开再跳）。
+          if (n.kind === 'container') walk(n.key, depth + 1, folded || n.props?.collapsed === true);
+        });
+    };
+    walk(null, 0, false);
+    return out;
+  }, [structure, fieldDefs, draft?.values]);
+
+  const needle = q.trim().toLowerCase();
+  // 过滤只作用于字段行；命中的字段保留其祖先容器（否则子块会悬空、看不出层级）。
+  const shownRows = useMemo(() => {
+    if (!needle && !onlyEmpty) return rows;
+    const keep = new Set<string>();
+    const parentOf = new Map(structure.map((n) => [n.key, n.parent ?? null]));
+    const hit = (r: OutlineRow) => (needle ? r.label.toLowerCase().includes(needle) : true)
+      // 内置袋（原始资料）是暂存区、不计完整度，不该出现在「只看空」里。
+      && (onlyEmpty ? r.kind === 'field' && !r.filled && !r.builtin : true);
+    for (const r of rows) {
+      if (!hit(r)) continue;
+      keep.add(r.key);
+      let p = parentOf.get(r.key) ?? null;
+      while (p) { keep.add(p); p = parentOf.get(p) ?? null; }
+    }
+    return rows.filter((r) => keep.has(r.key));
+  }, [rows, structure, needle, onlyEmpty]);
+
+  const total = current?.completeness.total ?? 0;
+  const filled = current?.completeness.filled ?? 0;
+  const ratio = current?.completeness.ratio ?? 0;
+  const tags = current?.tags || [];
+  const id = current?.id || draft?.id || '';
+
+  return (
+    <aside ref={asideRef} className="entry-rail" style={{ width: w }} aria-label="条目大纲与属性">
+      <div
+        className={`rail-resizer${dragging ? ' active' : ''}`}
+        title="拖动调整右栏宽度（双击恢复默认）"
+        onMouseDown={startDrag}
+        onDoubleClick={resetW}
+      />
+      <div className="rail-head">
+        <span className="rail-title">大纲</span>
+        <span className="grow" />
+        {/* 没有选中条目时这些动作全是空操作：宁可不画按钮，也不给一颗点了没反应的钮。 */}
+        {draft ? (
+          <MoreMenu
+            label="大纲更多操作"
+            searchable
+            searchPlaceholder="搜索操作…"
+            items={menuItems}
+          />
+        ) : null}
+        <button
+          type="button"
+          className="btn small ghost icon-btn"
+          title="收起右栏"
+          aria-label="收起右栏"
+          onClick={onClose}
+        ><CloseOutlined /></button>
+      </div>
+
+      <div className="rail-body">
+        {!draft ? (
+          <div className="hint pad">选中一条条目后显示大纲</div>
+        ) : (
+          <>
+            <section className="rail-sec">
+              <div className="rail-sec-title">属性</div>
+              <div className="rail-props">
+                <div className="rail-prop">
+                  <span className="rail-prop-k">完整度</span>
+                  <span className="rail-prop-v">
+                    {total ? `${filled} / ${total} · ${ratio}%` : '—'}
+                  </span>
+                </div>
+                <div className="rail-meter" aria-hidden>
+                  <span style={{ width: `${ratio}%` }} />
+                </div>
+                <div className="rail-prop">
+                  <span className="rail-prop-k">呈现</span>
+                  <span className="rail-prop-v">
+                    <button type="button" className="rail-link" onClick={onSetViewMode}>
+                      {viewMode === 'doc' ? '文档视图' : '卡片视图'}
+                      <Icon name={viewMode === 'doc' ? 'pane-full' : 'pane-side'} size="sm" />
+                    </button>
+                  </span>
+                </div>
+                <div className="rail-prop">
+                  <span className="rail-prop-k">标签</span>
+                  <span className="rail-prop-v rail-tags">
+                    {tags.length ? tags.map((t) => <span key={t} className="tag chip-tag">#{t}</span>) : <span className="muted">未设置</span>}
+                    <button type="button" className="rail-link" onClick={onEditTags} aria-label="编辑条目标签">
+                      <Icon name="pencil" size="sm" />
+                    </button>
+                  </span>
+                </div>
+                {id ? (
+                  <div className="rail-prop">
+                    <span className="rail-prop-k">id</span>
+                    <span className="rail-prop-v mono rail-id nowrap" title={id}>{id}</span>
+                  </div>
+                ) : null}
+              </div>
+            </section>
+
+            <section className="rail-sec">
+              <div className="rail-sec-title">
+                字段
+                <span className="rail-count">
+                  {(needle || onlyEmpty) ? `${shownRows.filter((r) => r.kind === 'field').length} / ${rows.filter((r) => r.kind === 'field').length}` : rows.filter((r) => r.kind === 'field').length}
+                  {' '}个字段
+                </span>
+              </div>
+              <div className="rail-filter">
+                <Input
+                  size="small"
+                  allowClear
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="筛选字段"
+                  aria-label="筛选字段"
+                  prefix={<SearchOutlined className="sb-icon" />}
+                />
+                <button
+                  type="button"
+                  className={`rail-filter-toggle${onlyEmpty ? ' on' : ''}`}
+                  title={onlyEmpty ? '显示全部字段' : '只看还没填的字段'}
+                  aria-pressed={onlyEmpty}
+                  onClick={() => setOnlyEmpty((v) => !v)}
+                >
+                  <FilterOutlined /> 只看空
+                </button>
+              </div>
+              {rows.length ? (
+                <div className="rail-outline">
+                  {shownRows.map((r) => (
+                    <button
+                      key={r.key}
+                      type="button"
+                      className={`rail-outline-row${r.kind === 'container' ? ' is-container' : ''}${r.filled ? '' : ' is-empty'}${r.folded ? ' is-folded' : ''}`}
+                      style={{ paddingLeft: 8 + r.depth * 12 }}
+                      title={`${r.label}${r.type ? ` · ${r.type}` : ''}${r.folded ? '（在已折叠的分组里，点击会展开）' : ''}`}
+                      onClick={() => onJump(r.key)}
+                    >
+                      <span className="rail-outline-label nowrap">{r.label}</span>
+                      {r.kind === 'container' ? <span className="rail-outline-tag">分组</span> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="hint pad">这一条还没有字段</div>
+              )}
+              {rows.length && !shownRows.length ? <div className="hint pad">没有匹配的字段</div> : null}
+            </section>
+
+            <section className="rail-sec">
+              <div className="rail-sec-title">操作</div>
+              <div className="rail-actions">
+                <button type="button" className="btn small ghost rail-action" onClick={onCopyRef}>
+                  <Icon name="copy" size="sm" /> 复制条目定位
+                </button>
+                <button type="button" className="btn small ghost rail-action" onClick={onOpenHistory}>
+                  <Icon name="history" size="sm" /> 变化历史
+                </button>
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}

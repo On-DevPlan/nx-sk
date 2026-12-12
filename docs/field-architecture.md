@@ -146,8 +146,15 @@
 | `FIELD_BEHAVIOR` | `FieldType` | 8 个钩子的行为体 | `tsc` 报缺属性 |
 | `FIELD_SEAL` | `FieldType` | `SealHook \| null`（显式 null = 没有类型级封装） | `tsc` 报缺属性 |
 | `FIELD_CONTROLS` | `FieldType` | 面板控件 | `tsc` 报缺属性 |
+| `FIELD_CAPS` | `FieldType` | 能力（可添加 / 可转换 / 自带标题 / 列表计数 / 纯正文） | `tsc` 报缺属性 |
 
-三张 `Record` 是**编译期兜底**：加一种类型，少写任何一张表都编不过。
+四张 `Record` 是**编译期兜底**：加一种类型，少写任何一张表都编不过。
+
+`FIELD_CAPS` 是任务 #94 加的**第五张面孔**，理由是「页面不该认识类型名」：
+在此之前「哪些类型能手动加」「哪些空块能转」「谁自带标题」「列表行显示什么计数」
+散在 `pages/entries`、`blockBoard` 的 `SELF_HEAD_TYPES` 与字段控件里，加类型时必漏一处。
+现在它们只有一份声明，页面统一问 `capsOf(type)`；`tests/unit/field-self-contained.test.mjs`
+还会扫描页面 / 壳 / 引擎 / 侧栏，出现类型字面量即红。
 运行时另有 `behaviorOf()` / `controlOf()` 兜底到 text —— 那是给**历史脏数据**（手改库、降级安装）
 留的活路，不是漏实现的许可。
 
@@ -300,4 +307,6 @@ shared（零依赖） ← core ← modules ← runtime
 | shared 里混进 fs/crypto | 同上第 4 条 + 浏览器构建 |
 | 行为体有实现但注册表是 null（或反之） | 同上第 5/6 条 |
 | 控件偷懒直接 import core 读库 | 同上第 7 条 + eslint 边界规则 |
+| 页面 / 壳 / 引擎里按类型名分支 | `tests/unit/field-self-contained.test.mjs`（类型名只许出现在注册表与字段目录） |
+| 一个类型目录 import 兄弟类型目录 | 同上第 1 条（字段之间只能经注册表互相认识） |
 | 文档过时 | 每个目录的 `index.ts` 头部注释写「为什么这样分」，本文只写约定与清单 |
