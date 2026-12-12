@@ -4,7 +4,7 @@
 // 值仍然住在 field_data，按 key 取；容器根本没有值。写回走 store.writeEntryStructure
 // （一次全量写行集），所以每个动作只有「算出期望的树」与「落盘」两步。
 import { entryStructures, isDetachedField, loadStore, writeEntryStructure } from '../../core/store.ts';
-import { assertFieldKey } from '../../core/paths.ts';
+import { newFieldKey } from '../../core/db/identity.ts';
 import { badInput, notFound } from '../../core/errors.ts';
 import { SOURCE_FIELD } from '../../core/fields.ts';
 import { FIELD_TYPES, type FieldDef } from '../../shared/fields/types.ts';
@@ -37,6 +37,27 @@ function parentOfArg(raw: unknown): string | null {
   const s = String(raw).trim();
   if (!s || s === 'root' || s === '__root__') return null;
   return s;
+}
+
+/**
+ * 把一个用户敲的块引用解析成树里的行 key：key 精确优先，其次**名称**（label / 容器标题）。
+ * v16：字段 key 是哈希，人不该背它——CLI 里写名称、`entry get` 里看到的也是名称。
+ * 同名多命中 = 二义，报错并列出行 key。
+ */
+function resolveBlockKey(tree: TreeRow[], raw: unknown): string {
+  const key = String(raw ?? '').trim();
+  if (!key) return '';
+  if (tree.some((r) => r.key === key)) return key;
+  const byName = tree.filter((r) => {
+    const label = String(r.label ?? '').trim();
+    const title = String(r.props?.title ?? '').trim();
+    return label === key || title === key;
+  });
+  if (!byName.length) return key;
+  if (byName.length > 1) {
+    throw badInput(`块「${key}」在结构树里有 ${byName.length} 个同名命中（${byName.map((r) => r.key).join(', ')}），请用块 id 精确指定`);
+  }
+  return byName[0].key;
 }
 
 function parseLayout(raw: unknown): ContainerLayout | undefined {
@@ -76,14 +97,17 @@ async function persist(ctx: EntryTreeCtx, rows: TreeRow[], extra: Record<string,
 export async function moveEntryBlock(ref: unknown, ctx: {
   key?: unknown; to?: unknown; before?: unknown; side?: unknown; 'dry-run'?: boolean;
 } = {}) {
-  const key = String(ctx.key ?? '').trim();
-  if (!key) throw badInput('缺少 --key <块 key>（要移动哪个块）');
+  const rawKey = String(ctx.key ?? '').trim();
+  if (!rawKey) throw badInput('缺少 --key <块 key>（要移动哪个块）');
   const { tree, ...rest } = await loadEntryTree(ref);
+  const key = resolveBlockKey(tree, rawKey);
   const from = movedFrom(tree, key);
-  const target = parentOfArg(ctx.to);
+  const rawTo = parentOfArg(ctx.to);
+  const target = rawTo === null ? null : resolveBlockKey(tree, rawTo);
   const side = ctx.side === 'left' || ctx.side === 'right' ? ctx.side : null;
   if (ctx.side !== undefined && !side) throw badInput('--side 只能是 left 或 right');
-  const res = moveBlock(tree, { key, parent: target, before: ctx.before === undefined ? null : String(ctx.before), side });
+  const before = ctx.before === undefined || ctx.before === null ? null : resolveBlockKey(tree, String(ctx.before));
+  const res = moveBlock(tree, { key, parent: target, before, side });
   if (res.error) throw badInput(res.error);
   if (!res.changed) {
     return { status: 'skipped', reason: 'unchanged', entry: rest.entryId, field: key, from, to: target ?? 'root' };
@@ -101,34 +125,38 @@ export async function moveEntryBlock(ref: unknown, ctx: {
 
 /** `entry block-add`：加一个字段块或容器块。 */
 export async function addEntryBlock(ref: unknown, ctx: {
-  key?: unknown; kind?: unknown; type?: unknown; label?: unknown; hint?: unknown;
+  key?: unknown; name?: unknown; kind?: unknown; type?: unknown; label?: unknown;
   parent?: unknown; before?: unknown; layout?: unknown; title?: unknown; value?: unknown;
   options?: unknown; columns?: unknown; fields?: unknown; maxRows?: unknown;
   template?: string; 'dry-run'?: boolean;
 } = {}) {
   const { tree, ...rest } = await loadEntryTree(ref);
   const kind = ctx.kind === 'container' ? 'container' : 'field';
-  const label = String(ctx.label ?? ctx.title ?? '').trim();
-  let key = String(ctx.key ?? '').trim();
-  if (!key) key = kind === 'container' ? newContainerKey(tree) : label;
-  if (!key) throw badInput('缺少 --key 或 --label（块需要一个 key 来定位）');
+  // v16：名称 = 用户输入（--name / --label / --title / 旧写法 --key 三选一，后者当名称兜底）；
+  // **字段 key 恒由系统生成**（哈希），调用方给什么都不采纳——key 不是用户定义的东西。
+  // 容器 key 只是结构标识，可沿用调用方给的。
+  const name = String(ctx.name ?? ctx.label ?? ctx.title ?? (kind === 'field' ? ctx.key : '') ?? '').trim();
+  const key = kind === 'container'
+    ? (String(ctx.key ?? '').trim() || newContainerKey(tree))
+    : newFieldKey(rest.entryId);
+  if (kind === 'field' && !name) throw badInput('缺少 --name（字段需要一个名称）');
   if (kind === 'field') {
-    key = assertFieldKey(key);
     const type = String(ctx.type || 'text');
     if (!(FIELD_TYPES as readonly string[]).includes(type)) {
       throw badInput(`未知字段类型 "${type}"（可用: ${FIELD_TYPES.join(', ')}）`);
     }
     if (key === SOURCE_FIELD.key) throw badInput(`「${SOURCE_FIELD.label}」是每个条目自带的内置字段，不给重复添加。`);
   }
+  const label = name || key;
+  const parentRaw = parentOfArg(ctx.parent);
   // 容器的 type 恒为 group（--type 只对字段有意义，容器给了也忽略）。
   const res = addBlock(tree, {
     key,
     kind,
     type: String(ctx.type || 'text'),
-    label: label || key,
-    hint: String(ctx.hint ?? ''),
-    parent: parentOfArg(ctx.parent),
-    before: ctx.before === undefined ? null : String(ctx.before),
+    label,
+    parent: parentRaw === null ? null : resolveBlockKey(tree, parentRaw),
+    before: ctx.before === undefined || ctx.before === null ? null : resolveBlockKey(tree, String(ctx.before)),
     layout: parseLayout(ctx.layout),
     title: ctx.title === undefined ? undefined : String(ctx.title),
   });
@@ -140,28 +168,29 @@ export async function addEntryBlock(ref: unknown, ctx: {
   for (const k of ['options', 'columns', 'fields', 'maxRows'] as const) {
     if (ctx[k] !== undefined && ctx[k] !== null && ctx[k] !== '') extra[k] = ctx[k];
   }
-  if (Object.keys(extra).length) row.spec = { ...(row.spec || {}), key, label: label || key, type: String(ctx.type || 'text'), ...extra };
+  if (Object.keys(extra).length) row.spec = { ...(row.spec || {}), key, label, type: String(ctx.type || 'text'), ...extra };
   if (ctx['dry-run']) {
-    return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldAdd: { key, kind, label: label || key } };
+    return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldAdd: { key, kind, label } };
   }
-  const got = await persist({ ...rest, tree }, res.rows, { added: { key, kind, label: label || key } }, []);
+  const got = await persist({ ...rest, tree }, res.rows, { added: { key, kind, label } }, []);
   // 顺带给初值：走 entry update 的同一条封装链（凭据样 key 落盘即密文）。
   const hasValue = kind === 'field' && ctx.value !== undefined && ctx.value !== '';
   if (hasValue) {
     await updateEntry(rest.entryId, { set: { [key]: ctx.value } });
-    return { ...(await getEntry(rest.entryId)), added: { key, kind, label: label || key }, valueSet: true };
+    return { ...(await getEntry(rest.entryId)), added: { key, kind, label }, valueSet: true };
   }
   return got;
 }
 
-/** `entry block-set`：改容器属性（title / collapsed / layout / ratios）或字段的 label/hint。 */
+/** `entry block-set`：改容器属性（title / collapsed / layout / ratios）或字段的名称。 */
 export async function setEntryBlock(ref: unknown, ctx: {
   key?: unknown; title?: unknown; collapsed?: unknown; layout?: unknown; ratios?: unknown;
-  label?: unknown; hint?: unknown; type?: unknown; 'dry-run'?: boolean;
+  name?: unknown; label?: unknown; type?: unknown; 'dry-run'?: boolean;
 } = {}) {
-  const key = String(ctx.key ?? '').trim();
-  if (!key) throw badInput('缺少 --key <块 key>');
+  const rawKey = String(ctx.key ?? '').trim();
+  if (!rawKey) throw badInput('缺少 --key <块 key>');
   const { tree, values, ...rest } = await loadEntryTree(ref);
+  const key = resolveBlockKey(tree, rawKey);
   const nextType = ctx.type === undefined || ctx.type === '' ? undefined : String(ctx.type);
   if (nextType !== undefined) {
     if (!(FIELD_TYPES as readonly string[]).includes(nextType)) {
@@ -188,8 +217,7 @@ export async function setEntryBlock(ref: unknown, ctx: {
     collapsed: ctx.collapsed === undefined ? undefined : ctx.collapsed === true,
     layout: parseLayout(ctx.layout),
     ratios: parseRatios(ctx.ratios),
-    label: ctx.label === undefined ? undefined : String(ctx.label),
-    hint: ctx.hint === undefined ? undefined : String(ctx.hint),
+    label: (ctx.name ?? ctx.label) === undefined ? undefined : String(ctx.name ?? ctx.label),
   });
   if (res.error) throw badInput(res.error);
   // 空块「转成别的类型」：只换 type/spec，不动 key、不动值、不动结构位置。
@@ -206,9 +234,10 @@ export async function setEntryBlock(ref: unknown, ctx: {
 
 /** `entry block-remove`：容器 → 子块提升一层；字段 → 归档（值保留）。 */
 export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; 'dry-run'?: boolean } = {}) {
-  const key = String(ctx.key ?? '').trim();
-  if (!key) throw badInput('缺少 --key <块 key>');
+  const rawKey = String(ctx.key ?? '').trim();
+  if (!rawKey) throw badInput('缺少 --key <块 key>');
   const { tree, ...rest } = await loadEntryTree(ref);
+  const key = resolveBlockKey(tree, rawKey);
   const row = tree.find((r) => r.key === key);
   if (!row) throw notFound(`条目「${rest.entryTitle || rest.entryId}」没有块: ${key}（看结构: nx-sk entry get ${rest.entryId}）`);
   if (row.key === SOURCE_FIELD.key) {
@@ -231,9 +260,10 @@ export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; 'dry-
 
 /** `entry block-restore`：把一个归档的字段块放回原处（值原样回来）。 */
 export async function restoreEntryBlock(ref: unknown, ctx: { key?: unknown; 'dry-run'?: boolean } = {}) {
-  const key = String(ctx.key ?? '').trim();
-  if (!key) throw badInput('缺少 --key <块 key>');
+  const rawKey = String(ctx.key ?? '').trim();
+  if (!rawKey) throw badInput('缺少 --key <块 key>');
   const { tree, ...rest } = await loadEntryTree(ref);
+  const key = resolveBlockKey(tree, rawKey);
   const row = tree.find((r) => r.key === key);
   if (!row) throw notFound(`条目「${rest.entryTitle || rest.entryId}」没有块: ${key}`);
   if (!row.archived && !isDetachedField({ meta: row.meta })) {
@@ -246,45 +276,65 @@ export async function restoreEntryBlock(ref: unknown, ctx: { key?: unknown; 'dry
 }
 
 // —— CLI 人读渲染 ——
+// v16：人读输出一律显示**名称**；块 id（哈希）只在 JSON 里出现，不往屏幕上摆。
 
-const where = (parent: string | null | undefined): string => (parent ? `${parent} 里` : '正文（根）');
+interface StructureNode {
+  key: string; kind: string; depth: number; label?: string;
+  props?: { title?: string; layout?: string };
+}
 
 /** 结果里带的结构树 → 缩进文本（`depth` 就是层级）。 */
 function renderBlocks(d: unknown): string {
-  const structure = (d as { structure?: Array<{ key: string; kind: string; depth: number; props?: { title?: string; layout?: string } }> }).structure || [];
+  const structure = (d as { structure?: StructureNode[] }).structure || [];
   const lines = ['结构树（缩进 = 层级）：'];
   for (const x of structure) {
     const pad = '  '.repeat(x.depth + 1);
+    const name = String(x.props?.title || x.label || x.key);
     lines.push(x.kind === 'container'
-      ? `${pad}▸ ${x.key}　容器 · ${x.props?.layout === 'row' ? '并列' : '纵向'}${x.props?.title ? ` · ${x.props.title}` : ''}`
-      : `${pad}· ${x.key}`);
+      ? `${pad}▸ ${name}　容器 · ${x.props?.layout === 'row' ? '并列' : '纵向'}`
+      : `${pad}· ${name}`);
   }
   return lines.join('\n');
 }
+
+/** 把块 key 翻成名称（结构里找不到就原样返回）。 */
+function nameIn(d: unknown, key: string | null | undefined): string {
+  if (!key) return '';
+  const structure = (d as { structure?: StructureNode[] }).structure || [];
+  const node = structure.find((x) => x.key === key);
+  return node ? String(node.props?.title || node.label || node.key) : key;
+}
+
+/** 落点的人读说法：容器显示名称，根 = 正文。 */
+const where = (parent: string | null | undefined): string => (parent ? `${parent} 里` : '正文（根）');
 
 export function renderBlockMove(d: Awaited<ReturnType<typeof moveEntryBlock>>) {
   const x = d as unknown as {
     status?: string; reason?: string; dryRun?: boolean; entry?: string; field?: string;
     from?: string; to?: string; side?: string; dissolved?: string[];
   };
-  if (x.status === 'skipped' && x.reason === 'unchanged') return `没有改动：块「${x.field}」已经在${where(x.to === 'root' ? '' : x.to)}了`;
-  if (x.status === 'skipped') return `试运行（未落盘）：将把块「${x.field}」移到${where(x.to === 'root' ? '' : x.to)}${x.side ? `（并排 ${x.side}）` : ''}`;
-  const note = x.dissolved?.length ? `　自动解散空壳: ${x.dissolved.join(', ')}` : '';
-  return `已把块「${x.field}」从${where(x.from)}移到${where(x.to === 'root' ? '' : x.to)}${x.side ? `（并排 ${x.side}）` : ''}${note}\n${renderBlocks(d)}`;
+  const field = nameIn(d, x.field);
+  const toName = x.to === 'root' ? '' : nameIn(d, x.to);
+  if (x.status === 'skipped' && x.reason === 'unchanged') return `没有改动：块「${field}」已经在${where(toName)}了`;
+  if (x.status === 'skipped') return `试运行（未落盘）：将把块「${field}」移到${where(toName)}${x.side ? `（并排 ${x.side}）` : ''}`;
+  const note = x.dissolved?.length ? `　自动解散空壳: ${x.dissolved.map((k) => nameIn(d, k)).join(', ')}` : '';
+  return `已把块「${field}」从${where(nameIn(d, x.from))}移到${where(toName)}${x.side ? `（并排 ${x.side}）` : ''}${note}\n${renderBlocks(d)}`;
 }
 
 export function renderBlockAdd(d: Awaited<ReturnType<typeof addEntryBlock>>) {
-  const x = d as unknown as { status?: string; dryRun?: boolean; added?: { key: string; kind: string }; wouldAdd?: { key: string; kind: string } };
+  const x = d as unknown as { status?: string; dryRun?: boolean; added?: { key: string; kind: string; label?: string }; wouldAdd?: { key: string; kind: string; label?: string } };
   const a = x.added || x.wouldAdd;
-  if (x.status === 'skipped') return `试运行（未落盘）：将添加${a?.kind === 'container' ? '容器' : '字段'}块「${a?.key}」`;
-  return `已添加${a?.kind === 'container' ? '容器' : '字段'}块「${a?.key}」\n${renderBlocks(d)}`;
+  const name = a?.label || nameIn(d, a?.key);
+  if (x.status === 'skipped') return `试运行（未落盘）：将添加${a?.kind === 'container' ? '容器' : '字段'}块「${name}」`;
+  return `已添加${a?.kind === 'container' ? '容器' : '字段'}块「${name}」\n${renderBlocks(d)}`;
 }
 
 export function renderBlockSet(d: Awaited<ReturnType<typeof setEntryBlock>>) {
   const x = d as unknown as { status?: string; reason?: string; block?: string; dryRun?: boolean };
-  if (x.status === 'skipped' && x.reason === 'unchanged') return `没有改动：块「${x.block}」的属性已经是这样`;
-  if (x.status === 'skipped') return `试运行（未落盘）：将更新块「${String(x.block ?? '')}」的属性`;
-  return `已更新块「${x.block}」的属性\n${renderBlocks(d)}`;
+  const name = nameIn(d, x.block);
+  if (x.status === 'skipped' && x.reason === 'unchanged') return `没有改动：块「${name}」的属性已经是这样`;
+  if (x.status === 'skipped') return `试运行（未落盘）：将更新块「${name}」的属性`;
+  return `已更新块「${name}」的属性\n${renderBlocks(d)}`;
 }
 
 export function renderBlockRemove(d: Awaited<ReturnType<typeof removeEntryBlock>>) {
@@ -293,15 +343,17 @@ export function renderBlockRemove(d: Awaited<ReturnType<typeof removeEntryBlock>
     wouldRemove?: { key: string; kind: string }; promoted?: string[];
   };
   const b = x.block || x.wouldRemove;
-  if (x.status === 'skipped') return `试运行（未落盘）：将移除块「${b?.key}」（${b?.kind === 'container' ? '容器，子块提升一层' : '字段，归档且值保留'}）`;
+  const name = nameIn(d, b?.key);
+  if (x.status === 'skipped') return `试运行（未落盘）：将移除块「${name}」（${b?.kind === 'container' ? '容器，子块提升一层' : '字段，归档且值保留'}）`;
   const tail = b?.kind === 'container'
-    ? `（容器已拆，子块提升一层${x.promoted?.length ? `: ${x.promoted.join(', ')}` : ''}）`
-    : '（字段已归档，值仍保留：entry block-restore --key ' + (b?.key ?? '') + ' 找回）';
-  return `已移除块「${b?.key}」${tail}\n${renderBlocks(d)}`;
+    ? `（容器已拆，子块提升一层${x.promoted?.length ? `: ${x.promoted.map((k) => nameIn(d, k)).join(', ')}` : ''}）`
+    : '（字段已归档，值仍保留：entry block-restore --key ' + name + ' 找回）';
+  return `已移除块「${name}」${tail}\n${renderBlocks(d)}`;
 }
 
 export function renderBlockRestore(d: Awaited<ReturnType<typeof restoreEntryBlock>>) {
   const x = d as unknown as { status?: string; dryRun?: boolean; block?: string; wouldRestore?: string };
-  if (x.status === 'skipped') return `试运行（未落盘）：将恢复块「${String(x.wouldRestore ?? x.block ?? '')}」`;
-  return `已恢复块「${x.block}」，值原样回来\n${renderBlocks(d)}`;
+  const name = nameIn(d, x.wouldRestore ?? x.block);
+  if (x.status === 'skipped') return `试运行（未落盘）：将恢复块「${name}」`;
+  return `已恢复块「${name}」，值原样回来\n${renderBlocks(d)}`;
 }

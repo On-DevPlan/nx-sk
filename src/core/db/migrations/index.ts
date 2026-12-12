@@ -24,6 +24,7 @@ import { applyV11 } from './v11-apply.ts';
 import { applyV12 } from './v12-apply.ts';
 import { applyV13 } from './v13-apply.ts';
 import { applyV15 } from './v15-apply.ts';
+import { applyV16 } from './v16-apply.ts';
 
 /** 每条直接边 = 一次版本跃迁。`apply` 与 DDL 在同一个事务里执行（纯 SQL 表达不了的数据迁移用）。 */
 export interface MigrationStep {
@@ -50,6 +51,7 @@ export const DIRECT_EDGES: MigrationStep[] = [
   { from: 12, to: 13, file: 'v13.sql', title: '模板字典结构树：template_fields 加 kind/parent（sort 改作兄弟序），group 字段折成容器行', apply: applyV13 },
   { from: 13, to: 14, file: 'v14.sql', title: '条目呈现方式：entries.view_mode（card 卡片块 / doc 整页文档），旧条目默认 card' },
   { from: 14, to: 15, file: 'v15.sql', title: '删除条目模板：非空白模板转成条目，DROP templates/template_fields 与 template_id/template_field_id', apply: applyV15 },
+  { from: 15, to: 16, file: 'v16.sql', title: '字段身份收敛：key 换系统哈希、label 即名称、hint 退役成 meta.comments、DROP hint 列', apply: applyV16 },
 ];
 
 const keyOf = (from: number, to: number) => `${from}->${to}`;

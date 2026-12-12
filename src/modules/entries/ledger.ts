@@ -19,11 +19,14 @@ import { defsForEntry } from './shared.ts';
 interface KeyRow { name: string; value?: unknown }
 interface KeyHolder { entry: StoreEntry; rows: EntryFieldView[]; def: FieldDef }
 
-/** 在一个条目的结构行里找密钥清单字段。 */
+/**
+ * 在一个条目的结构行里找密钥清单字段。
+ *
+ * v16：key 是系统哈希，不再有字面量 `keys`——只按**形状**认：
+ * entrylist 且子列里有 `name` 与敏感 `value`（名称 → 值）。
+ */
 function keyFieldOf(rows: EntryFieldView[]): FieldDef | null {
   const defs = defsForEntry(rows) as FieldDef[];
-  const named = defs.find((f) => f.type === 'entrylist' && f.key === 'keys');
-  if (named) return named;
   return defs.find((f) => {
     if (f.type !== 'entrylist') return false;
     const subs = (f as unknown as { fields?: Array<{ key?: string; sensitive?: boolean }> }).fields || [];
@@ -34,8 +37,6 @@ function keyFieldOf(rows: EntryFieldView[]): FieldDef | null {
 /** 旧形状：一个条目只装一个密钥（标题 = 名称，字段 value = 密文）。 */
 function legacyValueDefOf(rows: EntryFieldView[]): FieldDef | null {
   const defs = defsForEntry(rows) as FieldDef[];
-  const named = defs.find((f) => f.type === 'secret' && f.key === 'value');
-  if (named) return named;
   const secrets = defs.filter((f) => f.type === 'secret');
   return secrets.length === 1 ? secrets[0] : null;
 }
@@ -441,7 +442,7 @@ export function renderKeysLedger(d: Awaited<ReturnType<typeof keysLedger>>) {
   let last = '';
   for (const x of d.items) {
     if (x.entry !== last) { lines.push('', `【${x.entry}】${x.entryId}`); last = x.entry; }
-    lines.push(`    ${x.label.padEnd(10)} ${x.key.padEnd(14)} ${x.sensitive ? '[密文] ' : ''}${x.value}`);
+    lines.push(`    ${x.label.padEnd(10)} ${x.sensitive ? '[密文] ' : ''}${x.value}`);
   }
   return lines.join('\n');
 }

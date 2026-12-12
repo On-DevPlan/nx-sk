@@ -41,9 +41,10 @@ test('doc 视图不渲染 group/容器，只保留子字段；card 视图仍显�
 
     const entry = await api('/api/entries', 'POST', { title: '分组文档', 'view-mode': 'doc' });
     await api(`/api/entries/${entry.id}/blocks`, 'POST', { key: 'sec', kind: 'container', layout: 'stack', title: '这一组只在卡片视图出现' });
-    for (const key of ['a', 'b']) {
-      await api(`/api/entries/${entry.id}/blocks`, 'POST', { key, type: 'text' });
-      await api(`/api/entries/${entry.id}/blocks/move`, 'POST', { key, to: 'sec' });
+    // v16：字段 key 由系统生成；测试按名称（a/b）认块。
+    for (const name of ['a', 'b']) {
+      const res = await api(`/api/entries/${entry.id}/blocks`, 'POST', { name, type: 'text' });
+      await api(`/api/entries/${entry.id}/blocks/move`, 'POST', { key: res.added.key, to: 'sec' });
     }
     await api(`/api/entries/${entry.id}`, 'PATCH', { set: { a: 'alpha', b: 'beta' } });
 
@@ -56,8 +57,8 @@ test('doc 视图不渲染 group/容器，只保留子字段；card 视图仍显�
     await page.goto(`${base}/#/entries?entry=${entry.id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
     assert.equal(await page.locator('.board-doc .panel').count(), 0, 'doc 不应渲染 group 容器');
-    assert.equal(await page.locator('.board-doc [data-block="a"]').count(), 1);
-    assert.equal(await page.locator('.board-doc [data-block="b"]').count(), 1);
+    assert.equal(await page.locator('.board-doc [data-name="a"]').count(), 1);
+    assert.equal(await page.locator('.board-doc [data-name="b"]').count(), 1);
     assert.equal((await page.locator('.board-doc').innerText()).includes('这一组只在卡片视图出现'), false, 'doc 不应出现分组标题');
 
     await api(`/api/entries/${entry.id}`, 'PATCH', { 'view-mode': 'card' });

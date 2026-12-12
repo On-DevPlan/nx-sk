@@ -58,11 +58,12 @@ export interface SerializedEntry {
     kind: 'field' | 'container';
     type: string;
     label: string;
-    hint: string;
     parent: string | null;
     sort: number;
     depth: number;
     props?: Record<string, unknown>;
+    /** v16：评论数组（原 hint 的位置）。 */
+    comments?: Array<{ id: string; text: string; at?: string }>;
   }>;
   [key: string]: unknown;
 }

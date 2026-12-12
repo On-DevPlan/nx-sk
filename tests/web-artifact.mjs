@@ -44,7 +44,10 @@ test('web artifact：字段化回答在主页只留摘要，详情全在 Peek', 
     }).then(async (r) => { const j = await r.json(); if (!j.ok) throw new Error(`${method} ${path}: ${j.error}`); return j.data; });
 
     const created = await api('/api/entries', 'POST', { title: 'Artifact 用例', 'view-mode': 'doc' });
-    await api(`/api/entries/${created.id}/blocks`, 'POST', { key: 'artifact', type: 'artifact' });
+    await api(`/api/entries/${created.id}/blocks`, 'POST', { name: 'artifact', type: 'artifact' });
+    // v16：字段 key 由系统生成（哈希），按名称取 key。
+    const artifactKey = async () => (await api(`/api/entries/${created.id}`)).structure.find((n) => n.label === 'artifact')?.key;
+    const K = await artifactKey();
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
     const errors = [];
@@ -75,9 +78,9 @@ test('web artifact：字段化回答在主页只留摘要，详情全在 Peek', 
     await page.getByRole('button', { name: '保存', exact: true }).click();
     await page.waitForTimeout(900);
     const saved = await api(`/api/entries/${created.id}`);
-    assert.equal(saved.values.artifact.title, '把 AI 的回答变成可操作的字段');
-    assert.equal(saved.values.artifact.fields.length, 35);
-    const savedChecks = saved.values.artifact.fields.find((f) => f.type === 'checklist');
+    assert.equal(saved.values[K].title, '把 AI 的回答变成可操作的字段');
+    assert.equal(saved.values[K].fields.length, 35);
+    const savedChecks = saved.values[K].fields.find((f) => f.type === 'checklist');
     assert.ok(savedChecks && savedChecks.items.filter((x) => x.checked).length >= 3, '清单勾选没有随 artifact 落盘');
 
     // 主页只剩摘要 chip；点击 chip 再打开
@@ -112,9 +115,9 @@ test('web artifact：字段化回答在主页只留摘要，详情全在 Peek', 
     assert.ok(narrowW >= 390 * 0.8, `窄屏 Peek 太窄：${narrowW}px`);
 
     // 删除字段块 → 结构归档，不再渲染
-    await api(`/api/entries/${created.id}/blocks/artifact`, 'DELETE');
+    await api(`/api/entries/${created.id}/blocks/${K}`, 'DELETE');
     const after = await api(`/api/entries/${created.id}`);
-    assert.equal(after.structure.some((n) => n.key === 'artifact'), false);
+    assert.equal(after.structure.some((n) => n.label === 'artifact'), false);
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {
     throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);

@@ -1,0 +1,13 @@
+-- v16（2026-12-13，任务 #98）：**字段身份收敛成「系统哈希 key + 用户名称」**。
+--
+-- 旧模型里一个字段有三份会漂移的名字：`key`（用户起的英文标识）、`label`（显示名）、
+-- `hint`（一句描述），spec 里又各存一份。用户裁决：
+--   · key 不用户定义——它只是全局唯一的身份，系统生成哈希（`f_<sha1(entry_id:旧key)>`）；
+--   · label 就是「这个字段是什么意思」的名称（列名保留，语义不变）；
+--   · hint 退役成**评论**：结构行 meta.comments 数组（Notion 块下批注，追加不覆盖）；
+--   · spec 只放类型配置（options / columns / fields / maxRows / sensitive …），
+--     不再重复 key / label / type。
+--
+-- 本文件只有注释，没有 DDL：迁移必须先读旧行算出 key 映射（含 parent 重指向与
+-- 值里内嵌的 locator / mapped 重写），才能 DROP 列。读写全在 v16-apply.ts。
+-- 具体步骤见 docs/field-identity-v16.md。

@@ -133,7 +133,6 @@ function legacyStructures(raw: unknown, entries: Array<{ id: string }>): Map<str
         key: String(def.key),
         label,
         type: container ? 'container' : String(def.type || 'text'),
-        hint: String(def.hint ?? ''),
         spec: container ? props : plain,
         fill: container ? null : (['normal', 'optional', 'avoid'].includes(String(def.fill)) ? String(def.fill) : null),
         kind: container ? 'container' : 'field',

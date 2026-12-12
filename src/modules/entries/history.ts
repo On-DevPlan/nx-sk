@@ -149,13 +149,13 @@ function fmtValue(v: unknown): string {
 
 export function renderFieldHistory(d: Awaited<ReturnType<typeof getFieldHistory>>) {
   const lines = [
-    `字段「${d.field.label}」（${d.field.key}）· ${d.count} 个历史版本 · 当前值 ${fmtValue(d.current)}`,
+    `字段「${d.field.label}」· ${d.count} 个历史版本 · 当前值 ${fmtValue(d.current)}`,
   ];
   if (!d.count) lines.push('  （还没有历史：从升级到这个版本之后的第一次修改开始记录）');
   for (const it of d.items) {
     lines.push(`  v${String(it.rev).padStart(3)}  ${it.at}  ${OP_LABEL[it.op] || it.op}  ${fmtValue(it.value)}`);
   }
-  if (d.count) lines.push('', `恢复某一版: nx-sk entry field-restore <条目> --key ${d.field.key} --rev <版本号>`);
+  if (d.count) lines.push('', `恢复某一版: nx-sk entry field-restore <条目> --key "${d.field.label}" --rev <版本号>`);
   return lines.join('\n');
 }
 
@@ -167,7 +167,7 @@ export function renderEntryHistory(d: Awaited<ReturnType<typeof getEntryHistory>
       : it.op === 'restore' ? `${fmtValue(it.prevValue)} → ${fmtValue(it.value)}（恢复）`
         : it.prevValue === null ? fmtValue(it.value)
           : `${fmtValue(it.prevValue)} → ${fmtValue(it.value)}`;
-    lines.push(`  ${it.at}  ${it.label}(${it.key})  v${it.rev}  ${arrow}`);
+    lines.push(`  ${it.at}  ${it.label}  v${it.rev}  ${arrow}`);
   }
   return lines.join('\n');
 }

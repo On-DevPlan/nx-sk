@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '../../components/ui/index.tsx';
 
-/** 一个可选的字段：key + 显示名 + 现在所属的分组（用于在列表里说明它从哪来）。 */
+/** 一个可选的字段：key + 名称 + 现在所属的分组（用于在列表里说明它从哪来）。 */
 export interface GroupFieldOption {
   key: string;
   label: string;
-  hint: string;
   /** 现在在哪个分组里（null = 根上）；用来提示「勾了会从那儿挪过来」。 */
   fromTitle: string | null;
 }
@@ -42,7 +41,7 @@ export default function GroupFieldsModal({
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return options;
-    return options.filter((o) => `${o.label} ${o.key} ${o.hint}`.toLowerCase().includes(q));
+    return options.filter((o) => `${o.label} ${o.key}`.toLowerCase().includes(q));
   }, [options, query]);
   if (!open) return null;
   const toggle = (key: string) => {
@@ -68,7 +67,7 @@ export default function GroupFieldsModal({
           value={query}
           autoFocus
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索字段（名字 / key / 描述）"
+          placeholder="搜索字段（名称）"
           aria-label="搜索字段"
         />
         <div className="group-field-list">
@@ -76,7 +75,6 @@ export default function GroupFieldsModal({
             <label key={o.key} className={`group-field-row${picked.includes(o.key) ? ' on' : ''}`}>
               <input type="checkbox" checked={picked.includes(o.key)} onChange={() => toggle(o.key)} />
               <span className="group-field-name nowrap">{o.label}</span>
-              {o.hint ? <span className="group-field-hint nowrap">{o.hint}</span> : null}
               {o.fromTitle ? <span className="tag">从「{o.fromTitle}」挪来</span> : null}
             </label>
           )) : <div className="hint pad">没有匹配的字段</div>}

@@ -47,7 +47,6 @@ export function useEntryBoardDerived(
         kind: 'field' as const,
         type: String(f.type || DEFAULT_FIELD_TYPE),
         label: String(f.label ?? f.key),
-        hint: String(f.hint ?? ''),
         parent: null,
         sort: i,
         depth: 0,

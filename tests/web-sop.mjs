@@ -84,8 +84,10 @@ test('web SOP：条目 / 字段 / 保存 / 删除', { skip, timeout: 240_000 }, 
       set: { 名称: 'SOP 条目', 数量: 3, 完成: true },
     });
     await api(`/api/entries/${created.id}/blocks`, 'POST', { key: 'sec', kind: 'container', layout: 'stack', title: '小节' });
-    for (const key of ['名称', '数量', '完成']) {
-      await api(`/api/entries/${created.id}/blocks/move`, 'POST', { key, to: 'sec' });
+    // v16：字段 key 由系统生成；测试按名称（名称/数量/完成）定位。
+    for (const name of ['名称', '数量', '完成']) {
+      const k = (await api(`/api/entries/${created.id}`)).structure.find((n) => n.label === name)?.key;
+      await api(`/api/entries/${created.id}/blocks/move`, 'POST', { key: k, to: 'sec' });
     }
 
     browser = await chromium.launch({ executablePath: chromePath(), headless: true });
@@ -104,12 +106,13 @@ test('web SOP：条目 / 字段 / 保存 / 删除', { skip, timeout: 240_000 }, 
     });
 
     await step('修改字段后保存，服务端读回新值', async () => {
-      const input = page.locator('[data-block="名称"] input, [data-block="名称"] textarea').first();
+      const input = page.locator('[data-name="名称"] input, [data-name="名称"] textarea').first();
       await input.fill('SOP 改名');
       await page.getByRole('button', { name: '保存', exact: true }).click();
       await page.waitForTimeout(600);
       const ent = await api(`/api/entries/${created.id}`);
-      assert.equal(ent.values['名称'], 'SOP 改名');
+      const nameKey = ent.structure.find((n) => n.label === '名称')?.key;
+      assert.equal(ent.values[nameKey], 'SOP 改名');
     });
 
     await step('切换文档模式', async () => {

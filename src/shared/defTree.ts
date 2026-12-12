@@ -51,12 +51,12 @@ export function defsToTree(defs: readonly DefNode[] | null | undefined): TreeRow
     const label = String(d.label ?? d.key);
     return container
       ? {
-        key: String(d.key), kind: 'container', type: 'container', label, hint: String(d.hint ?? ''),
+        key: String(d.key), kind: 'container', type: 'container', label,
         parent: d.parent ?? null, sort: Number.isFinite(Number(d.sort)) ? Number(d.sort) : i,
         props: { layout: 'stack', title: label, ...(d.props || {}) },
       }
       : {
-        key: String(d.key), kind: 'field', type: String(d.type || 'text'), label, hint: String(d.hint ?? ''),
+        key: String(d.key), kind: 'field', type: String(d.type || 'text'), label,
         parent: d.parent ?? null, sort: Number.isFinite(Number(d.sort)) ? Number(d.sort) : i,
         props: {}, spec: d as unknown as Record<string, unknown>,
       };
@@ -75,7 +75,6 @@ export function treeToNodes(rows: readonly TreeRow[] | null | undefined): DefNod
         kind: 'container',
         parent: row.parent,
         sort: row.sort,
-        ...(row.hint ? { hint: row.hint } : {}),
         props: { ...row.props },
       };
     }
@@ -86,7 +85,6 @@ export function treeToNodes(rows: readonly TreeRow[] | null | undefined): DefNod
       type: row.type,
       parent: row.parent,
       sort: row.sort,
-      ...(row.hint ? { hint: row.hint } : {}),
     };
   });
 }
@@ -144,7 +142,6 @@ export function normalizeDefTree(defs: readonly DefNode[] | null | undefined): D
       kind: container ? 'container' : 'field',
       type: container ? 'container' : String(d.type || 'text'),
       label: String(d.label ?? key),
-      hint: String(d.hint ?? ''),
       parent: d.parent ?? null,
       sort: Number.isFinite(Number(d.sort)) ? Number(d.sort) : i,
       props: container ? { layout: 'stack', title: String(d.label ?? key), ...(d.props || {}) } : {},

@@ -19,6 +19,23 @@ import type { FieldDef } from './fields/types.ts';
 export const BLOCK_KINDS = ['field', 'container'] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
+/** 结构行/块上的一条评论（v16：原 hint 的位置）。 */
+export interface FieldComment {
+  id: string;
+  text: string;
+  at?: string;
+}
+
+/** 从 meta 里取评论数组（脏数据一律当空数组）。shared 与 core 共用这一份。 */
+export function commentsOf(meta: Record<string, unknown> | null | undefined): FieldComment[] {
+  const raw = (meta || {}).comments;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((c) => (c && typeof c === 'object' ? c as Record<string, unknown> : null))
+    .filter((c): c is Record<string, unknown> => !!c && typeof c.text === 'string')
+    .map((c) => ({ id: String(c.id || ''), text: String(c.text), ...(c.at ? { at: String(c.at) } : {}) }));
+}
+
 export const CONTAINER_LAYOUTS = ['stack', 'row'] as const;
 export type ContainerLayout = (typeof CONTAINER_LAYOUTS)[number];
 
@@ -36,7 +53,8 @@ export interface ContainerProps {
 
 /**
  * 树里的一行（存储层的投影）。
- * 字段行的 spec/label/type/hint 仍是自己的属性；容器行把它们换成 props。
+ * 字段行的 spec/label/type 仍是自己的属性；容器行把它们换成 props。
+ * v16：label 就是「用户名称」；描述已退役成评论（meta.comments）。
  */
 export interface TreeRow {
   key: string;
@@ -44,7 +62,6 @@ export interface TreeRow {
   /** 字段类型；容器恒为 'group'（本步保留旧类型名做读兼容，第 3 步再删）。 */
   type: string;
   label: string;
-  hint: string;
   parent: string | null;
   sort: number;
   props: ContainerProps;
@@ -80,7 +97,6 @@ export interface StoredRowLike {
   kind?: string;
   type: string;
   label: string;
-  hint: string;
   parent?: string | null;
   sort?: number;
   spec?: Record<string, unknown>;
@@ -101,7 +117,6 @@ export function rowsToTree(rows: readonly StoredRowLike[] | null | undefined): T
       kind,
       type: r.type,
       label: r.label ?? r.key,
-      hint: r.hint ?? '',
       parent: r.parent ?? null,
       sort: Number(r.sort) || 0,
       props: kind === 'container' ? { ...spec } as ContainerProps : {},
@@ -167,11 +182,12 @@ export interface BlockView {
   kind: BlockKind;
   type: string;
   label: string;
-  hint: string;
   parent: string | null;
   sort: number;
   depth: number;
   props?: ContainerProps;
+  /** v16：评论数组（原 hint 的位置）。 */
+  comments?: Array<{ id: string; text: string; at?: string }>;
 }
 
 export function structureView(rows: readonly TreeRow[] | null | undefined): BlockView[] {
@@ -180,11 +196,11 @@ export function structureView(rows: readonly TreeRow[] | null | undefined): Bloc
     kind: row.kind,
     type: row.type,
     label: row.label,
-    hint: row.hint,
     parent: row.parent,
     sort: row.sort,
     depth,
     ...(row.kind === 'container' ? { props: row.props } : {}),
+    ...(commentsOf(row.meta).length ? { comments: commentsOf(row.meta) } : {}),
   }));
 }
 
@@ -333,7 +349,6 @@ export function buildTreeFromDefs(defs: readonly FieldDef[] | null | undefined):
       kind: container ? 'container' : 'field',
       type: container ? 'group' : String(d.type || 'text'),
       label: String((d as unknown as { label?: unknown }).label ?? key),
-      hint: String((d as unknown as { hint?: unknown }).hint ?? ''),
       parent,
       sort,
       props: container
@@ -384,7 +399,7 @@ export function treeToDefs(rows: readonly TreeRow[] | null | undefined): FieldDe
   }
   return flattenTree(live).map(({ row }) => {
     if (!isContainerRow(row)) {
-      return { ...(row.spec || {}), key: row.key, label: row.label || row.key, type: row.type, hint: row.hint } as unknown as FieldDef;
+      return { ...(row.spec || {}), key: row.key, label: row.label || row.key, type: row.type } as unknown as FieldDef;
     }
     return {
       ...(row.spec || {}),
@@ -481,7 +496,6 @@ export function moveBlock(rows: readonly TreeRow[] | null | undefined, opts: Mov
       kind: 'container',
       type: 'group',
       label: '',
-      hint: '',
       parent: anchorParentKey,
       sort: anchorSort,
       props: { layout: 'row', ratios: [0.5, 0.5] },
@@ -516,7 +530,6 @@ export interface AddBlockOptions {
   kind?: BlockKind;
   type?: string;
   label?: string;
-  hint?: string;
   parent?: string | null;
   before?: string | null;
   layout?: ContainerLayout;
@@ -544,7 +557,6 @@ export function addBlock(rows: readonly TreeRow[] | null | undefined, opts: AddB
     kind,
     type: kind === 'container' ? 'group' : String(opts.type || 'text'),
     label,
-    hint: String(opts.hint ?? ''),
     parent,
     sort: 0,
     props: kind === 'container'
@@ -573,18 +585,17 @@ export interface SetBlockOptions {
   key: string;
   title?: string;
   label?: string;
-  hint?: string;
   collapsed?: boolean;
   layout?: ContainerLayout;
   ratios?: number[];
 }
 
-/** 改一行的显示属性：容器改 props（title/collapsed/layout/ratios），字段改 label/hint。 */
+/** 改一行的显示属性：容器改 props（title/collapsed/layout/ratios），字段改 label（名称）。 */
 export function setBlock(rows: readonly TreeRow[] | null | undefined, opts: SetBlockOptions): TreeResult {
   const next = (Array.isArray(rows) ? rows : []).map((r) => ({ ...r }));
   const row = next.find((r) => r.key === opts.key);
   if (!row) return { rows: next, changed: false, touched: [], error: `没有块「${opts.key}」` };
-  const before = JSON.stringify({ props: row.props, label: row.label, hint: row.hint });
+  const before = JSON.stringify({ props: row.props, label: row.label });
   if (isContainerRow(row)) {
     const props: ContainerProps = { ...row.props };
     if (opts.title !== undefined) props.title = String(opts.title);
@@ -601,9 +612,8 @@ export function setBlock(rows: readonly TreeRow[] | null | undefined, opts: SetB
     if (props.title !== undefined) row.label = String(props.title);
   } else {
     if (opts.label !== undefined) row.label = String(opts.label);
-    if (opts.hint !== undefined) row.hint = String(opts.hint);
   }
-  const changed = JSON.stringify({ props: row.props, label: row.label, hint: row.hint }) !== before;
+  const changed = JSON.stringify({ props: row.props, label: row.label }) !== before;
   return { rows: renumber(next), changed, touched: changed ? [row.key] : [] };
 }
 

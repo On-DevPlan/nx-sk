@@ -22,9 +22,9 @@ function hasSourceField(store: Awaited<ReturnType<typeof loadStore>>, entryId: s
   return rowsOfEntry(store, entryId).some((r) => r.key === SOURCE_FIELD.key && r.kind !== 'container');
 }
 
-/** 某条目的袋内容（原始形状）。 */
+/** 某条目的袋内容（原始形状）。v16：袋的 key 是固定哈希常量，不再是字面量 'source'。 */
 function sourceItemsOf(entry: StoreEntry | null | undefined): SourceItem[] {
-  return normalizeSourceItems(entry?.values?.source) || [];
+  return normalizeSourceItems(entry?.values?.[SOURCE_FIELD.key]) || [];
 }
 
 /** 袋里引用的附件解析（名字 / 物理路径 / 链接）——否则只剩一串 f_xxx。 */
@@ -120,7 +120,7 @@ export async function addSourceItem(ref: unknown, { text, file, url, name, note,
   if (dryRun) return { status: 'skipped', dryRun: true, wouldAdd: item, count: next.length };
   await mutateStore((s) => {
     const e = s.entries.find((x) => x.id === target.id)!;
-    e.values.source = next;
+    e.values[SOURCE_FIELD.key] = next;
     e.updatedAt = nowIso();
   });
   return { status: 'ok', added: item, count: next.length, current: next.filter((x) => !x.superseded).length, id: target.id, title: target.title };
@@ -162,7 +162,7 @@ export async function updateSourceItem(ref: unknown, { id, name, note, mapped, a
   if (dryRun) return { status: 'skipped', dryRun: true, wouldChange: item };
   await mutateStore((s) => {
     const e = s.entries.find((x) => x.id === target.id)!;
-    e.values.source = next;
+    e.values[SOURCE_FIELD.key] = next;
     e.updatedAt = nowIso();
   });
   return { status: 'ok', updated: item, count: next.length, id: target.id, title: target.title };
@@ -183,7 +183,7 @@ export async function removeSourceItem(ref: unknown, { id, 'dry-run': dryRun }: 
   if (dryRun) return { status: 'skipped', dryRun: true, wouldRemove: gone };
   await mutateStore((s) => {
     const e = s.entries.find((x) => x.id === target.id)!;
-    e.values.source = items.length ? items : null;
+    e.values[SOURCE_FIELD.key] = items.length ? items : null;
     e.updatedAt = nowIso();
   });
   return { status: 'ok', removed: gone, count: items.length, id: target.id, title: target.title };

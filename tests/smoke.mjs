@@ -76,23 +76,25 @@ const created = await json(['entry', 'add', '--title', '冒烟条目', '--desc',
 step('entry add 建出条目', created.created === true && created.title === '冒烟条目', created.id);
 
 const got = await json(['entry', 'get', '冒烟条目']);
-step('entry get 用名字定位', got.values['名称'] === '冒烟测试' && !('template' in got));
-step('bool 推断为是/否', got.values['完成'] === true);
+// v16：values 的键是系统哈希；人读按**名称**认字段——从 structure 里按名称取 key。
+const keyOf = (d, label) => d.structure.find((n) => n.label === label)?.key;
+step('entry get 用名字定位', got.values[keyOf(got, '名称')] === '冒烟测试' && !('template' in got));
+step('bool 推断为是/否', got.values[keyOf(got, '完成')] === true);
 step('完整度可算', typeof got.completeness.ratio === 'number');
 
 const dup = await jsonError(['entry', 'add', '--title', '冒烟条目']);
 step('同库重名报 CONFLICT', dup.code === 'CONFLICT');
 
-const addedField = await json(['entry', 'add-field', created.id, '--key', '备注', '--label', '备注', '--type', 'text', '--value', '初值']);
-step('entry add-field 添加扩展字段', addedField.addedField.key === '备注' && addedField.valueSet === true);
+const addedField = await json(['entry', 'add-field', created.id, '--name', '备注', '--type', 'text', '--value', '初值']);
+step('entry add-field 添加扩展字段', addedField.addedField.label === '备注' && addedField.valueSet === true);
 
 const auto = await json(['entry', 'update', created.id, '--set', '技术博客=https://example.com']);
 step('未知键自动登记为扩展字段', auto.status === 'ok' && auto.newFields.includes('技术博客'));
 
 const cloned = await json(['entry', 'add', '--from', created.id, '--title', '克隆条目']);
 const cloneGot = await json(['entry', 'get', cloned.id]);
-step('--from 复制结构', !!cloneGot.fieldTypes['名称'] && !!cloneGot.fieldTypes['技术博客']);
-step('--from 不复制值', cloneGot.values['名称'] === null);
+step('--from 复制结构', !!keyOf(cloneGot, '名称') && !!keyOf(cloneGot, '技术博客'));
+step('--from 不复制值', cloneGot.values[keyOf(cloneGot, '名称')] === null);
 
 const doc = await json(['entry', 'update', created.id, '--view-mode', 'doc']);
 step('文档模式落库', doc.viewMode === 'doc');
@@ -150,7 +152,8 @@ try {
   step('GET /api/entries 列条目', Array.isArray(apiList.data.entries) && apiList.data.entries.length >= 2);
 
   const apiOne = JSON.parse((await rawRequest(base, `/api/entries/${encodeURIComponent(created.id)}`)).body);
-  step('GET /api/entries/:id 读单条', apiOne.data.id === created.id && apiOne.data.values['名称'] === '冒烟测试');
+  const apiNameKey = apiOne.data.structure.find((n) => n.label === '名称')?.key;
+  step('GET /api/entries/:id 读单条', apiOne.data.id === created.id && apiOne.data.values[apiNameKey] === '冒烟测试');
 
   const post = await rawRequest(base, '/api/entries', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'HTTP 新建条目', set: { 名称: 'HTTP' } }),

@@ -45,8 +45,12 @@
  * v15（2026-12-06）：**删除条目模板概念**——非空白模板转成结构相同的条目（值全空），
  * DROP templates / template_fields、entries.template_id、entry_fields.template_field_id；
  * 新建条目改为「空白」或「从现有条目复制结构」。
+ * v16（2026-12-13，任务 #98）：**字段身份收敛**——entry_fields.key 换成系统生成的哈希
+ * （`f_<sha1(entry_id:旧key)>`，内置 source 用固定常量），label 就是用户起的名称，
+ * 旧的一句描述 hint 退役成结构行 meta.comments（评论数组），spec 不再重复 key/label；
+ * DROP hint 列。字段行 id 一字不改（值/历史/引用都挂在 id 上）。见 docs/field-identity-v16.md。
  */
-export const CURRENT_SCHEMA_VERSION = 15;
+export const CURRENT_SCHEMA_VERSION = 16;
 
 /**
  * 运行时最低 Node 版本。

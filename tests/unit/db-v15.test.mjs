@@ -124,12 +124,14 @@ test('v15：非空白模板转成条目（结构一致、值全空），已有�
   assert.deepEqual(converted.values, {}, '转换出的条目不应有任何值');
 
   const rows = entryStructures(store).get(converted.id) || [];
-  const byKey = new Map(rows.map((r) => [r.key, r]));
-  assert.deepEqual([...byKey.keys()].sort(), ['a', 'b', 'g', 'source']);
-  assert.equal(byKey.get('g').kind, 'container');
-  assert.equal(byKey.get('b').parent, 'g');
-  assert.equal(byKey.get('a').spec.label, 'A');
-  assert.equal(byKey.get('b').spec.sensitive, true, '模板行的 sensitive 列必须并进 spec');
+  // 迁移一路跑到 v16：字段 key 已是系统哈希，按**名称**认行（容器 key 仍是结构标识）。
+  // 模板里容器行的名称是「基本」（label 与 props.title 同值）。
+  const byLabel = new Map(rows.map((r) => [String(r.label), r]));
+  assert.deepEqual([...byLabel.keys()].sort(), ['A', 'B', '基本', '原始资料'].sort());
+  assert.equal(byLabel.get('基本').kind, 'container');
+  assert.equal(byLabel.get('B').parent, byLabel.get('基本').key);
+  assert.equal(byLabel.get('A').spec.label, 'A');
+  assert.equal(byLabel.get('B').spec.sensitive, true, '模板行的 sensitive 列必须并进 spec');
   assert.equal(rows.every((r) => r.meta.detached === undefined), true);
 
   // 空白模板不转。
@@ -141,10 +143,12 @@ test('v15：非空白模板转成条目（结构一致、值全空），已有�
   assert.equal(old.title, '老条目');
   assert.equal(old.desc, '老说明');
   assert.equal(old.viewMode, 'doc', 'view_mode 原样保留');
-  assert.equal(old.values.a, '保留值');
+  // 值按 v16 的哈希 key 读；旧 key 'a' 已换掉，值仍挂在同一行（行 id 不改）。
   const oldRows = entryStructures(store).get('e_old') || [];
   assert.equal(oldRows.length, 1);
-  assert.equal(oldRows[0].key, 'a');
+  const oldRow = oldRows[0];
+  assert.match(oldRow.key, /^f_[0-9a-f]{16}$/, 'v16：字段 key 已是哈希');
+  assert.equal(old.values[oldRow.key], '保留值');
 
   // 模板相关设置键被清掉，无关键保留。
   assert.equal('defaultTemplate' in store.settings, false);
@@ -175,7 +179,7 @@ test('v15：复用 v7 时代的同名 folder 条目，不再复制出一条同�
   assert.equal(converted.id, 'e_folder', '应复用 v7 的 folder 条目，而不是新建 e_tpl_t1');
   assert.equal(converted.desc, '说明一', '模板说明应写进复用的条目');
   const rows = entryStructures(store).get('e_folder') || [];
-  assert.ok(rows.some((r) => r.key === 'a'), '模板结构应写进复用的条目');
+  assert.ok(rows.some((r) => r.label === 'A'), '模板结构应写进复用的条目');
   assert.equal(store.entries.find((e) => e.id === 'e_old')?.parent, 'e_folder', '旧条目应仍挂在它下面');
 });
 
@@ -198,7 +202,7 @@ test('v15：模板条目被移到别的 folder 时，不污染那个 folder', as
   const other = store.entries.find((e) => e.id === 'e_other');
   assert.equal(other?.desc, '我的真实目录', '无关 folder 的说明不能被改');
   const otherRows = entryStructures(store).get('e_other') || [];
-  assert.equal(otherRows.some((r) => r.key === 'a'), false, '无关 folder 不能拿到模板结构');
+  assert.equal(otherRows.some((r) => r.label === 'A'), false, '无关 folder 不能拿到模板结构');
   assert.equal(store.entries.find((e) => e.id === 'e_old')?.parent, 'e_other', '用户移动后的目录关系应保留');
   assert.ok(store.entries.some((e) => e.id === 'e_tpl_t1'), '没有可复用 folder 时应新建转换条目');
 });
@@ -208,7 +212,8 @@ test('v15：升级前留一份库快照（migrate/<ts>-pre-v14-to-v15.db）', as
   await (await import('../../src/core/store.ts')).loadStore();
   const { readdir } = await import('node:fs/promises');
   const snaps = await readdir(join(dir, 'migrate'));
-  assert.ok(snaps.some((f) => f.includes('pre-v14-to-v15')), `缺少升级前快照: ${snaps.join(', ')}`);
+  // 快照名按「库的实际版本 → 当前版本」生成；本库从 v14 起，所以一定含 pre-v14-to-。
+  assert.ok(snaps.some((f) => f.includes('pre-v14-to-')), `缺少升级前快照: ${snaps.join(', ')}`);
 });
 
 test('v15：section 指针删除，迁移计数写进 meta', async () => {

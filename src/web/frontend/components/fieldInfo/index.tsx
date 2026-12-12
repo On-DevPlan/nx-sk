@@ -3,19 +3,16 @@
 // 为什么单独成文件而不是塞进 entries/view.tsx：那个视图已经贴着行数预算的 approved 档，
 // 而「字段详情 / 属性编辑」与正文版式（块布局、拖拽）没有关系，放一起只会让两件事互相拖累。
 //
-// 口径（与 add-field / remove-field 同一条写时复制纪律）：
-//   - **查看**只读：定义（label / key / 类型 / 分组 / 来源 / 密文 / 填写策略 / 描述）、
-//     当前值、定位符（可复制给 agent）。
-//   - **编辑**只写**这一条条目的结构行**（display label + desc），不动条目模板字典与其他条目；
-//     值（field_data）也不碰——改个显示名不该把草稿里的值一起提交。
+// v16 口径：一个字段只有两样东西——
+//   · `key`：系统生成的哈希串（全局唯一，用户不定义、不改）；
+//   · `label`：用户起的名称（这一格是什么意思）。
+// 没有「显示名 vs 字段 key」两套名字；原来的一句描述（hint）退役成**评论**（Notion 块下批注），
+// 追加、带时间、不覆盖。值的定位符里带 key，可复制给 agent。
 import { useState } from 'react';
 import { api } from '../../api/client.ts';
 import { useStore } from '../../store.tsx';
 import { copyText, Modal } from '../ui/index.tsx';
-import type { FieldDef } from '../../../../shared/fields/types.ts';
-
-/** 字段来源的人读标签：结构字段可以移除（值保留），扩展字段删除即硬删。 */
-const ORIGIN_LABEL = { structure: '条目结构字段', extension: '条目扩展字段' } as const;
+import type { FieldComment, FieldDef } from '../../../../shared/fields/types.ts';
 
 /** 值的展示形态：对象/数组走 JSON，其余原样；空值给一句人话。 */
 function valueText(v: unknown): string {
@@ -32,33 +29,30 @@ export interface FieldInfoModalProps {
   def: FieldDef;
   value: unknown;
   entryTitle?: string;
+  /** v16：这一行的评论（结构行 meta.comments）。 */
+  comments?: FieldComment[];
   onClose: () => void;
 }
 
-/** 「查看字段」：定义 + 当前值 + 定位符，纯只读。 */
-export function FieldInfoModal({ entryId, def, value, entryTitle, onClose }: FieldInfoModalProps) {
+/** 「查看字段」：名称 / 类型 / 哈希 id + 评论 + 当前值，纯只读。 */
+export function FieldInfoModal({ entryId, def, value, entryTitle, comments = [], onClose }: FieldInfoModalProps) {
   const { toast } = useStore();
   const locator = `nx-sk://field/${entryId}/${def.key}`;
-  const origin = def.extension === true ? ORIGIN_LABEL.extension : ORIGIN_LABEL.structure;
   const rows: Array<[string, string]> = [
-    ['显示名', def.label || def.key],
-    ['字段 key', def.key],
+    ['名称', def.label || '（未命名）'],
     ['类型', def.type],
-    ['分组', (def as { group?: string }).group || '—'],
-    ['来源', origin],
-    ['填写策略', def.fillLabel || def.fill || 'normal'],
+    ['来源', def.extension === true ? '条目扩展字段' : '条目结构字段'],
   ];
   if (def.sensitive) rows.push(['密文', '是（读出口默认原文，打码模式下掩码）']);
-  if (def.hint) rows.push(['描述', def.hint]);
 
-  const copyLoc = async () => {
-    const ok = await copyText(locator);
-    toast(ok ? `已复制定位符：${locator}` : '复制失败：浏览器拒绝了剪贴板访问', ok ? 'ok' : 'bad');
+  const copyId = async () => {
+    const ok = await copyText(def.key);
+    toast(ok ? `已复制字段 id：${def.key}` : '复制失败：浏览器拒绝了剪贴板访问', ok ? 'ok' : 'bad');
   };
 
   return (
     <Modal
-      title={`字段详情 · ${def.label || def.key}`}
+      title={`字段详情 · ${def.label || '未命名'}`}
       onClose={onClose}
       footer={<button className="btn ghost" onClick={onClose}>关闭</button>}
     >
@@ -74,20 +68,31 @@ export function FieldInfoModal({ entryId, def, value, entryTitle, onClose }: Fie
             </div>
           ))}
           <div className="fldinfo-row">
-            <span className="fldinfo-k">定位符</span>
+            <span className="fldinfo-k">字段 id</span>
             <span className="fldinfo-v">
-              <code className="mono fldinfo-loc" title="贴给 agent 即可定位这个字段">{locator}</code>
-              <button type="button" className="btn small ghost" onClick={copyLoc}>复制</button>
+              <code className="mono fldinfo-loc" title="系统生成的哈希，全局唯一；贴给 agent 可定位">{def.key}</code>
+              <button type="button" className="btn small ghost" onClick={copyId}>复制</button>
             </span>
           </div>
+        </div>
+        <div className="field wide">
+          <div className="flabel"><span>评论</span><span className="fkey">结构行批注，追加不覆盖</span></div>
+          {comments.length ? (
+            <div className="fldinfo-comments">
+              {comments.map((c) => (
+                <div key={c.id} className="fldinfo-comment">
+                  <div className="fldinfo-comment-text">{c.text}</div>
+                  {c.at ? <div className="hint">{c.at}</div> : null}
+                </div>
+              ))}
+            </div>
+          ) : <div className="hint">还没有评论。块头「⋯ → 编辑字段属性」里可以加一条。</div>}
         </div>
         <div className="field wide">
           <div className="flabel"><span>当前值</span><span className="fkey">只读预览</span></div>
           <pre className="block fldinfo-value">{valueText(value)}</pre>
         </div>
-        <div className="hint">
-          只改<b>这一条条目</b>的显示名与描述；要改整条条目的字段结构，请用「添加字段 / 删除字段」。
-        </div>
+        <div className="hint mono">{locator}</div>
       </div>
     </Modal>
   );
@@ -97,28 +102,33 @@ export interface FieldEditModalProps {
   entryId: string;
   def: FieldDef;
   onClose: () => void;
-  /** 保存成功：父级重新拉 dump（块头标签要立刻变）。 */
+  /** 保存成功：父级重新拉 dump（块头名称要立刻变）。 */
   onSaved: () => void | Promise<void>;
 }
 
-/** 「编辑字段属性」：显示名 + 描述 → PATCH 条目结构行。 */
+/** 「编辑字段属性」：名称 + 追加评论 → PATCH 条目结构行。 */
 export function FieldEditModal({ entryId, def, onClose, onSaved }: FieldEditModalProps) {
   const { toast, guard } = useStore();
-  const [label, setLabel] = useState(def.label || def.key);
-  const [hint, setHint] = useState(def.hint || '');
+  const [label, setLabel] = useState(def.label || '');
+  const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const same = label.trim() === (def.label || def.key) && hint === (def.hint || '');
+  const nameChanged = label.trim() !== (def.label || '');
+  const commentText = comment.trim();
+  const same = !nameChanged && !commentText;
 
   const submit = guard(async () => {
-    if (!label.trim()) { toast('显示名不能为空', 'bad'); return; }
+    if (!label.trim()) { toast('名称不能为空', 'bad'); return; }
     setBusy(true);
     try {
       await api(`/api/entries/${encodeURIComponent(entryId)}/fields/${encodeURIComponent(def.key)}`, {
         method: 'PATCH',
-        body: { label: label.trim(), hint },
+        body: {
+          ...(nameChanged ? { label: label.trim() } : {}),
+          ...(commentText ? { comment: commentText } : {}),
+        },
       });
-      toast(`已更新字段「${label.trim()}」的属性（仅本条目）`);
+      toast(commentText ? `已给字段「${label.trim()}」追加一条评论` : `已改名为「${label.trim()}」`);
       await onSaved();
       onClose();
     } finally {
@@ -128,7 +138,7 @@ export function FieldEditModal({ entryId, def, onClose, onSaved }: FieldEditModa
 
   return (
     <Modal
-      title={`编辑字段属性 · ${def.label || def.key}`}
+      title={`编辑字段属性 · ${def.label || '未命名'}`}
       onClose={() => { if (!busy) onClose(); }}
       footer={(
         <>
@@ -143,25 +153,27 @@ export function FieldEditModal({ entryId, def, onClose, onSaved }: FieldEditModa
         <div className="hint">
           {def.extension === true
             ? <>只作用于<b>这一条条目</b>：扩展字段只属于本条，其他条目保持原样，值不受影响。</>
-            : <>只作用于<b>这一条条目</b>：只改本条显示名，其他条目保持原样，值不受影响。</>}
+            : <>只作用于<b>这一条条目</b>：只改本条的名称与评论，其他条目保持原样，值不受影响。</>}
         </div>
-        <div className="grid">
-          <div className="field">
-            <div className="flabel"><span>显示名</span><span className="fkey">label</span></div>
-            <div className="fctrl">
-              <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="例如：预算（万元）" />
-            </div>
-          </div>
-          <div className="field wide">
-            <div className="flabel"><span>描述</span><span className="fkey">hint</span></div>
-            <div className="fctrl">
-              <input value={hint} onChange={(e) => setHint(e.target.value)} placeholder="口径说明（可留空）" />
-            </div>
+        <div className="field">
+          <div className="flabel"><span>名称</span><span className="fkey">这一格是什么意思</span></div>
+          <div className="fctrl">
+            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="例如：预算（万元）" />
           </div>
         </div>
-        <div className="hint mono">{`nx-sk://field/${entryId}/${def.key}`} · 字段 key 不可改（改 key 等于换一个字段）</div>
+        <div className="field wide">
+          <div className="flabel"><span>追加评论</span><span className="fkey">可留空；追加不覆盖</span></div>
+          <div className="fctrl">
+            <textarea
+              rows={3}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder="口径说明、为什么这么定…（留空则只改名称）"
+            />
+          </div>
+        </div>
+        <div className="hint mono">字段 id {def.key} · 系统生成、全局唯一，不可改</div>
       </div>
     </Modal>
   );
 }
-

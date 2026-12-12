@@ -4,7 +4,7 @@
 // templates / template_fields，读完才能 DROP。DDL 若放进 .sql，模板表会在转换前消失。
 import type { Conn, Row } from '../driver.ts';
 import { entryFieldId } from '../identity.ts';
-import { SOURCE_FIELD } from '../../fields/source/builtin.ts';
+import { SOURCE_COMMENT, SOURCE_FIELD } from '../../fields/source/builtin.ts';
 
 function parseJson(text: unknown, fallback: unknown): unknown {
   if (typeof text !== 'string' || !text) return fallback;
@@ -51,7 +51,7 @@ function ensureSourceRow(db: Conn, entryId: string): void {
     {
       id: entryFieldId(entryId, SOURCE_FIELD.key), entryId,
       key: SOURCE_FIELD.key, label: SOURCE_FIELD.label, type: SOURCE_FIELD.type,
-      hint: SOURCE_FIELD.hint, spec: JSON.stringify({ ...SOURCE_FIELD }),
+      hint: SOURCE_COMMENT, spec: JSON.stringify({ ...SOURCE_FIELD }),
       fill: SOURCE_FIELD.fill, position: maxPos + 1, sort: maxSort + 1,
     },
   );

@@ -1,5 +1,5 @@
 import { isDetachedField, type EntryFieldView, type Store } from '../../core/store.ts';
-import { assertFieldKey } from '../../core/paths.ts';
+import { newFieldKey } from '../../core/db/identity.ts';
 import { conflict } from '../../core/errors.ts';
 import { resolveEntry } from '../../core/locator.ts';
 import { SCALAR_FIELD_TYPES, inferFieldType, looksSecretish } from '../../core/fields.ts';
@@ -53,17 +53,19 @@ export function resolveOwnRow(ownRows: EntryFieldView[] | null | undefined, rawK
 
 /**
  * 把一个既不在结构行里的键推断成**扩展字段** def。
- * key 直接用用户敲的那个词（中文也行）——**写什么就存什么**。
+ *
+ * v16：用户敲的词是**名称**（label），不是 key——key 由系统生成（哈希）。
+ * `entryId` 参与哈希，保证跨条目唯一；同一条目里反复加字段由随机后缀区分。
  */
-export function inferExtensionField(rawKey: unknown, rawValue: unknown): FieldDef {
-  const key = assertFieldKey(String(rawKey).trim());
+export function inferExtensionField(rawKey: unknown, rawValue: unknown, entryId: unknown): FieldDef {
+  const label = String(rawKey).trim();
   let type: string = inferFieldType(rawValue);
-  // 键名长得像凭据（密码 / 令牌 / 密钥 / 账号…）→ **直接建成密文字段**。
+  // 名称长得像凭据（密码 / 令牌 / 密钥 / 账号…）→ **直接建成密文字段**。
   // 刻意只对标量值生效：数组类（附件 / 结构清单 / 资料袋）有自己的形状，不能改类型。
-  if (looksSecretish(key) && SCALAR_FIELD_TYPES.has(type)) type = 'secret';
+  if (looksSecretish(label) && SCALAR_FIELD_TYPES.has(type)) type = 'secret';
   return {
-    key,
-    label: key,
+    key: newFieldKey(entryId),
+    label,
     type: type as FieldDef['type'],
   } as FieldDef;
 }
@@ -96,7 +98,9 @@ export async function prepareValue(def: FieldDef, raw: unknown, current: unknown
  * **不认识的键不再报错**——先查条目自身结构行，没有就按值推断成扩展字段。
  * 返回值里的 `newFields` 交给 upsertEntryFields 把占位行归正。
  */
-export async function prepareWrite({ ownRows = null, currentValues = {}, incoming }: {
+export async function prepareWrite({ entryId = '', ownRows = null, currentValues = {}, incoming }: {
+  /** v16：新扩展字段的哈希 key 要用条目 id 参与。 */
+  entryId?: string;
   ownRows?: EntryFieldView[] | null;
   currentValues?: Record<string, unknown>;
   incoming: Record<string, unknown>;
@@ -106,7 +110,7 @@ export async function prepareWrite({ ownRows = null, currentValues = {}, incomin
   for (const [rawKey, rawValue] of Object.entries(incoming)) {
     let def = resolveOwnRow(ownRows, rawKey);
     if (!def) {
-      def = inferExtensionField(rawKey, rawValue);
+      def = inferExtensionField(rawKey, rawValue, entryId);
       newFields.push(def);
     }
     values[def.key] = await prepareValue(def, rawValue, currentValues[def.key]);

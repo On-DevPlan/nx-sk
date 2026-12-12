@@ -11,7 +11,7 @@
 // 导出 API 与 Store 对象形状保持不变（这是全后端的磁盘纪律边界，见各模块文件头注释）。
 import { dbFile } from './paths.ts';
 import { openAndBootstrap } from './db/bootstrap.ts';
-import { readStore, writeStore, upsertEntryFieldRows, setEntryFieldDetached, deleteEntryFieldRow, updateEntryFieldDef, setEntryGroupKeys, cloneEntryStructure } from './db/repo.ts';
+import { readStore, writeStore, upsertEntryFieldRows, setEntryFieldDetached, deleteEntryFieldRow, updateEntryFieldDef, setEntryGroupKeys, cloneEntryStructure, appendFieldComment } from './db/repo.ts';
 import { writeEntryTree } from './db/entry-tree.ts';
 import { pruneAllHistory, readEntryHistory, readFieldHistory, restoreFieldVersion } from './db/history.ts';
 import { setDefaultDb, tx } from './db/tx.ts';
@@ -181,10 +181,18 @@ export async function updateEntryGroupKeys(entryId: string, rowId: string, keys:
 }
 
 export async function updateEntryFieldRow(
-  entryId: string, rowId: string, patch: { label?: string; hint?: string },
+  entryId: string, rowId: string, patch: { label?: string },
 ): Promise<boolean> {
   const conn = ensureDb();
   return tx((db) => updateEntryFieldDef(db, entryId, rowId, patch), { db: conn });
+}
+
+/** v16：给结构行追加一条评论（meta.comments）；行不存在返回 null。 */
+export async function appendFieldCommentRow(
+  entryId: string, rowId: string, comment: { id: string; text: string; at?: string },
+): Promise<Array<{ id: string; text: string; at?: string }> | null> {
+  const conn = ensureDb();
+  return tx((db) => appendFieldComment(db, entryId, rowId, comment), { db: conn });
 }
 
 /** 扩展行硬删（field_data/边随 CASCADE）；行不存在返回 false。 */

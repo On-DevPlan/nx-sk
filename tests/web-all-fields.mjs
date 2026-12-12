@@ -58,32 +58,43 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     // #90：debug 引用点击 = 在 UI 里打开目标（不再只是复制定位符）
     const target = await api('/api/entries', 'POST', { title: '被引用目标', 'view-mode': 'doc' });
 
+    // v16：块的 key 由系统生成（哈希），测试给每块一个**名称**（= 旧的 key 字符串），
+    // 之后一律用名称定位 DOM（data-name）与取值（结构里按名称查 key）。
     const blocks = [
-      { key: 'text', type: 'text' },
-      { key: 'textarea', type: 'textarea' },
-      { key: 'number', type: 'number' },
-      { key: 'month', type: 'month' },
-      { key: 'date', type: 'date' },
-      { key: 'bool', type: 'bool' },
-      { key: 'tags', type: 'tags' },
-      { key: 'select', type: 'select', options: ['A', 'B'] },
-      { key: 'md', type: 'md' },
-      { key: 'secret', type: 'secret' },
-      { key: 'file', type: 'file' },
+      { name: 'text', type: 'text' },
+      { name: 'textarea', type: 'textarea' },
+      { name: 'number', type: 'number' },
+      { name: 'month', type: 'month' },
+      { name: 'date', type: 'date' },
+      { name: 'bool', type: 'bool' },
+      { name: 'tags', type: 'tags' },
+      { name: 'select', type: 'select', options: ['A', 'B'] },
+      { name: 'md', type: 'md' },
+      { name: 'secret', type: 'secret' },
+      { name: 'file', type: 'file' },
       {
-        key: 'entrylist', type: 'entrylist',
+        name: 'entrylist', type: 'entrylist',
         fields: [{ key: 'name', label: '名称' }, { key: 'value', label: '值', sensitive: true }],
         maxRows: 5,
       },
       {
-        key: 'table', type: 'table',
+        name: 'table', type: 'table',
         columns: [{ key: 'a', label: 'A', type: 'text' }, { key: 'n', label: 'N', type: 'number' }],
       },
-      { key: 'shortcut', type: 'shortcut' },
-      { key: 'debug', type: 'debug' },
-      { key: 'grill', type: 'grill' },
+      { name: 'shortcut', type: 'shortcut' },
+      { name: 'debug', type: 'debug' },
+      { name: 'grill', type: 'grill' },
     ];
     for (const b of blocks) await api(`/api/entries/${id}/blocks`, 'POST', b);
+    // 名称 → 系统哈希 key：写值/断言都用它。
+    const keyOf = async (eid, label) => {
+      const e = await api(`/api/entries/${eid}`);
+      return e.structure.find((n) => n.label === label)?.key;
+    };
+    const K = {};
+    for (const b of blocks) K[b.name] = await keyOf(id, b.name);
+    // 内置「原始资料」袋：名称固定，key 是固定哈希常量。
+    K.source = await keyOf(id, '原始资料');
 
     const values = {
       text: 'hello', textarea: 'line1\nline2', number: 42, month: '2026-01', date: '2026-01-01',
@@ -91,19 +102,20 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
       entrylist: [{ name: 'n1', value: 'v1' }],
       table: { columns: [{ key: 'a', label: 'A', type: 'text' }, { key: 'n', label: 'N', type: 'number' }], rows: [{ a: 'x', n: 2 }] },
       shortcut: [{ name: '常用', shortcuts: [{ keys: 'Ctrl+K', desc: '命令' }] }],
-      debug: { v: 1, refs: [`nx-sk://entry/${target.id}`, `nx-sk://field/${id}/text`] },
+      debug: { v: 1, refs: [`nx-sk://entry/${target.id}`, `nx-sk://field/${id}/${K.text}`] },
       grill: { questions: [{ id: 'q1', text: 'Q?' }] },
-      source: [{ kind: 'text', text: '原始一段' }],
+      原始资料: [{ kind: 'text', text: '原始一段' }],
     };
+    // PATCH 的 set 用名称定位（服务端按名称解析到哈希 key）。
     await api(`/api/entries/${id}`, 'PATCH', { set: values });
     const read = await api(`/api/entries/${id}`);
-    assert.equal(read.values.text, 'hello');
-    assert.equal(read.values.number, 42);
-    assert.equal(read.values.secret, 'sk-1234567890', 'secret 读侧应解出原文');
-    assert.equal(read.values.select, 'A');
-    assert.equal(read.values.entrylist[0].name, 'n1');
-    assert.equal(read.values.table.rows[0].n, 2);
-    assert.ok(read.values.source.length >= 1, 'source 值应写入');
+    assert.equal(read.values[K.text], 'hello');
+    assert.equal(read.values[K.number], 42);
+    assert.equal(read.values[K.secret], 'sk-1234567890', 'secret 读侧应解出原文');
+    assert.equal(read.values[K.select], 'A');
+    assert.equal(read.values[K.entrylist][0].name, 'n1');
+    assert.equal(read.values[K.table].rows[0].n, 2);
+    assert.ok(read.values[K.source].length >= 1, 'source 值应写入');
     assert.equal(read.structure.filter((n) => n.kind === 'field').length >= blocks.length, true);
 
     // 更新所有标量 + 清单行
@@ -114,11 +126,11 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
       },
     });
     const updated = await api(`/api/entries/${id}`);
-    assert.equal(updated.values.text, 'hello2');
-    assert.equal(updated.values.number, 43);
-    assert.equal(updated.values.bool, false);
-    assert.deepEqual(updated.values.tags, ['c']);
-    assert.equal(updated.values.entrylist[0].value, 'v2');
+    assert.equal(updated.values[K.text], 'hello2');
+    assert.equal(updated.values[K.number], 43);
+    assert.equal(updated.values[K.bool], false);
+    assert.deepEqual(updated.values[K.tags], ['c']);
+    assert.equal(updated.values[K.entrylist][0].value, 'v2');
 
     // 面板：doc 模式不出现 undefined；切 card 再切回
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
@@ -146,24 +158,25 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     assert.equal(/undefined/.test(boardText), false, `doc 正文出现 undefined: ${boardText.slice(0, 300)}`);
 
     // 面板里改一个字段并保存（UI 侧 update），保存链路与 CLI/API 同源
-    await page.locator('[data-block="text"] textarea').fill('ui-hello');
+    await page.locator('[data-name="text"] textarea').fill('ui-hello');
     await page.getByRole('button', { name: '保存', exact: true }).click();
-    await waitUntil(async () => (await api(`/api/entries/${id}`)).values.text === 'ui-hello');
-    assert.equal((await api(`/api/entries/${id}`)).values.text, 'ui-hello', 'UI 改字段没落库');
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).values[K.text] === 'ui-hello');
+    assert.equal((await api(`/api/entries/${id}`)).values[K.text], 'ui-hello', 'UI 改字段没落库');
     const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
     assert.notEqual(accent.toLowerCase(), '#2563eb', '强调色不应还是高饱和亮蓝');
 
     // #90：doc 模式下引用 / 确认单 chip 也遵守无边框（与字段文档一致）
     const borderOf = (sel) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).borderTopColor);
-    assert.match(await borderOf('[data-block="debug"] .dbg-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'debug doc chip 不该有外框');
-    assert.match(await borderOf('[data-block="grill"] .grill-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'grill doc chip 不该有外框');
-    // inline 控件不被拉成一整行；grill 的标签恰好是 key 时退回「对齐确认」
-    const dateWidth = await page.locator('[data-block="date"] input').evaluate((el) => el.getBoundingClientRect().width);
+    assert.match(await borderOf('[data-name="debug"] .dbg-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'debug doc chip 不该有外框');
+    assert.match(await borderOf('[data-name="grill"] .grill-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'grill doc chip 不该有外框');
+    // inline 控件不被拉成一整行；grill 的 chip 标题不得是系统哈希 key
+    const dateWidth = await page.locator('[data-name="date"] input').evaluate((el) => el.getBoundingClientRect().width);
     assert.ok(dateWidth < 300, `doc 日期输入仍被拉满：${dateWidth}px`);
-    assert.ok((await page.locator('[data-block="grill"] .grill-chip-title').innerText()).includes('对齐确认'), 'grill 在 doc 下露出了字段 key');
+    const grillTitle = await page.locator('[data-name="grill"] .grill-chip-title').innerText();
+    assert.equal(/^f_[0-9a-f]{16}$/.test(grillTitle.trim()), false, `grill 在 doc 下露出了字段哈希 key：${grillTitle}`);
 
     // #90：点 debug 格子的定位符 = 直接在面板里打开被引用条目（不是只复制）
-    const chip = page.locator('[data-block="debug"] .dbg-chip').first();
+    const chip = page.locator('[data-name="debug"] .dbg-chip').first();
     await chip.waitFor({ timeout: 15_000 });
     assert.equal(await chip.getAttribute('data-locator'), `nx-sk://entry/${target.id}`);
     await chip.click();
@@ -174,16 +187,16 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     // 回到全字段条目：字段定位符应打开条目并聚焦对应块
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
-    await page.locator(`[data-locator="nx-sk://field/${id}/text"]`).click();
-    await waitUntil(() => page.evaluate(() => Boolean(document.activeElement?.closest?.('[data-block="text"]'))));
+    await page.locator(`[data-locator="nx-sk://field/${id}/${K.text}"]`).click();
+    await waitUntil(() => page.evaluate(() => Boolean(document.activeElement?.closest?.('[data-name="text"]'))));
     assert.ok(page.url().includes(`entry=${id}`), `字段定位符打开错了条目：${page.url()}`);
     assert.equal(
-      await page.evaluate(() => Boolean(document.activeElement?.closest?.('[data-block="text"]'))),
+      await page.evaluate(() => Boolean(document.activeElement?.closest?.('[data-name="text"]'))),
       true,
       '字段定位符没有把焦点放到对应块',
     );
     // 悬浮寄存框里的 locator 文本本身也可点开（hover 偶发受重渲染影响，允许重试）
-    const debugChip = page.locator('[data-block="debug"] .dbg-chip').first();
+    const debugChip = page.locator('[data-name="debug"] .dbg-chip').first();
     const dockLoc = page.locator('.dbg-dock-loc');
     await waitUntil(async () => {
       if (await dockLoc.isVisible().catch(() => false)) return true;
@@ -216,7 +229,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     assert.equal(page.url().includes('file='), false, '当前附件 tab 没有清掉 ?file 深链');
     await api(`/api/entries/${id}`, 'PATCH', {
       set: { debug: { v: 1, refs: [
-        `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/text`, `nx-sk://file/${attachment.id}`,
+        `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/${K.text}`, `nx-sk://file/${attachment.id}`,
       ] } },
     });
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
@@ -233,7 +246,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     // 未保存草稿守卫：点跨条目定位符先提示，保存后才跳转
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
-    await page.locator('[data-block="text"] textarea').fill('dirty-guard');
+    await page.locator('[data-name="text"] textarea').fill('dirty-guard');
     await waitDirty();
     await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
@@ -241,14 +254,14 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
     await page.locator('.dialog').waitFor({ state: 'detached', timeout: 5_000 });
     assert.ok(page.url().includes(`entry=${id}`), '取消后不应跳转');
-    assert.equal(await page.locator('[data-block="text"] textarea').inputValue(), 'dirty-guard');
+    assert.equal(await page.locator('[data-name="text"] textarea').inputValue(), 'dirty-guard');
     await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
     await page.locator('.dialog').getByRole('button', { name: '保存并打开', exact: true }).click();
     await waitEntry(target.id);
-    await waitUntil(async () => (await api(`/api/entries/${id}`)).values.text === 'dirty-guard');
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).values[K.text] === 'dirty-guard');
     assert.ok(page.url().includes(`entry=${target.id}`), '保存后没有打开目标条目');
-    assert.equal((await api(`/api/entries/${id}`)).values.text, 'dirty-guard', '守卫没有先保存草稿');
+    assert.equal((await api(`/api/entries/${id}`)).values[K.text], 'dirty-guard', '守卫没有先保存草稿');
 
     mark('失效竞态');
     // 失效引用：解析后不导航（点击时重新 resolve，不会先跳到不存在的条目）
@@ -256,7 +269,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
     await api(`/api/entries/${id}`, 'PATCH', {
       set: { debug: { v: 1, refs: [
-        `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/text`, `nx-sk://entry/e_missing_dead`,
+        `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/${K.text}`, `nx-sk://entry/e_missing_dead`,
       ] } },
     });
     await page.reload({ waitUntil: 'networkidle' });
@@ -323,25 +336,25 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
         })
         : route.continue()
     ));
-    await page.locator('[data-block="text"] textarea').fill('save-fail');
+    await page.locator('[data-name="text"] textarea').fill('save-fail');
     await waitDirty();
     await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
     await page.locator('.dialog').getByRole('button', { name: '保存并打开', exact: true }).click();
     await page.locator('.dialog').waitFor({ state: 'detached', timeout: 10_000 });
     assert.ok(page.url().includes(`entry=${id}`), '保存失败后不应跳转');
-    assert.equal(await page.locator('[data-block="text"] textarea').inputValue(), 'save-fail', '保存失败后草稿不应丢');
+    assert.equal(await page.locator('[data-name="text"] textarea').inputValue(), 'save-fail', '保存失败后草稿不应丢');
     await page.unroute(`**/api/entries/${id}`);
     await page.getByRole('button', { name: '放弃改动' }).click();
     await page.locator('.colhead').getByRole('button', { name: '保存', exact: true }).waitFor({ state: 'detached', timeout: 5_000 });
-    await waitUntil(async () => (await page.locator('[data-block="text"] textarea').inputValue()) === 'dirty-guard');
-    assert.equal(await page.locator('[data-block="text"] textarea').inputValue(), 'dirty-guard', '放弃改动没有把草稿还原成服务端值');
+    await waitUntil(async () => (await page.locator('[data-name="text"] textarea').inputValue()) === 'dirty-guard');
+    assert.equal(await page.locator('[data-name="text"] textarea').inputValue(), 'dirty-guard', '放弃改动没有把草稿还原成服务端值');
 
     mark('空标题');
     // 空标题目标：chip 主体不能是空白（退回「（无标题）」）
     const untitled = await api('/api/entries', 'POST', { title: '', draft: true, 'view-mode': 'doc' });
     await api(`/api/entries/${id}`, 'PATCH', { set: { debug: { v: 1, refs: [
-      `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/text`, `nx-sk://entry/${untitled.id}`,
+      `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/${K.text}`, `nx-sk://entry/${untitled.id}`,
     ] } } });
     await page.reload({ waitUntil: 'networkidle' });
     const untitledChip = page.locator(`[data-locator="nx-sk://entry/${untitled.id}"]`);
@@ -351,7 +364,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
 
     // 侧栏换条目也走同一守卫（不是只保护 debug 入口）
     mark('侧栏守卫');
-    await page.locator('[data-block="text"] textarea').fill('sidebar-dirty');
+    await page.locator('[data-name="text"] textarea').fill('sidebar-dirty');
     await waitDirty();
     await page.locator(`.sb-row[data-entry-id="${target.id}"]`).click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
@@ -364,7 +377,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
 
     // 工具页 tab / 新建条目同样走守卫
     mark('工具页守卫');
-    await page.locator('[data-block="text"] textarea').fill('tool-tab-dirty');
+    await page.locator('[data-name="text"] textarea').fill('tool-tab-dirty');
     await waitDirty();
     await page.locator('.sb-tool').filter({ hasText: '附件' }).first().click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
@@ -376,7 +389,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
 
     mark('新建守卫');
     const beforeNew = (await api('/api/entries')).entries.length;
-    await page.locator('[data-block="text"] textarea').fill('new-guard-dirty');
+    await page.locator('[data-name="text"] textarea').fill('new-guard-dirty');
     await waitDirty();
     await page.locator('.sb-new-btn').first().click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
@@ -389,7 +402,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
 
     mark('复制守卫');
     const beforeClone = (await api('/api/entries')).entries.length;
-    await page.locator('[data-block="text"] textarea').fill('clone-guard-dirty');
+    await page.locator('[data-name="text"] textarea').fill('clone-guard-dirty');
     await waitDirty();
     await page.getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '复制为新条目（只抄结构）' }).click();
@@ -466,28 +479,33 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
 
     mark('UI 加字段');
     // 真实 UI 路径：条目内「＋ 添加字段」建扩展字段 → 改值 → 保存
+    // v16：弹窗只填「名称 / 类型 / 分组 / 初值」；key 由服务端生成。
     await page.getByRole('button', { name: /添加字段/ }).first().click();
     const dlg = page.locator('.dialog');
-    await dlg.locator('input').nth(0).fill('ui_ext');
-    await dlg.locator('input').nth(1).fill('UI 扩展');
+    await dlg.locator('input').nth(0).fill('UI 扩展');
     await dlg.locator('select').first().selectOption('number');
-    await dlg.locator('input').nth(2).fill('7');
+    await dlg.locator('input').nth(1).fill('7');
     await dlg.getByRole('button', { name: '添加', exact: true }).click();
-    await page.locator('[data-block="ui_ext"]').waitFor({ timeout: 15_000 });
-    await waitUntil(async () => (await api(`/api/entries/${empty.id}`)).values.ui_ext === 7);
+    await page.locator('[data-name="UI 扩展"]').waitFor({ timeout: 15_000 });
+    const uiKey = (await api(`/api/entries/${empty.id}`)).structure.find((n) => n.label === 'UI 扩展')?.key;
+    await waitUntil(async () => (await api(`/api/entries/${empty.id}`)).values[uiKey] === 7);
     const added = await api(`/api/entries/${empty.id}`);
-    assert.equal(added.values.ui_ext, 7, 'UI 添加扩展字段/初值没落库');
-    await page.locator('[data-block="ui_ext"] input').first().fill('9');
+    assert.equal(added.values[uiKey], 7, 'UI 添加扩展字段/初值没落库');
+    await page.locator('[data-name="UI 扩展"] input').first().fill('9');
     await page.getByRole('button', { name: '保存', exact: true }).click();
-    await waitUntil(async () => (await api(`/api/entries/${empty.id}`)).values.ui_ext === 9);
-    assert.equal((await api(`/api/entries/${empty.id}`)).values.ui_ext, 9, 'UI 改扩展字段没落库');
+    await waitUntil(async () => (await api(`/api/entries/${empty.id}`)).values[uiKey] === 9);
+    assert.equal((await api(`/api/entries/${empty.id}`)).values[uiKey], 9, 'UI 改扩展字段没落库');
 
     mark('删除块');
-    // 删除所有块：结构行应消失（字段归档）
-    for (const b of blocks) await api(`/api/entries/${id}/blocks/${b.key}`, 'DELETE');
+    // 删除所有块：结构行应消失（字段归档）。v16：按名称取每块的哈希 key 再删。
+    const live = await api(`/api/entries/${id}`);
+    for (const b of blocks) {
+      const k = live.structure.find((n) => n.label === b.name)?.key;
+      if (k) await api(`/api/entries/${id}/blocks/${k}`, 'DELETE');
+    }
     const afterDelete = await api(`/api/entries/${id}`);
     for (const b of ['text', 'number', 'entrylist', 'table', 'secret']) {
-      assert.equal(afterDelete.structure.some((n) => n.key === b), false, `${b} 删除后仍在结构里`);
+      assert.equal(afterDelete.structure.some((n) => n.label === b), false, `${b} 删除后仍在结构里`);
     }
     // 本用例故意注入了 aborted resolve 与 PATCH 500 两条失败路径，浏览器会把它们记成
     // 资源加载错误；除此之外不允许有任何页面/控制台错误。

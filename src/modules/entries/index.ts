@@ -113,18 +113,17 @@ export default {
       id: 'entry.add-field',
       cli: ['entry', 'add-field'],
       http: ['POST', '/api/entries/:ref/fields'],
-      summary: '在条目内添加扩展字段（指定类型/容器）；写时复制，只影响这一条条目；--value 顺手给初值',
+      summary: '在条目内添加扩展字段（指定名称/类型/容器）；字段 id 由系统生成（哈希），--value 顺手给初值',
       args: [{ name: 'ref', required: false }],
       flags: {
-        key: { type: 'string', required: true, hint: '字段 key（英文字母开头）' },
-        label: { type: 'string', hint: '中文名（缺省同 key）' },
+        name: { type: 'string', required: true, hint: '字段名称（这一格是什么意思）' },
         type: { type: 'string', default: 'text', hint: '字段类型（nx-sk entry fields 可看清单）' },
         group: { type: 'string', hint: '放进哪个容器（容器 key；缺省根）' },
-        value: { type: 'string', hint: '初值（可留空；凭据样键落盘即密文）' },
+        value: { type: 'string', hint: '初值（可留空；凭据样字段落盘即密文）' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
-        ref?: string; key?: unknown; label?: unknown; type?: unknown; group?: unknown;
+        ref?: string; name?: unknown; type?: unknown; group?: unknown;
         value?: unknown; 'dry-run'?: boolean;
       } = {}) => service.addEntryField(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderEntryAddField>[0]) => service.renderEntryAddField(d),
@@ -133,16 +132,16 @@ export default {
       id: 'entry.field-update',
       cli: ['entry', 'field-update'],
       http: ['PATCH', '/api/entries/:ref/fields/:key'],
-      summary: '改条目内一个字段的属性（显示名 / 描述）：只写本条目的结构行与值无关',
+      summary: '改条目内一个字段的名称，或追加一条评论（原描述退役为评论）；只写本条目的结构行，与值无关',
       args: [{ name: 'ref', required: false }],
       flags: {
-        key: { type: 'string', required: true, hint: '字段 key（或中文标签）' },
-        label: { type: 'string', hint: '新的显示名（中文名）' },
-        hint: { type: 'string', hint: '新的描述（空串 = 清空）' },
+        key: { type: 'string', required: true, hint: '字段 id（哈希）或名称' },
+        name: { type: 'string', hint: '新的名称' },
+        comment: { type: 'string', hint: '追加一条评论（不覆盖历史；与 --name 可同时给）' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
-        ref?: string; key?: unknown; label?: unknown; hint?: unknown; 'dry-run'?: boolean;
+        ref?: string; key?: unknown; name?: unknown; comment?: unknown; 'dry-run'?: boolean;
       } = {}) => service.updateEntryFieldDef(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderEntryUpdateField>[0]) => service.renderEntryUpdateField(d),
     },
@@ -171,16 +170,17 @@ export default {
       summary: '加一个结构块：--kind field（字段，可带 --value 初值）或 --kind container（容器，带 --layout stack/row）',
       args: [{ name: 'ref', required: false }],
       flags: {
-        key: { type: 'string', hint: '块 key（字段缺省用 label，容器缺省自动生成）' },
+        name: { type: 'string', hint: '块名称（字段必填；容器可留空，缺省自动生成）' },
+        // 旧写法兼容：字段的 --key 现在只当**名称**用（真正的 key 由系统生成哈希）；
+        // 容器的 --key 是结构标识（可沿用，缺省自动生成）。
+        key: { type: 'string', hint: '旧写法：字段当名称、容器当结构标识（字段 key 由系统生成）' },
         kind: { type: 'string', default: 'field', hint: 'field（默认）或 container' },
         type: { type: 'string', default: 'text', hint: '字段类型（entry fields 可看清单；容器不填）' },
-        label: { type: 'string', hint: '显示名（容器也可以用它当标题）' },
-        hint: { type: 'string', hint: '描述' },
         title: { type: 'string', hint: '容器标题' },
         layout: { type: 'string', hint: '容器的排布：stack（默认，纵向）/ row（并列成列）' },
         parent: { type: 'string', hint: '放进哪个容器（缺省 = 正文/根）' },
         before: { type: 'string', hint: '插到这个兄弟之前（缺省接尾）' },
-        value: { type: 'string', hint: '字段初值（凭据样 key 落盘即密文）' },
+        value: { type: 'string', hint: '字段初值（凭据样字段落盘即密文）' },
         options: { type: 'json', hint: 'select 的候选值数组' },
         columns: { type: 'json', hint: 'table 的列定义数组' },
         fields: { type: 'json', hint: 'entrylist 的子列定义数组' },
@@ -188,7 +188,7 @@ export default {
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
-        ref?: string; key?: unknown; kind?: unknown; type?: unknown; label?: unknown; hint?: unknown;
+        ref?: string; name?: unknown; kind?: unknown; type?: unknown;
         title?: unknown; layout?: unknown; parent?: unknown; before?: unknown; value?: unknown;
         'dry-run'?: boolean;
       } = {}) => service.addEntryBlock(ctx.ref, ctx),
@@ -198,22 +198,21 @@ export default {
       id: 'entry.block-set',
       cli: ['entry', 'block-set'],
       http: ['PATCH', '/api/entries/:ref/blocks/:key'],
-      summary: '改一个块的属性：容器改 --title / --collapsed / --layout / --ratios，字段改 --label / --hint',
+      summary: '改一个块的属性：容器改 --title / --collapsed / --layout / --ratios，字段改 --name',
       args: [{ name: 'ref', required: false }],
       flags: {
-        key: { type: 'string', required: true, hint: '块 key' },
+        key: { type: 'string', required: true, hint: '块 key（字段 id 哈希，或名称）' },
         title: { type: 'string', hint: '容器标题' },
         collapsed: { type: 'boolean', hint: '容器是否折叠（--collapsed=false 展开）' },
         layout: { type: 'string', hint: '容器排布：stack / row' },
         ratios: { type: 'string', hint: '并列各列的比例，逗号分隔（如 0.3,0.7）' },
-        label: { type: 'string', hint: '字段显示名' },
-        hint: { type: 'string', hint: '字段描述' },
+        name: { type: 'string', hint: '字段名称' },
         type: { type: 'string', hint: '把空字段转成另一种字段类型（text / md / table / …）' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: {
         ref?: string; key?: unknown; title?: unknown; collapsed?: unknown; layout?: unknown; ratios?: unknown;
-        label?: unknown; hint?: unknown; type?: unknown; 'dry-run'?: boolean;
+        name?: unknown; type?: unknown; 'dry-run'?: boolean;
       } = {}) => service.setEntryBlock(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderBlockSet>[0]) => service.renderBlockSet(d),
     },

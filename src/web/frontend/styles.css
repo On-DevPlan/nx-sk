@@ -486,6 +486,10 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .fldinfo-v { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; word-break: break-all; }
 .fldinfo-loc { font-size: 11px; color: var(--mid); }
 .fldinfo-value { max-height: 220px; font-size: 12px; }
+.fldinfo-comments { display: flex; flex-direction: column; gap: 8px; }
+.fldinfo-comment { padding: 6px 9px; border-left: 2px solid var(--line-strong); background: var(--soft); border-radius: 0 5px 5px 0; }
+.fldinfo-comment-text { font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.fldinfo-comment .hint { margin-top: 3px; font-size: 10.5px; }
 /* 高度跟着内容长：块体高度就是内容的自然高度。但网格行只能按 8px 取整，
    量出来的「需要多少」偶尔仍差几像素（字体、图标基线都会抖），
    而 `.blk` 根节点是 overflow:hidden —— 差一点就是**整行字被裁掉**（#44 附图）。

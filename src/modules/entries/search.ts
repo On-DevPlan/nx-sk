@@ -68,7 +68,8 @@ export async function searchEntries({
     hits.push({
       id: e.id, title: e.title, tags: e.tags || [], parent: e.parent ?? null,
       sort: Number(e.sort) || 0, updatedAt: e.updatedAt || null,
-      fields: defs.filter((d) => !isBlank(e.values?.[d.key])).map((d) => d.key),
+      // v16：报**名称**——调用方拿它跟 `entry get` 的输出对得上；哈希 key 是内部身份。
+      fields: defs.filter((d) => !isBlank(e.values?.[d.key])).map((d) => String(d.label || d.key)),
     });
   }
   hits.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || String(a.title).localeCompare(String(b.title)));

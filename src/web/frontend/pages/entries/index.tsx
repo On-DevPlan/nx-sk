@@ -42,7 +42,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   // 结构操作（加块 / 拖块 / 转类型）会重读整条；重读不能把用户没保存的输入冲掉。
   const draftRef = useRef<Draft | null>(null);
   draftRef.current = draft;
-  const [af, setAf] = useState<{ key: string; label: string; type: string; group: string; value: string } | null>(null);
+  const [af, setAf] = useState<{ name: string; type: string; group: string; value: string } | null>(null);
   const [afBusy, setAfBusy] = useState(false);
   /** 新建分组后弹「选字段」窗；`beforeKey` = 点的是哪个字段左侧的虚线（null = 末尾）。 */
   const [groupModal, setGroupModal] = useState<{ groupKey: string; beforeKey: string | null } | null>(null);
@@ -283,29 +283,27 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     const siblings = structure.filter((n) => n.parent === parent).sort((a, b) => a.sort - b.sort);
     const at = key ? siblings.findIndex((n) => n.key === key) : -1;
     const before = at >= 0 ? siblings[at + 1]?.key : undefined;
-    const blockKey = `blk_${(globalThis.crypto?.randomUUID?.() || Date.now().toString(36)).slice(0, 12)}`;
     const label = capsOf(type).plain ? '文本' : (boot?.fieldTypeLabels?.[type as keyof typeof boot.fieldTypeLabels] || type);
-    const body = { key: blockKey, type, label, parent: parent ?? undefined, before };
-    await api(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
+    // v16：字段 key 由服务端生成（哈希），面板不自己造；focus 用响应里的 added.key。
+    const res = await api<{ added?: { key?: string } }>(`/api/entries/${encodeURIComponent(id)}/blocks`, {
+      method: 'POST', body: { name: label, type, parent: parent ?? undefined, before },
+    });
     await load(id);
-    patchUi({ focus: blockKey });
+    patchUi({ focus: String(res?.added?.key || '') });
   });
   const addPreset = guard(async (kind: 'quad' | 'stack') => {
     const id = entryIdOf();
     if (!id) return;
-    const post = (body: Record<string, unknown>) => api(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
-    const tag = Date.now().toString(36).slice(-5);
+    const post = (body: Record<string, unknown>) => api<{ added?: { key?: string } }>(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
     if (kind === 'stack') {
-      await post({ key: `sec_${tag}`, kind: 'container', layout: 'stack', title: '小节', label: '小节' });
+      await post({ kind: 'container', layout: 'stack', title: '小节', name: '小节' });
     } else {
-      const row = `quad_${tag}`;
-      const q1 = `qa_${tag}`;
-      const q2 = `qb_${tag}`;
-      await post({ key: row, kind: 'container', layout: 'row', title: '', label: '' });
-      await post({ key: q1, kind: 'container', parent: row, title: '象限一', label: '象限一' });
-      await post({ key: q2, kind: 'container', parent: row, title: '象限二', label: '象限二' });
+      const row = await post({ kind: 'container', layout: 'row', title: '', name: '' });
+      const rowKey = String(row?.added?.key || '');
+      const q1 = String((await post({ kind: 'container', parent: rowKey, title: '象限一', name: '象限一' }))?.added?.key || '');
+      const q2 = String((await post({ kind: 'container', parent: rowKey, title: '象限二', name: '象限二' }))?.added?.key || '');
       for (const [parent, n] of [[q1, 1], [q1, 2], [q2, 3], [q2, 4]] as Array<[string, number]>) {
-        await post({ key: `t${n}_${tag}`, type: DEFAULT_FIELD_TYPE, label: `文本 ${n}`, parent });
+        await post({ name: `文本 ${n}`, type: DEFAULT_FIELD_TYPE, parent });
       }
     }
     await load(id);
@@ -319,9 +317,9 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   const createGroup = guard(async (beforeKey: string | null) => {
     const id = entryIdOf();
     if (!id) return;
+    // 容器 key 是结构标识，可由面板给（服务端允许）；字段 key 才必须系统生成。
     const groupKey = `grp_${(globalThis.crypto?.randomUUID?.() || Date.now().toString(36)).slice(0, 12)}`;
-    // body 交给变量：分组键里带 `before` 展开，展开形态由代码评审把关（与 addPreset 同一写法）。
-    const body: Record<string, unknown> = { key: groupKey, kind: 'container', layout: 'stack', title: '未命名', label: '未命名' };
+    const body: Record<string, unknown> = { key: groupKey, kind: 'container', layout: 'stack', title: '未命名', name: '未命名' };
     if (beforeKey) body.before = beforeKey;
     await api(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
     await load(id);
@@ -367,7 +365,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     };
     return structure
       .filter((n) => n.kind === 'field' && n.key !== groupModal.groupKey && (n.parent ?? null) !== groupModal.groupKey)
-      .map((n) => ({ key: n.key, label: String(n.label || n.key), hint: String(n.hint || ''), fromTitle: titleOf(n.parent ?? null) }));
+      .map((n) => ({ key: n.key, label: String(n.label || n.key), fromTitle: titleOf(n.parent ?? null) }));
   }, [groupModal, structure]);
   const groupModalTitle = useMemo(() => {
     if (!groupModal) return '未命名';
@@ -509,26 +507,20 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
 
   const submitAddField = guard(async () => {
     if (!af || !draft) return;
-    const key = af.key.trim();
-    if (!key) { toast('填一下字段 key（英文字母开头）', 'bad'); return; }
+    const name = af.name.trim();
+    if (!name) { toast('填一下字段名称', 'bad'); return; }
     setAfBusy(true);
     try {
-      await api(`/api/entries/${encodeURIComponent(draft.id)}/fields`, {
+      // v16：key 由服务端生成（系统哈希），这里只给名称；归属容器要等拿到 key 再挪。
+      const res = await api<{ addedField?: { key?: string } }>(`/api/entries/${encodeURIComponent(draft.id)}/fields`, {
         method: 'POST',
-        body: {
-          key,
-          label: af.label.trim() || undefined,
-          type: af.type || DEFAULT_FIELD_TYPE,
-          value: af.value === '' ? undefined : af.value,
-        },
+        body: { name, type: af.type || DEFAULT_FIELD_TYPE, value: af.value === '' ? undefined : af.value },
       });
-      if (af.group) {
-        await api(`/api/entries/${encodeURIComponent(draft.id)}/blocks/move`, {
-          method: 'POST',
-          body: { key, to: af.group },
-        });
+      const key = String(res?.addedField?.key || '');
+      if (af.group && key) {
+        await api(`/api/entries/${encodeURIComponent(draft.id)}/blocks/move`, { method: 'POST', body: { key, to: af.group } });
       }
-      toast(`已添加扩展字段 ${af.label.trim() || key}`);
+      toast(`已添加扩展字段 ${name}`);
       setAf(null);
       await load(draft.id);
       await reload();
@@ -685,7 +677,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
           onCommitTitle={commitTitle}
           onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
           onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
-          onAddField={() => setAf({ key: '', label: '', type: DEFAULT_FIELD_TYPE, group: groupOptions[0]?.id || '', value: '' })}
+          onAddField={() => setAf({ name: '', type: DEFAULT_FIELD_TYPE, group: groupOptions[0]?.id || '', value: '' })}
           onRestoreField={restoreField}
           onPatchField={patchField}
           onMoveBlock={moveBlock}

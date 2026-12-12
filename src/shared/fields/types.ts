@@ -52,7 +52,12 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
 
 export type FillPolicy = 'normal' | 'optional' | 'avoid';
 
-/** 结构清单（entrylist）的一列。 */
+/**
+ * 结构清单（entrylist）的一列。
+ *
+ * 注意：这是**值的列定义**（和 table 的 columns 同层），不是条目结构行里的字段身份；
+ * 列 key 是数据形状的一部分，仍然允许用户起英文 key + 中文 label。
+ */
 export interface SubFieldDef {
   key: string;
   label: string;
@@ -145,13 +150,34 @@ export interface ShortcutGroup {
   updatedAt?: number;
 }
 
+/**
+ * 字段评论（v16）：原来 `hint`（一句描述）的位置。
+ *
+ * 为什么是评论而不是描述列：描述只有一句、改一次就覆盖，说不清「谁在什么时候
+ * 为什么这么定」；评论是追加的、带时间的，像 Notion 块下面的批注。
+ * 存储：结构行 `meta.comments`（数组），不占列。
+ */
+export interface FieldComment {
+  id: string;
+  text: string;
+  at?: string;
+}
+
+/**
+ * v16：字段身份只有两样东西——
+ *   · `key`：系统生成的哈希串（全局唯一，用户不定义、不改）；
+ *   · `label`：用户起的名称（这一格是什么意思）。
+ * 原来的「字段 key + 显示名 label + 描述 hint」三轨收敛成两样：key 不再是用户输入，
+ * hint 退役成评论（结构行 meta.comments，见 docs/field-identity-v16.md）。
+ */
 interface FieldDefBase {
+  /** 系统生成的哈希 key（`f_<sha1>`），全局唯一；用户不可自定义。 */
   key: string;
+  /** 用户起的名称（就是原来的 label；同一条目内重名写入会报冲突）。 */
   label: string;
   type: FieldType;
   // v13：字段不再带 `group`——层级是结构树里的 parent/sort，容器行
   // （kind='container'）只是有子节点的行，不是字段类型。
-  hint?: string;
   sensitive?: boolean;
   fill?: FillPolicy;
   /** 读路径（core/render）按 fill 附加的人读标签；存储里不落这个键。 */

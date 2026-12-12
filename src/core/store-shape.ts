@@ -40,16 +40,21 @@ export interface Store {
  * v15：行就是结构本身，没有「出身模板」字段；`meta.origin === 'extension'` 标记
  * 由 quickAdd / add-field 自动登记的扩展字段（删除时硬删），其余行移除时只脱离。
  * kind='container' 的行没有值，props 住在 spec 里（layout/title/collapsed/ratios）。
+ *
+ * v16：字段身份 = 系统哈希 `key` + 用户 `label`（名称）；`hint` 列退役，
+ * 描述折成 `meta.comments` 评论数组（见 docs/field-identity-v16.md）。
  */
 export interface EntryFieldView {
   id: string;
+  /** 系统生成的哈希 key（`f_<sha1>`），全局唯一；用户不可自定义。 */
   key: string;
+  /** 用户起的名称（原来是 label，语义不变）。 */
   label: string;
   type: string;
-  hint: string;
   fill: string | null;
   position: number;
   spec: Record<string, unknown>;
+  /** 行级附加信息：detached / origin / comments（评论数组）。 */
   meta: Record<string, unknown>;
   /** v12：field（有值）或 container（无值，props 在 spec）。 */
   kind: 'field' | 'container';
@@ -58,6 +63,9 @@ export interface EntryFieldView {
   /** v12：兄弟间的顺序（密集整数）。 */
   sort: number;
 }
+
+/** 结构行的评论数组（v16：原 hint 的位置）。唯一实现在 shared/structureTree.ts。 */
+export { commentsOf } from '../shared/structureTree.ts';
 
 /**
  * 条目级「脱离」判据（唯一实现）。
@@ -254,10 +262,9 @@ export function legacyTemplateFields(data: unknown): LegacyTemplateFields[] {
 
 /** 与 core/fields/source/builtin.ts 的 ensureSourceBuiltin 同义；形状层不反向依赖 core。 */
 function ensureBuiltinSource(fields: unknown[]): unknown[] {
-  const SOURCE = {
-    key: 'source', label: '原始资料', type: 'source', fill: 'optional',
-    hint: '杂乱资料先原样丢进来（粘贴文字 / 拖文件），之后由 agent 或人按字段字典整理进上面的字段',
-  };
+  // v16：内置袋的 key 是固定哈希常量（见 core/fields/source/builtin.ts 的 SOURCE_KEY）；
+  // 描述已退役成评论，导入时不补 hint。
+  const SOURCE = { key: 'f_f468dff5ba349688', label: '原始资料', type: 'source', fill: 'optional' };
   const out = [...fields];
   if (!out.some((f) => String((f as Record<string, unknown>).key) === SOURCE.key)) out.push({ ...SOURCE });
   return out

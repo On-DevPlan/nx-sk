@@ -81,10 +81,11 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
     const source = await api('/api/entries', 'POST', {
       title: '文档源', set: { intro: '这是一条项目的记录：我们如何把领券中心从需求拆到上线。', note: '2025.05 - 2025.07' },
     });
-    await api(`/api/entries/${source.id}/blocks`, 'POST', {
-      key: 'body', type: 'md', label: '正文', parent: undefined,
+    const bodyBlk = await api(`/api/entries/${source.id}/blocks`, 'POST', {
+      name: '正文', type: 'md', parent: undefined,
     });
-    await api(`/api/entries/${source.id}`, 'PATCH', { set: { body: '## 背景\n\n活动流量在晚高峰集中。' } });
+    assert.ok(bodyBlk.added?.key, '新块应返回系统生成的 key');
+    await api(`/api/entries/${source.id}`, 'PATCH', { set: { 正文: '## 背景\n\n活动流量在晚高峰集中。' } });
     const created = await api('/api/entries', 'POST', {
       from: source.id, title: '文档模式用例', 'view-mode': 'doc',
     });
@@ -142,8 +143,9 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
     }));
     assert.equal(focused.tag, 'TEXTAREA', '续块后应为 doc textarea');
     const afterEnter = await api(`/api/entries/${created.id}`);
-    const newBlk = afterEnter.structure.find((n) => String(n.key).startsWith('blk_'));
-    assert.equal(newBlk?.type, 'text', '默认续块应是 text 块，不是 md');
+    // v16：续出来的新块 key 是系统哈希，按「不在旧结构里 + 是 text 类型」认它。
+    const newBlk = afterEnter.structure.find((n) => n.type === 'text' && n.label === '文本');
+    assert.ok(newBlk, '续块应是一个 text 块');
     // text 块是自动增高 textarea：Shift+Enter 必须能软换行（用户反馈「无法换行」）
     await page.keyboard.type('第一行');
     await page.keyboard.press('Shift+Enter');
@@ -184,13 +186,15 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
 
     // 续一块：结构里多一行，页面多一块
     const before = await page.locator('.board-doc .blk').count();
+    const keysBefore = new Set((await api(`/api/entries/${created.id}`)).structure.map((n) => n.key));
     await page.locator('.doc-add-tail').click();
     await page.waitForTimeout(900);
     assert.equal(await page.locator('.board-doc .blk').count(), before + 1, '「添加块」没有新增块');
     const entry = await api(`/api/entries/${created.id}`);
-    assert.ok(entry.structure.some((n) => String(n.key).startsWith('blk_')), '新块没有落进结构树');
+    // v16：新块 key 是系统哈希——按「旧结构里没有」认出它（不再有 blk_ 前缀）。
+    const block = entry.structure.find((n) => !keysBefore.has(n.key));
+    assert.ok(block, '新块没有落进结构树');
     // 空块转类型：只换 type，不动 key / 位置 / 值
-    const block = entry.structure.find((n) => String(n.key).startsWith('blk_'));
     await api(`/api/entries/${created.id}/blocks/${block.key}`, 'PATCH', { type: 'text' });
     const converted = await api(`/api/entries/${created.id}`);
     assert.equal(converted.structure.find((n) => n.key === block.key)?.type, 'text', '块类型没有转换');

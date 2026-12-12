@@ -1,8 +1,8 @@
 import {
   detachEntryField, entryStructures, isDetachedField, isExtensionField, loadStore, removeEntryFieldRow,
-  updateEntryFieldRow, upsertEntryFields, type EntryFieldView,
+  updateEntryFieldRow, upsertEntryFields, appendFieldCommentRow, type EntryFieldView,
 } from '../../core/store.ts';
-import { assertFieldKey } from '../../core/paths.ts';
+import { newFieldKey } from '../../core/db/identity.ts';
 import { badInput, conflict, notFound } from '../../core/errors.ts';
 import { SOURCE_FIELD, isSensitiveField } from '../../core/fields.ts';
 import { serializeEntry } from '../../core/render.ts';
@@ -43,7 +43,7 @@ export async function fieldDictionary({ entry }: { entry?: string } = {}) {
         columns: ((x as unknown as { columns?: unknown[] }).columns) || null,
         totals: ((x as unknown as { totals?: unknown[] }).totals) || null,
         maxRows: ((x as unknown as { maxRows?: number }).maxRows) ?? null,
-        hint: x.hint || '', options: ((x as unknown as { options?: string[] }).options) || null,
+        options: ((x as unknown as { options?: string[] }).options) || null,
         sensitive: x.sensitive === true || x.type === 'secret' || isSensitiveField({ fields: [x] }, x.key),
       })),
     };
@@ -54,27 +54,32 @@ export async function fieldDictionary({ entry }: { entry?: string } = {}) {
 /**
  * entry.add-field：在条目内添加**扩展字段**。
  * v15：结构就长在这一条上，没有「模板字典」可写；--value 顺手给初值。
+ * v16：key 由系统生成（哈希）；用户只给名称（--name，兼容旧写法 --label）。
  */
 export async function addEntryField(ref: unknown, ctx: {
-  key?: unknown; label?: unknown; type?: unknown; group?: unknown; value?: unknown;
+  key?: unknown; name?: unknown; label?: unknown; type?: unknown; group?: unknown; value?: unknown;
   'dry-run'?: boolean;
 } = {}) {
-  const key = assertFieldKey(String(ctx.key ?? '').trim());
+  const name = String(ctx.name ?? ctx.label ?? '').trim();
+  if (!name) throw badInput('用法: nx-sk entry add-field <条目> --name <字段名称>');
   const type = String(ctx.type || 'text');
   if (!(FIELD_TYPES as readonly string[]).includes(type)) {
     throw badInput(`未知字段类型 "${type}"（可用: ${FIELD_TYPES.join(', ')}）`);
   }
   const store = await loadStore();
   const target = resolveEntryOr(store, ref);
+  // v16：key 由系统生成，哈希里混入**解析后的条目 id**（ref 可能是标题）。
+  const key = newFieldKey(target.id);
   const rows = entryStructures(store).get(target.id) || [];
-  const hit = rows.find((r) => r.key === key);
-  if (hit) throw conflict(`条目已有字段「${key}」（行 ${hit.id}）——直接写值即可：nx-sk entry update ${target.id} --set ${key}=值`);
+  if (rows.some((r) => String(r.label) === name && r.kind !== 'container')) {
+    throw conflict(`条目已有叫「${name}」的字段——直接写值即可：nx-sk entry update ${target.id} --set ${name}=值`);
+  }
   const groupIds = rows.filter((r) => r.kind === 'container').map((r) => r.key);
   const group = String(ctx.group ?? '').trim() || groupIds[0] || '';
   if (group && !groupIds.includes(group)) {
     throw badInput(`条目没有容器「${group}」（可用: ${groupIds.join(', ') || '无'}）`);
   }
-  const def = { key, label: String(ctx.label ?? '').trim() || key, type } as unknown as FieldDef;
+  const def = { key, label: name, type } as unknown as FieldDef;
   if (ctx['dry-run']) {
     return { status: 'skipped', dryRun: true, entry: target.id, wouldAddField: { ...def, group: group || undefined }, group, wouldSetValue: ctx.value !== undefined && ctx.value !== '' };
   }
@@ -85,7 +90,7 @@ export async function addEntryField(ref: unknown, ctx: {
     await moveEntryBlock(target.id, { key, to: group });
   }
   const hasInitial = ctx.value !== undefined && ctx.value !== '';
-  if (hasInitial) await updateEntry(target.id, { set: { [key]: ctx.value } });
+  if (hasInitial) await updateEntry(target.id, { set: { [name]: ctx.value } });
   const got = await getEntry(target.id);
   return { ...got, addedField: { ...def, group: group || undefined }, group, valueSet: hasInitial };
 }
@@ -93,10 +98,10 @@ export async function addEntryField(ref: unknown, ctx: {
 export function renderEntryAddField(d: Awaited<ReturnType<typeof addEntryField>>) {
   if ((d as { status?: string }).status === 'skipped') {
     const w = (d as unknown as { wouldAddField: FieldDef }).wouldAddField;
-    return `试运行（未落盘）：将给条目 ${String((d as unknown as { entry: string }).entry)} 添加扩展字段「${w.label}」(${w.key}) · 类型 ${w.type}${(d as { group?: string }).group ? ` · 容器 ${String((d as { group?: string }).group)}` : ''}${(d as unknown as { wouldSetValue: boolean }).wouldSetValue ? ' · 带初值' : ''}`;
+    return `试运行（未落盘）：将给条目 ${String((d as unknown as { entry: string }).entry)} 添加扩展字段「${w.label}」· 类型 ${w.type}${(d as { group?: string }).group ? ` · 容器 ${String((d as { group?: string }).group)}` : ''}${(d as unknown as { wouldSetValue: boolean }).wouldSetValue ? ' · 带初值' : ''}`;
   }
   const got = d as Awaited<ReturnType<typeof getEntry>> & { addedField: FieldDef; valueSet: boolean; group?: string };
-  return `已添加扩展字段「${got.addedField.label}」(${got.addedField.key}) · 类型 ${got.addedField.type}${got.group ? ` · 容器 ${got.group}` : ''}${got.valueSet ? ' · 已写入初值' : ''}\n${renderEntryGet(got)}`;
+  return `已添加扩展字段「${got.addedField.label}」· 类型 ${got.addedField.type}${got.group ? ` · 容器 ${got.group}` : ''}${got.valueSet ? ' · 已写入初值' : ''}\n${renderEntryGet(got)}`;
 }
 
 /**
@@ -174,26 +179,33 @@ export function renderEntryRemoveField(d: Awaited<ReturnType<typeof removeEntryF
   if (x.status === 'skipped') {
     const w = x.wouldRemove || x.wouldRestore;
     const act = x.wouldRestore ? '恢复' : (w?.kind === 'extension' ? '硬删（值一并删除，不可恢复）' : '从本条目脱离（值保留，可 --restore）');
-    return `试运行（未落盘）：将${act}条目 ${String(x.entry)} 的字段「${w?.label}」(${w?.key})`;
+    return `试运行（未落盘）：将${act}条目 ${String(x.entry)} 的字段「${w?.label}」`;
   }
   const head = x.restored
-    ? `已恢复字段「${x.field?.label}」(${x.field?.key}) 到本条目，值原样回来`
+    ? `已恢复字段「${x.field?.label}」到本条目，值原样回来`
     : x.removed
-      ? `已删除扩展字段「${x.field?.label}」(${x.field?.key})——行与值一并删除，不可恢复`
-      : `已从本条目移除字段「${x.field?.label}」(${x.field?.key})——值仍保留，用 nx-sk entry remove-field ${x.id} --key ${x.field?.key} --restore 找回`;
+      ? `已删除扩展字段「${x.field?.label}」——行与值一并删除，不可恢复`
+      : `已从本条目移除字段「${x.field?.label}」——值仍保留，用 nx-sk entry remove-field ${x.id} --key "${x.field?.label}" --restore 找回`;
   return `${head}\n${renderEntryGet(d as unknown as Awaited<ReturnType<typeof getEntry>>)}`;
 }
 
-/** entry.field-update：改条目结构行的**属性**（显示名 / 描述），不动值。 */
+/**
+ * entry.field-update：改条目结构行的**属性**，不动值。
+ *
+ * v16：属性只剩「名称」一个（key 是系统哈希，不给改）；原来的一句话描述（hint）
+ * 退役成**评论**——`--comment "..."` 追加一条到 meta.comments，历史留着不覆盖。
+ */
 export async function updateEntryFieldDef(ref: unknown, ctx: {
-  key?: unknown; label?: unknown; hint?: unknown; 'dry-run'?: boolean;
+  key?: unknown; label?: unknown; name?: unknown; comment?: unknown; 'dry-run'?: boolean;
 } = {}) {
-  const label = ctx.label === undefined ? undefined : String(ctx.label).trim();
-  const hint = ctx.hint === undefined ? undefined : String(ctx.hint);
-  if (label === undefined && hint === undefined) {
-    throw badInput('没有要改的属性：给 --label（显示名）或 --hint（描述）');
+  const rawName = ctx.name ?? ctx.label;
+  const label = rawName === undefined ? undefined : String(rawName).trim();
+  const comment = ctx.comment === undefined ? undefined : String(ctx.comment).trim();
+  if (label === undefined && comment === undefined) {
+    throw badInput('没有要改的属性：给 --name（名称）或 --comment（追加一条评论）');
   }
-  if (label !== undefined && !label) throw badInput('--label 不能为空（要恢复成 key 请显式传 key）');
+  if (label !== undefined && !label) throw badInput('--name 不能为空');
+  if (comment !== undefined && !comment) throw badInput('--comment 不能为空');
   const store = await loadStore();
   const target = resolveEntryOr(store, ref);
   const rows = entryStructures(store).get(target.id) || [];
@@ -207,21 +219,32 @@ export async function updateEntryFieldDef(ref: unknown, ctx: {
   if (isDetachedField(row)) {
     throw conflict(`字段「${row.label || row.key}」已从本条目移除——先恢复（entry remove-field --restore）再改属性`);
   }
-  const before = { key: row.key, label: row.label || row.key, hint: row.hint || '' };
-  const after = { key: row.key, label: label ?? before.label, hint: hint ?? before.hint };
-  if (before.label === after.label && before.hint === after.hint) {
+  const before = { key: row.key, label: row.label || row.key };
+  const after = { key: row.key, label: label ?? before.label };
+  const unchanged = before.label === after.label && comment === undefined;
+  if (unchanged) {
     return { status: 'skipped', reason: 'unchanged', entry: target.id, field: after };
   }
   if (ctx['dry-run']) {
-    return { status: 'skipped', dryRun: true, entry: target.id, before, wouldUpdate: after };
+    return {
+      status: 'skipped', dryRun: true, entry: target.id, before, wouldUpdate: after,
+      ...(comment !== undefined ? { wouldComment: comment } : {}),
+    };
   }
-  const changed = await updateEntryFieldRow(target.id, row.id, {
-    label: label !== undefined ? label : undefined,
-    hint: hint !== undefined ? hint : undefined,
-  });
-  if (!changed) throw notFound(`找不到条目结构行: ${row.id}`);
+  if (label !== undefined) {
+    const changed = await updateEntryFieldRow(target.id, row.id, { label });
+    if (!changed) throw notFound(`找不到条目结构行: ${row.id}`);
+  }
+  if (comment !== undefined) {
+    const added = await appendFieldCommentRow(target.id, row.id, {
+      id: `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      text: comment,
+      at: new Date().toISOString(),
+    });
+    if (!added) throw notFound(`找不到条目结构行: ${row.id}`);
+  }
   const got = await getEntry(target.id);
-  return { ...got, updated: true, field: after, before };
+  return { ...got, updated: true, field: after, before, ...(comment !== undefined ? { commentAdded: comment } : {}) };
 }
 
 // —— 表格字段（table）的现值 ——
@@ -229,19 +252,24 @@ export async function updateEntryFieldDef(ref: unknown, ctx: {
 export function renderEntryUpdateField(d: Awaited<ReturnType<typeof updateEntryFieldDef>>) {
   const x = d as unknown as {
     status?: string; reason?: string; dryRun?: boolean; entry?: string;
-    field?: { key: string; label: string; hint: string };
-    before?: { key: string; label: string; hint: string };
-    wouldUpdate?: { key: string; label: string; hint: string };
+    field?: { key: string; label: string };
+    before?: { key: string; label: string };
+    wouldUpdate?: { key: string; label: string };
+    wouldComment?: string; commentAdded?: string;
   };
   if (x.status === 'skipped' && x.reason === 'unchanged') {
-    return `没有改动：字段「${x.field?.label}」(${x.field?.key}) 的属性已经是这样`;
+    return `没有改动：字段「${x.field?.label}」的属性已经是这样`;
   }
   if (x.status === 'skipped') {
-    return `试运行（未落盘）：将把条目 ${String(x.entry)} 的字段「${x.before?.label}」改为「${x.wouldUpdate?.label}」`
-      + (x.wouldUpdate?.hint !== x.before?.hint ? ` · 描述一并更新` : '');
+    const rename = x.wouldUpdate?.label !== x.before?.label
+      ? `把字段「${x.before?.label}」改名为「${x.wouldUpdate?.label}」` : '';
+    const note = x.wouldComment !== undefined ? `追加一条评论：「${x.wouldComment}」` : '';
+    return `试运行（未落盘）：${[rename, note].filter(Boolean).join('，')}（条目 ${String(x.entry)}）`;
   }
-  return `已更新字段「${x.field?.label}」(${x.field?.key}) 的属性（仅本条目）`
-    + `\n${renderEntryGet(d as unknown as Awaited<ReturnType<typeof getEntry>>)}`;
+  const did = x.commentAdded !== undefined
+    ? `已给字段「${x.field?.label}」追加评论：「${x.commentAdded}」`
+    : `已更新字段「${x.field?.label}」的名称（仅本条目）`;
+  return `${did}\n${renderEntryGet(d as unknown as Awaited<ReturnType<typeof getEntry>>)}`;
 }
 
 export async function getTable(ref: unknown, { field, mask }: { field?: unknown; mask?: boolean } = {}) {
@@ -295,7 +323,7 @@ export function renderFields(d: Awaited<ReturnType<typeof fieldDictionary>>) {
       const pad = '  '.repeat(node.depth + 1);
       if (node.kind === 'container') {
         inTree.add(node.key);
-        lines.push(`${pad}▸ ${node.label || node.key}（${node.key}）· ${node.props?.layout === 'row' ? '并列容器' : '容器'}`);
+        lines.push(`${pad}▸ ${node.label || node.key} · ${node.props?.layout === 'row' ? '并列容器' : '容器'}`);
         continue;
       }
       const x = byKey.get(node.key);
@@ -304,11 +332,11 @@ export function renderFields(d: Awaited<ReturnType<typeof fieldDictionary>>) {
       const cols = Array.isArray(x.columns)
         ? `  列: ${(x.columns as Array<{ label: string; type: string; formula?: string }>).map((c) => `${c.label}[${c.type}${c.formula ? ' 算' : ''}]`).join(' / ')}`
         : '';
-      lines.push(`${pad}${x.key.padEnd(22)} ${x.label}${x.sensitive ? '  [密文]' : ''}${x.options ? `  可选: ${x.options.join(' / ')}` : ''}${cols}${x.hint ? `　${x.hint}` : ''}`);
+      lines.push(`${pad}${x.label}${x.sensitive ? '  [密文]' : ''}${x.options ? `  可选: ${x.options.join(' / ')}` : ''}${cols}`);
     }
     for (const x of s.fields) {
       if (inTree.has(x.key)) continue;
-      lines.push(`  · ${x.key.padEnd(22)} ${x.label}  [扩展字段]${x.hint ? `　${x.hint}` : ''}`);
+      lines.push(`  · ${x.label}  [扩展字段]`);
     }
   }
   return lines.join('\n');

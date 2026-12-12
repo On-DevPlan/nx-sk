@@ -232,12 +232,10 @@ function BlockBoardInner({
       >
         {def ? (
           variant === 'doc' ? (() => {
+            // v16：文档视图只显示值，不显示字段名称——字段名只在卡片视图 / 字段详情里出现。
             const docKind = docKindFor(String(def.type));
             return (
               <div className={`doc-field-row doc-field-row--${docKind}`}>
-                {docKind === 'body' ? null : (
-                  <span className="doc-prop-label" title={`${def.label}（${def.key}）`}>{def.label}</span>
-                )}
                 <div className="doc-prop-value">
                   <DocFieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
                 </div>

@@ -143,7 +143,9 @@ test('web grill SOP：JSON → 小按钮 → 三态子页面 → 确认回写 �
     await page.locator('.grill-panel').waitFor({ state: 'detached', timeout: 10_000 });
     await page.waitForTimeout(400);
     const dump = await (await fetch(`${base}/api/entries/${encodeURIComponent(id)}`)).json();
-    const doc = dump.data.values.grill;
+    // v16：字段 key 是系统哈希，按名称（grill）取 key。
+    const grillKey = dump.data.structure.find((n) => n.label === 'grill')?.key;
+    const doc = dump.data.values[grillKey];
     assert.equal(doc.ack.status, 'acknowledged');
     assert.equal(doc.ack.answered, 2);
     assert.equal(doc.ack.total, 2);

@@ -2,6 +2,8 @@
 //
 // 钉的是「结构变了，值不变」这条底线：move / block-add / block-remove 只改行集
 // （kind/parent/sort/props），values 仍然按 key 读得到；归档的字段值与恢复后一模一样。
+//
+// v16：字段 key 是系统哈希，CLI 用**名称**定位块；测试也按名称认块。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp } from 'node:fs/promises';
@@ -24,20 +26,29 @@ const {
 } = await import('../../src/modules/entries/blocks.ts');
 const { fieldDictionary } = await import('../../src/modules/entries/fields.ts');
 
-const shape = (got) => got.structure.map((x) => `${'-'.repeat(x.depth)}${x.key}${x.kind === 'container' ? ':' + x.props.layout : ''}`);
+/** 结构指纹：名称 + 层级 + 容器排布 —— 与哈希 key 无关（归属单独断言 parent）。 */
+const shape = (got) => got.structure.map((x) => `${'-'.repeat(x.depth)}${x.label || x.props?.title || x.key}`
+  + `${x.kind === 'container' ? ':' + x.props.layout : ''}`);
+/** 按名称取节点 / 值（v16：values 的键是哈希）。 */
+const nodeOf = (got, label) => got.structure.find((x) => (x.label || x.props?.title) === label);
+const valueOf = (got, label) => {
+  const n = nodeOf(got, label);
+  return n ? got.values[n.key] : undefined;
+};
 
 test('entry update --set 未知键：仍在根末尾自动登记（v12 行为不变）', async () => {
   const created = await addEntry({ title: '登记', set: { a: '甲' } });
   const got = await getEntry(created.id);
-  assert.equal(got.values.a, '甲');
-  assert.ok(got.structure.some((x) => x.key === 'a' && x.parent === null));
+  assert.equal(valueOf(got, 'a'), '甲');
+  const node = nodeOf(got, 'a');
+  assert.ok(node && node.parent === null, 'a 应在根上');
   await updateEntry(created.id, { set: { 没见过的键: 'x' } });
   const after = await getEntry(created.id);
-  assert.equal(after.values['没见过的键'], 'x');
-  const node = after.structure.find((x) => x.key === '没见过的键');
-  assert.ok(node, '未知键要出现在结构树里');
-  assert.equal(node.parent, null);
-  assert.equal(node.sort, after.structure.length - 1, '登记在根末尾');
+  assert.equal(valueOf(after, '没见过的键'), 'x');
+  const made = nodeOf(after, '没见过的键');
+  assert.ok(made, '未知键要出现在结构树里');
+  assert.equal(made.parent, null);
+  assert.equal(made.sort, after.structure.length - 1, '登记在根末尾');
 });
 
 test('block-add 容器 + 移入 + 并排 + 改比例：结构树按预期长，值不变', async () => {
@@ -51,18 +62,21 @@ test('block-add 容器 + 移入 + 并排 + 改比例：结构树按预期长，�
   assert.equal(sec.kind, 'container');
   assert.equal(sec.props.layout, 'row');
 
-  // 把 a 搬进去
+  // 把 a 搬进去（用名称定位）
   await moveEntryBlock(id, { key: 'a', to: 'sec' });
   got = await getEntry(id);
-  assert.equal(got.structure.find((x) => x.key === 'a').parent, 'sec');
-  assert.equal(got.values.a, 'A', '移块不动值');
+  assert.equal(nodeOf(got, 'a').parent, 'sec');
+  assert.equal(valueOf(got, 'a'), 'A', '移块不动值');
 
   // 加一块并排到 a 右边 → 成为同一 row 的第二列
-  await addEntryBlock(id, { key: 'b', type: 'text', label: 'B', value: 'B' });
-  await moveEntryBlock(id, { key: 'b', to: 'sec', before: 'a', side: 'right' });
+  await addEntryBlock(id, { name: 'B', type: 'text', value: 'B' });
+  await moveEntryBlock(id, { key: 'B', to: 'sec', before: 'a', side: 'right' });
   got = await getEntry(id);
-  assert.deepEqual(got.structure.filter((x) => x.parent === 'sec').map((x) => x.key), ['a', 'b']);
-  assert.equal(got.values.b, 'B');
+  assert.deepEqual(
+    got.structure.filter((x) => x.parent === 'sec').map((x) => x.label),
+    ['a', 'B'],
+  );
+  assert.equal(valueOf(got, 'B'), 'B');
 
   // 改比例：两列 30/70
   await setEntryBlock(id, { key: 'sec', ratios: '0.3,0.7' });
@@ -88,20 +102,20 @@ test('block-remove：容器拆掉子块提升一层；字段归档且值保留�
   await removeEntryBlock(id, { key: 'sec' });
   let got = await getEntry(id);
   assert.equal(got.structure.some((x) => x.key === 'sec'), false);
-  assert.equal(got.structure.find((x) => x.key === 'a').parent, null);
-  assert.equal(got.values.a, 'A');
+  assert.equal(nodeOf(got, 'a').parent, null);
+  assert.equal(valueOf(got, 'a'), 'A');
 
   // 删字段：归档（值不再进 values，但行还在，restore 能找回）
   await removeEntryBlock(id, { key: 'a' });
   got = await getEntry(id);
-  assert.equal(got.structure.some((x) => x.key === 'a'), false);
-  assert.equal(got.values.a, undefined, '归档字段不进 values');
-  assert.ok(got.detachedFields.some((x) => x.key === 'a'), '归档字段列在 detachedFields');
+  assert.equal(nodeOf(got, 'a'), undefined, '归档字段不进结构树');
+  assert.equal(valueOf(got, 'a'), undefined, '归档字段不进 values');
+  assert.ok(got.detachedFields.some((x) => x.label === 'a'), '归档字段列在 detachedFields');
 
   await restoreEntryBlock(id, { key: 'a' });
   got = await getEntry(id);
-  assert.equal(got.values.a, 'A', '恢复后值原样回来');
-  assert.ok(got.structure.some((x) => x.key === 'a'));
+  assert.equal(valueOf(got, 'a'), 'A', '恢复后值原样回来');
+  assert.ok(nodeOf(got, 'a'));
 });
 
 test('entry block-move：移动与成环拒绝（旧 field-move 别名已退役）', async () => {
@@ -111,7 +125,7 @@ test('entry block-move：移动与成环拒绝（旧 field-move 别名已退役�
   await addEntryBlock(id, { kind: 'container', key: 'g2', title: '二' });
   await moveEntryBlock(id, { key: 'g2', to: 'g1' });
   const got = await getEntry(id);
-  assert.deepEqual(shape(got), ['source', 'a', 'g1:stack', '-g2:stack']);
+  assert.deepEqual(shape(got), ['原始资料', 'a', '一:stack', '-二:stack']);
 
   // 同一个实现（别名 field-move 已在 #78 退役）
   await moveEntryBlock(id, { key: 'g2', to: 'root' });

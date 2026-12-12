@@ -134,11 +134,15 @@ export async function resolveLocator(loc: unknown, { reveal = false }: { reveal?
   }
 
   const head = parts.entryId ?? '';
-  const key = parts.key ?? '';
+  const wanted = parts.key ?? '';
   const entry = store.entries.find((e) => e.id === head);
   if (!entry) throw notFound(`条目不存在: ${head}`);
-  const row: EntryFieldView | undefined = (structures.get(entry.id) || []).find((r) => r.key === key && !isDetachedField(r));
-  if (!row) throw notFound(`条目 ${entry.id} 没有字段: ${key}`);
+  // v16：定位符里的 key 可以是系统哈希，也可以是**名称**（人不背哈希）。
+  const ownRows = (structures.get(entry.id) || []).filter((r) => !isDetachedField(r));
+  const row: EntryFieldView | undefined = ownRows.find((r) => r.key === wanted)
+    || ownRows.find((r) => String(r.label ?? '') === wanted);
+  if (!row) throw notFound(`条目 ${entry.id} 没有字段: ${wanted}`);
+  const key = row.key;
   const def = row.spec as unknown as FieldDef;
   const rawValue = entry.values?.[key];
   const sensitive = def.sensitive === true || def.type === 'secret' || isSensitiveField({ fields: [def] }, key);

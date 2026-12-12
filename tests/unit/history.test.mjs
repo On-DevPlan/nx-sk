@@ -16,7 +16,8 @@ const settings = await import('../../src/modules/settings/service.ts');
 const { defaultSettings, loadStore } = await import('../../src/core/store.ts');
 
 const created = await entries.addEntry({ title: '甲', set: { note: 'v1' } });
-await entries.addEntryBlock(created.id, { key: 'num', type: 'number', label: '数量', value: 1 });
+// v16：字段的身份是「名称」——写值用名称定位（key 是系统哈希，人不背它）。
+await entries.addEntryBlock(created.id, { name: '数量', type: 'number', value: 1 });
 
 test('默认保留策略：每个字段最近 50 版 / 90 天，模式 count', async () => {
   const d = defaultSettings();
@@ -49,10 +50,11 @@ test('新建条目 = v1；只记真实变化，同值重写不产生版本', asy
 });
 
 test('条目时间线：跨字段按时间倒序，带旧值 → 新值', async () => {
-  await entries.updateEntry('甲', { set: { num: 2 } });
+  await entries.updateEntry('甲', { set: { 数量: 2 } });
   const t = await entries.getEntryHistory('甲');
   assert.ok(t.count >= 3, 'note v1/v2 + num v1/v2 至少四条');
-  assert.equal(t.items[0].key, 'num');
+  // v16：时间线按**名称**认字段（key 是系统哈希）。
+  assert.equal(t.items[0].label, '数量');
   assert.equal(t.items[0].value, 2);
   assert.equal(t.items[0].prevValue, 1);
   // 时间倒序：每一条都不比后一条早

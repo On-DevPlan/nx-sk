@@ -12,7 +12,7 @@
 //   entry   → att_entry_<sha1(id)[0:16]>
 //   field   → att_field_<sha1(entry_field id)[0:16]>（v3：target_key = 条目结构行 id；
 //             行 id 本身是 ef_<sha1(entry_id + ':' + key)[0:16]>，确定性派生）
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { formatFieldComposite } from '../../shared/locator.ts';
 
 /** 资源种类（封闭枚举，与 v1.sql 的 CHECK 同一份清单，由单测钉住漂移）。 */
@@ -45,6 +45,26 @@ export function fieldTargetKey(templateId: unknown, key: unknown): string {
  */
 export function entryFieldId(entryId: unknown, key: unknown): string {
   return 'ef_' + sha1_16(`${String(entryId)}:${String(key)}`);
+}
+
+/**
+ * v16：字段的**系统哈希 key**（`f_<sha1(entry_id:随机)[0:16]>`）。
+ *
+ * 用户不再定义 key——它只是一个全局唯一的身份，用来让值、历史、引用都挂在同一行上。
+ * 用条目 id 参与哈希：跨条目也不会撞；随机后缀保证同一条目里反复加字段不重复。
+ * 新建字段时调用；**已存在的行不要重算**（重算 = 换一个字段，值就丢了）。
+ */
+export function hashFieldKey(entryId: unknown, salt: unknown): string {
+  return 'f_' + sha1_16(`${String(entryId)}:${String(salt)}`);
+}
+
+export function newFieldKey(entryId: unknown, salt: string = randomBytes(8).toString('hex')): string {
+  return hashFieldKey(entryId, salt);
+}
+
+/** 这个 key 是不是 v16 的哈希形态（`f_` + 16 位十六进制）。 */
+export function isFieldHashKey(key: unknown): boolean {
+  return /^f_[0-9a-f]{16}$/.test(String(key ?? ''));
 }
 
 /** 条目字段值行 id（v3 field_data.id）：一行结构最多一份值。 */

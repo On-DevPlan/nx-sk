@@ -11,7 +11,7 @@ import { isBlank, isStoredEmpty } from './values.ts';
 import { displaySensitive } from './sensitive.ts';
 import { behaviorOf } from './fields/registry.ts';
 import { grillBrief } from './fields/grill/index.ts';
-import { SOURCE_FIELD } from './fields/source/builtin.ts';
+import { SOURCE_FIELD, sourceFieldMeta } from './fields/source/builtin.ts';
 import type { FieldDef } from '../shared/fields/types.ts';
 import type { SerializedEntry } from '../shared/model.ts';
 import type { EntryFieldView } from './store-shape.ts';
@@ -173,8 +173,8 @@ export function serializeEntry(
 function syntheticSourceRow(): EntryFieldView {
   return {
     id: '', key: SOURCE_FIELD.key, label: SOURCE_FIELD.label, type: SOURCE_FIELD.type,
-    hint: SOURCE_FIELD.hint, fill: SOURCE_FIELD.fill, position: 0,
-    spec: { ...SOURCE_FIELD }, meta: {}, kind: 'field', parent: null, sort: 0,
+    fill: SOURCE_FIELD.fill, position: 0,
+    spec: { ...SOURCE_FIELD }, meta: sourceFieldMeta(), kind: 'field', parent: null, sort: 0,
   };
 }
 

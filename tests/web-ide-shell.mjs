@@ -47,15 +47,16 @@ test('web IDE 外壳：右栏大纲跳转 / 筛选 / 折叠，「更多」菜单
     }).then(async (r) => { const j = await r.json(); if (!j.ok) throw new Error(`${method} ${p}: ${j.error}`); return j.data; });
 
     const entry = await api('/api/entries', 'POST', { title: 'IDE 外壳用例', desc: '三栏布局' });
-    for (const [key, label, value] of [['姓名', '姓名', '张三'], ['备注', '备注', '一段备注']]) {
-      await api(`/api/entries/${entry.id}/blocks`, 'POST', { key, type: 'text', label, value });
+    // v16：字段 key 由系统生成；测试按名称（= 旧 key 字符串）定位 DOM。
+    for (const [name, value] of [['姓名', '张三'], ['备注', '一段备注']]) {
+      await api(`/api/entries/${entry.id}/blocks`, 'POST', { name, type: 'text', value });
     }
-    await api(`/api/entries/${entry.id}/blocks`, 'POST', { key: '空字段', type: 'text', label: '空字段' });
+    await api(`/api/entries/${entry.id}/blocks`, 'POST', { name: '空字段', type: 'text' });
     await api(`/api/entries/${entry.id}/blocks`, 'POST', { key: 'grp', kind: 'container', layout: 'stack', title: '教育经历' });
-    await api(`/api/entries/${entry.id}/blocks`, 'POST', { key: '学校', type: 'text', label: '学校', value: '某某大学' });
-    await api(`/api/entries/${entry.id}/blocks/move`, 'POST', { key: '学校', to: 'grp' });
+    const school = await api(`/api/entries/${entry.id}/blocks`, 'POST', { name: '学校', type: 'text', value: '某某大学' });
+    await api(`/api/entries/${entry.id}/blocks/move`, 'POST', { key: school.added.key, to: 'grp' });
     // 一条空引用文档（debug 的 {refs: []}）：服务端判它没填，大纲也得这么判。
-    await api(`/api/entries/${entry.id}/blocks`, 'POST', { key: '引用', type: 'debug', label: '引用' });
+    await api(`/api/entries/${entry.id}/blocks`, 'POST', { name: '引用', type: 'debug' });
     await api(`/api/entries/${entry.id}`, 'PATCH', { set: { 引用: { v: 1, refs: [] } } });
 
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
@@ -83,12 +84,12 @@ test('web IDE 外壳：右栏大纲跳转 / 筛选 / 折叠，「更多」菜单
     // ② 点大纲 = 滚到对应块并聚焦
     await page.locator('.rail-outline-row', { hasText: '学校' }).first().click();
     await page.waitForFunction(
-      () => Boolean(document.activeElement?.closest?.('[data-block="学校"]')),
+      () => Boolean(document.activeElement?.closest?.('[data-name="学校"]')),
       null,
       { timeout: 10_000 },
     );
     assert.equal(
-      await page.evaluate(() => Boolean(document.activeElement?.closest?.('[data-block="学校"]'))),
+      await page.evaluate(() => Boolean(document.activeElement?.closest?.('[data-name="学校"]'))),
       true,
       '点大纲没有把焦点放到对应块',
     );
@@ -110,12 +111,12 @@ test('web IDE 外壳：右栏大纲跳转 / 筛选 / 折叠，「更多」菜单
     await api(`/api/entries/${entry.id}/blocks/grp`, 'PATCH', { collapsed: true });
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.board-tree').waitFor({ timeout: 15_000 });
-    assert.equal(await page.locator('[data-block="学校"]').count(), 0, '折叠后子块不该渲染');
+    assert.equal(await page.locator('[data-name="学校"]').count(), 0, '折叠后子块不该渲染');
     const foldedRow = page.locator('.rail-outline-row', { hasText: '学校' }).first();
     assert.ok((await foldedRow.getAttribute('class')).includes('is-folded'), '折叠容器里的行应标 folded');
     await foldedRow.click();
     await page.waitForFunction(
-      () => Boolean(document.activeElement?.closest?.('[data-block="学校"]')),
+      () => Boolean(document.activeElement?.closest?.('[data-name="学校"]')),
       null,
       { timeout: 10_000 },
     );

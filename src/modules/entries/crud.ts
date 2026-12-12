@@ -1,4 +1,4 @@
-import { cloneStructure, entryStructures, loadStore, mutateStore, upsertEntryFields, type StoreEntry } from '../../core/store.ts';
+import { cloneStructure, entryStructures, loadStore, mutateStore, upsertEntryFields, type StoreEntry, type EntryFieldView } from '../../core/store.ts';
 import { badInput, conflict, notFound } from '../../core/errors.ts';
 import { SOURCE_FIELD, isSensitiveField } from '../../core/fields.ts';
 import { behaviorOf } from '../../core/fields/registry.ts';
@@ -152,7 +152,8 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   const incoming = mergeInputs(set, data);
   const parentId = parent ? resolveEntry(store, parent).id : null;
 
-  const { values, newFields } = await prepareWrite({ ownRows: null, incoming });
+  const newEntryId = newId('e');
+  const { values, newFields } = await prepareWrite({ entryId: newEntryId, ownRows: null, incoming });
   const isDraft = draft === true || draft === 1 || draft === '1';
   const finalTitle = String(title || autoTitle(values) || '').trim();
   if (!finalTitle && !isDraft) {
@@ -167,7 +168,7 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   const givenTags = Array.isArray(tags) ? tags.map(String).map((x) => x.trim()).filter(Boolean) : [];
   const mode: 'card' | 'doc' = (viewMode ?? viewModeKebab) === 'doc' ? 'doc' : 'card';
   const entry: StoreEntry = {
-    id: newId('e'), title: finalTitle, desc: String(desc ?? '').trim(), tags: givenTags,
+    id: newEntryId, title: finalTitle, desc: String(desc ?? '').trim(), tags: givenTags,
     viewMode: mode,
     parent: parentId, sort: nextSort(store, parentId),
     // 从现有条目复制结构时先不写值：克隆会重建行集，早写的数据行会被 CASCADE 带走。
@@ -175,7 +176,7 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
     createdAt: nowIso(), updatedAt: nowIso(),
   };
   if (dryRun) {
-    return { status: 'skipped', dryRun: true, wouldCreate: { ...entry, values: maskAll(values, null) }, createdFields: newFields.map((f) => f.key) };
+    return { status: 'skipped', dryRun: true, wouldCreate: { ...entry, values: maskAll(values, null) }, createdFields: newFields.map((f) => String(f.label || f.key)) };
   }
   await mutateStore((s) => { s.entries.push(entry); });
   // v15：新建条目 = 空白（writeStore 已补内置 source）或从现有条目复制结构（不复制值）。
@@ -193,7 +194,7 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
     status: 'ok', created: true, id: entry.id, title: entry.title, desc: entry.desc,
     viewMode: mode, parent: parentId, clonedFrom: source?.id ?? null,
     completeness: completeness(finalEntry, entryStructures(after).get(finalEntry.id)),
-    createdFields: newFields.map((f) => f.key),
+    createdFields: newFields.map((f) => String(f.label || f.key)),
   };
 }
 
@@ -226,7 +227,7 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   }
 
   const { values, newFields } = await prepareWrite({
-    ownRows, currentValues: target.values, incoming,
+    entryId: target.id, ownRows, currentValues: target.values, incoming,
   });
 
   if (dryRun) {
@@ -234,7 +235,7 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
       status: 'skipped', dryRun: true,
       wouldChange: {
         id: target.id, fields: Object.keys(values), unset: unsetKeys,
-        title: patch.title, tags: patch.tags, newFields: newFields.map((f) => f.key),
+        title: patch.title, tags: patch.tags, newFields: newFields.map((f) => String(f.label || f.key)),
       },
     };
   }
@@ -264,11 +265,17 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   return {
     status: 'ok', id: finalEntry.id, title: finalEntry.title, desc: finalEntry.desc,
     viewMode: finalEntry.viewMode === 'doc' ? 'doc' : 'card',
-    // 报**解析后**的字段 key，而不是用户敲的中文标签。
-    changed: [...Object.keys(values), ...unsetKeys.map((k) => `-${k}`), ...(nextViewMode ? ['viewMode'] : [])],
-    newFields: newFields.map((f) => f.key),
+    // 报**名称**（key 是内部哈希，人不认）；改动清单也按名称。
+    changed: [...Object.keys(values).map((k) => nameOfKey(ownRows, k)), ...unsetKeys.map((k) => `-${nameOfKey(ownRows, k)}`), ...(nextViewMode ? ['viewMode'] : [])],
+    newFields: newFields.map((f) => String(f.label || f.key)),
     completeness: completeness(finalEntry, entryStructures(after).get(finalEntry.id)),
   };
+}
+
+/** 把哈希 key 翻成名称（结构行里找不到就原样返回）——人读输出用。 */
+function nameOfKey(rows: EntryFieldView[] | null | undefined, key: string): string {
+  const row = (rows || []).find((r) => r.key === key);
+  return row ? String(row.label || key) : key;
 }
 
 export async function removeEntry(ref: unknown, { 'dry-run': dryRun }: { 'dry-run'?: boolean } = {}) {
@@ -344,6 +351,8 @@ function valueLines(d: Awaited<ReturnType<typeof getEntry>>, v: unknown, key: st
 export function renderEntryGet(d: Awaited<ReturnType<typeof getEntry>>) {
   const c = d.completeness || ({} as { filled: number; total: number; ratio: number });
   const skipped = (d.excluded || []).filter((m) => isBlank(d.values?.[m.key]));
+  // v16：key 是系统哈希，只在 JSON 里给程序用；人读输出一律显示**名称**。
+  const nameOf = new Map((d.fields || []).map((f) => [String(f.key), String(f.label || f.key)]));
   const lines = [
     `${d.title || d.id}（${d.id}）· 完整度 ${c.filled}/${c.total} = ${c.ratio}%`
     + (d.parent ? ` · 父级 ${d.parent}` : ' · 根')
@@ -354,15 +363,16 @@ export function renderEntryGet(d: Awaited<ReturnType<typeof getEntry>>) {
   for (const [k, v] of Object.entries(d.values)) {
     if (v === null) continue;
     const rendered = valueLines(d, v, k);
-    lines.push(`  ${k.padEnd(24)} ${rendered[0]}`);
+    const name = nameOf.get(k) || k;
+    lines.push(`  ${name.padEnd(24)} ${rendered[0]}`);
     for (const extra of rendered.slice(1)) lines.push(`  ${' '.repeat(24)} ${extra}`);
   }
   if (d.missing.length) {
-    lines.push('', `未填（${d.missing.length}）: ${d.missing.map((m) => `${m.label}(${m.key})`).join('、')}`);
+    lines.push('', `未填（${d.missing.length}）: ${d.missing.map((m) => m.label).join('、')}`);
   }
   if (skipped.length) {
     lines.push('', `不填（${skipped.length}）· 主动跳过、不计入完整度: `
-      + skipped.map((m) => `${m.label}(${m.key}｜${m.fillLabel || m.fill})`).join('、'));
+      + skipped.map((m) => `${m.label}（${m.fillLabel || m.fill}）`).join('、'));
   }
   return lines.join('\n');
 }

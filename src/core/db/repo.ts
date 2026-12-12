@@ -25,10 +25,10 @@ import { tx } from './tx.ts';
 import type { Conn, Row } from './driver.ts';
 import type { Store, StoreEntry, EntryFieldView } from '../store-shape.ts';
 import { STORE_VERSION, isDetachedField } from '../store-shape.ts';
-import { entryFieldId, fieldDataId } from './identity.ts';
+import { entryFieldId, fieldDataId, newFieldKey } from './identity.ts';
 import { cleanupOrphanHistory, recordFieldChanges, sameStoredValue, type FieldValueChange } from './history.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
-import { SOURCE_FIELD } from '../fields/source/builtin.ts';
+import { SOURCE_FIELD, sourceFieldMeta, isSourceKey } from '../fields/source/builtin.ts';
 
 /** 读出来的「未过 normalize 的 json 形状」+ 当时的 rev + 条目自身结构行（v3）。 */
 export interface LoadedRaw {
@@ -42,12 +42,13 @@ export interface StructureSeed {
   key: string;
   label?: string;
   type?: string;
-  hint?: string;
   spec?: Record<string, unknown>;
   fill?: string | null;
   kind?: 'field' | 'container';
   parent?: string | null;
   sort?: number;
+  /** v16：行级附加信息（评论数组等）；缺省 = 空对象。 */
+  meta?: Record<string, unknown>;
 }
 
 const REV_KEY = 'rev';
@@ -106,7 +107,6 @@ export function readStore(db: Conn): LoadedRaw {
       key: String(r.key),
       label: String(r.label ?? ''),
       type: String(r.type),
-      hint: String(r.hint ?? ''),
       fill: r.fill == null ? null : String(r.fill),
       position: Number(r.position) || 0,
       spec: parseJson(r.spec, {}) as Record<string, unknown>,
@@ -242,8 +242,8 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
     }
 
     // ── 4. 条目结构物化 ──
-    const insEntryField = `INSERT INTO entry_fields (id, entry_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
-      VALUES (:id, :entryId, :key, :label, :type, :hint, :spec, :fill, :position, :meta, :kind, :parent, :sort)`;
+    const insEntryField = `INSERT INTO entry_fields (id, entry_id, key, label, type, spec, fill, position, meta, kind, parent, sort)
+      VALUES (:id, :entryId, :key, :label, :type, :spec, :fill, :position, :meta, :kind, :parent, :sort)`;
     const insFieldData = `INSERT INTO field_data (id, entry_field_id, value, created_at, updated_at)
       VALUES (:id, :entryFieldId, :value, :createdAt, :updatedAt)`;
     const structures = new Map<string, EntryFieldView[]>();
@@ -268,16 +268,16 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
       };
 
       const putRow = (
-        id: string, key: string, label: string, type: string, hint: string, spec: string,
+        id: string, key: string, label: string, type: string, spec: string,
         fill: string | null, meta: string,
         tree: { kind: 'field' | 'container'; parent: string | null; sort: number },
       ): void => {
         conn.run(insEntryField, {
-          id, entryId: e.id, key, label, type, hint, spec, fill, position, meta,
+          id, entryId: e.id, key, label, type, spec, fill, position, meta,
           kind: tree.kind, parent: tree.parent, sort: tree.sort,
         });
         rows.push({
-          id, key, label, type, hint, fill, position,
+          id, key, label, type, fill, position,
           spec: parseJson(spec, {}) as Record<string, unknown>,
           meta: parseJson(meta, {}) as Record<string, unknown>,
           kind: tree.kind, parent: tree.parent, sort: tree.sort,
@@ -294,7 +294,7 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
       if (captured.length) {
         // 存量条目：原样恢复（属性不回刷；detached 的 meta 也原样）。
         for (const r of captured) {
-          putRow(String(r.id), String(r.key), String(r.label ?? ''), String(r.type), String(r.hint ?? ''),
+          putRow(String(r.id), String(r.key), String(r.label ?? ''), String(r.type),
             String(r.spec ?? '{}'), r.fill == null ? null : String(r.fill), String(r.meta ?? '{}'),
             {
               kind: r.kind === 'container' ? 'container' : 'field',
@@ -322,7 +322,8 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
         const seed = seeds?.get(e.id);
         const list: StructureSeed[] = seed && seed.length ? seed : [{
           key: SOURCE_FIELD.key, spec: { ...SOURCE_FIELD }, kind: 'field',
-          fill: SOURCE_FIELD.fill, type: SOURCE_FIELD.type, label: SOURCE_FIELD.label, hint: SOURCE_FIELD.hint,
+          fill: SOURCE_FIELD.fill, type: SOURCE_FIELD.type, label: SOURCE_FIELD.label,
+          meta: sourceFieldMeta(),
         }];
         list.forEach((node, i) => {
           const kind = node.kind === 'container' ? 'container' : 'field';
@@ -331,7 +332,7 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
             : { key: node.key, label: node.label ?? node.key, type: node.type ?? 'text' });
           putRow(entryFieldId(e.id, node.key), node.key,
             node.label ?? node.key, node.type ?? (kind === 'container' ? 'container' : 'text'),
-            node.hint ?? '', JSON.stringify(spec), node.fill ?? null, '{}',
+            JSON.stringify(spec), node.fill ?? null, JSON.stringify(node.meta ?? {}),
             { kind, parent: node.parent ?? null, sort: node.sort ?? i });
         });
       }
@@ -341,7 +342,7 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
       for (const key of Object.keys(e.values || {})) {
         if (detachedKeys.has(key) || rowIdByKey.has(key)) continue;
         const spec = JSON.stringify({ key, label: key, type: 'text' });
-        putRow(entryFieldId(e.id, key), key, key, 'text', '', spec, null,
+        putRow(entryFieldId(e.id, key), key, key, 'text', spec, null,
           JSON.stringify({ origin: 'extension' }),
           { kind: 'field', parent: null, sort: takeSort(null) });
       }
@@ -439,8 +440,12 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
 
 /**
  * 写/修正条目自身结构行（quickAdd / add-field 之后由 service 调用）：
- * 行存在则 UPDATE label/type/hint/spec/fill（position 不动），不存在则追加到末尾。
+ * 行存在则 UPDATE label/type/spec/fill（position 不动），不存在则追加到末尾。
  * 新补的行 meta 记 `origin='extension'`——移除时硬删而不是脱离。
+ *
+ * v16：按 **(entry_id, key)** 查行，不按派生 id 查——v16 迁移把旧 key 换成了哈希 key，
+ * 但行的 `id` 保持原值（值/历史/引用都挂在 id 上）。用 `entryFieldId(entryId, key)`
+ * 去找会找不到旧行、进而 INSERT 出一条重复行，把值留在旧行里看起来像丢了。
  */
 export function upsertEntryFieldRows(conn: Conn, entryId: string, defs: FieldDef[]): void {
   if (!defs.length) return;
@@ -449,23 +454,22 @@ export function upsertEntryFieldRows(conn: Conn, entryId: string, defs: FieldDef
   for (const d of defs) {
     const def = d as unknown as Record<string, unknown>;
     const key = String(def.key);
-    const id = entryFieldId(entryId, key);
     const container = def.kind === 'container' || def.type === 'container';
     const shape = {
       label: String(def.label ?? key),
       type: container ? 'container' : String(def.type || 'text'),
-      hint: String(def.hint ?? ''),
       spec: JSON.stringify(def),
       fill: fillMirror(def),
     };
-    if (conn.get('SELECT 1 AS x FROM entry_fields WHERE id = :id', { id })) {
-      conn.run('UPDATE entry_fields SET label = :label, type = :type, hint = :hint, spec = :spec, fill = :fill WHERE id = :id', { id, ...shape });
+    const hit = conn.get('SELECT id FROM entry_fields WHERE entry_id = :entryId AND key = :key', { entryId, key });
+    if (hit) {
+      conn.run('UPDATE entry_fields SET label = :label, type = :type, spec = :spec, fill = :fill WHERE id = :id', { id: String(hit.id), ...shape });
     } else {
       const maxPos = Number(conn.scalar('SELECT COALESCE(MAX(position), -1) AS m FROM entry_fields WHERE entry_id = :entryId', { entryId }) ?? -1);
       const maxSort = Number(conn.scalar('SELECT COALESCE(MAX(sort), -1) AS m FROM entry_fields WHERE entry_id = :entryId AND parent IS NULL', { entryId }) ?? -1);
-      conn.run(`INSERT INTO entry_fields (id, entry_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
-        VALUES (:id, :entryId, :key, :label, :type, :hint, :spec, :fill, :position, :meta, 'field', NULL, :sort)`,
-        { id, entryId, key, ...shape, position: maxPos + 1, sort: maxSort + 1, meta: JSON.stringify({ origin: 'extension' }) });
+      conn.run(`INSERT INTO entry_fields (id, entry_id, key, label, type, spec, fill, position, meta, kind, parent, sort)
+        VALUES (:id, :entryId, :key, :label, :type, :spec, :fill, :position, :meta, 'field', NULL, :sort)`,
+        { id: entryFieldId(entryId, key), entryId, key, ...shape, position: maxPos + 1, sort: maxSort + 1, meta: JSON.stringify({ origin: 'extension' }) });
     }
   }
 }
@@ -473,9 +477,13 @@ export function upsertEntryFieldRows(conn: Conn, entryId: string, defs: FieldDef
 /**
  * v15：**从现有条目复制结构**（新建条目时的「克隆结构」语义）。
  *
- * 只复制 entry_fields 行，不复制值：key/label/type/hint/spec/fill/kind/parent/sort
- * 原样，meta 归零（脱离/归档状态不带过去），行 id 用目标条目的确定性公式。
- * 目标条目原有的结构行先清空。返回 false = 源或目标条目不存在。
+ * 只复制 entry_fields 行，不复制值：label/type/spec/fill/kind/sort 原样，meta 归零
+ * （脱离/归档状态不带过去）。目标条目原有的结构行先清空。返回 false = 源或目标条目不存在。
+ *
+ * v16：字段 key 是**跨条目全局唯一**的身份（哈希里混了 entry_id），克隆不能照搬——
+ * 照搬会让两个条目共用一串 key，且 spec.key / source 袋的 mapped 引用也跟着漂。
+ * 所以给字段行按目标条目重新生成 key（内置 source 仍用固定常量），容器 key 是结构
+ * 标识（`g1` / `col1`），原样保留；parent 跟着映射；spec.key 与 `mapped` 一起重写。
  */
 export function cloneEntryStructure(db: Conn, fromId: string, toId: string): boolean {
   return tx((conn) => {
@@ -483,21 +491,34 @@ export function cloneEntryStructure(db: Conn, fromId: string, toId: string): boo
     if (!conn.get('SELECT 1 AS x FROM entries WHERE id = :id', { id: toId })) return false;
     const rows = conn.all('SELECT * FROM entry_fields WHERE entry_id = :id ORDER BY position, key', { id: fromId }) as Row[];
     conn.run('DELETE FROM entry_fields WHERE entry_id = :id', { id: toId });
+    // v16：先给每个（未脱离的）旧 key 算一个目标条目的新 key，parent 与 mapped 才能跟着重写。
+    const keyMap = new Map<string, string>();
+    for (const r of rows) {
+      const meta = parseJson(r.meta, {}) as Record<string, unknown>;
+      if (meta && meta.detached) continue;
+      const oldKey = String(r.key);
+      const container = String(r.kind) === 'container' || String(r.type) === 'group';
+      keyMap.set(oldKey, container || isSourceKey(oldKey) ? oldKey : newFieldKey(toId));
+    }
     rows.forEach((r, index) => {
       // 已脱离（meta.detached）的行不复制：它在源条目里是「已移除」，克隆不应复活。
       const meta = parseJson(r.meta, {}) as Record<string, unknown>;
       if (meta && meta.detached) return;
-      const key = String(r.key);
+      const oldKey = String(r.key);
+      const container = String(r.kind) === 'container' || String(r.type) === 'group';
+      // v16：字段换一个属于目标条目的哈希 key；容器（结构标识）与内置 source 原样。
+      const key = keyMap.get(oldKey)!;
+      const parentOld = r.parent == null ? null : String(r.parent);
       conn.run(
-        `INSERT INTO entry_fields (id, entry_id, key, label, type, hint, spec, fill, position, meta, kind, parent, sort)
-         VALUES (:id, :entryId, :key, :label, :type, :hint, :spec, :fill, :position, '{}', :kind, :parent, :sort)`,
+        `INSERT INTO entry_fields (id, entry_id, key, label, type, spec, fill, position, meta, kind, parent, sort)
+         VALUES (:id, :entryId, :key, :label, :type, :spec, :fill, :position, '{}', :kind, :parent, :sort)`,
         {
           id: entryFieldId(toId, key), entryId: toId, key,
-          label: String(r.label ?? ''), type: String(r.type), hint: String(r.hint ?? ''),
-          spec: String(r.spec ?? '{}'), fill: r.fill == null ? null : String(r.fill),
+          label: String(r.label ?? ''), type: String(r.type),
+          spec: rewriteCloneSpec(r.spec, key, keyMap), fill: r.fill == null ? null : String(r.fill),
           position: Number(r.position) || index,
-          kind: r.kind === 'container' ? 'container' : 'field',
-          parent: r.parent == null ? null : String(r.parent),
+          kind: container ? 'container' : 'field',
+          parent: parentOld === null ? null : keyMap.get(parentOld) ?? null,
           sort: Number(r.sort) || 0,
         },
       );
@@ -505,6 +526,14 @@ export function cloneEntryStructure(db: Conn, fromId: string, toId: string): boo
     setRev(conn, getRev(conn) + 1, nowIso());
     return true;
   }, { db, mode: 'IMMEDIATE' });
+}
+
+/** 克隆时重写 spec：字段换新 key，容器保留 props；`mapped` 里的旧 key 跟着映射。 */
+function rewriteCloneSpec(raw: unknown, key: string, keyMap: Map<string, string>): string {
+  const spec = parseJson(raw, {}) as Record<string, unknown>;
+  if ('key' in spec) spec.key = key;
+  if (Array.isArray(spec.mapped)) spec.mapped = spec.mapped.map((x) => keyMap.get(String(x)) ?? x);
+  return JSON.stringify(spec);
 }
 
 /**
@@ -543,28 +572,47 @@ export function setEntryGroupKeys(db: Conn, entryId: string, rowId: string, keys
 }
 
 /**
- * 条目结构行的**属性**更新：只改 label / hint 两个镜像列 + spec 里的同名字段。
+ * 条目结构行的**属性**更新：只改 label（名称）+ spec 里的同名字段。
  * 值（field_data）不碰；行不存在返回 false。
+ * v16：hint 列退役——描述改走 `meta.comments`（appendFieldComment）。
  */
 export function updateEntryFieldDef(
   db: Conn,
   entryId: string,
   rowId: string,
-  patch: { label?: string; hint?: string },
+  patch: { label?: string },
 ): boolean {
   return tx((conn) => {
-    const r = conn.get('SELECT label, hint, spec FROM entry_fields WHERE id = :id AND entry_id = :entryId', { id: rowId, entryId });
+    const r = conn.get('SELECT label, spec FROM entry_fields WHERE id = :id AND entry_id = :entryId', { id: rowId, entryId });
     if (!r) return false;
     const spec = parseJson(r.spec, {}) as Record<string, unknown>;
     const label = patch.label !== undefined ? patch.label : String(r.label ?? spec.label ?? '');
-    const hint = patch.hint !== undefined ? patch.hint : String(r.hint ?? spec.hint ?? '');
     spec.label = label;
-    spec.hint = hint;
-    conn.run('UPDATE entry_fields SET label = :label, hint = :hint, spec = :spec WHERE id = :id', {
-      label, hint, spec: JSON.stringify(spec), id: rowId,
+    conn.run('UPDATE entry_fields SET label = :label, spec = :spec WHERE id = :id', {
+      label, spec: JSON.stringify(spec), id: rowId,
     });
     setRev(conn, getRev(conn) + 1, nowIso());
     return true;
+  }, { db, mode: 'IMMEDIATE' });
+}
+
+/** v16：给结构行追加一条评论（meta.comments）。返回追加后的完整评论数组。 */
+export function appendFieldComment(
+  db: Conn,
+  entryId: string,
+  rowId: string,
+  comment: { id: string; text: string; at?: string },
+): Array<{ id: string; text: string; at?: string }> | null {
+  return tx((conn) => {
+    const r = conn.get('SELECT meta FROM entry_fields WHERE id = :id AND entry_id = :entryId', { id: rowId, entryId });
+    if (!r) return null;
+    const meta = parseJson(r.meta, {}) as Record<string, unknown>;
+    const list = Array.isArray(meta.comments) ? meta.comments.slice() : [];
+    list.push(comment);
+    meta.comments = list;
+    conn.run('UPDATE entry_fields SET meta = :meta WHERE id = :id', { meta: JSON.stringify(meta), id: rowId });
+    setRev(conn, getRev(conn) + 1, nowIso());
+    return list as Array<{ id: string; text: string; at?: string }>;
   }, { db, mode: 'IMMEDIATE' });
 }
 

@@ -42,6 +42,7 @@ export default function FieldModals({
           def={fieldView.def}
           value={draft.values?.[fieldView.def.key]}
           entryTitle={entryTitle || current?.title || draft.title}
+          comments={current?.structure?.find((x) => x.key === fieldView.def.key)?.comments || []}
           onClose={onCloseView}
         />
       ) : null}

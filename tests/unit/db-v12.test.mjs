@@ -94,33 +94,35 @@ test('v12 回填：组字段折成容器、嵌套组与叶子落到 parent、sor
   assert.ok(store.entries.some((e) => e.id === 'e1'), '迁移后条目还在');
 
   const { rows, ext } = readTree(dbPath, 'e1');
-  const byKey = new Map(rows.map((r) => [r.key, r]));
-  assert.equal(byKey.size, 7, '字段一个不少（a/b/c/d/source 5 个 + 两个容器）');
-  assert.equal(byKey.get('g1').kind, 'container');
-  assert.equal(byKey.get('g1').parent, null);
-  assert.equal(byKey.get('nested').kind, 'container');
-  assert.equal(byKey.get('nested').parent, 'g1');
-  assert.equal(byKey.get('a').parent, 'g1');
-  assert.equal(byKey.get('b').parent, 'g1');
-  assert.equal(byKey.get('c').parent, 'nested');
-  assert.equal(byKey.get('d').parent, 'nested');
+  // 迁移一路跑到 v16：字段 key 是哈希，按**名称**认行（容器 key 仍是结构标识）。
+  const byName = new Map(rows.map((r) => [r.label, r]));
+  assert.equal(byName.size, 7, '字段一个不少（A/B/C/D/原始资料 5 个 + 两个容器）');
+  assert.equal(byName.get('基本').kind, 'container');
+  assert.equal(byName.get('基本').parent, null);
+  assert.equal(byName.get('子组').kind, 'container');
+  assert.equal(byName.get('子组').parent, byName.get('基本').key);
+  assert.equal(byName.get('A').parent, byName.get('基本').key);
+  assert.equal(byName.get('B').parent, byName.get('基本').key);
+  assert.equal(byName.get('C').parent, byName.get('子组').key);
+  assert.equal(byName.get('D').parent, byName.get('子组').key);
   // sourceGroup 被解散：容器行没了，source 回到根
-  assert.equal(byKey.has('sourceGroup'), false, '旧资料袋容器应当解散');
-  assert.equal(byKey.get('source').parent, null);
-  assert.equal(byKey.get('source').kind, 'field');
+  assert.equal(byName.has('原始资料') && [...byName.values()].filter((r) => r.label === '原始资料').length, 1, '旧资料袋容器应当解散');
+  assert.equal(byName.get('原始资料').parent, null);
+  assert.equal(byName.get('原始资料').kind, 'field');
   // 容器的 props 落在 spec 里：layout/title/collapsed，不再有 keys
-  const props = JSON.parse(byKey.get('g1').spec);
+  const props = JSON.parse(byName.get('基本').spec);
   assert.equal(props.layout, 'stack');
   assert.equal(props.title, '基本');
   assert.equal('keys' in props, false, 'keys 不再是真相（归属在孩子的 parent 上）');
-  // sort：g1 组内 b(0) → a(1) → nested(2)，nested 里 d → c
+  // sort：g1 组内 B(0) → A(1) → 子组(2)，nested 里 D → C
+  const nameOf = new Map(rows.map((r) => [r.key, r.label]));
   assert.deepEqual(
-    rows.filter((r) => r.parent === 'g1').map((r) => r.key),
-    ['b', 'a', 'nested'],
+    rows.filter((r) => r.parent === byName.get('基本').key).map((r) => nameOf.get(r.key)),
+    ['B', 'A', '子组'],
   );
   assert.deepEqual(
-    rows.filter((r) => r.parent === 'nested').map((r) => r.key),
-    ['d', 'c'],
+    rows.filter((r) => r.parent === byName.get('子组').key).map((r) => nameOf.get(r.key)),
+    ['D', 'C'],
   );
   // 4. entries.ext 的 layout/order 清空（列留着）
   assert.equal(JSON.parse(ext || 'null'), null);
@@ -131,34 +133,39 @@ test('v12 回填：没有 ext 的条目按 position 排，且迁移幂等', asyn
   const { loadStore } = await import('../../src/core/store.ts');
   await loadStore();
   const before = readTree(dbPath, 'e2');
-  assert.deepEqual(before.rows.filter((r) => r.parent === 'g1').map((r) => r.key), ['a', 'b']);
+  const g1Key = before.rows.find((r) => r.label === '基本').key;
+  assert.deepEqual(before.rows.filter((r) => r.parent === g1Key).map((r) => r.label), ['A', 'B']);
 
   // 幂等：对已迁移的库再跑一次回填，行集与顺序一字不变。
   const db = openRaw(dbPath);
   applyV12(db);
   db.close();
   const after = readTree(dbPath, 'e2');
-  assert.deepEqual(after.rows.map((r) => [r.key, r.kind, r.parent, r.sort]), before.rows.map((r) => [r.key, r.kind, r.parent, r.sort]));
+  assert.deepEqual(
+    after.rows.map((r) => [r.label, r.kind, r.parent, r.sort]),
+    before.rows.map((r) => [r.label, r.kind, r.parent, r.sort]),
+  );
 });
 
 test('v12 之后：entry get 下发结构树，读兼容的 groups/entryFields 仍能用', async () => {
   await makeV11Db();
   const { getEntry } = await import('../../src/modules/entries/crud.ts');
-  const got = await getEntry('e1', { template: 't' });
+  const got = await getEntry('e1');
   const structure = got.structure;
   assert.ok(Array.isArray(structure) && structure.length, 'getEntry 应下发结构树');
-  const g1 = structure.find((x) => x.key === 'g1');
+  // v16：按名称认节点（key 是哈希；容器 key 仍是结构标识）。
+  const g1 = structure.find((x) => x.label === '基本');
   assert.equal(g1.kind, 'container');
   assert.equal(g1.depth, 0);
-  const nested = structure.find((x) => x.key === 'nested');
+  const nested = structure.find((x) => x.label === '子组');
   assert.equal(nested.depth, 1);
-  const a = structure.find((x) => x.key === 'a');
+  const a = structure.find((x) => x.label === 'A');
   assert.equal(a.depth, 1);
   // 读兼容：groups 带 parent、entryFields 带 group（现有面板靠这两个键渲染）
-  assert.deepEqual(got.groups.map((g) => g.id).sort(), ['g1', 'nested']);
-  assert.equal(got.groups.find((g) => g.id === 'nested').parent, 'g1');
-  assert.equal(got.entryFields.find((f) => f.key === 'a').group, 'g1');
-  assert.equal(got.entryFields.find((f) => f.key === 'c').group, 'nested');
+  assert.deepEqual(got.groups.map((g) => g.title).sort(), ['基本', '子组']);
+  assert.equal(got.groups.find((g) => g.title === '子组').parent, g1.key);
+  assert.equal(got.entryFields.find((f) => f.label === 'A').group, g1.key);
+  assert.equal(got.entryFields.find((f) => f.label === 'C').group, nested.key);
   // 值仍然按 key 读得到（结构树不碰 values）
-  assert.equal(got.values.a, null);
+  assert.equal(got.values[a.key], null);
 });

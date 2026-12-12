@@ -72,15 +72,17 @@ export interface BlockShellProps {
 const KEY_DIRS: Record<string, KeyMove> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
 /**
- * 字段块头里跟名字并排的那一句：**只有描述**。
- * 不再摆 key、也不再有 optional / avoid 这类内部标记——块头是给人读的，
- * 字段的 key 与填写策略在「编辑字段属性」里看得到。
- * 描述以结构行的 hint 为准（块新建 / 改描述写的都是它），字段定义里的 hint 兜底。
+ * 字段块头里跟名字并排的那一句：**只有评论与密文标记**。
+ * 不再摆 key、也不再有 optional / avoid 这类内部标记——块头是给人读的。
+ * v16：原来的一句描述（hint）退役成评论（meta.comments），这里只显示条数，
+ * 悬浮看最后一条；内容在「字段信息」里读。
  */
 function HeadDesc({ node, def }: { node: BlockView; def?: FieldDef }) {
-  const parts = [(node.hint || def?.hint || '').trim(), def?.sensitive ? '密文' : ''].filter(Boolean);
+  const comments = Array.isArray(node.comments) ? node.comments : [];
+  const parts = [comments.length ? `批注 ${comments.length}` : '', def?.sensitive ? '密文' : ''].filter(Boolean);
   if (!parts.length) return null;
-  return <span className="blk-desc" title={parts.join(' · ')}>{parts.join(' · ')}</span>;
+  const last = comments.length ? String(comments[comments.length - 1]?.text || '').trim() : '';
+  return <span className="blk-desc" title={last ? `最后一条评论：${last}` : undefined}>{parts.join(' · ')}</span>;
 }
 
 /**
@@ -179,6 +181,7 @@ export default function BlockShell({
     <div
       className={rootCls}
       data-block={node.key}
+      data-name={node.label || node.props?.title || ''}
       data-kind={node.kind}
       data-depth={node.depth}
       {...(noDrop ? {} : side.targetProps)}

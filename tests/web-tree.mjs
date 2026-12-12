@@ -86,10 +86,18 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
     return j.data;
   });
   const get = () => api(`/api/entries/${entryId}`);
-  const keyOf = (n) => String(n?.key ?? '');
-  const sel = (k) => `.board-tree [data-block="${String(k).replace(/"/g, '\\"')}"]`;
-  const head = (k) => page.locator(`${sel(k)} > .blk-head, ${sel(k)} > .panel-head, ${sel(k)} > .panel-rail`).first();
+  // v16：字段 key 是系统哈希；DOM 上带 data-name（名称），测试按名称定位与取值。
+  const sel = (name) => `.board-tree [data-name="${String(name).replace(/"/g, '\\"')}"]`;
+  const head = (name) => page.locator(`${sel(name)} > .blk-head, ${sel(name)} > .panel-head, ${sel(name)} > .panel-rail`).first();
   const wait = (ms = 1000) => page.waitForTimeout(ms);
+  // 名称 → 系统哈希 key（写值与结构断言都用它）。
+  const K = {};
+  const loadKeys = async () => {
+    const e = await get();
+    for (const n of e.structure) if (n.kind === 'field') K[n.label] = n.key;
+    return e;
+  };
+  const keyByName = (e, name) => e.structure.find((n) => n.label === name)?.key;
 
   try {
     await waitUp(base);
@@ -100,14 +108,16 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
     });
     entryId = created.id;
     await api(`/api/entries/${entryId}/blocks`, 'POST', { key: 'g1', kind: 'container', layout: 'stack', title: '一组' });
-    for (const key of ['a', 'b', 'c']) await api(`/api/entries/${entryId}/blocks/move`, 'POST', { key, to: 'g1' });
-    // 根上的一个字段（给「点虚线新建分组」用）：先加块、再给值。
-    await api(`/api/entries/${entryId}/blocks`, 'POST', { key: 'duty', type: 'text', label: '职务名称', value: '高级工程师' });
+    await loadKeys();
+    for (const name of ['a', 'b', 'c']) await api(`/api/entries/${entryId}/blocks/move`, 'POST', { key: K[name], to: 'g1' });
+    // 根上的一个字段（给「点虚线新建分组」用）：先加块、再给值。名称 = 职务名称。
+    await api(`/api/entries/${entryId}/blocks`, 'POST', { name: '职务名称', type: 'text', value: '高级工程师' });
+    await loadKeys();
     // 原始资料袋里放三条（任务 #93：箭头 ▸ 就地展开看的就是它们）：
     // 当前版本三条（一条文字、一条网址、一条「同名」的新版）+ 被取代的旧版两条（只该在资料袋里翻）。
     await api(`/api/entries/${entryId}`, 'PATCH', {
       set: {
-        source: [
+        原始资料: [
           { kind: 'text', name: '1111', text: '第一条原文', addedAt: '2026-12-10T09:00:00.000Z' },
           { kind: 'url', name: '321323', url: 'https://example.com/a', addedAt: '2026-12-10T10:00:00.000Z' },
           { kind: 'text', name: '旧版', text: '被取代的旧原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
@@ -190,7 +200,7 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       // 同一个条目换一份数据：两条都在、都被取代（折叠条上写着「2 旧 2」）。
       await api(`/api/entries/${entryId}`, 'PATCH', {
         set: {
-          source: [
+          原始资料: [
             { kind: 'text', name: '旧甲', text: '旧甲原文', addedAt: '2026-12-08T09:00:00.000Z', superseded: true },
             { kind: 'text', name: '旧乙', text: '旧乙原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
           ],
@@ -208,7 +218,7 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       // 还原成原来的三条数据，后面的用例还要用
       await api(`/api/entries/${entryId}`, 'PATCH', {
         set: {
-          source: [
+          原始资料: [
             { kind: 'text', name: '1111', text: '第一条原文', addedAt: '2026-12-10T09:00:00.000Z' },
             { kind: 'url', name: '321323', url: 'https://example.com/a', addedAt: '2026-12-10T10:00:00.000Z' },
             { kind: 'text', name: '旧版', text: '被取代的旧原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
@@ -248,9 +258,9 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       await head('b').dragTo(page.locator(sel('a')), { targetPosition: { x: Math.max(8, (box?.width || 60) / 2), y: 6 } });
       await wait(1200);
       const ent = await get();
-      const order = ent.structure.filter((n) => n.parent === 'g1').map(keyOf);
+      const order = ent.structure.filter((n) => n.parent === 'g1').map((n) => n.label);
       assert.deepEqual(order.slice(0, 2), ['b', 'a'], `顺序没变: ${order.join(',')}`);
-      assert.equal(ent.values.a, 'A', '拖块不该动值');
+      assert.equal(ent.values[keyByName(ent, 'a')], 'A', '拖块不该动值');
     });
 
     await step('并排：把丙拖到乙的右缘 → 服务端包一层并列容器', async () => {
@@ -260,8 +270,8 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       await head('c').dragTo(target, { targetPosition: { x: box.width - 6, y: Math.round(box.height / 2) } });
       await wait(1400);
       const ent = await get();
-      const c = ent.structure.find((n) => n.key === 'c');
-      const b = ent.structure.find((n) => n.key === 'b');
+      const c = ent.structure.find((n) => n.label === 'c');
+      const b = ent.structure.find((n) => n.label === 'b');
       assert.equal(c.parent, b.parent, '并列后应同父');
       const row = ent.structure.find((n) => n.key === c.parent);
       assert.equal(row?.kind, 'container');
@@ -294,18 +304,18 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       await head('a').dragTo(page.locator('.board-bar'), { targetPosition: { x: 10, y: 10 } });
       await wait(1200);
       const ent = await get();
-      assert.equal(ent.structure.find((n) => n.key === 'a')?.parent, null, '没移出到根');
-      assert.equal(ent.values.a, 'A');
+      assert.equal(ent.structure.find((n) => n.label === 'a')?.parent, null, '没移出到根');
+      assert.equal(ent.values[keyByName(ent, 'a')], 'A');
     });
 
     await step('分组是范围线：不画头、不接落点；悬浮才出分组信息', async () => {
       // group 不再是容器：没有标题行，悬浮在左侧竖线上才浮出信息（标题 / + 字段 / 菜单）。
-      assert.equal(await page.locator(`${sel('g1')} > .panel-head`).count(), 0, 'group 不该再有标题行');
-      assert.equal(await page.locator(`${sel('g1')} > .panel-rail`).count(), 1, 'group 应该是一条范围线');
-      assert.equal(await page.locator(`${sel('g1')} .panel-empty`).count(), 0, 'group 里不该有落点条');
-      const info = page.locator(`${sel('g1')} > .panel-rail > .panel-info`);
+      assert.equal(await page.locator(`${sel('一组')} > .panel-head`).count(), 0, 'group 不该再有标题行');
+      assert.equal(await page.locator(`${sel('一组')} > .panel-rail`).count(), 1, 'group 应该是一条范围线');
+      assert.equal(await page.locator(`${sel('一组')} .panel-empty`).count(), 0, 'group 里不该有落点条');
+      const info = page.locator(`${sel('一组')} > .panel-rail > .panel-info`);
       assert.equal(await info.evaluate((el) => getComputedStyle(el).opacity), '0', '分组信息平时不该露出来');
-      await page.locator(`${sel('g1')} > .panel-rail`).hover();
+      await page.locator(`${sel('一组')} > .panel-rail`).hover();
       await wait(300);
       assert.equal(await info.evaluate((el) => getComputedStyle(el).opacity), '1', '悬浮竖线应浮出分组信息');
       assert.ok((await info.innerText()).includes('一组'), '分组信息里应有标题');
@@ -329,9 +339,9 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       await page.locator('.dialog').waitFor({ state: 'detached', timeout: 10_000 });
       await wait(600);
       const ent = await get();
-      const duty = ent.structure.find((n) => n.key === 'duty');
+      const duty = ent.structure.find((n) => n.label === '职务名称');
       assert.equal(duty?.parent, made.key, '勾中的字段应移进新分组');
-      assert.equal(ent.values.duty, '高级工程师', '移字段不动值');
+      assert.equal(ent.values[duty.key], '高级工程师', '移字段不动值');
       // 一个都不勾 = 空分组：再点一次末尾的虚线，这次什么都不选。
       await page.locator('.blk-group-rail--tail').click({ force: true });
       await page.locator('.dialog').waitFor({ timeout: 10_000 });
@@ -346,13 +356,14 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
     });
 
     await step('键盘换序：Alt+↑ 把最后一个根块挪到前一个兄弟之前', async () => {
-      const before = (await get()).structure.filter((n) => n.parent === null).map(keyOf);
+      // 用 key 判序（根上有两个同名「未命名」空分组，名称不唯一）；focus 用 DOM 上的 data-block=key。
+      const before = (await get()).structure.filter((n) => n.parent === null).map((n) => n.key);
       assert.ok(before.length >= 2, `根上只有 ${before.length} 块，无法换序`);
       const last = before[before.length - 1];
-      await head(last).focus();
+      await page.locator(`.board-tree [data-block="${last}"] > .blk-head, .board-tree [data-block="${last}"] > .panel-rail`).first().focus();
       await page.keyboard.press('Alt+ArrowUp');
       await wait(1200);
-      const after = (await get()).structure.filter((n) => n.parent === null).map(keyOf);
+      const after = (await get()).structure.filter((n) => n.parent === null).map((n) => n.key);
       assert.equal(after.indexOf(last), before.indexOf(last) - 1, `键盘换序没生效：${before.join(',')} → ${after.join(',')}`);
     });
 
