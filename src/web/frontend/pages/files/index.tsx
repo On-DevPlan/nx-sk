@@ -5,7 +5,7 @@ import { fileToDataUrl, refreshAttachments } from '../../api/files.ts';
 import { useStore } from '../../store.tsx';
 import { MoreMenu } from '../../components/menu/index.tsx';
 import type { MoreMenuEntry } from '../../components/menu/index.tsx';
-import { Copyable, Empty, Modal, Tag, copyText } from '../../components/ui/index.tsx';
+import { Copyable, Empty, InfoDot, Modal, Tag, copyText } from '../../components/ui/index.tsx';
 import type { Attachment } from '../../../../shared/model.ts';
 
 /** 反向引用的一条（`describeFile` 的 usedBy）。 */
@@ -399,7 +399,7 @@ export default function FilesView() {
       ) : (
         <div className="pad">
           <Empty>把文件拖到这里，或点「上传文件」导入；在条目的 file 字段里选用。</Empty>
-          <div className="hint pad">CLI：nx-sk file add --path "D:\简历\张三-简历.pdf"（默认移动；--copy 仅复制）</div>
+          <div className="hint pad">CLI：nx-sk file add --path "D:\路径\文件.pdf"（默认移动；--copy 仅复制）</div>
         </div>
       )}
 
@@ -446,7 +446,7 @@ function PathImportForm({ form, onChange, onSubmit }: {
         <div className="fctrl">
           <input
             value={form.path}
-            placeholder='例如 D:\简历\张三-简历.pdf'
+            placeholder='例如 D:\路径\文件.pdf'
             onChange={(e) => onChange({ path: e.target.value })}
           />
         </div>
@@ -460,7 +460,8 @@ function PathImportForm({ form, onChange, onSubmit }: {
               checked={form.copy}
               onChange={(e) => onChange({ copy: e.target.checked })}
             />
-            <span className="hint">仅复制、保留原件（默认把原件移动进库，可用「还原」撤销）</span>
+            <span>仅复制、保留原件</span>
+            <InfoDot text="默认把原件移动进库，可用「还原」撤销。" />
           </label>
         </div>
       </div>
@@ -483,7 +484,7 @@ function EditForm({ form, onChange, onSubmit }: {
         <div className="fctrl"><input value={form.name} onChange={(e) => onChange({ name: e.target.value })} /></div>
       </div>
       <div className="field wide">
-        <div className="flabel"><span>标签</span><span className="fkey">多个用「、」分隔</span></div>
+        <div className="flabel"><span>标签</span><span className="fkey" title="多个用「、」分隔">多个用「、」分隔</span></div>
         <div className="fctrl"><input value={form.tags} onChange={(e) => onChange({ tags: e.target.value })} /></div>
       </div>
       <div className="field wide">
@@ -492,7 +493,7 @@ function EditForm({ form, onChange, onSubmit }: {
       </div>
       <div className="rowgap">
         <button className="btn" onClick={onSubmit}>保存</button>
-        <span className="hint">改名会随之移动原件；在条目的 file 字段里选它即建立链接。</span>
+        <InfoDot text="改名会随之移动原件；在条目的 file 字段里选它即建立链接。" />
       </div>
     </div>
   );

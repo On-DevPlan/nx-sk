@@ -152,7 +152,7 @@
 }
 .rail-outline-row:hover { background: var(--hover); }
 .rail-outline-row.is-container { font-weight: 600; }
-.rail-outline-row.is-empty .rail-outline-label { color: var(--soft-2); }
+.rail-outline-row.is-empty .rail-outline-label { color: var(--mid); opacity: .72; }
 .rail-outline-label { flex: 1; min-width: 0; }
 .rail-outline-tag {
   flex-shrink: 0;

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/client.ts';
 import { useStore } from '../../store.tsx';
-import { Modal } from '../ui/index.tsx';
+import { InfoDot, Modal } from '../ui/index.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 
 interface HistoryItem {
@@ -120,8 +120,12 @@ export function FieldHistoryModal({
       footer={<button className="btn ghost" onClick={onClose}>关闭</button>}
     >
       <div className="stack">
-        <div className="hint nowrap">
-          {data?.templateTitle || ''}{data?.title ? ` › ${data.title}` : ''} · {entryId}
+        <div className="rowgap">
+          <span className="hint nowrap">
+            {data?.templateTitle || ''}{data?.title ? ` › ${data.title}` : ''} · {entryId}
+          </span>
+          <span className="grow" />
+          <InfoDot text="版本按「保存」计数：自动保存每触发一次就是新版本。嫌版本太多，可在 设置 → 默认行为 → 字段历史保留 改成「最近 N 版」或「最近 N 天」。" />
         </div>
         <div className="hint">
           共 <b>{data?.count ?? 0}</b> 个版本（越靠上是越新的）。当前值：
@@ -150,10 +154,6 @@ export function FieldHistoryModal({
             </span>
           </div>
         ))}
-        <div className="hint">
-          版本按「保存」计数：自动保存每触发一次就是新版本。嫌版本太多，可在
-          <b> 设置 → 默认行为 → 字段历史保留 </b>改成「最近 N 版」或「最近 N 天」。
-        </div>
       </div>
     </Modal>
   );

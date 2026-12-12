@@ -62,7 +62,7 @@ const ANTD_THEME: ThemeConfig = {
     colorPrimary: '#4b6b8a',
     colorInfo: '#4b6b8a',
     colorText: '#14161a',
-    colorTextSecondary: '#7d7a75',
+    colorTextSecondary: '#635f59',
     borderRadius: 6,
     fontSize: 13,
     controlHeight: 28,

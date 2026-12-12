@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AimOutlined, ReloadOutlined } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
 import { useStore } from '../../store.tsx';
-import { Copyable, Empty, Tag } from '../../components/ui/index.tsx';
+import { Copyable, Empty, InfoDot, Tag } from '../../components/ui/index.tsx';
 import { entryHash } from '../../util/entryRef.ts';
 import type { Settings } from '../../../../shared/model.ts';
 
@@ -114,18 +114,18 @@ export default function RouteView() {
     <div className="route-console pad stack">
       <div className="rowgap">
         <span className="set-title" style={{ fontSize: 16 }}><AimOutlined /> 按需求定位（调试）</span>
+        <InfoDot text={(
+          <>
+            <div>输入一句自然语言需求，逐层在目录树里做选择，返回最接近的条目与每一层的概率。</div>
+            <div style={{ marginTop: 6 }}>外发（jev 后端）只包含条目的 标题 / desc / tag，不含字段值与附件；默认关闭，在「设置 → 按需求定位」里开启。</div>
+            <div style={{ marginTop: 6 }}>Jev 的 key 加密存在本机库（设置页可存 / 清），环境变量 JEVMODEL_API_KEY 优先于它。</div>
+          </>
+        )} />
         <span className="tag">backend: {effectiveBackend}</span>
         <span className="grow" />
         <button className="btn small ghost" onClick={() => { void loadCfg(); }} title="重新读取设置里的后端与域名">
           <ReloadOutlined /> 重读设置
         </button>
-      </div>
-
-      <div className="hint">
-        输入一句自然语言需求，逐层在目录树里做选择，返回最接近的条目与每一层的概率。
-        外发（jev 后端）只包含条目的 标题 / desc / tag，不含字段值与附件；默认关闭，
-        在「设置 → 按需求定位」里开启。Jev 的 key 加密存在本机库（设置页可存 / 清），
-        环境变量 JEVMODEL_API_KEY 优先于它。
       </div>
 
       <div className="rowgap">

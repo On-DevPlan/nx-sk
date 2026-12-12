@@ -2,6 +2,55 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-13 面板可读性：浅色字退役（任务 #99）
+
+> 「所有浅色字都是如此」——解释 / 备注性质的浅色小字要么删、要么收进悬浮、要么变正文。
+> 这一轮把全站口径统一成：**次级字色要读得清，解释文字不常驻。**
+
+### Changed
+
+- 设计 token：`--mid` 由 `#7d7a75`（白底 4.3:1）加深到 `#635f59`（白底 6.3:1、软底 6.0:1、
+  悬浮底 5.4:1），10–12px 的次级文字全部达到 AA 正文对比度；antd 的 `colorTextSecondary` 同步。
+- 退役「拿底色当字色」：`--soft-2`（#eeeceb，白底 1.2:1，等于隐形）与 `--line` 不再用于 `color`，
+  只保留为分隔线 / 底色。涉及表格表头补注、文档空态、大纲空字段、占位符等 20 余处。
+- 解释 / 备注文字收进新增的 `InfoDot`（`components/ui`，antd Tooltip 承载，悬浮或键盘聚焦看全文）：
+  设置页 11 条说明、路由调试页顶部长说明、添加字段 / 编辑字段 / 分组 / 标签 / 附件导入弹窗、
+  卡片板拖拽提示、字段历史计数说明、来源袋「图文同条」说明等。
+- 字段标签旁的补注（`.fkey`）从 10px 隐形灰改成可读灰 + 省略号 + `title` 悬浮全文。
+- 空态 / 计数 / 状态这类**必须常驻**的文字保留为可读次级灰（`--mid`），不再压低透明度
+  （文档空态 .5 → .78，空引用 .55 → .8）。
+- 快捷键库的 `--sl-color-text-mute` fallback 由 `#9ca3af` 加深到 `#6b7280`（全屏深色画布上的两处除外）。
+
+### Added
+
+- `tests/unit/ui-readability.test.mjs`：钉住 `--mid` 在三种底色上 ≥ 4.5:1、`color` 不许引用
+  底色 / 分隔线 token、设置页说明必须走 `InfoDot`。
+
+## [Unreleased] - 2026-12-12 字段身份收敛为哈希 key + 名称 + 评论（任务 #98）
+
+> 一个字段只留两样东西：系统生成的全局唯一哈希 key，和用户起的名称。原来的
+> 「显示名 / 字段 key / 描述 hint」三轨退役；hint 的内容变成块下评论（Notion 批注）。
+
+### Changed
+
+- `entry_fields`：字段行 `key` 改为 `f_<sha1(entry_id:旧key)[0:16]>`（跨条目唯一，用户不定义不改）；
+  `label` 就是名称；容器行 key 保持结构标识（`g1` / `col1`）不哈希；`id` 迁移时一字不改。
+- 读侧：`values` 仍按哈希 key 存；CLI 渲染 / 搜索命中 / 块渲染一律显示名称；块定位接受名称或 key
+  （重名报歧义）；文档视图不显示字段名，只渲染值。
+- 克隆条目重新派生目标 key，并重映射 `parent` / `spec.key` / source `mapped` / debug 定位符。
+
+### Removed
+
+- `entry_fields.hint` 列（内容迁入 `meta.comments`）；`spec` 里的 `hint` / `group` 键。
+- 「标签名称 / 显示名 / 字段 key」并存的表单与说明。
+
+### Added
+
+- schema v16 迁移（`v16-apply.ts` / `v16.sql`）+ 独立脚本 `scripts/migrate-field-identity.mjs`
+  （与迁移共用 `applyV16`，`--db` / `--dry-run`，事务内执行、升级前留快照）。
+- 字段评论：`meta.comments`（原 hint），文档视图按 Notion 批注形态展示；CLI `entry comment add / list`。
+- `docs/field-identity-v16.md`。
+
 ## [Unreleased] - 2026-12-12 按需求定位条目（任务 #96）
 
 > 用一句自然语言需求在目录树里逐层判断，返回最接近的条目；判断依据是条目的

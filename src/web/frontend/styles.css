@@ -197,7 +197,7 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   border: 0;
   background: none;
   padding: 0 2px;
-  color: var(--soft-2);
+  color: var(--mid);
   font-size: 11px;
   cursor: pointer;
 }
@@ -467,7 +467,7 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .blk-head--float:focus-visible { opacity: 1; pointer-events: auto; }
 .blk-head--float:hover { background: var(--hover); }
 .blk-head--float .blk-grip {
-  color: var(--soft-2);
+  color: var(--mid);
   font-size: 9px;
   letter-spacing: -3px;
   line-height: 1;
@@ -1240,21 +1240,21 @@ a.file-name:hover { text-decoration: underline; }
 }
 .tf-th:active { cursor: grabbing; }
 .tf-th:hover { background: var(--hover); }
-.tf-glyph { flex-shrink: 0; width: 14px; color: var(--soft-2); font-size: 10px; text-align: center; }
+.tf-glyph { flex-shrink: 0; width: 14px; color: var(--mid); font-size: 10px; text-align: center; }
 .tf-glyph.calc { color: var(--mid); }
 .tf-glyph.large { width: 20px; font-size: 13px; color: var(--mid); }
 .tf-th-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tf-th.right .tf-th-label { flex: 1; text-align: right; }
 .tf-th:hover .tf-th-label { color: var(--ink); }
 .tf-th.center { justify-content: center; }
-.tf-unit { flex-shrink: 0; color: var(--soft-2); font-size: 10px; }
+.tf-unit { flex-shrink: 0; color: var(--mid); font-size: 10px; }
 .tf-badge { flex-shrink: 0; padding: 0 4px; border-radius: 999px; background: var(--soft-2); color: var(--mid); font-size: 10px; line-height: 1.6; }
 .tf-badge.bad { color: var(--danger); }
 /* 表头末尾的「＋」：加列的入口就长在列尾（Notion 的做法），静止淡、hover 亮 */
 .tf-th-add { display: flex; align-items: center; justify-content: center; border-left: var(--border); }
 .tf-th-add-btn {
   width: 100%; height: 100%; padding: 0; border: 0; background: transparent;
-  color: var(--soft-2); font-size: 12px; cursor: pointer;
+  color: var(--mid); font-size: 12px; cursor: pointer;
 }
 .tf-th-add-btn:hover { background: var(--hover); color: var(--ink); }
 .tf-td-add { border-left: var(--border); }
@@ -1682,7 +1682,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .shortcut-groups { color: var(--mid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52%; }
 
 /* 被取代的旧条：留痕但退居其次（灰掉 + 可展开） */
-.source-item.old { opacity: .62; }
+.source-item.old { opacity: .72; }
 .source-item.old:hover { opacity: 1; }
 .source-item-time { margin-left: auto; color: var(--mid); font-size: 10px; white-space: nowrap; }
 .source-old-toggle {
@@ -1775,7 +1775,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   flex: 1; min-width: 0;
   display: flex; flex-direction: column; gap: 1px;
 }
-.set-row .set-k .name { font-weight: 600; }
+.set-row .set-k .name { font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+/* 任务 #99：说明不再是一行浅色小字常驻在名称下面——收进名称旁的圆点，悬浮看全文 */
 .set-row .set-k .desc { color: var(--mid); font-size: 11px; }
 .set-row .set-v {
   display: flex; align-items: center; gap: 8px;
@@ -2127,16 +2128,16 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .board-doc .panel-head:hover { background: var(--hover); }
 .board-doc .doc-head-inner { display: flex; align-items: center; gap: 0; width: 100%; justify-content: flex-end; }
 .board-doc .doc-grip {
-  color: var(--soft-2); font-size: 9px; letter-spacing: -3px; line-height: 1;
+  color: var(--mid); font-size: 9px; letter-spacing: -3px; line-height: 1;
   cursor: grab; user-select: none; padding: 0 1px;
 }
 .board-doc .doc-plus {
-  border: 0; background: none; padding: 0 2px; color: var(--soft-2);
+  border: 0; background: none; padding: 0 2px; color: var(--mid);
   font-size: 15px; line-height: 1; cursor: pointer; border-radius: 4px;
 }
 .board-doc .doc-plus:hover { background: var(--hover); color: var(--ink); }
 .board-doc .doc-convert {
-  border: 0; background: none; padding: 0 1px; color: var(--soft-2);
+  border: 0; background: none; padding: 0 1px; color: var(--mid);
   font-size: 12px; line-height: 1; cursor: pointer; border-radius: 4px;
 }
 .board-doc .doc-convert:hover { background: var(--hover); color: var(--ink); }
@@ -2211,7 +2212,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   border: 0;
   background: transparent;
   padding: 10px 0;
-  color: var(--soft-2);
+  color: var(--mid);
   font-size: 15px;
   line-height: 1.7;
   text-align: left;
@@ -2263,7 +2264,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .entry-doc .entry-desc-input:focus { outline: none; box-shadow: inset 0 -1px 0 var(--accent); }
 .entry-doc .entry-desc-input::placeholder { color: transparent; }
 .entry-doc .entry-desc-input:hover::placeholder,
-.entry-doc .entry-desc-input:focus::placeholder { color: var(--soft-2); }
+.entry-doc .entry-desc-input:focus::placeholder { color: var(--mid); }
 .entry-doc .entry-hints,
 .entry-doc .add-field-bar { display: none; }
 .entry-doc .card,

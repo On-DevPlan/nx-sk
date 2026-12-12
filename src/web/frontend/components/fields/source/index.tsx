@@ -23,7 +23,7 @@ import { api } from '../../../api/client.ts';
 import { fileToDataUrl, listAttachments } from '../../../api/files.ts';
 import { toggleTaskAtLine } from '../../../../../shared/fields/md/source.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
-import { Copyable, copyText } from '../../ui/index.tsx';
+import { Copyable, copyText, InfoDot } from '../../ui/index.tsx';
 import { Lightbox } from '../../lightbox/index.tsx';
 import { MdView } from '../../mdView/index.tsx';
 import { Peek, peekDefault } from '../../peek/index.tsx';
@@ -438,7 +438,6 @@ function SourceDrawer({
                   勾选待办直接改草稿本身——预览与入袋后是同一台渲染机器。 */}
               {draft.trim() ? (
                 <div className="source-draft-preview">
-                  <div className="hint">实时预览</div>
                   <div className="md-preview reading source-draft-md">
                     <MdView
                       text={draft}
@@ -457,7 +456,7 @@ function SourceDrawer({
                 <button type="button" className="btn small" onClick={commitText} disabled={!draft.trim()}>
                   {editing ? '保存修改' : '加入（Ctrl+Enter）'}
                 </button>
-                <span className="hint">图和文存在**同一条**里，不会分开</span>
+                <InfoDot text="图和文存在同一条里，不会分开。" />
               </div>
             </div>
 
@@ -669,7 +668,6 @@ function SourceFieldControl({ def, value, onChange }: SourceFieldControlProps) {
           {oldCount ? <span className="tag">旧 {oldCount}</span> : null}
           {preview ? <span className="source-strip-preview">{preview}</span> : <span className="hint">（空）</span>}
           <span className="grow" />
-          <span className="hint">整理前先乱入这里</span>
         </button>
       </div>
 

@@ -1,5 +1,6 @@
 import { Component, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { Tooltip } from 'antd';
 import { useStore } from '../../store.tsx';
 
 /** 复制到剪贴板，返回是否成功。`Copyable` 与 md 正文里的 IP（点击即复制）共用一条实现。 */
@@ -42,6 +43,19 @@ export function Copyable({ text, children, className = '', title }: CopyableProp
 
 export function Tag({ children, kind = '' }: { children?: ReactNode; kind?: string }) {
   return <span className={`tag ${kind}`}>{children}</span>;
+}
+
+/**
+ * 悬浮说明（任务 #99）：解释 / 备注性质的文字不再常驻成浅色小字——收进一个可见的小圆点，
+ * 指针停上去（或键盘聚焦）才展开全文。用 antd Tooltip：位置、边界翻转、Esc 收起都是现成的。
+ * `text` 给字符串就按段落渲染；也可以直接给 ReactNode（带列表 / 代码时用）。
+ */
+export function InfoDot({ text, label = '说明' }: { text: ReactNode; label?: string }) {
+  return (
+    <Tooltip title={text} placement="top" mouseEnterDelay={0.15}>
+      <span className="info-dot" role="img" aria-label={label} tabIndex={0}>i</span>
+    </Tooltip>
+  );
 }
 
 interface ErrorBoundaryProps {

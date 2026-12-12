@@ -11,7 +11,7 @@
 import { useState } from 'react';
 import { api } from '../../api/client.ts';
 import { useStore } from '../../store.tsx';
-import { copyText, Modal } from '../ui/index.tsx';
+import { copyText, InfoDot, Modal } from '../ui/index.tsx';
 import type { FieldComment, FieldDef } from '../../../../shared/fields/types.ts';
 
 /** 值的展示形态：对象/数组走 JSON，其余原样；空值给一句人话。 */
@@ -37,7 +37,6 @@ export interface FieldInfoModalProps {
 /** 「查看字段」：名称 / 类型 / 哈希 id + 评论 + 当前值，纯只读。 */
 export function FieldInfoModal({ entryId, def, value, entryTitle, comments = [], onClose }: FieldInfoModalProps) {
   const { toast } = useStore();
-  const locator = `nx-sk://field/${entryId}/${def.key}`;
   const rows: Array<[string, string]> = [
     ['名称', def.label || '（未命名）'],
     ['类型', def.type],
@@ -76,7 +75,7 @@ export function FieldInfoModal({ entryId, def, value, entryTitle, comments = [],
           </div>
         </div>
         <div className="field wide">
-          <div className="flabel"><span>评论</span><span className="fkey">结构行批注，追加不覆盖</span></div>
+          <div className="flabel"><span>评论</span><span className="fkey" title="结构行批注，追加不覆盖">结构行批注，追加不覆盖</span></div>
           {comments.length ? (
             <div className="fldinfo-comments">
               {comments.map((c) => (
@@ -89,10 +88,9 @@ export function FieldInfoModal({ entryId, def, value, entryTitle, comments = [],
           ) : <div className="hint">还没有评论。块头「⋯ → 编辑字段属性」里可以加一条。</div>}
         </div>
         <div className="field wide">
-          <div className="flabel"><span>当前值</span><span className="fkey">只读预览</span></div>
+          <div className="flabel"><span>当前值</span><span className="fkey" title="只读预览">只读预览</span></div>
           <pre className="block fldinfo-value">{valueText(value)}</pre>
         </div>
-        <div className="hint mono">{locator}</div>
       </div>
     </Modal>
   );
@@ -150,19 +148,20 @@ export function FieldEditModal({ entryId, def, onClose, onSaved }: FieldEditModa
       )}
     >
       <div className="stack">
-        <div className="hint">
-          {def.extension === true
-            ? <>只作用于<b>这一条条目</b>：扩展字段只属于本条，其他条目保持原样，值不受影响。</>
-            : <>只作用于<b>这一条条目</b>：只改本条的名称与评论，其他条目保持原样，值不受影响。</>}
+        <div className="rowgap">
+          <span>只作用于<b>这一条条目</b></span>
+          <InfoDot text={def.extension === true
+            ? '扩展字段只属于本条，其他条目保持原样，值不受影响。'
+            : '只改本条的名称与评论，其他条目保持原样，值不受影响。'} />
         </div>
         <div className="field">
-          <div className="flabel"><span>名称</span><span className="fkey">这一格是什么意思</span></div>
+          <div className="flabel"><span>名称</span><span className="fkey" title="这一格是什么意思">这一格是什么意思</span></div>
           <div className="fctrl">
             <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="例如：预算（万元）" />
           </div>
         </div>
         <div className="field wide">
-          <div className="flabel"><span>追加评论</span><span className="fkey">可留空；追加不覆盖</span></div>
+          <div className="flabel"><span>追加评论</span><span className="fkey" title="可留空；追加不覆盖">可留空；追加不覆盖</span></div>
           <div className="fctrl">
             <textarea
               rows={3}
@@ -172,7 +171,7 @@ export function FieldEditModal({ entryId, def, onClose, onSaved }: FieldEditModa
             />
           </div>
         </div>
-        <div className="hint mono">字段 id {def.key} · 系统生成、全局唯一，不可改</div>
+        <div className="hint mono" title="系统生成的哈希，全局唯一；贴给 agent 可定位">字段 id {def.key} · 不可改</div>
       </div>
     </Modal>
   );

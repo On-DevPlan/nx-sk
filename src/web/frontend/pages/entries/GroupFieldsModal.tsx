@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Modal } from '../../components/ui/index.tsx';
+import { InfoDot, Modal } from '../../components/ui/index.tsx';
 
 /** 一个可选的字段：key + 名称 + 现在所属的分组（用于在列表里说明它从哪来）。 */
 export interface GroupFieldOption {
@@ -62,7 +62,10 @@ export default function GroupFieldsModal({
       )}
     >
       <div className="stack">
-        <div className="hint">勾中的字段会移进这个分组（从原来位置挪走，值不动）；不勾就是空分组，之后随时能再往里加。</div>
+        <div className="rowgap">
+          <span>勾中的字段会移进这个分组</span>
+          <InfoDot text="从原来位置挪走，值不动。不勾就是空分组，之后随时能再往里加。" />
+        </div>
         <input
           value={query}
           autoFocus

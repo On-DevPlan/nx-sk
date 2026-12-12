@@ -117,7 +117,6 @@ export function ShortcutControl({ def, value, onChange, ctx }: ControlProps) {
                 ? <span className="shortcut-groups">{groups.map((g) => `${g.name} × ${g.shortcuts.length}`).join('　·　')}</span>
                 : <span className="hint">（空）</span>}
               <span className="grow" />
-              <span className="hint">点「详细」看键位</span>
             </>
           )}
         </button>

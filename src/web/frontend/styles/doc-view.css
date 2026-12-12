@@ -33,7 +33,7 @@
   border-color: transparent;
   box-shadow: none;
 }
-.entry-doc .entry-title-input::placeholder { color: var(--soft-2); }
+.entry-doc .entry-title-input::placeholder { color: var(--mid); }
 .entry-doc .tag-row { display: flex; margin-top: 8px; }
 .entry-doc .chip-tag {
   height: 21px;
@@ -200,7 +200,7 @@
 .doc-tags:focus-within .doc-tag-add { opacity: 1; }
 .doc-tag-add:hover { background: var(--hover); color: var(--ink); }
 .doc-tags-input { width: 100%; font-size: 14px !important; }
-.doc-empty-value { color: var(--mid); opacity: .5; font-size: 13px; }
+.doc-empty-value { color: var(--mid); opacity: .78; font-size: 13px; }
 
 /* ── select：胶囊 + 原生下拉浮层 ───────────────────────────────── */
 .doc-select {
@@ -314,7 +314,7 @@
 .board-doc .doc-add-tail { opacity: .45; margin-top: 6px; }
 .board-doc .doc-add-tail:hover,
 .board-doc .doc-add-tail:focus-visible { opacity: 1; }
-.board-doc .doc-empty-start { color: var(--mid); opacity: .55; }
+.board-doc .doc-empty-start { color: var(--mid); opacity: .8; }
 
 @media (max-width: 760px) {
   .board-doc { max-width: none; }

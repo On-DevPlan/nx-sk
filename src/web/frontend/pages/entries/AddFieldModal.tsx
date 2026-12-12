@@ -1,4 +1,4 @@
-import { Modal } from '../../components/ui/index.tsx';
+import { InfoDot, Modal } from '../../components/ui/index.tsx';
 import type { FieldType } from '../../../../shared/fields/types.ts';
 
 /**
@@ -47,10 +47,13 @@ export default function AddFieldModal({
           )}
         >
           <div className="stack">
-            <div className="hint">字段只加在<b>这一条条目</b>上；凭据样的字段（密码 / 令牌 / 密钥）落盘即密文。</div>
+            <div className="rowgap">
+              <span>字段只加在<b>这一条条目</b>上</span>
+              <InfoDot text="凭据样的字段（密码 / 令牌 / 密钥）落盘即密文。" />
+            </div>
             <div className="grid">
               <div className="field">
-                <div className="flabel"><span>名称</span><span className="fkey">这一格是什么意思</span></div>
+                <div className="flabel"><span>名称</span><span className="fkey" title="这一格是什么意思">这一格是什么意思</span></div>
                 <div className="fctrl">
                   <input
                     value={af.name}
@@ -72,7 +75,7 @@ export default function AddFieldModal({
                 </div>
               </div>
               <div className="field">
-                <div className="flabel"><span>分组</span><span className="fkey">块在页面里的位置</span></div>
+                <div className="flabel"><span>分组</span><span className="fkey" title="块在页面里的位置">块在页面里的位置</span></div>
                 <div className="fctrl">
                   <select value={af.group} onChange={(e) => onChange({ ...af, group: e.target.value })}>
                     <option value="">正文（不归组）</option>
@@ -81,7 +84,7 @@ export default function AddFieldModal({
                 </div>
               </div>
               <div className="field">
-                <div className="flabel"><span>初值</span><span className="fkey">可留空，建完再填</span></div>
+                <div className="flabel"><span>初值</span><span className="fkey" title="可留空，建完再填">可留空，建完再填</span></div>
                 <div className="fctrl">
                   <input
                     value={af.value}

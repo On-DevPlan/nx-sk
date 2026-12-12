@@ -17,6 +17,8 @@ body {
 }
 
 .mono, code, .path, .cli-cmd { font-family: ui-monospace, Consolas, "Courier New", monospace; }
+/* 次级文字只给**状态与反馈**（加载中 / 空 / 计数 / 错误）。它是能读的灰，不是装饰。
+   解释性长句不要往这里塞——那类文字用 InfoDot 悬浮查看（任务 #99：浅色小字没人看还累眼）。 */
 .muted { color: var(--mid); }
 .bad { color: var(--danger); }
 .nowrap { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -170,7 +172,12 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 14px; }
 .field { border-bottom: var(--border); padding: 5px 0; min-width: 0; }
 .field > .flabel { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--mid); }
-.field > .flabel .fkey { font-family: ui-monospace, Consolas, monospace; font-size: 10px; color: var(--soft-2); }
+/* 字段标签旁的补注（fkey）：原来是 10px 的 --soft-2（等于隐形）。改成悬浮说明：
+   省略号暗示「还有内容」，指针停上去由 title 出全文；不占版面、也不拿浅色小字折磨眼睛。 */
+.field > .flabel .fkey {
+  font-size: 10px; color: var(--mid); opacity: .85;
+  max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help;
+}
 .field > .fctrl { margin-top: 3px; }
 /* #68 表单视图：字段标签行就是拖拽把手（里面没有输入框，不会跟选词打架） */
 .field > .flabel-drag { cursor: grab; border-radius: 3px; user-select: none; }
@@ -203,7 +210,7 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
 }
 .pinbar-chip:hover { border-color: var(--mid); }
 .pinbar-chip.is-default { border-color: var(--accent); background: var(--hover); font-weight: 600; }
-.pinbar-count { font-size: 10px; color: var(--soft-2); }
+.pinbar-count { font-size: 10px; color: var(--mid); }
 .pinbar-default-tag {
   font-size: 10px; font-weight: 600; color: var(--accent);
   padding: 0 4px; border-radius: 3px; background: var(--paper);
@@ -292,6 +299,24 @@ pre.block {
   overflow: auto;
 }
 .hint { color: var(--mid); font-size: 12px; line-height: 1.5; }
+
+/* ── 悬浮说明圆点（任务 #99）──
+ * 解释 / 备注性质的文字不再常驻成浅色小字：收成一颗能看见的圆点，悬浮或聚焦才展开全文。
+ * 圆点本身用次级字色（不是浅色），提示气泡走 antd Tooltip 的白底墨字口径（App.tsx 的 ANTD_THEME）。 */
+.info-dot {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; flex: 0 0 15px;
+  border: 1px solid var(--mid); border-radius: 50%;
+  background: var(--soft); color: var(--mid);
+  font: 600 10px/1 system-ui, sans-serif; font-style: normal;
+  cursor: help; user-select: none; vertical-align: middle;
+  transition: border-color .12s, color .12s, background .12s;
+}
+.info-dot:hover, .info-dot:focus-visible {
+  border-color: var(--ink); color: var(--ink); background: var(--hover); outline: none;
+}
+/* 气泡里允许段落 / 列表：给一点行距，别挤成一坨；窄屏也不至于拉成一条长线 */
+.ant-tooltip-inner { line-height: 1.55; max-width: 340px; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
 
 /* ── 布局：flex + wrap，不写死宽度；min-width:0 是关键，否则长内容撑破容器 ── */

@@ -3,7 +3,7 @@
 // 输入用逗号/中文逗号/空白分隔；保存时统一 trim、去空、去重，
 // 与 CLI 的 tag 归一化口径保持一致。API 调用留给容器，组件只收标签数组。
 import { useEffect, useState } from 'react';
-import { Modal } from '../../components/ui/index.tsx';
+import { InfoDot, Modal } from '../../components/ui/index.tsx';
 
 export function parseTagInput(text: string): string[] {
   return [...new Set(text.split(/[,，\s]+/).map((t) => t.trim()).filter(Boolean))];
@@ -52,9 +52,12 @@ export default function TagEditorModal({
       )}
     >
       <div className="stack">
-        <div className="hint">{hint}</div>
+        <div className="rowgap">
+          <span>标签是条目元数据</span>
+          <InfoDot text={hint} />
+        </div>
         <div className="field wide">
-          <div className="flabel"><span>标签</span><span className="fkey">逗号或空格分隔，可留空清空</span></div>
+          <div className="flabel"><span>标签</span><span className="fkey" title="逗号或空格分隔，可留空清空">逗号或空格分隔，可留空清空</span></div>
           <div className="fctrl">
             <input
               value={text}

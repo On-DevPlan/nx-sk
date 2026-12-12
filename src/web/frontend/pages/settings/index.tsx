@@ -6,7 +6,7 @@ import {
 } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
 import { useStore } from '../../store.tsx';
-import { Copyable, Tag } from '../../components/ui/index.tsx';
+import { Copyable, InfoDot, Tag } from '../../components/ui/index.tsx';
 import type { Settings } from '../../../../shared/model.ts';
 
 /** `/api/settings` 的响应（外部 JSON 边界）。 */
@@ -176,8 +176,7 @@ export default function SettingsView() {
             {ActiveIcon ? <ActiveIcon className="sb-icon" /> : null}
             {pages.find((p) => p.id === active)?.title}
           </h1>
-          <div className="set-sub">本机配置与运行状态</div>
-          <div className="set-actions rowgap">
+          <div className="set-sub">本机配置与运行状态</div>          <div className="set-actions rowgap">
             {dirty ? (
               <>
                 <span className="tag">有未保存的改动</span>
@@ -195,8 +194,7 @@ export default function SettingsView() {
               {/* 任务 #63：默认条目 = agent 的当前工作条目；status 的上下文条数也在这里配 */}
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">默认条目</span>
-                  <span className="desc">CLI 省略条目参数时作用在它上面；nx-sk status 带出它与子条目</span>
+                  <span className="name">默认条目 <InfoDot text={"CLI 省略条目参数时作用在它上面；nx-sk status 带出它与子条目"} /></span>
                 </div>
                 <div className="set-v">
                   <select value={form.defaultEntry || ''} onChange={(e) => setForm({ ...form, defaultEntry: e.target.value })}>
@@ -214,8 +212,7 @@ export default function SettingsView() {
 
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">新建条目默认布局</span>
-                  <span className="desc">点击「新建条目」直接生成空标题草稿；这里决定它默认用卡片块还是整页文档（条目里随时可切）</span>
+                  <span className="name">新建条目默认布局 <InfoDot text={"点击「新建条目」直接生成空标题草稿；这里决定它默认用卡片块还是整页文档（条目里随时可切）"} /></span>
                 </div>
                 <div className="set-v">
                   <select value={form.defaultViewMode || 'card'} onChange={(e) => setForm({ ...form, defaultViewMode: e.target.value === 'doc' ? 'doc' : 'card' })}>
@@ -227,8 +224,7 @@ export default function SettingsView() {
 
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">上下文条数上限</span>
-                  <span className="desc">status 一次最多带多少条（含默认条目与其子条目；超过 8 条容易认错条目）</span>
+                  <span className="name">上下文条数上限 <InfoDot text={"status 一次最多带多少条（含默认条目与其子条目；超过 8 条容易认错条目）"} /></span>
                 </div>
                 <div className="set-v rowgap">
                   <input
@@ -246,8 +242,7 @@ export default function SettingsView() {
               {/* 任务 #26：忘记保存丢数据——开启后条目编辑走防抖自动保存（仍是同一个保存链路） */}
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">编辑后自动保存</span>
-                  <span className="desc">改完字段停手约 1 秒自动保存；关闭时按「保存」才写入</span>
+                  <span className="name">编辑后自动保存 <InfoDot text={"改完字段停手约 1 秒自动保存；关闭时按「保存」才写入"} /></span>
                 </div>
                 <div className="set-v">
                   <label className="rowgap">
@@ -264,8 +259,7 @@ export default function SettingsView() {
               {/* 任务 #27：字段值历史保留策略——按条数或按时间，保存后立即裁剪存量历史 */}
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">字段历史保留</span>
-                  <span className="desc">每个字段的变化版本怎么留：最近 N 版 / 最近 N 天（改完立即生效）</span>
+                  <span className="name">字段历史保留 <InfoDot text={"每个字段的变化版本怎么留：最近 N 版 / 最近 N 天（改完立即生效）"} /></span>
                 </div>
                 <div className="set-v rowgap">
                   <select
@@ -308,8 +302,7 @@ export default function SettingsView() {
               {/* 任务 #96：按需求定位条目（entry route）的后端开关。默认关——外发是可选能力。 */}
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">定位后端</span>
-                  <span className="desc">entry route 用哪种判断：关闭 / 本机关键词 / Jev 决策模型（会把条目的标题 + desc + tag 发给 Jev）</span>
+                  <span className="name">定位后端 <InfoDot text={"entry route 用哪种判断：关闭 / 本机关键词 / Jev 决策模型（会把条目的标题 + desc + tag 发给 Jev）"} /></span>
                 </div>
                 <div className="set-v">
                   <select
@@ -324,8 +317,7 @@ export default function SettingsView() {
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">Jev 地址</span>
-                  <span className="desc">默认 https://jevmodel.org；可指向自建代理</span>
+                  <span className="name">Jev 地址 <InfoDot text={"默认 https://jevmodel.org；可指向自建代理"} /></span>
                 </div>
                 <div className="set-v">
                   <input
@@ -339,8 +331,7 @@ export default function SettingsView() {
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">Jev 模型</span>
-                  <span className="desc">默认 jev-latest；生产建议钉具体版本（如 jev-1.14.0），免得别名前进时阈值漂移</span>
+                  <span className="name">Jev 模型 <InfoDot text={"默认 jev-latest；生产建议钉具体版本（如 jev-1.14.0），免得别名前进时阈值漂移"} /></span>
                 </div>
                 <div className="set-v">
                   <input
@@ -354,14 +345,11 @@ export default function SettingsView() {
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">Jev API key</span>
-                  <span className="desc">
-                    AES-256-GCM 密文存本机库（不进设置、不进 bootstrap、不显示明文）；
-                    环境变量 JEVMODEL_API_KEY 优先于这里。当前：{keyStatus
-                      ? (keyStatus.source === 'env' ? `环境变量 ${keyStatus.envName}（优先）`
-                        : keyStatus.source === 'db' ? '已存（密文）' : '未配置')
-                      : '读取中…'}
-                  </span>
+                  <span className="name">Jev API key <InfoDot text={"AES-256-GCM 密文存本机库（不进设置、不进 bootstrap、不显示明文）。环境变量 JEVMODEL_API_KEY 优先于这里。"} /></span>
+                  <span className="desc">当前：{keyStatus
+                    ? (keyStatus.source === 'env' ? `环境变量 ${keyStatus.envName}（优先）`
+                      : keyStatus.source === 'db' ? '已存（密文）' : '未配置')
+                    : '读取中…'}</span>
                 </div>
                 <div className="set-v rowgap">
                   <input
@@ -403,8 +391,7 @@ export default function SettingsView() {
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">调试控制台</span>
-                  <span className="desc">输入一句需求、看逐层选择与候选概率（隐藏页，不在导航里）</span>
+                  <span className="name">调试控制台 <InfoDot text={"输入一句需求、看逐层选择与候选概率（隐藏页，不在导航里）"} /></span>
                 </div>
                 <div className="set-v">
                   <a className="crumb-link" href="#/route">打开 #/route</a>
@@ -432,7 +419,7 @@ export default function SettingsView() {
               <InfoRow label="密钥来源" value={boot?.vault?.source === 'env' ? '环境变量 NX_SK_PASSPHRASE（口令不落盘）' : '本机密钥文件'} />
               <InfoRow label="密钥文件" value={boot?.vault?.keyFile || boot?.vault?.saltFile || ''} copy={boot?.vault?.keyFile || boot?.vault?.saltFile} />
               <div className="set-row">
-                <div className="set-k"><span className="desc">{boot?.vault?.note}</span></div>
+                <div className="set-k"><span className="name">密钥说明 <InfoDot text={boot?.vault?.note || ''} /></span></div>
               </div>
               <div className="set-row">
                 <div className="set-k"><span className="desc bad">删掉密钥文件或换掉口令后，已存的密文都解不开了——导出前先确认密钥可用。</span></div>
@@ -453,8 +440,7 @@ export default function SettingsView() {
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">重启面板</span>
-                  <span className="desc">面板本身就是 serve 提供的；改代码后重启它即可</span>
+                  <span className="name">重启面板 <InfoDot text={"面板本身就是 serve 提供的；改代码后重启它即可"} /></span>
                 </div>
                 <div className="set-v">
                   <Copyable className="mono" text={`nx-sk serve --port ${panelPort}`}>{`nx-sk serve --port ${panelPort}`}</Copyable>

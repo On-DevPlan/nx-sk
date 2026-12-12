@@ -303,11 +303,9 @@ function BlockBoardInner({
 
   return (
     <div className={`board${variant === 'doc' ? ' board-doc' : ''}${payload ? ' is-dragging' : ''}`} {...rootDrop.targetProps} onKeyDownCapture={variant === 'doc' ? onDocKeyDown : undefined}>
-      {variant === 'card' ? (
+      {variant === 'card' && (notice || onAddPreset) ? (
         <div className="board-bar">
-          {notice
-            ? <span className="tag bad" title={notice}>{notice}</span>
-            : <span className="hint">拖块头排序；Tab / Shift+Tab 缩进</span>}
+          {notice ? <span className="tag bad" title={notice}>{notice}</span> : null}
           <span className="right rowgap">
             {onAddPreset ? (
               <MoreMenu
