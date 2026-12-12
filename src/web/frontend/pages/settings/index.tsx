@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentType } from 'react';
 import {
-  AimOutlined, CodeOutlined, DatabaseOutlined,
+  AimOutlined, CodeOutlined, CompassOutlined, DatabaseOutlined,
   LockOutlined, SwapOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
@@ -21,6 +21,13 @@ interface SettingsSaveResult {
   set: Settings;
 }
 
+/** `GET /api/route/key` 的响应（只说明配没配，不含值）。 */
+interface KeyStatus {
+  configured: boolean;
+  source: 'env' | 'db' | 'none';
+  envName: string;
+}
+
 /** 保存后的基准：脏值判断与「放弃改动」都以它为准。 */
 interface Baseline { form: Settings }
 
@@ -37,6 +44,9 @@ export default function SettingsView() {
   const { boot, reload, toast, guard } = useStore();
   const [data, setData] = useState<SettingsData | null>(null);
   const [form, setForm] = useState<Settings | null>(null);
+  // 任务 #96：Jev API key 的状态（配没配 / 生效来源）。输入框只保存时用一次，存完清空。
+  const [keyStatus, setKeyStatus] = useState<KeyStatus | null>(null);
+  const [keyInput, setKeyInput] = useState('');
   // 保存后的基准：脏值判断与「放弃改动」都以它为准，不靠逐项对比
   const [baseline, setBaseline] = useState<Baseline | null>(null);
   // 左侧导航当前页：Notion 式设置 = 左边选区块、右边看内容
@@ -78,6 +88,16 @@ export default function SettingsView() {
 
   useEffect(() => { load(); }, [load]);
 
+  // 任务 #96：key 状态单独取（`/api/settings` 里没有它——值本身永远不下发）。
+  const loadKeyStatus = useCallback(async () => {
+    try {
+      setKeyStatus(await api<KeyStatus>('/api/route/key'));
+    } catch {
+      setKeyStatus(null);
+    }
+  }, []);
+  useEffect(() => { void loadKeyStatus(); }, [loadKeyStatus]);
+
   const dirty = !!baseline && JSON.stringify(form) !== JSON.stringify(baseline.form);
 
   // 一次保存全部设置：统一保存 + 统一的脏值提示。
@@ -95,6 +115,10 @@ export default function SettingsView() {
           historyMode: form.historyMode || 'count',
           historyCount: form.historyCount ?? 50,
           historyDays: form.historyDays ?? 90,
+          // 任务 #96：按需求定位条目的后端。key 不在这里（只读环境变量）。
+          routeBackend: form.routeBackend || 'off',
+          routeBaseUrl: form.routeBaseUrl || 'https://jevmodel.org',
+          routeModel: form.routeModel || 'jev-latest',
         },
       },
     });
@@ -114,6 +138,7 @@ export default function SettingsView() {
   // 条件页：迁移与异常记录只在真的有时出现（导航与内容共用同一个 when 判断）
   const pages = useMemo<SettingsPage[]>(() => [
     { id: 'default', title: '默认行为', icon: AimOutlined },
+    { id: 'route', title: '按需求定位', icon: CompassOutlined },
     { id: 'storage', title: '存储与运行', icon: DatabaseOutlined },
     { id: 'vault', title: '密钥', icon: LockOutlined },
     { id: 'panel', title: '面板与 CLI', icon: CodeOutlined },
@@ -273,6 +298,116 @@ export default function SettingsView() {
                       <span>版</span>
                     </label>
                   )}
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          {active === 'route' ? (
+            <>
+              {/* 任务 #96：按需求定位条目（entry route）的后端开关。默认关——外发是可选能力。 */}
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">定位后端</span>
+                  <span className="desc">entry route 用哪种判断：关闭 / 本机关键词 / Jev 决策模型（会把条目的标题 + desc + tag 发给 Jev）</span>
+                </div>
+                <div className="set-v">
+                  <select
+                    value={form.routeBackend || 'off'}
+                    onChange={(e) => setForm({ ...form, routeBackend: e.target.value as Settings['routeBackend'] })}
+                  >
+                    <option value="off">关闭（默认，不联网）</option>
+                    <option value="heuristic">本机关键词（不联网）</option>
+                    <option value="jev">Jev 决策模型（联网）</option>
+                  </select>
+                </div>
+              </div>
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">Jev 地址</span>
+                  <span className="desc">默认 https://jevmodel.org；可指向自建代理</span>
+                </div>
+                <div className="set-v">
+                  <input
+                    className="mono"
+                    style={{ width: 280 }}
+                    value={form.routeBaseUrl || ''}
+                    placeholder="https://jevmodel.org"
+                    onChange={(e) => setForm({ ...form, routeBaseUrl: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">Jev 模型</span>
+                  <span className="desc">默认 jev-latest；生产建议钉具体版本（如 jev-1.14.0），免得别名前进时阈值漂移</span>
+                </div>
+                <div className="set-v">
+                  <input
+                    className="mono"
+                    style={{ width: 180 }}
+                    value={form.routeModel || ''}
+                    placeholder="jev-latest"
+                    onChange={(e) => setForm({ ...form, routeModel: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">Jev API key</span>
+                  <span className="desc">
+                    AES-256-GCM 密文存本机库（不进设置、不进 bootstrap、不显示明文）；
+                    环境变量 JEVMODEL_API_KEY 优先于这里。当前：{keyStatus
+                      ? (keyStatus.source === 'env' ? `环境变量 ${keyStatus.envName}（优先）`
+                        : keyStatus.source === 'db' ? '已存（密文）' : '未配置')
+                      : '读取中…'}
+                  </span>
+                </div>
+                <div className="set-v rowgap">
+                  <input
+                    type="password"
+                    className="mono"
+                    style={{ width: 240 }}
+                    placeholder={keyStatus?.configured ? '已配置（输入新值可覆盖）' : 'sk-...'}
+                    value={keyInput}
+                    autoComplete="off"
+                    onChange={(e) => setKeyInput(e.target.value)}
+                  />
+                  <button
+                    className="btn small"
+                    disabled={!keyInput.trim()}
+                    onClick={guard(async () => {
+                      const r = await api<{ envOverride?: boolean }>('/api/route/key', {
+                        method: 'PUT',
+                        body: { value: keyInput.trim() },
+                      });
+                      setKeyInput(''); // 存完立刻清空，明文不在页面上多留
+                      toast(r?.envOverride ? '已保存；但环境变量优先，当前生效的仍是环境变量' : '已保存 Jev API key');
+                      await loadKeyStatus();
+                    })}
+                  >
+                    保存 key
+                  </button>
+                  <button
+                    className="btn small ghost"
+                    onClick={guard(async () => {
+                      await api('/api/route/key', { method: 'DELETE' });
+                      setKeyInput('');
+                      toast('已清除库里的 Jev API key');
+                      await loadKeyStatus();
+                    })}
+                  >
+                    清除
+                  </button>
+                </div>
+              </div>
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">调试控制台</span>
+                  <span className="desc">输入一句需求、看逐层选择与候选概率（隐藏页，不在导航里）</span>
+                </div>
+                <div className="set-v">
+                  <a className="crumb-link" href="#/route">打开 #/route</a>
                 </div>
               </div>
             </>

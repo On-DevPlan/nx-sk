@@ -83,6 +83,15 @@ export interface Settings {
   historyCount?: number;
   /** 按时间保留时留最近多少天（默认 90）。 */
   historyDays?: number;
+  /**
+   * 任务 #96：按需求定位条目的决策后端。
+   * off = 关闭（默认，不联网）；heuristic = 本机关键词打分；jev = Jev 决策模型（外发标题 + desc + tag）。
+   */
+  routeBackend?: 'off' | 'heuristic' | 'jev';
+  /** Jev 的 API 根（默认 https://jevmodel.org）；key 存本机库密文（`route key set`），环境变量 JEVMODEL_API_KEY 可覆盖。 */
+  routeBaseUrl?: string;
+  /** Jev 的模型名（默认 jev-latest；生产建议钉版本如 jev-1.14.0）。 */
+  routeModel?: string;
 }
 
 /** 附件台账记录（`store.files` 与 `/api/files` 的条目）。 */

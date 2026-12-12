@@ -2,6 +2,52 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-12 按需求定位条目（任务 #96）
+
+> 用一句自然语言需求在目录树里逐层判断，返回最接近的条目；判断依据是条目的
+> 标题 + desc + tag。默认**关闭**，外发是可选能力。
+
+### Added（entry route + Jev 决策模型）
+
+- 新模块 `src/modules/route/`，action `entry route`（`GET /api/entries/route`）：
+  分层束搜索——每层把当前分支的子条目 + `SELF`（就是当前这条）+ `NONE`（都不合适）
+  作为一个 `choice` 问题，同一层的多个分支合并成一次请求；命中（概率 ≥ `--min-prob`）、
+  叶子、预算耗尽都会产出带路径与逐层概率的候选。
+- 三个后端（`routeBackend` 设置，默认 `off`）：
+  - `heuristic`：本机关键词打分（中文 2 字滑窗 + ASCII 词），不联网；
+  - `jev`：官方 `@typesafe-ai/sdk`（**动态 import**，不用 Jev 的人不加载），
+    `baseURL` 可配（默认 `https://jevmodel.org`），显式 `compression: false`；
+    失败（超时 / 402 / 401 / 429 / 形状错）自动降级到 heuristic 并在结果里标 `fallback`；
+  - `off`：明确报错并提示怎么开，不静默降级。
+- 外发边界：只发 **标题 + desc + tag**（外加子条目数）；不发字段 key/label、字段值、附件名。
+  `--dry-run` 打印**真实会出站的那份 payload**（payload 只在 `prompt.ts` 生成，不会与实发漂移）。
+- 扇出预筛：单节点子条目超过 18（= 20 选项 − SELF − NONE）时按词重叠取前 18，
+  结果里如实标 `prefiltered.dropped`。
+- 低置信提示：沿途有候选没写 desc 时标 `lowConfidence` 并列出 `missingDesc`。
+- 设置新增 `routeBackend` / `routeBaseUrl` / `routeModel`。Jev 的 API key **加密存本机库**
+  （`meta` 表，AES-256-GCM，与条目敏感字段同一个 vault 密钥）：`route key set` / `clear` / `status`，
+  不进 settings、不进 `/api/bootstrap`、不在 CLI/面板回显；环境变量 `JEVMODEL_API_KEY` 优先于库里的值。
+  设置页「按需求定位」新增密码框存 key（保存后立刻清空）。
+- 面板新增隐藏调试页 `#/route`（`tab: false`，不进导航）：一句需求 + 后端切换 + 试运行，
+  展示候选、路径、逐层概率与出站 payload 预览；设置页新增「按需求定位」区块。
+- 新增 `assets/nx-sk/references/A16-按需求定位条目.md`（用户向手册）。
+
+### Changed
+
+- 束搜索不再「命中文件夹就停」：需求是先在这一层决策、进去再决策一次，所以达到停止条件的
+  文件夹只作为**途经候选**保留并继续下钻，终点是叶子 / SELF / 预算耗尽。结果排序也改成
+  「终点在前、途经在后」，避免文件夹的高累计概率压住真正的叶子答案。
+- 面板 `VIEWS` 的 `nav.all` 现在包含 `tab: false` 的隐藏视图——否则深链 `#/route`
+  会被静默解析回条目页（导航 `nav.tools` 仍只含可见 tab）。
+
+### 验证
+
+- `pnpm lint` 0 error；`pnpm typecheck` 通过；`pnpm build` 成功。
+- `tests/unit/route.test.mjs` 17 条：路由遮蔽、默认关、外发边界、`--dry-run` 不发请求、
+  402 只发一次、真 SDK 走本机 mock、降级、无 key 报错、扇出预筛、环安全、desc 缺失、
+  heuristic 全不命中给 NONE、设置项、错误分类、**heuristic 路径不加载 SDK / jev 路径才加载**。
+- 未对真实 jevmodel.org 发过请求（环境里没有 key）；SDK 行为全部对**本机 mock server** 验证。
+
 ## [Unreleased] - 2026-12-12 IDE 三栏外壳 + 字段自封闭（任务 #94）
 
 > 任务里提到的「要不要换框架重做」**不做**：本轮只把现有外壳改成 IDE 形态，

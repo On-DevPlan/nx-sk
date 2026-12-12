@@ -109,6 +109,10 @@ export function defaultSettings(): StoreSettings {
     historyMode: 'count',
     historyCount: 50,
     historyDays: 90,
+    // 任务 #96：按需求定位条目的决策后端。默认关——外发标题/desc 是可选能力，不是必经路径。
+    routeBackend: 'off',
+    routeBaseUrl: 'https://jevmodel.org',
+    routeModel: 'jev-latest',
   };
 }
 

@@ -2334,3 +2334,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .doc-field[data-doc-layout="panel"] .dbg-chip:focus-within,
 .doc-field[data-doc-layout="panel"] .grill-chip:hover,
 .doc-field[data-doc-layout="panel"] .grill-chip:focus-visible { border-color: var(--line); }
+
+/* ── 按需求定位调试台（任务 #96，隐藏页 #/route） ──
+   只给候选卡片一点边界；pre.block 已有底色与滚动，这里不再覆盖。 */
+.route-console .card { border: var(--border); border-radius: var(--radius-box); background: var(--paper); }

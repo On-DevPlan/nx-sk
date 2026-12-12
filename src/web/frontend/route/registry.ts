@@ -35,4 +35,6 @@ export const VIEWS: ViewDef[] = [
   { id: 'entries', title: '条目', order: 600, component: lazy(() => import('../pages/entries/index.tsx')) },
   { id: 'files', title: '附件', order: 650, component: lazy(() => import('../pages/files/index.tsx')) },
   { id: 'settings', title: '设置', order: 900, component: lazy(() => import('../pages/settings/index.tsx')) },
+  // 任务 #96：按需求定位条目的调试控制台。`tab: false` = 不进导航，但深链 #/route 可达。
+  { id: 'route', title: '定位调试', order: 950, tab: false, component: lazy(() => import('../pages/route/index.tsx')) },
 ];

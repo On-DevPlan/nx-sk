@@ -9,7 +9,7 @@ import { DEFAULT_SCOPE_LIMIT, MAX_SCOPE_LIMIT } from '../../core/default-entry.t
 import { badInput, notFound } from '../../core/errors.ts';
 import { dbFile, displayPath } from '../../core/paths.ts';
 
-export const SETTING_KEYS = ['defaultEntry', 'defaultViewMode', 'entryScopeLimit', 'autoSaveFields', 'historyMode', 'historyCount', 'historyDays'];
+export const SETTING_KEYS = ['defaultEntry', 'defaultViewMode', 'entryScopeLimit', 'autoSaveFields', 'historyMode', 'historyCount', 'historyDays', 'routeBackend', 'routeBaseUrl', 'routeModel'];
 
 interface SettingSchemaItem {
   type: string;
@@ -46,6 +46,24 @@ const SCHEMA: Record<string, SettingSchemaItem> = {
   historyMode: { type: 'string', enum: ['count', 'time'], hint: '字段历史保留方式：count = 只留最近 N 版；time = 只留最近 N 天' },
   historyCount: { type: 'number', min: 1, max: 1000, hint: '按条数保留：每个字段最多留多少版（默认 50）' },
   historyDays: { type: 'number', min: 1, max: 3650, hint: '按时间保留：留最近多少天（默认 90）' },
+  // 任务 #96：按需求定位条目（entry route）的决策后端。
+  // 这里**只放「开不开 / 用哪个后端 / 域名 / 模型」**；Jev 的 API key 存本机库密文
+  // （core/secrets.ts → meta 表，命令 `nx-sk route key set`），不进 settings——
+  // settings 会进 /api/bootstrap 与设置页，放进去等于把 token 渲染到界面上。
+  routeBackend: {
+    type: 'string',
+    enum: ['off', 'heuristic', 'jev'],
+    hint: 'entry route 的决策后端：off=关闭（默认）/ heuristic=本机关键词 / jev=Jev 决策模型',
+    listed: true,
+  },
+  routeBaseUrl: {
+    type: 'string',
+    hint: 'Jev 的 API 根（默认 https://jevmodel.org；可指向自建代理）',
+  },
+  routeModel: {
+    type: 'string',
+    hint: 'Jev 模型名（默认 jev-latest；生产建议钉 jev-1.14.0 之类的具体版本）',
+  },
 };
 
 export function settingsSchema() {

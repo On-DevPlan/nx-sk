@@ -104,11 +104,16 @@ export default function App() {
   }, []);
 
   // 导航是**数据驱动**的：只有工具页（条目是首页内容视图）。
+  // `all` 额外包含 `tab: false` 的隐藏视图（如 #/route 调试页）：它们不进导航，
+  // 但要能被深链解析出来——否则地址栏敲了也只会静默落回条目页。
   const nav = useMemo(() => {
     const tools = VIEWS.filter((v) => v.tab !== false)
       .map((v) => ({ id: v.id, title: v.title, order: v.order, kind: 'view' as const, component: v.component }))
       .sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
-    return { tools, all: tools };
+    const all = VIEWS
+      .map((v) => ({ id: v.id, title: v.title, order: v.order, kind: 'view' as const, component: v.component }))
+      .sort((a, b) => (a.order ?? 50) - (b.order ?? 50));
+    return { tools, all };
   }, []);
   const booted = !!boot;
   const current = resolveActiveView(ui.view, nav.all, { booted });
