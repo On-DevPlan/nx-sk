@@ -2,6 +2,39 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-13 action 层：装饰器声明 + 生成清单（任务 #100）
+
+> 参考 nx-nx `server-cli-web` 模板与 nx-kv 的 action 层：一条 action = 一个类，
+> `@action({...})` 把声明标在 `run` 上，`pnpm gen` 收进模块清单。**产出仍是 nx-sk
+> 原有的 `Action` 形状**，registry / CLI / HTTP / help / 一致性测试全部无感。
+
+### Added
+
+- `src/runtime/container.ts`：泛型 IoC 容器（`Container<Deps>`）。依赖经
+  `this.deps.get('settings')` 取，key 拼错编译期红；测试可换整个容器。
+- `src/runtime/action-base.ts`：`ActionBase<Deps>` 基类 + `ActionClass` 构造签名。
+- `src/runtime/action-decorator.ts`：`@action(decl)`（元数据挂方法函数，不碰
+  `context.metadata`）、`bindActions(instance)`、`createActions(classes, container)`。
+- `scripts/gen-actions.mjs`（`pnpm gen` / `pnpm gen:check`）：扫 `src/modules/<域>/actions/*.ts`
+  里继承 `ActionBase` 的类，生成静态 import 的 `_manifest.generated.ts`；`--check` 只对账。
+- `tests/unit/action-manifest.test.mjs`：清单新鲜度（改了 actions/ 忘跑 gen 即红）+ 装饰式
+  action 形状与手写对象一致。
+
+### Changed
+
+- settings 模块迁到装饰式：`actions/setting-get.ts` / `setting-set.ts` 两个类 + 生成的清单；
+  模块 `index.ts` 只留装配（`createActions(ACTIONS, settingsContainer)`）。行为不变
+  （`setting get/set`、`GET/PATCH /api/settings` 全部照旧，动作总数 61 不变）。
+- `devDependency` 加 `tsx@4.23.15`；`test:unit` 改为 `node --import tsx --test`。
+  **为什么**：Node 原生类型剥离不支持装饰器（`@action` 直接 SyntaxError），
+  「直接跑 .ts」的入口必须带 tsx；发布产物走 tsc emit，装饰器由 TS 降级，不需要 tsx。
+- `.claude/skills/dev-nxsk/references/A02 / A03` 补上装饰式通道与 `pnpm gen` 流程。
+
+### 未迁移
+
+- 其余 7 个模块（entries / files / tree / system / route / skill / resources）仍是手写对象通道，
+  行为不变；迁移是机械工作，留待后续按模块推进（两通道产出同一形状，可并存）。
+
 ## [Unreleased] - 2026-12-13 面板可读性：浅色字退役（任务 #99）
 
 > 「所有浅色字都是如此」——解释 / 备注性质的浅色小字要么删、要么收进悬浮、要么变正文。

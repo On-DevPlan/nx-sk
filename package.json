@@ -40,7 +40,9 @@
     "start": "pnpm run build && node bin/nx-sk.mjs serve",
     "lint": "eslint .",
     "typecheck": "tsc -b",
-    "test:unit": "node --test \"tests/**/*.test.mjs\" \"tests/**/*.test.ts\"",
+    "gen": "node --import tsx scripts/gen-actions.mjs",
+    "gen:check": "node --import tsx scripts/gen-actions.mjs --check",
+    "test:unit": "node --import tsx --test \"tests/**/*.test.mjs\" \"tests/**/*.test.ts\"",
     "test:smoke": "node tests/smoke.mjs",
     "test:web": "node --test tests/web-sop.mjs tests/web-grill.mjs tests/web-tree.mjs tests/web-doc.mjs tests/web-all-fields.mjs tests/web-artifact.mjs tests/web-doc-group.mjs tests/web-ide-shell.mjs",
     "test": "pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test:smoke && pnpm run test:unit && pnpm run test:web"
@@ -66,6 +68,7 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "playwright-core": "1.65.1",
+    "tsx": "4.23.15",
     "typescript": "5.9.3",
     "typescript-eslint": "^8.72.1",
     "typescript-language-server": "6.0.3",
