@@ -167,8 +167,8 @@ entry_fields + field_data     每条的字段结构与值（自包含）
 | `nx-sk entry list \| get \| add \| update \| remove` | 条目 CRUD（PATCH 语义）；`add --parent` 建子条目，删有子条目的条目会删整棵子树。`--tags` 读写条目标签，`entry list --tag` / `--tag-mode all` 按标签过滤。`--desc` 是条目的一句话说明（给 agent / 人认条目用，不是字段、不进完整度）；`entry list --missing-desc` 专找还没写的 |
 | `nx-sk entry get \| update \| table \| history \| context`（省略 `<ref>`） | 作用在 `settings.defaultEntry` 上；删除 / 移动 / 改标题仍必须显式给 id |
 | `nx-sk entry search [--q] [--tag] [--tag-mode all|any] [--template] [--parent] [--limit]` | 轻量搜索：标题 / tag / 字段标签 / 非敏感字段值；只返回命中定位信息，不返回完整 values |
-| `nx-sk entry route "<需求>" [--from <条目>] [--backend off\|heuristic\|jev] [--dry-run]` | **按需求定位条目**：在目录树里逐层判断（标题 + desc + tag 为依据），返回带路径与逐层概率的候选。默认关（`setting set --set routeBackend=heuristic` 本机试 / `=jev` 用 Jev 决策模型）；key 用 `route key set <key>` 加密存本机库（环境变量 `JEVMODEL_API_KEY` 优先）；`--dry-run` 打印真实出站 payload。面板隐藏调试页：`#/route` |
-| `nx-sk route key set <key> \| clear \| status` | 管理 Jev API key：密文存本机库（meta 表），`status` 只报配没配与生效来源，不回显值 |
+| `nx-sk entry route "<需求>" [--from <条目>] [--backend off\|heuristic\|jev] [--dry-run]` | **按需求定位条目**：在目录树里逐层判断（标题 + desc + tag 为依据），返回带路径与逐层概率的候选。默认关（`setting set --set routeBackend=heuristic` 本机试 / `=jev` 用 Jev 决策模型）；key 用 `route key set <key>` 存进设置表（环境变量 `JEVMODEL_API_KEY` 优先）；`--dry-run` 打印真实出站 payload。面板隐藏调试页：`#/route` |
+| `nx-sk route key set <key> \| get \| clear \| status` | 管理 Jev API key：**存在设置表的 `routeApiKey` 这一行**（值是 AES-256-GCM 密文，`setting get` 里看得见这一项、恒显示为已配置 + 打码预览）；`get` 回显原文（`--mask` 打码，面板侧只给打码值）；`status` 报配没配 / 存在哪 / 生效来源 |
 | `nx-sk entry add --tags` / `entry update --tags` | 新建时直接写 tags；更新时整体替换条目标签 |
 | `nx-sk entry tree [--parent <父>] [--depth N]` | **目录树**：扁平节点（id / 标题 / parent / sort / 子节点数），左侧导航的唯一来源 |
 | `nx-sk entry context <条目>` | 一条条目的祖先链 + 直接子条目（agent 读层级关系用） |

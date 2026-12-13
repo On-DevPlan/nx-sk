@@ -22,6 +22,44 @@
 - `ui-readability` 测试跟进：token 读取改为扫 `styles/tokens/` 目录、CSS 扫描递归进子目录，
   并把 `--mid` 的 AA 对比度底色清单扩到侧栏三色（侧栏行内的计数 / 图标也是次级灰）。
 
+## [Unreleased] - 2026-12-13 Jev key 进设置表（密文），凭据分工钉清（任务 #102）
+
+> 用户的疑问：`setting get` 里看不到 jev 的 token 与相关配置，「你配置到什么地方去了」。
+> 答案原本是「key 存 meta 表，故意不进设置」——但那让 key 变成隐形配置。
+> 现在按用户要求改成：**key 是设置表的正式一项 `routeApiKey`，值是密文**。
+
+### Changed
+
+- **Jev API key 从 meta 表搬进设置表**：`settings.routeApiKey` 这一行存在，
+  `setting get` 里看得见（显示「已配置 + 打码预览」，如 `sk-1****cdef`），
+  但值是 AES-256-GCM 密文对象——明文不进设置表、不进 `/api/bootstrap`、
+  不进 `/api/settings`。旧位置（meta 表 `secret:routeApiKey`）在**读时一次性搬迁**，
+  搬完删旧行（不留两份真相）。设置表的 `routeBackend` / `routeBaseUrl` / `routeModel` 不变。
+- 设置项新增一种类型 `secret`（`settings/service.ts`）：`getSettings()` 把密文项抹成
+  `null` 并另给 `secrets` 摘要；`updateSettings({set:{routeApiKey:'…'}})` 明文进、密文出，
+  空串 = 清除；`renderSettings` / `renderSettingSet` 对密文项只输出状态，绝不回显值或密文对象。
+- **新增 `nx-sk route key get`**（`GET /api/route/key/value`）：唯一会回显明文的口。
+  CLI 默认给原文、`--mask` 打码；HTTP 出口（面板 / 代理）**只给打码值**——明文不通过网络回传。
+- `route key status` 增加 `preview`（打码）与 `storage`（存在哪：设置表 `settings.routeApiKey`），
+  回答「你配置到什么地方去了」。
+- 面板「设置 → 按需求定位」：key 行显示打码预览与存放位置，新增「显示」按钮（拉到打码值）。
+- `/api/bootstrap` 的 settings 改用 `publicSettings()`：密文项恒为 `null`，密文对象不下发。
+
+### 口径（凭据分工）
+
+- 条目里的「密钥」字段 / `key list|get|set` 清单：**给别的系统取用**的凭据仓库。
+- Jev 的 API key：**nx-sk 自己**用的凭据，走设置表，不进密钥条目——导出密钥条目时不会带走它。
+
+### 文档 / 测试
+
+- A16 手册重写「key 存在哪」：设置表里一行、值是密文、看原文用 `route key get`；
+  新增「密钥条目是给别的系统用的」小节。
+- `tests/unit/route.test.mjs`：旧口径的断言（key 不在 settings）改写为新口径——
+  那一行可见且是密文、明文不进 settings/status/bootstrap、`key get` 三种出口、
+  旧 meta 位置读时搬迁。
+- `tests/unit/jev-key-doc.test.mjs`：钉住手册不再出现旧说法，且讲清设置表 / 密文 /
+  `route key get` / 凭据分工。
+
 ## [Unreleased] - 2026-12-13 action 层：装饰器声明 + 生成清单（任务 #100）
 
 > 参考 nx-nx `server-cli-web` 模板与 nx-kv 的 action 层：一条 action = 一个类，

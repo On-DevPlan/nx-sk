@@ -18,14 +18,15 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 const entries = await import('../../src/modules/entries/service.ts');
 const settings = await import('../../src/modules/settings/service.ts');
-const { routeEntry, renderRoute, routeKeySet, routeKeyClear, routeKeyStatus } = await import('../../src/modules/route/service.ts');
+const { routeEntry, renderRoute, routeKeySet, routeKeyClear, routeKeyGet, routeKeyStatus, renderRouteKeyGet } = await import('../../src/modules/route/service.ts');
 const { walk, DEFAULT_OPTIONS } = await import('../../src/modules/route/router.ts');
 const { createHeuristicJudge } = await import('../../src/modules/route/backends/heuristic.ts');
 const { createJevJudge, classifyError, readApiKey, resolveApiKey } = await import('../../src/modules/route/backends/jev.ts');
 const { toPayload, candidateText, MAX_CHILDREN, termsOf, overlapScore } = await import('../../src/modules/route/prompt.ts');
 const { matchRoute } = await import('../../src/runtime/api.ts');
 const { loadStore } = await import('../../src/core/store.ts');
-const { readSecret } = await import('../../src/core/secrets.ts');
+const { readLegacySecret } = await import('../../src/core/secrets.ts');
+const { readSecretSetting } = await import('../../src/modules/settings/service.ts');
 
 /** 临时改设置再恢复，避免用例之间互相污染。 */
 async function withSettings(patch, fn) {
@@ -230,9 +231,14 @@ test('没有 key 时 jev 明确报怎么设置，不静默降级', async () => {
   );
 });
 
-// ── Jev API key：密文进本机库（meta 表），不进 settings / bootstrap ──────────
+// ── Jev API key：**在设置表里**（settings.routeApiKey），但值永远是密文（任务 #102）──
+//
+// 任务 #96/#101 的口径是「key 不进 settings，放 meta 表」。任务 #102 按用户要求改了：
+// 用户要在**自己的设置表**里看得见这一项（「为什么 setting 表里面看不到我的 jevtoken」）。
+// 于是它成为设置表的正式一行——但值是 AES-256-GCM 密文对象，明文不进设置表、
+// 不进 /api/bootstrap、不进 /api/settings，只有 `route key get`（CLI）按需解出来。
 
-test('key 存库：落盘是密文、不进 settings、status 只报配没配，环境变量优先', async () => {
+test('key 存设置表：那一行是密文对象（可见），明文不进 settings / status，环境变量优先', async () => {
   delete process.env.JEVMODEL_API_KEY;
   await routeKeyClear();
   const plain = 'sk-live-abcdef1234567890';
@@ -240,20 +246,23 @@ test('key 存库：落盘是密文、不进 settings、status 只报配没配，
   assert.equal(set.status, 'ok');
   assert.ok(!JSON.stringify(set).includes(plain), 'set 的返回值里出现了明文');
 
-  // ① 库里是密文对象，不含明文片段
-  const stored = await readSecret('routeApiKey');
-  assert.equal(stored, plain, '解出来应是原文');
+  // ① 设置表里有这一行（用户要「看得见」），但值是密文对象，不含明文
   const store = await loadStore();
+  const row = store.settings.routeApiKey;
+  assert.ok(row && typeof row === 'object' && typeof row.ct === 'string', '设置表里应有一行密文对象 routeApiKey');
   assert.ok(!JSON.stringify(store.settings).includes(plain), '明文进了 settings');
-  assert.equal(JSON.stringify(store.settings).includes('routeApiKey'), false, 'key 不该出现在 settings 里');
+  // 解出来是原文（证明存的就是这个 key）
+  assert.equal(await readSecretSetting('routeApiKey'), plain);
 
-  // ② 解不开 / 没配时 status 也不该报错或回显
+  // ② status 只报配没配 + 打码预览，不回显明文
   const st = await routeKeyStatus();
   assert.deepEqual(
     { configured: st.configured, source: st.source, envConfigured: st.envConfigured, dbConfigured: st.dbConfigured },
     { configured: true, source: 'db', envConfigured: false, dbConfigured: true },
   );
   assert.ok(!JSON.stringify(st).includes(plain), 'status 的返回值里出现了明文');
+  assert.equal(st.preview, 'sk-l******7890', 'status 应给打码预览');
+  assert.equal(st.storage.where, 'settings', 'status 要说明存在设置表');
 
   // ③ 环境变量优先
   process.env.JEVMODEL_API_KEY = 'sk-env-wins';
@@ -267,18 +276,47 @@ test('key 存库：落盘是密文、不进 settings、status 只报配没配，
     delete process.env.JEVMODEL_API_KEY;
   }
 
-  // ④ 清除后回到未配置
+  // ④ 清除后那一行清空，回到未配置
   const cleared = await routeKeyClear();
   assert.equal(cleared.removed, true);
   assert.equal((await routeKeyStatus()).source, 'none');
-  assert.equal(await readSecret('routeApiKey'), null);
+  assert.equal(await readSecretSetting('routeApiKey'), null);
+  assert.equal((await loadStore()).settings.routeApiKey, null);
+});
+
+test('key get：CLI 给原文、--mask 打码、HTTP 出口只给打码值', async () => {
+  await routeKeyClear();
+  await routeKeySet({ value: 'sk-reveal-me-1234567890' });
+  try {
+    const plainOut = await routeKeyGet({ transport: 'cli' });
+    assert.equal(plainOut.value, 'sk-reveal-me-1234567890', 'CLI 默认应给原文');
+    assert.equal(plainOut.mask, false);
+    assert.match(renderRouteKeyGet(plainOut), /sk-reveal-me-1234567890/);
+
+    const masked = await routeKeyGet({ mask: true, transport: 'cli' });
+    assert.equal(masked.value, 'sk-r******7890');
+    assert.ok(!renderRouteKeyGet(masked).includes('sk-reveal-me-1234567890'));
+
+    // HTTP（面板 / 代理）即使不传 --mask 也只给打码值：明文不通过网络回传
+    const viaHttp = await routeKeyGet({ transport: 'http' });
+    assert.equal(viaHttp.mask, true);
+    assert.equal(viaHttp.value, 'sk-r******7890');
+    assert.ok(!JSON.stringify(viaHttp).includes('sk-reveal-me-1234567890'));
+  } finally {
+    await routeKeyClear();
+  }
+  await assert.rejects(() => routeKeyGet({ transport: 'cli' }), (e) => {
+    assert.equal(e.code, 'INVALID_INPUT');
+    assert.match(e.message, /route key set/);
+    return true;
+  });
 });
 
 test('key 写命令：--dry-run 不落盘；空值报用法；CLI 走 stdin 通道（`-`）', async () => {
   await routeKeyClear();
   const dry = await routeKeySet({ value: 'sk-dry-run-value', 'dry-run': true });
   assert.equal(dry.status, 'skipped');
-  assert.equal(await readSecret('routeApiKey'), null, 'dry-run 不该落盘');
+  assert.equal(await readSecretSetting('routeApiKey'), null, 'dry-run 不该落盘');
 
   await assert.rejects(() => routeKeySet({ value: '   ' }), (e) => {
     assert.equal(e.code, 'INVALID_INPUT');
@@ -296,18 +334,47 @@ test('key 写命令：--dry-run 不落盘；空值报用法；CLI 走 stdin 通�
   assert.equal(parsed.value, 'sk-from-positional', '位置参数应落到 value');
 });
 
-test('key 不进 bootstrap：/api/bootstrap 的 settings 里没有任何 key 值', async () => {
+test('key 在 bootstrap / api settings 里只以 null 出现：密文对象与明文都不下发', async () => {
   const { bootstrapInfo } = await import('../../src/modules/system/service.ts');
   await routeKeySet({ value: 'sk-must-not-leak-0987654321' });
   try {
     const boot = await bootstrapInfo();
     const text = JSON.stringify(boot);
     assert.ok(!text.includes('sk-must-not-leak-0987654321'), '明文 key 进了 /api/bootstrap');
-    assert.ok(!text.includes('routeApiKey'), 'bootstrap 里出现了 key 的存储名');
+    // 任务 #102：key 是设置表的正式一项（用户要看得见），但**密文对象不下发**——
+    // bootstrap / settings 里这一项恒为 null；配没配看 route key status。
+    assert.ok(!text.includes('"ct"'), '密文对象进了 /api/bootstrap');
+    assert.equal(boot.settings.routeApiKey, null, 'bootstrap 里的 routeApiKey 应为 null');
     assert.equal(boot.settings.routeBackend !== undefined, true);
+
+    const { getSettings } = await import('../../src/modules/settings/service.ts');
+    const api = await getSettings();
+    assert.equal(api.settings.routeApiKey, null, '/api/settings 里的 routeApiKey 应为 null');
+    assert.equal(api.secrets.routeApiKey.configured, true, '摘要要报「已配置」');
+    assert.equal(api.secrets.routeApiKey.preview, 'sk-m******4321', '摘要给打码预览');
+    assert.ok(!JSON.stringify(api).includes('sk-must-not-leak-0987654321'), '/api/settings 泄露了明文');
   } finally {
     await routeKeyClear();
   }
+});
+
+test('旧位置（meta 表 secret:routeApiKey）读时一次性搬进设置表，搬完删旧行', async () => {
+  await routeKeyClear();
+  // 手工造一份「任务 #96/#101 时代」的旧密文（meta 表），模拟升级前的库。
+  const { writeLegacySecretForTest } = await import('../../src/core/secrets.ts');
+  const plain = 'sk-legacy-migrate-123456';
+  await writeLegacySecretForTest('routeApiKey', plain);
+  assert.equal(await readLegacySecret('routeApiKey'), plain, '旧位置应能读到');
+
+  // 第一次读：搬到设置表
+  assert.equal(await readSecretSetting('routeApiKey'), plain);
+  const store = await loadStore();
+  assert.ok(store.settings.routeApiKey && typeof store.settings.routeApiKey.ct === 'string', '应已搬进设置表');
+  assert.equal(await readLegacySecret('routeApiKey'), null, '搬完应删掉旧行（不留两份真相）');
+
+  // 再读仍走设置表
+  assert.equal(await readSecretSetting('routeApiKey'), plain);
+  await routeKeyClear();
 });
 
 test('扇出预筛：超过 18 个子条目时按词重叠取前 18，并如实标 dropped', async () => {
@@ -384,7 +451,7 @@ test('heuristic 后端一个词都不命中 → 概率质量全给 NONE（不硬
   assert.equal(r.probs.e_1, 0);
 });
 
-test('设置项：routeBackend / routeBaseUrl / routeModel 可写可读，token 不在设置里', async () => {
+test('设置项：routeBackend / routeBaseUrl / routeModel / routeApiKey 可写可读，key 那一项是密文', async () => {
   await settings.updateSettings({ set: { routeBackend: 'heuristic', routeBaseUrl: 'http://127.0.0.1:9999', routeModel: 'jev-1.14.0' } });
   const { settings: s, schema } = await settings.getSettings();
   assert.equal(s.routeBackend, 'heuristic');
@@ -392,7 +459,24 @@ test('设置项：routeBackend / routeBaseUrl / routeModel 可写可读，token 
   assert.equal(s.routeModel, 'jev-1.14.0');
   const keys = schema.map((x) => x.key);
   assert.ok(keys.includes('routeBackend'));
-  assert.ok(!keys.some((k) => /key|token|secret/i.test(k) && k.startsWith('route')), '设置里不该有放 token 的项');
+  // 任务 #102：key 是设置表的正式一项（用户要在 setting get 里看得见）——
+  // 但它的类型是 secret，值以密文对象落盘，getSettings 下发的这一项恒为 null。
+  const keyItem = schema.find((x) => x.key === 'routeApiKey');
+  assert.ok(keyItem, '设置里应有 routeApiKey 这一项');
+  assert.equal(keyItem.type, 'secret');
+  assert.equal(s.routeApiKey, null, 'getSettings 不该下发密文对象');
+
+  // 通过 setting set 的通用通道写：明文进、密文出
+  await settings.updateSettings({ set: { routeApiKey: 'sk-via-setting-set-123456' } });
+  const stored = (await loadStore()).settings.routeApiKey;
+  assert.ok(stored && typeof stored.ct === 'string', 'setting set 写 key 也应落密文');
+  assert.equal(await readSecretSetting('routeApiKey'), 'sk-via-setting-set-123456');
+  const rendered = settings.renderSettings(await settings.getSettings());
+  assert.ok(!rendered.includes('sk-via-setting-set-123456'), 'setting get 的文本里出现了明文');
+  assert.match(rendered, /routeApiKey\s+已配置 sk-v\*\*\*\*\*\*3456/, 'setting get 应显示打码预览');
+  await settings.updateSettings({ set: { routeApiKey: '' } });
+  assert.equal(await readSecretSetting('routeApiKey'), null, '空值 = 清除');
+
   await settings.updateSettings({ set: { routeBackend: 'off', routeBaseUrl: 'https://jevmodel.org', routeModel: 'jev-latest' } });
 });
 

@@ -9,6 +9,7 @@ import { blocked } from '../../core/errors.ts';
 import { compileRoute, usageOf } from '../../runtime/spec.ts';
 import { buildTree } from '../../core/tree.ts';
 import { buildStatus, defaultEntryRef, scopeLimitOf } from '../../core/default-entry.ts';
+import { publicSettings } from '../settings/service.ts';
 
 /**
  * 命令表在 runtime/registry.js，而分层规则说模块不能向上依赖 runtime。
@@ -35,7 +36,7 @@ export async function bootstrapInfo() {
       [ENV_STORE_DB]: process.env[ENV_STORE_DB] || null,
       [ENV_PASSPHRASE]: process.env[ENV_PASSPHRASE] ? '已设置（口令模式）' : null,
     },
-    settings: store.settings,
+    settings: await publicSettings(),
     tree: buildTree(store),
     counts: {
       entries: store.entries.length,

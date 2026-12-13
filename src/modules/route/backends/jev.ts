@@ -12,7 +12,7 @@
 //      `Content-Encoding: zstd`；jevmodel.org 的文档没有承诺接受压缩请求。多问题 payload
 //      必然超过 1KiB，所以显式关掉——代价只是多传几百字节，收益是少一个难查的失败面。
 import { badInput } from '../../../core/errors.ts';
-import { readSecret } from '../../../core/secrets.ts';
+import { readSecretSetting } from '../../settings/service.ts';
 import { toPayload } from '../prompt.ts';
 import { JudgeError } from '../types.ts';
 import type { Ask, AskResult, Judge, ProbMap } from '../types.ts';
@@ -20,11 +20,11 @@ import type { Ask, AskResult, Judge, ProbMap } from '../types.ts';
 /**
  * key 的来源（按优先级）：
  *   1. 环境变量 JEVMODEL_API_KEY —— 覆盖库里的值，适合临时换 key / CI；
- *   2. 本机库里的密文（`nx-sk route key set`）—— 日常用法。
- * 两处都**不经过 settings**：settings 会原样进 /api/bootstrap 与设置页。
+ *   2. 本机库**设置表**里的密文（`nx-sk route key set`）—— 日常用法。
+ * 两处都**不是明文**：设置表那行存的是 AES-256-GCM 密文对象（设置表会原样下发到面板）。
  */
 export const ENV_KEY = 'JEVMODEL_API_KEY';
-/** core/secrets.ts 里的名字：密文落 meta 表，AES-256-GCM，与条目敏感字段同一个 vault 密钥。 */
+/** settings 模块里的设置项名：值是密文，住在设置表这一行（settings.routeApiKey）。 */
 export const SECRET_NAME = 'routeApiKey';
 export const DEFAULT_BASE_URL = 'https://jevmodel.org';
 
@@ -62,13 +62,13 @@ export interface ApiKeyInfo {
 }
 
 /**
- * 解析生效的 key：环境变量优先，其次库里的密文。
+ * 解析生效的 key：环境变量优先，其次设置表里的密文。
  * 库里配了但解不开（换过口令 / 删过密钥文件）会抛 BLOCKED——绝不静默当作没配。
  */
 export async function resolveApiKey(): Promise<ApiKeyInfo> {
   const env = envApiKey();
   if (env) return { key: env, source: 'env' };
-  const db = await readSecret(SECRET_NAME);
+  const db = await readSecretSetting(SECRET_NAME);
   return db ? { key: db, source: 'db' } : { key: '', source: 'none' };
 }
 
@@ -81,7 +81,7 @@ export function readApiKey(): string {
 export function missingKeyError(): Error {
   return badInput(
     'routeBackend=jev 需要 Jev 的 API key，但还没配。'
-    + '\n  存进本机库（加密，不进设置）：nx-sk route key set sk-...（值写 - 则从 stdin 读）'
+    + '\n  存进本机库设置表（密文，不回显明文）：nx-sk route key set sk-...（值写 - 则从 stdin 读）'
     + `\n  或临时用环境变量：PowerShell  $env:${ENV_KEY}="sk-..."　bash  export ${ENV_KEY}=sk-...`
     + '\n  不想联网：nx-sk setting set --set routeBackend=heuristic',
   );

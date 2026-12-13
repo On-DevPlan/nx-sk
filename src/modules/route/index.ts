@@ -33,14 +33,14 @@ export default {
       run: (ctx: Parameters<typeof service.routeEntry>[0]) => service.routeEntry(ctx),
       render: (d: Parameters<typeof service.renderRoute>[0]) => service.renderRoute(d),
     },
-    // ── Jev API key：密文进本机库（meta 表），不进 settings / bootstrap ──────
+    // ── Jev API key：密文进本机库**设置表**这一行（settings.routeApiKey）──────
     // 值可以写成位置参数（`route key set sk-...`）或 --value；写 `-` 从 stdin 读
     // （多行 / 含特殊字符时可靠——命令行通道在 Windows 上会被 shim 截断，见 A04）。
     {
       id: 'route.key.set',
       cli: ['route', 'key', 'set'],
       http: ['PUT', '/api/route/key'],
-      summary: '保存 Jev 的 API key（AES-256-GCM 密文存本机库；环境变量 JEVMODEL_API_KEY 优先于它）',
+      summary: '保存 Jev 的 API key（AES-256-GCM 密文存本机库设置表 settings.routeApiKey；环境变量 JEVMODEL_API_KEY 优先于它）',
       args: [{ name: 'value', required: false }],
       flags: {
         value: { type: 'string', hint: 'key 的另一种给法（值以 - 开头时用 --value=<值>）；写 - 从 stdin 读' },
@@ -53,7 +53,7 @@ export default {
       id: 'route.key.clear',
       cli: ['route', 'key', 'clear'],
       http: ['DELETE', '/api/route/key'],
-      summary: '删除库里保存的 Jev API key（不影响环境变量）',
+      summary: '删除设置表里保存的 Jev API key（不影响环境变量）',
       flags: { 'dry-run': { type: 'boolean' } },
       run: (ctx: Parameters<typeof service.routeKeyClear>[0]) => service.routeKeyClear(ctx),
       render: (d: Parameters<typeof service.renderRouteKeyClear>[0]) => service.renderRouteKeyClear(d),
@@ -62,10 +62,22 @@ export default {
       id: 'route.key.status',
       cli: ['route', 'key', 'status'],
       http: ['GET', '/api/route/key'],
-      summary: '查看 Jev API key 配没配、实际生效的是库里的还是环境变量（不显示值）',
+      summary: '查看 Jev API key 配没配、存在哪、实际生效的是设置表里的还是环境变量（不显示明文）',
       flags: {},
       run: () => service.routeKeyStatus(),
       render: (d: Parameters<typeof service.renderRouteKeyStatus>[0]) => service.renderRouteKeyStatus(d),
+    },
+    {
+      // 明文只有一个出口：CLI。HTTP 侧（面板 / 代理）只给打码值——明文不通过网络回传。
+      id: 'route.key.get',
+      cli: ['route', 'key', 'get'],
+      http: ['GET', '/api/route/key/value'],
+      summary: '回显 Jev 的 API key（默认原文；投屏/截图时加 --mask 打码；面板侧只给打码值）',
+      flags: {
+        mask: { type: 'boolean', hint: '打码显示（默认给明文）' },
+      },
+      run: (ctx: Parameters<typeof service.routeKeyGet>[0], meta: { transport: 'cli' | 'http' }) => service.routeKeyGet({ ...ctx, transport: meta?.transport }),
+      render: (d: Parameters<typeof service.renderRouteKeyGet>[0]) => service.renderRouteKeyGet(d),
     },
   ],
 };

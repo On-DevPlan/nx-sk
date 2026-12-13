@@ -89,10 +89,16 @@ export interface Settings {
    * off = 关闭（默认，不联网）；heuristic = 本机关键词打分；jev = Jev 决策模型（外发标题 + desc + tag）。
    */
   routeBackend?: 'off' | 'heuristic' | 'jev';
-  /** Jev 的 API 根（默认 https://jevmodel.org）；key 存本机库密文（`route key set`），环境变量 JEVMODEL_API_KEY 可覆盖。 */
+  /** Jev 的 API 根（默认 https://jevmodel.org）；key 存本机库设置表（`route key set`），环境变量 JEVMODEL_API_KEY 可覆盖。 */
   routeBaseUrl?: string;
   /** Jev 的模型名（默认 jev-latest；生产建议钉版本如 jev-1.14.0）。 */
   routeModel?: string;
+  /**
+   * 任务 #102：Jev 的 API key —— **nx-sk 自己**用的凭据，住在设置表这一行。
+   * 值是 AES-256-GCM 密文对象（不是明文）：设置表会原样下发到面板，明文不能躺在这儿。
+   * 明文只在本机终端按需解出来（`nx-sk route key get`）。
+   */
+  routeApiKey?: { v?: number; alg?: string; kid?: string; iv: string; tag: string; ct: string } | null;
 }
 
 /** 附件台账记录（`store.files` 与 `/api/files` 的条目）。 */
