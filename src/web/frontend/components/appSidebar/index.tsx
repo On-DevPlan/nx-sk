@@ -20,6 +20,7 @@ import type { ComponentType, DragEvent as ReactDragEvent, Key, ReactNode } from 
 import { Dropdown, Tree, Input, Tooltip } from 'antd';
 import type { MenuProps, TreeProps } from 'antd';
 import {
+  CaretDownOutlined,
   EyeInvisibleOutlined, FileTextOutlined, FolderOpenOutlined,
   MenuFoldOutlined, MenuUnfoldOutlined,
   PaperClipOutlined, ProfileOutlined, SearchOutlined, SettingOutlined,
@@ -543,6 +544,9 @@ export default function AppSidebar({
         {treeData.length ? (
           <Tree
             blockNode
+            // #38：展开三角用描边款（CaretDownOutlined），不用默认的实心 CaretDownFilled；
+            // 折叠态由 antd 自带 CSS（switcher_close → svg rotate(-90deg)）转向，无需额外处理。
+            switcherIcon={<CaretDownOutlined />}
             draggable={{ icon: false, nodeDraggable }}
             treeData={treeData}
             selectedKeys={selectedKeys}
