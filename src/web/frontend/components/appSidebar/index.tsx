@@ -10,7 +10,7 @@
 //
 // 三态侧栏（#33 落地，#34 对齐 nx-kv 手感，参考 nx-kv side-state/panel/width-drag）：
 //   - expanded 展开（≥200 可拖）↔ collapsed 52px icon 轨 ↔ hidden 完全隐藏。
-//   - 拖拽三段手感（nx-kv width-drag 口径）：下限吸附带锁死 + warn 气泡、实时切轨 + danger 气泡、
+//   - 拖拽三段手感（nx-kv width-drag 口径）：下限吸附带锁死、实时切轨、
 //     压过屏左 24px 直达隐藏；轨上右拖 120px 实时展开 + reopen 气泡。
 //   - hidden 无按钮入口：屏幕左缘 10px 热区 hover 浮出圆角面板，移开 180ms 宽限后收起；
 //     浮层头部只给「展开」一个动作（nx-kv：浮层里不摆一左一右两个箭头）。
@@ -123,7 +123,7 @@ export default function AppSidebar({
   const { toast, reload } = useStore();
 
   // —— 三态壳交互（三段拖拽 / 左缘热区浮层 / Esc / Ctrl+K）：见 useSidebarShell.ts ——
-  const { sbW, dragSb, dragPhase, lockPx, startSbDrag, resetSbW, searchRef, floatRef } = useSidebarShell({
+  const { sbW, dragSb, dragPhase, startSbDrag, resetSbW, searchRef, floatRef } = useSidebarShell({
     sbState, floatOpen, onSbState, onFloatOpen,
   });
 
@@ -638,10 +638,8 @@ export default function AppSidebar({
           />
         ) : null}
 
-        {/* 拖拽阶段气泡（nx-kv .nx-side-tip 同款）：拖拽期只报「要去哪」，松手后落定。
-            hidden 档宿主 display:none，气泡随之消失——与 nx-kv 的隐藏分支一致。 */}
-        {dragPhase === 'collapse' ? <div className="sb-tip danger">松手收起为 icon 轨</div> : null}
-        {dragPhase === 'detent' ? <div className="sb-tip warn">已固定 {lockPx}px · 继续左拖收起</div> : null}
+        {/* 拖拽阶段气泡：轨上右拖时只报「松手完成展开」这一条（吸附/切轨不再出文案）。
+            hidden 档宿主 display:none，气泡随之消失。 */}
         {dragPhase === 'reopen' ? <div className="sb-tip">松手完成展开</div> : null}
       </div>
     </>

@@ -40,10 +40,8 @@ export type SbShellDragPhase = 'idle' | SbDragPhase;
 export interface SidebarShell {
   sbW: number;
   dragSb: boolean;
-  /** 拖拽阶段：气泡文案与拖拽线配色跟着走。 */
+  /** 拖拽阶段：拖拽线配色与「松手完成展开」气泡跟着走。 */
   dragPhase: SbShellDragPhase;
-  /** 吸附带锁死的宽度（px）：提示里要显示真实值。 */
-  lockPx: number;
   startSbDrag: (e: ReactMouseEvent<HTMLDivElement>) => void;
   resetSbW: () => void;
   searchRef: MutableRefObject<InputRef | null>;
@@ -64,7 +62,6 @@ export function useSidebarShell(opts: {
   const sbWRef = useRef(sbW);
   const [dragSb, setDragSb] = useState(false);
   const [dragPhase, setDragPhase] = useState<SbShellDragPhase>('idle');
-  const [lockPx, setLockPx] = useState(0);
   const dragSessionRef = useRef<SbDragState | null>(null);
   const dragStartXRef = useRef(0);
   // 热区监听要读「当下」的三态 / 浮层 / 拖拽：走 ref，不重挂监听。
@@ -105,9 +102,8 @@ export function useSidebarShell(opts: {
       } else if (step.state.mode === 'hidden') {
         if (stateRef.current !== 'hidden') onSbState('hidden');
       }
-      // 提示态只报「要去哪」：吸附带记下锁死的宽度（真实值，窄窗口下不是 200）。
+      // 拖拽阶段实时同步：拖拽线配色跟 detent/cross 走，轨上右拖时冒「松手完成展开」气泡。
       setDragPhase(step.phase);
-      if (step.phase === 'detent') setLockPx(step.state.floor);
     };
     const up = () => {
       if (!dragSessionRef.current) return;
@@ -210,5 +206,5 @@ export function useSidebarShell(opts: {
     return () => window.removeEventListener('keydown', onKey);
   }, [onSbState, onFloatOpen, focusSearch]);
 
-  return { sbW, dragSb, dragPhase, lockPx, startSbDrag, resetSbW, searchRef, floatRef };
+  return { sbW, dragSb, dragPhase, startSbDrag, resetSbW, searchRef, floatRef };
 }

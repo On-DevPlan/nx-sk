@@ -167,17 +167,14 @@
   color: var(--mid); font-size: 13px;
 }
 .sb-act:hover { background: var(--sb-hover); color: var(--ink); }
-/* 拖拽阶段气泡（#34 对齐 nx-kv .nx-side-tip）：墨底白字小胶囊，锚在宿主右缘内侧；
-   吸附带 warn 琥珀（nx-kv --wait 同值）、越线 danger 红。pointer-events 关掉，
-   不挡拖拽路径上的鼠标事件。 */
+/* 拖拽阶段气泡（#34 对齐 nx-kv .nx-side-tip）：墨底白字小胶囊，锚在宿主右缘内侧。
+   pointer-events 关掉，不挡拖拽路径上的鼠标事件。 */
 .sb-tip {
   position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
   background: var(--ink); color: #ffffff; font-size: 11px; line-height: 1;
   padding: 6px 9px; border-radius: 6px; white-space: nowrap; pointer-events: none;
   box-shadow: 0 4px 14px rgba(20, 22, 26, 0.2); z-index: 31;
 }
-.sb-tip.warn { background: #a86a12; }
-.sb-tip.danger { background: var(--danger); }
 /* 搜索行 Notion 化：无边框，悬浮 / 聚焦才显底色；右侧 Ctrl K 键位提示 */
 .sb-search .ant-input-affix-wrapper { background: none; padding: 3px 8px; }
 .sb-search .ant-input-affix-wrapper:hover,
