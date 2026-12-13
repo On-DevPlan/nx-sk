@@ -3,7 +3,7 @@ import type { ComponentType, LazyExoticComponent, ReactNode } from 'react';
 import { ConfigProvider } from 'antd';
 import type { ThemeConfig } from 'antd';
 import { Breadcrumb } from 'antd';
-import { MenuUnfoldOutlined, ReloadOutlined } from '@ant-design/icons';
+import { ReloadOutlined } from '@ant-design/icons';
 import { VIEWS } from './route/registry.ts';
 import type { ViewProps } from './route/registry.ts';
 import { ErrorBoundary, Toasts, DialogHost } from './components/ui/index.tsx';
@@ -11,6 +11,7 @@ import { useStore, REFRESH_EVENT } from './store.tsx';
 import { api } from './api/client.ts';
 import { normalizeViewId, resolveActiveView } from './route/activeView.ts';
 import AppSidebar from './components/appSidebar/index.tsx';
+import type { SbState } from './components/appSidebar/index.tsx';
 import PinBar from './components/pinBar/index.tsx';
 import { ENTRY_VIEW_ID, entryHash } from './util/entryRef.ts';
 import { requestNavigate } from './util/navigateGuard.ts';
@@ -40,20 +41,21 @@ function routeFromHash(): { view: string; entry: string } {
   return { view, entry };
 }
 
-/** 侧栏收起态的落盘 key：与 store 的 ui 分开——它是纯视觉开关，不参与数据选择。 */
-const SB_COLLAPSED_KEY = 'nx-sk-sidebar-collapsed';
+/** 侧栏三态落盘 key（#33）：expanded / collapsed / hidden。旧的二态收起键迁移成 collapsed。 */
+const SB_STATE_KEY = 'nx-sk-sidebar-state';
+const SB_COLLAPSED_KEY_LEGACY = 'nx-sk-sidebar-collapsed';
 
-function loadCollapsed(): boolean {
+function loadSbState(): SbState {
   try {
-    const saved = localStorage.getItem(SB_COLLAPSED_KEY);
-    if (saved === '1') return true;
-    if (saved === '0') return false;
+    const saved = localStorage.getItem(SB_STATE_KEY);
+    if (saved === 'expanded' || saved === 'collapsed' || saved === 'hidden') return saved;
+    if (localStorage.getItem(SB_COLLAPSED_KEY_LEGACY) === '1') return 'collapsed';
   } catch { /* 隐私模式 */ }
   try {
-    return window.matchMedia('(max-width: 760px)').matches;
-  } catch {
-    return false;
-  }
+    // 窄屏默认完全隐藏：给内容让满宽，鼠标移到屏幕左缘唤回浮层。
+    if (window.matchMedia('(max-width: 760px)').matches) return 'hidden';
+  } catch { /* 无 matchMedia */ }
+  return 'expanded';
 }
 
 /** antd 主题对齐面板口径。 */
@@ -90,18 +92,17 @@ interface CurrentView {
 
 export default function App() {
   const { boot, bootError, ui, patchUi, reload, toast, dialog } = useStore();
-  const [collapsed, setCollapsed] = useState(loadCollapsed);
+  const [sbState, setSbStateRaw] = useState<SbState>(loadSbState);
+  const [sbFloatOpen, setSbFloatOpen] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
   const createPending = useRef(false);
-  const toggleCollapsed = useCallback(() => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(SB_COLLAPSED_KEY, next ? '1' : '0');
-      } catch { /* 隐私模式 */ }
-      return next;
-    });
+  /** 三态统一入口：切换即落盘；离开 hidden 时顺手关掉浮层（浮层只在 hidden 态有意义）。 */
+  const setSbState = useCallback((next: SbState) => {
+    setSbStateRaw(next);
+    if (next !== 'hidden') setSbFloatOpen(false);
+    try { localStorage.setItem(SB_STATE_KEY, next); } catch { /* 隐私模式 */ }
   }, []);
+  const setSbFloat = useCallback((open: boolean) => setSbFloatOpen(open), []);
 
   // 导航是**数据驱动**的：只有工具页（条目是首页内容视图）。
   // `all` 额外包含 `tab: false` 的隐藏视图（如 #/route 调试页）：它们不进导航，
@@ -186,7 +187,10 @@ export default function App() {
     return out;
   }, [tree, ui.entry]);
 
-  const listHidden = !collapsed && tree.length > 0;
+  // 侧栏展开时条目树就摆在左边，视图内的列表列不必再重复一份；
+  // 轨 / 隐藏态侧栏树不可见，把列表列还给内容区（浮层开合不改变内容布局，避免跳动）。
+  const listHidden = sbState === 'expanded' && tree.length > 0;
+  const sidebarCollapsed = sbState !== 'expanded';
 
   const crumbs = useMemo(() => {
     if (!current) return [];
@@ -271,45 +275,40 @@ export default function App() {
 
   return (
     <ConfigProvider theme={ANTD_THEME}>
-      <div className={`app ${collapsed ? 'sb-collapsed' : ''}`}>
-        {!collapsed ? (
-          <AppSidebar
-            boot={boot}
-            nav={nav}
-            currentId={currentId}
-            entryId={ui.entry}
-            tree={tree}
-            onGo={go}
-            onAddEntry={openAddEntry}
-            onMoveEntry={moveEntry}
-            onRemoveEntry={removeEntryById}
-            onOpenEntry={(eid, focus) => {
-              if (eid === ui.entry && currentId === ENTRY_VIEW_ID) {
-                if (focus) patchUi({ focus });
-                return;
-              }
-              if (focus) {
-                requestNavigate(() => {
-                  patchUi({ view: ENTRY_VIEW_ID, entry: eid, focus });
-                  window.location.hash = entryHash(eid);
-                });
-              } else {
-                openEntry(eid);
-              }
-            }}
-          />
-        ) : null}
+      <div className="app">
+        {/* 侧栏三态（#33）：aside 常挂，expanded / collapsed / hidden 只翻 display，不重挂树 DOM。 */}
+        <AppSidebar
+          boot={boot}
+          nav={nav}
+          currentId={currentId}
+          entryId={ui.entry}
+          tree={tree}
+          sbState={sbState}
+          floatOpen={sbFloatOpen}
+          onSbState={setSbState}
+          onFloatOpen={setSbFloat}
+          onGo={go}
+          onAddEntry={openAddEntry}
+          onMoveEntry={moveEntry}
+          onRemoveEntry={removeEntryById}
+          onOpenEntry={(eid, focus) => {
+            if (eid === ui.entry && currentId === ENTRY_VIEW_ID) {
+              if (focus) patchUi({ focus });
+              return;
+            }
+            if (focus) {
+              requestNavigate(() => {
+                patchUi({ view: ENTRY_VIEW_ID, entry: eid, focus });
+                window.location.hash = entryHash(eid);
+              });
+            } else {
+              openEntry(eid);
+            }
+          }}
+        />
 
         <div className="main">
           <div className="crumbs">
-            <button
-              className="btn small ghost icon-btn"
-              onClick={toggleCollapsed}
-              title={collapsed ? '展开侧栏' : '收起侧栏'}
-              aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
-            >
-              <MenuUnfoldOutlined />
-            </button>
             {crumbs.length ? (
               <Breadcrumb items={crumbs} />
             ) : <span className="crumb muted">正在装载…</span>}
@@ -334,7 +333,7 @@ export default function App() {
               <ErrorBoundary key={current.id}>
                 <Suspense fallback={<div className="pad muted">加载中…</div>}>
                   {current.id === ENTRY_VIEW_ID
-                    ? <EntriesPane view={current} listHidden={listHidden} sidebarCollapsed={collapsed} onCreateEntry={() => openAddEntry(null)} />
+                    ? <EntriesPane view={current} listHidden={listHidden} sidebarCollapsed={sidebarCollapsed} onCreateEntry={() => openAddEntry(null)} />
                     : <ToolPane view={current} />}
                 </Suspense>
               </ErrorBoundary>

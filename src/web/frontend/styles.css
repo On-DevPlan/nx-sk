@@ -30,6 +30,10 @@
 .sb-new-btn { width: 100%; justify-content: flex-start; gap: 6px; }
 /* 侧栏里的 ghost 按钮（新建条目）hover 也走侧栏悬浮色，覆盖 global 的 --hover（任务 #35） */
 .sb .btn.ghost:hover:not(:disabled) { background: var(--sb-hover); }
+/* V2：新建条目行与搜索行同款——无边框、悬浮才显底，色随次级字色。
+   悬浮底色已并入 #35 的侧栏 token（上一行 --sb-hover），这里只提字色。 */
+.btn.small.ghost.sb-new-btn { height: 26px; color: var(--mid); }
+.btn.small.ghost.sb-new-btn:hover:not(:disabled) { color: var(--ink); }
 .sb-tree { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; }
 /* 侧栏底部工具区（#42）：与条目模板树分开，一条按钮一行，当前页高亮 */
 .sb-tools {
@@ -90,12 +94,105 @@
 }
 .sb-row:hover .sb-add, .sb-add:focus-visible { opacity: 1; }
 .sb-add:hover { color: var(--ink); }
-/* 侧栏右缘拖拽线（#14）：5px 命中区骑在侧栏与内容区交界，悬停/拖动时给出可见反馈 */
+/* 侧栏右缘拖拽热区（#34 对齐 nx-kv）：12px 命中区骑在侧栏与内容区交界，平时无形；
+   悬停亮 accent 细线（nx-kv splitter hover 同义），拖拽期按阶段换色——
+   跟手/拖回展开 = accent，吸附带 = 琥珀（nx-kv --wait 同值），越线收轨/隐藏 = danger 红。 */
 .sb-resizer {
-  position: absolute; top: 0; right: 0; bottom: 0; width: 5px;
+  position: absolute; top: 0; right: 0; bottom: 0; width: 12px;
   cursor: col-resize; z-index: 6;
 }
-.sb-resizer:hover, .sb-resizer.active { background: var(--sb-hover); }
+/* 拖拽线阶段配色（#34）：取代旧的整条 --sb-hover 底——悬停亮 accent 细线（nx-kv splitter
+   hover 同义），吸附带琥珀（nx-kv --wait 同值）、越线收轨/隐藏 danger 红。 */
+.sb-resizer::after {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 5px; width: 2px;
+  background: transparent;
+}
+.sb-resizer:hover::after, .sb-resizer.active::after { background: var(--accent); }
+.sb-resizer.detent::after { background: #a86a12; }
+.sb-resizer.cross::after { background: var(--danger); }
+
+/* ── 侧栏三态（#33 · V2 设计稿落地）：展开 / 52px icon 轨 / 完全隐藏 ──
+   展开与轨与浮层共用同一棵树 DOM：aside 常挂，切态只翻 display 不重挂（nx-kv 闪屏教训）。
+   注意不能用 hidden 属性——.sb 是 display:flex 会把它盖掉，统一走 .sb-off 类。
+   侧栏面与悬浮/常驻高亮并入 #35 的侧栏三色 token（--sb-bg/--sb-hover/--sb-selected）。 */
+.sb-host { display: flex; flex: none; position: relative; min-width: 0; }
+.sb-host.sb-host-none { display: none; }
+.sb.sb-off { display: none; }
+/* hidden 态唤出：同一个 aside 换固定浮层（圆角 + 投影，盖在内容上不占宽）。
+   宽度钉死 264（nx-kv --side-w 同值）：浮层是「临时看一眼」，不继承拖拽宽。 */
+.sb.sb-float {
+  position: fixed; left: 6px; top: 6px; bottom: 6px;
+  width: 264px;
+  z-index: 100;
+  background: var(--sb-bg);
+  border: var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+}
+/* icon 轨（collapsed）：轨上 » 展开整栏，底部一列工具页直达 */
+.sb-rail {
+  width: 52px; flex: none;
+  display: flex; flex-direction: column; align-items: center;
+  background: var(--sb-bg);
+  min-height: 0;
+}
+.sb-rail.sb-off { display: none; }
+.sb-rail-main {
+  flex: 1; min-height: 0; width: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 8px 0;
+  border: 0; background: none; cursor: pointer;
+  font: inherit; color: var(--mid);
+}
+.sb-rail-main:hover { background: var(--sb-hover); color: var(--ink); }
+.sb-rail-label { writing-mode: vertical-rl; font-size: 11px; letter-spacing: 3px; }
+.sb-rail-acts {
+  display: flex; flex-direction: column; width: 100%;
+  border-top: var(--border);
+}
+.sb-rail-act {
+  width: 100%; height: 34px;
+  border: 0; background: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--mid); font-size: 14px;
+}
+.sb-rail-act:hover { background: var(--sb-hover); color: var(--ink); }
+.sb-rail-act.on { background: var(--sb-selected); color: var(--accent); }
+/* 品牌行右缘动作钮：« 收轨 / 隐藏（每个状态都有看得见的按钮 —— V2 可发现性口径） */
+.sb-act {
+  width: 24px; height: 24px; flex: none;
+  border: 0; background: none; border-radius: 6px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--mid); font-size: 13px;
+}
+.sb-act:hover { background: var(--sb-hover); color: var(--ink); }
+/* 拖拽阶段气泡（#34 对齐 nx-kv .nx-side-tip）：墨底白字小胶囊，锚在宿主右缘内侧；
+   吸附带 warn 琥珀（nx-kv --wait 同值）、越线 danger 红。pointer-events 关掉，
+   不挡拖拽路径上的鼠标事件。 */
+.sb-tip {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  background: var(--ink); color: #ffffff; font-size: 11px; line-height: 1;
+  padding: 6px 9px; border-radius: 6px; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 4px 14px rgba(20, 22, 26, 0.2); z-index: 31;
+}
+.sb-tip.warn { background: #a86a12; }
+.sb-tip.danger { background: var(--danger); }
+/* 搜索行 Notion 化：无边框，悬浮 / 聚焦才显底色；右侧 Ctrl K 键位提示 */
+.sb-search .ant-input-affix-wrapper { background: none; padding: 3px 8px; }
+.sb-search .ant-input-affix-wrapper:hover,
+.sb-search .ant-input-affix-wrapper:focus-within { background: var(--sb-hover); }
+.sb-kbd {
+  font: 10px ui-monospace, Consolas, monospace;
+  color: var(--mid);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 0 4px;
+  background: var(--paper);
+  white-space: nowrap;
+}
+/* 行尾动作组：＋ 新建子条目 / ⋯ 条目菜单（显形时机沿用 .sb-add 的悬停规则） */
+.sb-acts { display: inline-flex; align-items: center; gap: 1px; }
 
 /* ── 条目模板属性编辑器（#15）：块式分组面板 + 字段行拖拽，Notion 无边框风 ── */
 .dict { padding: 0 14px 20px; max-width: 1080px; }

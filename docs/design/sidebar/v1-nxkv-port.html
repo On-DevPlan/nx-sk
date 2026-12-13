@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 A · 忠实移植 nx-kv 三态 — nx-sk 侧栏设计稿</title>
+<style>
+/* ═ 方案 A：把 nx-kv 的侧栏三态模型原样搬到 nx-sk ═
+ *   expanded 展开（可拖宽 200–420）/ collapsed 52px icon 轨 / hidden 完全隐藏 + 左缘热区浮出。
+ * 交互口径与 nx-kv side-state.ts / panel.tsx 一致：
+ *   - 拖展开态右缘：> 下限跟手；下限-34px 吸附带锁死（warn 提示）；再窄实时切 icon 轨（danger 提示）；指针压到屏左 24px → 直接隐藏
+ *   - 拖 icon 轨：右拖 > 120px 实时展开（reopen 提示）；左拖过 24px → 隐藏
+ *   - 隐藏态：屏幕左缘 10px 热区 hover → 圆角浮出面板，移开 180ms 宽限后收起
+ *   - 展开与 icon 轨共用同一棵树 DOM，换态只切可见性（nx-kv #闪屏教训）
+ * 视觉全部取自 nx-sk tokens.css（Notion 口径：单色 + 无边框 + hover 才加深）。
+ */
+:root {
+  --ink: #14161a;
+  --paper: #ffffff;
+  --soft: #f9f8f7;
+  --soft-2: #eeeceb;
+  --mid: #635f59;
+  --accent: #4b6b8a;
+  --accent-soft: #eef2f6;
+  --danger: #b3261e;
+  --line: rgba(55, 53, 47, .09);
+  --line-strong: rgba(55, 53, 47, .16);
+  --row-h: 28px;
+  --fs-core: 12px;
+  --hover: #eeeceb;
+  --radius-btn: 8px;
+  --radius-box: 10px;
+  --shadow-float: 0 6px 24px rgba(20, 22, 26, .12), 0 1px 2px rgba(20, 22, 26, .06);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: var(--fs-core);
+  color: var(--ink);
+  background: var(--paper);
+  overflow: hidden;
+}
+svg.i { width: 14px; height: 14px; flex: none; color: var(--mid); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.app { display: flex; height: 100%; }
+
+/* ── 侧栏（展开态宿主与浮出面板共用同一份标记，见 sidebarHTML()）── */
+.sb {
+  width: 264px; flex: none;
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--soft);
+  position: relative;
+}
+.sb-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+.brand { font-size: 14px; font-weight: 700; letter-spacing: .2px; display: inline-flex; align-items: center; gap: 8px; }
+.brand img { width: 20px; height: 20px; border-radius: 6px; display: block; }
+.ver { font-size: 10px; color: var(--mid); background: var(--soft-2); border-radius: 999px; padding: 1px 8px; line-height: 1.7; }
+.sb-head .act {
+  margin-left: auto; width: 24px; height: 24px; flex: none;
+  border: 0; background: none; border-radius: 6px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--mid);
+}
+.sb-head .act:hover { background: var(--hover); color: var(--ink); }
+.sb-search { padding: 4px 10px 6px; }
+.sb-search .box {
+  display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px;
+  background: var(--paper); border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sb-search input { flex: 1; min-width: 0; border: 0; outline: none; font: inherit; color: inherit; background: none; }
+.sb-new { padding: 0 10px 6px; }
+.new-btn {
+  width: 100%; height: 24px;
+  display: flex; align-items: center; gap: 6px; padding: 0 8px;
+  border: 0; background: none; border-radius: 6px; cursor: pointer;
+  font: inherit; color: var(--mid); text-align: left;
+}
+.new-btn:hover { background: var(--hover); color: var(--ink); }
+.sb-tree { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; }
+.tree-row {
+  display: flex; align-items: center; gap: 7px;
+  height: var(--row-h); padding: 0 6px; border-radius: 6px; cursor: pointer;
+  color: var(--ink); user-select: none;
+}
+.tree-row:hover { background: var(--hover); }
+.tree-row.on { background: var(--hover); }
+.tree-row.lvl2 { padding-left: 24px; }
+.tree-row .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row .count { color: var(--mid); font-size: 10px; font-variant-numeric: tabular-nums; }
+.tree-row .add {
+  border: 0; background: none; cursor: pointer; padding: 0 2px;
+  color: var(--mid); font-size: 13px; line-height: 1; opacity: 0;
+}
+.tree-row:hover .add { opacity: 1; }
+.tree-row .add:hover { color: var(--ink); }
+.tree-row.leaf svg.i { opacity: .75; }
+.sb-tools { display: flex; flex-direction: column; gap: 1px; padding: 6px 6px 4px; border-top: 1px solid var(--line); }
+.tool-row {
+  display: flex; align-items: center; gap: 7px; width: 100%; height: 26px; padding: 0 8px;
+  border: 0; background: none; border-radius: 6px; cursor: pointer;
+  font: inherit; color: var(--ink); text-align: left;
+}
+.tool-row:hover { background: var(--hover); }
+.tool-row.on { background: var(--hover); }
+.tool-row .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-foot { padding: 6px 12px 8px; border-top: 1px solid var(--line); font-size: 10px; color: var(--mid); min-width: 0; }
+.sb-foot .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Consolas, monospace; }
+
+/* ── icon 轨（collapsed，52px 钉死）── */
+.rail {
+  width: 52px; flex: none;
+  display: flex; flex-direction: column; align-items: center;
+  background: var(--soft); position: relative;
+}
+.rail[hidden] { display: none; }
+.rail-main {
+  flex: 1; min-height: 0; width: 100%;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0;
+  border: 0; background: none; cursor: pointer; color: var(--mid); font: inherit;
+}
+.rail-main:hover { background: var(--hover); }
+.rail-label { writing-mode: vertical-rl; font-size: 11px; color: var(--mid); }
+.rail-acts { display: flex; flex-direction: column; width: 100%; border-top: 1px solid var(--line); }
+.rail-act {
+  width: 100%; height: 34px; border: 0; background: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--mid);
+}
+.rail-act:hover { background: var(--hover); color: var(--ink); }
+.rail-act.on { background: var(--hover); color: var(--accent); }
+
+/* ── 隐藏态：宿主 0 宽 + 左缘热区 + 浮出面板 ── */
+.edge-hot { position: fixed; left: 0; top: 0; bottom: 0; width: 10px; z-index: 90; }
+.float {
+  position: fixed; left: 6px; top: 6px; bottom: 6px; width: 264px; z-index: 100;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow-float); overflow: hidden;
+  display: flex;
+}
+.float[hidden] { display: none; }
+.float .sb { background: var(--paper); width: 100%; }
+
+/* ── 右缘拖拽线与阶段提示（nx-kv 手感）── */
+.grip { position: absolute; top: 0; right: -6px; width: 12px; height: 100%; cursor: col-resize; z-index: 30; }
+.grip::after {
+  content: ""; position: absolute; right: 4px; top: 0; bottom: 0; width: 2px;
+  background: transparent; transition: background .12s;
+}
+.grip:hover::after, body.dragging .grip::after { background: var(--line-strong); }
+.tip {
+  position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
+  background: var(--ink); color: #fff; font-size: 11px; line-height: 1;
+  padding: 6px 9px; border-radius: 6px; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 4px 14px rgba(20, 22, 26, .2); z-index: 31;
+}
+.tip.warn { background: #a86a12; }
+.tip.danger { background: var(--danger); }
+.tip[hidden] { display: none; }
+
+/* ── 右侧内容占位（真实面板里是面包屑 + 条目内容）── */
+.stage { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--paper); }
+.crumb { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); color: var(--mid); }
+.crumb .here { color: var(--ink); }
+.doc { flex: 1; overflow: auto; padding: 18px 22px; }
+.doc h1 { font-size: 18px; margin: 0 0 10px; }
+.doc p { color: var(--mid); line-height: 1.8; max-width: 640px; margin: 0 0 8px; }
+
+/* ── 评审用控制条（设计稿专用，非成品 UI）── */
+.review {
+  position: fixed; right: 12px; top: 12px; z-index: 200;
+  display: flex; gap: 6px; align-items: center;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-box);
+  box-shadow: var(--shadow-float); padding: 6px 8px;
+  font-size: 11px; color: var(--mid);
+}
+.review button {
+  border: 1px solid var(--line-strong); background: none; border-radius: 6px;
+  font: inherit; color: var(--ink); padding: 3px 10px; cursor: pointer;
+}
+.review button:hover { background: var(--hover); }
+.review button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- 单色线性图标库（本文件内复用） -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-logo" viewBox="0 0 20 20"><rect x="1.5" y="1.5" width="17" height="17" rx="5"/><path d="M6.5 13.5v-7l7 7v-7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3 3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5c0-.8.7-1.5 1.5-1.5h2.6l1.4 1.6h5c.8 0 1.5.7 1.5 1.5v5.4c0 .8-.7 1.5-1.5 1.5h-9c-.8 0-1.5-.7-1.5-1.5z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8c0 .6-.4 1-1 1H4c-.6 0-1-.4-1-1v-10c0-.6.4-1 1-1z"/><path d="M9 2.5v3h3"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 16 16"><path d="M11.5 7.5 7.7 11.3a2.7 2.7 0 0 1-3.8-3.8l5-5a1.9 1.9 0 0 1 2.7 2.7l-4.9 4.9a1 1 0 0 1-1.4-1.4l4.2-4.2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6 11 5M5 11l-1.4 1.4"/></symbol>
+  <symbol id="i-collapse" viewBox="0 0 16 16"><rect x="1.8" y="2.5" width="12.4" height="11" rx="2"/><path d="M6 2.5v11M3.4 8h1.2M12.6 5.5 10.8 8l1.8 2.5"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 16 16"><path d="M2.5 8s2.2-3.6 5.5-3.6S13.5 8 13.5 8s-2.2 3.6-5.5 3.6S2.5 8 2.5 8z"/><path d="m2.5 2.5 11 11"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 16 16"><rect x="1.8" y="2.5" width="12.4" height="11" rx="2"/><path d="M6 2.5v11M12.6 8H10.8M12.6 8 10.9 5.9M12.6 8l-1.7 2.1"/></symbol>
+</svg>
+
+<div class="app">
+  <!-- 展开态 / icon 轨的宿主（同一份侧栏 DOM，换态只切可见性） -->
+  <div id="host" style="display:flex; flex:none; position:relative;">
+    <aside id="sb" class="sb"></aside>
+    <div id="rail" class="rail" hidden>
+      <button class="rail-main" id="railExpand" title="展开目录" aria-label="展开目录">
+        <svg class="i"><use href="#i-expand"/></svg>
+        <span class="rail-label">目录</span>
+      </button>
+      <div class="rail-acts">
+        <button class="rail-act" id="railHide" title="隐藏目录（鼠标移到屏幕左缘可再唤出）" aria-label="隐藏目录"><svg class="i"><use href="#i-eyeoff"/></svg></button>
+        <button class="rail-act on" title="附件" aria-label="附件"><svg class="i"><use href="#i-clip"/></svg></button>
+        <button class="rail-act" title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg></button>
+      </div>
+    </div>
+    <div id="grip" class="grip" title="拖动调整侧栏宽度：向左压过下限收成 icon 轨，再压到屏幕左缘完全隐藏"></div>
+    <div id="tip" class="tip" hidden></div>
+  </div>
+
+  <main class="stage">
+    <div class="crumb">条目 <span>/</span> <span class="here">求职档案 / 简历-2026</span></div>
+    <div class="doc">
+      <h1>简历-2026</h1>
+      <p>内容区占位。侧栏三态切换时此区宽度实时让位 / 收回：展开态推内容，icon 轨只占 52px，隐藏态完全让位。</p>
+      <p>方案 A 的交互完全对齐 nx-kv：拖拽有「吸附带 / icon 轨 / 隐藏」三段手感，每段有阶段提示气泡；隐藏后靠屏幕左缘热区 hover 唤出圆角浮出面板，不必先展开轨。</p>
+    </div>
+  </main>
+</div>
+
+<!-- 隐藏态浮出面板（复用同一份侧栏标记） -->
+<div id="float" class="float" hidden><aside class="sb" id="sbFloat"></aside></div>
+
+<!-- 评审控制条 -->
+<div class="review">
+  <span>方案 A · 忠实移植</span>
+  <button data-state="expanded" class="on">展开</button>
+  <button data-state="collapsed">icon 轨</button>
+  <button data-state="hidden">隐藏</button>
+</div>
+
+<script>
+/* ── 侧栏标记（展开 / 浮出共用同一份生成函数；树数据为设计稿样例）── */
+const ENTRIES = [
+  { id: 'job',  title: '求职档案',   kids: ['简历-2026', '面试记录', '目标公司'] },
+  { id: 'dep',  title: '部署配置',   kids: ['nx-as 鉴权网关', 'pi-web 静态站'] },
+  { id: 'key',  title: '密钥与凭据', kids: ['大模型 API Key', '服务器 SSH'] },
+  { id: 'th',   title: '毕业论文',   kids: ['格式规范 SOP'] },
+  { id: 'inbox',title: '收件箱' },
+  { id: 'book', title: '读书记录' },
+];
+const TOOL_ICONS = { files: 'i-clip', settings: 'i-gear' };
+
+function sidebarHTML() {
+  const rows = ENTRIES.map((e) => {
+    const open = e.kids ? `<svg class="i"><use href="#i-folder"/></svg>` : `<svg class="i leaf-fix"><use href="#i-file"/></svg>`;
+    const head = `<div class="tree-row${e.id === 'job' ? ' on' : ''}">
+      ${open}<span class="label">${e.title}</span>
+      ${e.kids ? `<span class="count">${e.kids.length}</span>` : ''}
+      <button class="add" title="在「${e.title}」下新建子条目">＋</button>
+    </div>`;
+    const kids = (e.kids || []).map((k, i) => `
+      <div class="tree-row lvl2${e.id === 'job' && i === 0 ? ' on' : ''}">
+        <svg class="i"><use href="#i-file"/></svg><span class="label">${k}</span>
+        <button class="add" title="在「${k}」下新建子条目">＋</button>
+      </div>`).join('');
+    return head + kids;
+  }).join('');
+  return `
+    <div class="sb-head">
+      <span class="brand"><svg class="i" style="width:20px;height:20px;color:var(--accent)"><use href="#i-logo"/></svg>nx-sk</span>
+      <span class="ver">v0.48.0</span>
+      <button class="act" id="hideBtn" title="完全隐藏（左缘可唤出）" aria-label="完全隐藏"><svg class="i"><use href="#i-eyeoff"/></svg></button>
+    </div>
+    <div class="sb-search"><div class="box"><svg class="i"><use href="#i-search"/></svg><input placeholder="搜索条目 / 字段"></div></div>
+    <div class="sb-new"><button class="new-btn"><svg class="i"><use href="#i-plus"/></svg>新建条目</button></div>
+    <div class="sb-tree">${rows}</div>
+    <nav class="sb-tools">
+      <button class="tool-row"><svg class="i"><use href="#i-clip"/></svg><span class="label">附件</span></button>
+      <button class="tool-row"><svg class="i"><use href="#i-gear"/></svg><span class="label">设置</span></button>
+    </nav>
+    <div class="sb-foot"><div class="path" title="存储目录：C:\\Users\\joke\\.nx-sk\\store">C:\Users\joke\.nx-sk\store</div></div>`;
+}
+document.getElementById('sb').innerHTML = sidebarHTML();
+document.getElementById('sbFloat').innerHTML = sidebarHTML();
+
+/* ── 三态状态机（对齐 nx-kv side-state.ts 的判定口径）── */
+const RAIL_PX = 52;
+const W_MIN = 200, W_MAX = 420, W_DEFAULT = 264;
+const HOT_PX = 10;        // 隐藏态左缘热区
+const EDGE_PX = 24;       // 拖拽中指针压到屏左 24px → 隐藏
+const REOPEN_PX = 120;    // icon 轨右拖超过 120px → 展开
+const FLOAT_CLOSE_MS = 180;
+const host = document.getElementById('host');
+const sb = document.getElementById('sb');
+const rail = document.getElementById('rail');
+const grip = document.getElementById('grip');
+const tip = document.getElementById('tip');
+const floatEl = document.getElementById('float');
+let state = 'expanded';
+let sbW = W_DEFAULT;
+let floatOpen = false, floatTimer = null;
+
+function setState(next) {
+  state = next;
+  const hidden = next === 'hidden';
+  const collapsed = next === 'collapsed';
+  sb.style.display = hidden || collapsed ? 'none' : 'flex';
+  sb.style.width = sbW + 'px';
+  rail.hidden = !collapsed;
+  grip.style.display = hidden ? 'none' : '';
+  floatEl.hidden = !(hidden && floatOpen);
+  syncHotZone();
+  syncReview();
+}
+function showTip(cls, text) {
+  tip.className = 'tip' + (cls ? ' ' + cls : '');
+  tip.textContent = text;
+  tip.hidden = false;
+}
+function hideTip() { tip.hidden = true; }
+
+/* 隐藏态热区：不用实体元素挡点击，窗口 mousemove 按坐标判（同 nx-kv panel.tsx） */
+let hotZone = null;
+function syncHotZone() {
+  if (state !== 'hidden') {
+    if (hotZone) { window.removeEventListener('mousemove', onHotMove); hotZone = null; }
+    floatOpen = false;
+    floatEl.hidden = true;
+    return;
+  }
+  if (!hotZone) { hotZone = true; window.addEventListener('mousemove', onHotMove); }
+}
+function onHotMove(e) {
+  if (dragging) return;
+  const r = floatEl.getBoundingClientRect();
+  const inFloat = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  if (e.clientX <= HOT_PX || inFloat) {
+    if (floatTimer) { clearTimeout(floatTimer); floatTimer = null; }
+    if (!floatOpen) { floatOpen = true; floatEl.hidden = false; }
+  } else if (!floatTimer) {
+    floatTimer = setTimeout(() => { floatTimer = null; floatOpen = false; floatEl.hidden = true; }, FLOAT_CLOSE_MS);
+  }
+}
+
+/* ── 拖拽手感（简化复刻 nx-kv width-drag 的三段判定）── */
+let dragging = false;
+grip.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || state === 'hidden') return;
+  e.preventDefault();
+  dragging = true;
+  document.body.classList.add('dragging');
+  const origin = state === 'expanded' ? 'expanded' : 'rail';
+  if (origin === 'rail') showTip('', '松手完成展开');
+  const move = (ev) => {
+    if (ev.clientX <= EDGE_PX) {                   // 压到屏左 24px：直接隐藏
+      cleanup();
+      setState('hidden');
+      return;
+    }
+    if (origin === 'rail') {
+      if (ev.clientX > REOPEN_PX) {                // 轨右拖 >120px：实时展开跟手
+        if (state !== 'expanded') { setState('expanded'); showTip('', '松手完成展开'); }
+        sbW = Math.min(W_MAX, Math.max(W_MIN, ev.clientX));
+        sb.style.width = sbW + 'px';
+      } else if (state !== 'collapsed') {
+        setState('collapsed');
+      }
+      return;
+    }
+    const w = ev.clientX;                          // 展开态：宽度跟手 + 三段判定
+    if (w >= W_MIN) {
+      sbW = Math.min(W_MAX, w);
+      if (state !== 'expanded') setState('expanded');
+      sb.style.width = sbW + 'px';
+      hideTip();
+    } else if (w >= W_MIN - 34) {                  // 吸附带：锁死下限
+      sbW = W_MIN;
+      if (state !== 'expanded') setState('expanded');
+      sb.style.width = sbW + 'px';
+      showTip('warn', `已固定 ${W_MIN}px · 继续左拖收起`);
+    } else {                                       // 再窄：实时切 icon 轨
+      if (state !== 'collapsed') setState('collapsed');
+      showTip('danger', '松手收起为 icon 轨');
+    }
+  };
+  const cleanup = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', cleanup);
+    window.removeEventListener('pointercancel', cleanup);
+    dragging = false;
+    document.body.classList.remove('dragging');
+    hideTip();
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', cleanup);
+  window.addEventListener('pointercancel', cleanup);
+});
+grip.addEventListener('dblclick', () => { sbW = W_DEFAULT; setState('expanded'); });
+
+/* ── 入口 ── */
+rail.addEventListener('click', (e) => {
+  if (e.target.closest('#railExpand')) setState('expanded');
+  if (e.target.closest('#railHide')) setState('hidden');
+});
+sb.addEventListener('click', (e) => {
+  if (e.target.closest('#hideBtn')) setState('hidden');
+});
+floatEl.addEventListener('click', (e) => {
+  if (e.target.closest('#hideBtn')) { floatOpen = false; floatEl.hidden = true; setState('expanded'); }
+});
+const review = document.querySelector('.review');
+function syncReview() {
+  review.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.state === state));
+}
+review.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-state]');
+  if (b) setState(b.dataset.state);
+});
+setState('expanded');
+</script>
+</body>
+</html>

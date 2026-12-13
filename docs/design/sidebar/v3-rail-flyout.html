@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>方案 C · 智能轨分区浮层 — nx-sk 侧栏设计稿</title>
+<style>
+/* ═ 方案 C：轨常驻，内容分区浮出 ═
+ * 与 A / B 的根本差异：侧栏不再是「一棵树」，而是「一条轨 + 每个分区自己的浮层」
+ * （VS Code activity bar / Linear 的 hover-flyout 模型）：
+ *   - 52px 轨恒在：条目 / 搜索 / 附件 / 设置各一枚图标，当前分区高亮
+ *   - 悬浮图标 → 该分区浮层盖在内容上（预览）；点击 → 钉住（pin），面板推内容占宽度
+ *   - 再点已钉住的图标 → 取消钉住；点其他图标 → 切换钉住分区
+ *   - 浮层宽度可拖（200–360）；钉住态与浮层态共用同一份分区 DOM（不重挂）
+ *   - 轨也能隐藏（轨底 eye-off）：屏幕左缘唤出小圆钮把轨带回来 —— 「全隐藏」档
+ * 适合窄窗口：默认只有一条轨，内容拿到最大宽度；要什么浮什么，不占用布局。
+ * 视觉 token 与 A / B 同源（nx-sk tokens.css）。
+ */
+:root {
+  --ink: #14161a;
+  --paper: #ffffff;
+  --soft: #f9f8f7;
+  --soft-2: #eeeceb;
+  --mid: #635f59;
+  --accent: #4b6b8a;
+  --accent-soft: #eef2f6;
+  --danger: #b3261e;
+  --line: rgba(55, 53, 47, .09);
+  --line-strong: rgba(55, 53, 47, .16);
+  --row-h: 28px;
+  --fs-core: 12px;
+  --hover: #eeeceb;
+  --radius-btn: 8px;
+  --radius-box: 10px;
+  --shadow-float: 0 6px 24px rgba(20, 22, 26, .12), 0 1px 2px rgba(20, 22, 26, .06);
+  --rail-w: 52px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: var(--fs-core);
+  color: var(--ink);
+  background: var(--paper);
+  overflow: hidden;
+}
+svg.i { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+kbd { font: 10px ui-monospace, Consolas, monospace; color: var(--mid); border: 1px solid var(--line-strong); border-radius: 4px; padding: 0 4px; background: var(--paper); }
+
+.app { display: flex; height: 100%; }
+
+/* ── 轨 ── */
+.rail {
+  width: var(--rail-w); flex: none;
+  display: flex; flex-direction: column; align-items: center;
+  background: var(--soft); position: relative;
+}
+.rail[hidden] { display: none; }
+.rail-group { display: flex; flex-direction: column; width: 100%; padding-top: 8px; gap: 1px; }
+.rail-group.bottom { margin-top: auto; padding-bottom: 8px; border-top: 1px solid var(--line); }
+.rail-btn {
+  width: 100%; height: 38px; border: 0; background: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--mid); position: relative;
+}
+.rail-btn:hover { background: var(--hover); color: var(--ink); }
+.rail-btn.on { color: var(--accent); }
+.rail-btn.on::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px;
+  background: var(--accent); border-radius: 0 2px 2px 0;
+}
+.brand-mark { padding: 8px 0 2px; }
+.brand-mark svg.i { width: 20px; height: 20px; color: var(--accent); }
+
+/* ── 分区面板（钉住态 = 占布局；浮层态 = 盖在内容上）── */
+.panel-wrap { display: flex; min-height: 0; }
+/* display:flex 会盖掉 [hidden] 的 UA 规则（nx-kv shell.css 同款坑），必须显式压回 */
+.panel-wrap[hidden] { display: none; }
+.panel {
+  width: 264px; flex: none;
+  display: flex; flex-direction: column; min-height: 0;
+  background: var(--soft);
+  position: relative;
+}
+.panel[hidden] { display: none; }
+.p-head {
+  display: flex; align-items: center; gap: 6px;
+  padding: 10px 12px 6px; color: var(--ink);
+}
+.p-head .ttl { font-weight: 700; font-size: 13px; letter-spacing: .2px; }
+.p-head .act {
+  margin-left: auto; width: 24px; height: 24px; flex: none;
+  border: 0; background: none; border-radius: 6px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--mid);
+}
+.p-head .act:hover { background: var(--hover); color: var(--ink); }
+.p-body { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; }
+.p-foot { padding: 6px 12px 8px; border-top: 1px solid var(--line); font-size: 10px; color: var(--mid); min-width: 0; }
+.p-foot .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Consolas, monospace; }
+
+/* 浮层态：盖在内容上，圆角 + 投影，带小箭头贴回轨 */
+.app.floating .panel-wrap {
+  position: fixed; left: calc(var(--rail-w) + 6px); top: 6px; bottom: 6px; z-index: 100;
+  display: flex;
+}
+.app.floating .panel {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow-float); overflow: hidden;
+}
+
+/* ── 通用分区内容样式（树 / 搜索 / 附件 / 设置四份分区共用）── */
+.tree-row {
+  display: flex; align-items: center; gap: 7px;
+  height: var(--row-h); padding: 0 6px; border-radius: 6px; cursor: pointer;
+  color: var(--ink); user-select: none;
+}
+.tree-row:hover { background: var(--hover); }
+.tree-row.on { background: var(--hover); }
+.tree-row.lvl2 { padding-left: 24px; }
+.tree-row .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-row .count { color: var(--mid); font-size: 10px; font-variant-numeric: tabular-nums; }
+.tree-row svg.i { width: 14px; height: 14px; color: var(--mid); }
+.tree-row.leaf-fix svg.i { opacity: .75; }
+.tree-row .add { border: 0; background: none; cursor: pointer; padding: 0 2px; color: var(--mid); font-size: 13px; line-height: 1; opacity: 0; }
+.tree-row:hover .add { opacity: 1; }
+.tree-row .add:hover { color: var(--ink); }
+.search-wrap { padding: 2px 6px 8px; }
+.search-box {
+  display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px;
+  background: var(--paper); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line);
+}
+.search-box input { flex: 1; min-width: 0; border: 0; outline: none; font: inherit; color: inherit; background: none; }
+.hit-group { padding: 6px 6px 2px; }
+.hit-title { font-size: 10px; color: var(--mid); padding: 2px 6px; letter-spacing: .3px; }
+.hit-row {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  height: 26px; padding: 0 6px; border: 0; background: none; border-radius: 6px;
+  cursor: pointer; font: inherit; color: var(--ink); text-align: left;
+}
+.hit-row:hover { background: var(--hover); }
+.hit-row .sub { flex: 1; min-width: 0; text-align: right; color: var(--mid); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit-row svg.i { width: 13px; height: 13px; color: var(--mid); }
+.file-row {
+  display: flex; align-items: center; gap: 7px;
+  height: var(--row-h); padding: 0 6px; border-radius: 6px; cursor: pointer;
+}
+.file-row:hover { background: var(--hover); }
+.file-row .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-row .meta { color: var(--mid); font-size: 10px; }
+.set-row {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  height: 30px; padding: 0 8px; border: 0; background: none; border-radius: 6px;
+  cursor: pointer; font: inherit; color: var(--ink); text-align: left;
+}
+.set-row:hover { background: var(--hover); }
+.set-row svg.i { width: 14px; height: 14px; color: var(--mid); }
+
+/* ── 右缘拖拽（钉住态调宽）── */
+.grip { position: absolute; top: 0; right: -6px; width: 12px; height: 100%; cursor: col-resize; z-index: 30; }
+.grip::after { content: ""; position: absolute; right: 4px; top: 0; bottom: 0; width: 2px; background: transparent; }
+.grip:hover::after, body.dragging .grip::after { background: var(--line-strong); }
+
+/* ── 内容区 ── */
+.stage { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--paper); }
+.crumb { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); color: var(--mid); }
+.crumb .here { color: var(--ink); }
+.doc { flex: 1; overflow: auto; padding: 18px 22px; }
+.doc h1 { font-size: 18px; margin: 0 0 10px; }
+.doc p { color: var(--mid); line-height: 1.8; max-width: 640px; margin: 0 0 8px; }
+
+/* ── 隐藏轨后的左缘圆钮 ── */
+.edge-pill {
+  position: fixed; left: 8px; top: 50%; transform: translateY(-50%); z-index: 90;
+  width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--paper); box-shadow: var(--shadow-float); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; color: var(--mid);
+  opacity: .55; transition: opacity .12s, transform .12s;
+}
+.edge-pill:hover { opacity: 1; transform: translateY(-50%) scale(1.08); }
+.edge-pill[hidden] { display: none; }
+
+/* ── 评审控制条 ── */
+.review {
+  position: fixed; right: 12px; top: 12px; z-index: 200;
+  display: flex; gap: 6px; align-items: center;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-box);
+  box-shadow: var(--shadow-float); padding: 6px 8px;
+  font-size: 11px; color: var(--mid);
+}
+.review button {
+  border: 1px solid var(--line-strong); background: none; border-radius: 6px;
+  font: inherit; color: var(--ink); padding: 3px 10px; cursor: pointer;
+}
+.review button:hover { background: var(--hover); }
+.review button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.hintline { margin-left: 4px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-logo" viewBox="0 0 20 20"><rect x="1.5" y="1.5" width="17" height="17" rx="5"/><path d="M6.5 13.5v-7l7 7v-7"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3 3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 4.5c0-.8.7-1.5 1.5-1.5h2.6l1.4 1.6h5c.8 0 1.5.7 1.5 1.5v5.4c0 .8-.7 1.5-1.5 1.5h-9c-.8 0-1.5-.7-1.5-1.5z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8c0 .6-.4 1-1 1H4c-.6 0-1-.4-1-1v-10c0-.6.4-1 1-1z"/><path d="M9 2.5v3h3"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 16 16"><path d="M11.5 7.5 7.7 11.3a2.7 2.7 0 0 1-3.8-3.8l5-5a1.9 1.9 0 0 1 2.7 2.7l-4.9 4.9a1 1 0 0 1-1.4-1.4l4.2-4.2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6 11 5M5 11l-1.4 1.4"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M9.5 2.5 13.5 6.5 11 8l-3-3zM8 8 3.5 12.5M6.5 9.5 4 12v0h0l.5-2.5"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 16 16"><path d="M2.5 8s2.2-3.6 5.5-3.6S13.5 8 13.5 8s-2.2 3.6-5.5 3.6S2.5 8 2.5 8z"/><path d="m2.5 2.5 11 11"/></symbol>
+  <symbol id="i-chevr" viewBox="0 0 16 16"><path d="m6 3.5 5 4.5-5 4.5"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <!-- 轨（brand 标记 + 分区图标 + 底部工具） -->
+  <nav class="rail" id="rail" aria-label="侧栏轨">
+    <div class="brand-mark" title="nx-sk"><svg class="i"><use href="#i-logo"/></svg></div>
+    <div class="rail-group">
+      <button class="rail-btn" data-sec="tree"    title="条目目录（悬浮预览 / 点击钉住）" aria-label="条目目录"><svg class="i"><use href="#i-folder"/></svg></button>
+      <button class="rail-btn" data-sec="search"  title="全局搜索（Ctrl K）" aria-label="全局搜索"><svg class="i"><use href="#i-search"/></svg></button>
+    </div>
+    <div class="rail-group bottom">
+      <button class="rail-btn" data-sec="files"   title="附件" aria-label="附件"><svg class="i"><use href="#i-clip"/></svg></button>
+      <button class="rail-btn" data-sec="settings" title="设置" aria-label="设置"><svg class="i"><use href="#i-gear"/></svg></button>
+      <button class="rail-btn" id="railHide" title="隐藏轨（左缘圆钮可唤回）" aria-label="隐藏轨"><svg class="i"><use href="#i-eyeoff"/></svg></button>
+    </div>
+  </nav>
+
+  <!-- 分区面板宿主：钉住时占布局（普通流），浮层时 fixed 盖内容；同一份 DOM 不重挂 -->
+  <div class="panel-wrap" id="panelWrap" hidden>
+    <aside class="panel" id="panel">
+      <div class="p-head">
+        <span class="ttl" id="panelTitle">条目目录</span>
+        <button class="act" id="panelPinBtn" title="取消钉住（收回落回浮层预览）" aria-label="取消钉住"><svg class="i"><use href="#i-pin"/></svg></button>
+        <button class="act" id="panelClose" title="关闭" aria-label="关闭"><svg class="i"><use href="#i-chevr"/></svg></button>
+      </div>
+      <div class="p-body" id="panelBody"></div>
+      <div class="p-foot" id="panelFoot"><div class="path" title="存储目录：C:\Users\joke\.nx-sk\store">C:\Users\joke\.nx-sk\store</div></div>
+      <div class="grip" id="grip" title="拖动调整面板宽度"></div>
+    </aside>
+  </div>
+
+  <main class="stage">
+    <div class="crumb">条目 <span>/</span> <span class="here">求职档案 / 简历-2026</span></div>
+    <div class="doc">
+      <h1>简历-2026</h1>
+      <p>方案 C 把「侧栏」拆成「轨 + 分区浮层」：轨恒占 52px，四个分区（条目 / 搜索 / 附件 / 设置）各一个浮层。悬浮图标 = 预览（盖在内容上，不占宽度）；点击 = 钉住（推内容占宽度）；再点 = 收回。</p>
+      <p>窄窗口下内容区拿最大宽度；要什么浮什么。全隐藏档：轨底 eye-off 把轨也收掉，左缘圆钮唤回。</p>
+    </div>
+  </main>
+</div>
+
+<button id="edgePill" class="edge-pill" hidden title="唤回侧栏轨" aria-label="唤回侧栏轨"><svg class="i" style="transform:rotate(180deg)"><use href="#i-chevr"/></svg></button>
+
+<div class="review">
+  <span>方案 C · 智能轨</span>
+  <button data-state="pinned" class="on">钉住面板</button>
+  <button data-state="floating">仅悬浮</button>
+  <button data-state="railonly">只有轨</button>
+  <button data-state="hidden">全隐藏</button>
+  <span class="hintline">悬浮图标可预览浮层</span>
+</div>
+
+<script>
+/* ── 分区内容 ── */
+const ENTRIES = [
+  { id: 'job',  title: '求职档案',   kids: ['简历-2026', '面试记录', '目标公司'] },
+  { id: 'dep',  title: '部署配置',   kids: ['nx-as 鉴权网关', 'pi-web 静态站'] },
+  { id: 'key',  title: '密钥与凭据', kids: ['大模型 API Key', '服务器 SSH'] },
+  { id: 'th',   title: '毕业论文',   kids: ['格式规范 SOP'] },
+  { id: 'inbox',title: '收件箱' },
+  { id: 'book', title: '读书记录' },
+];
+const treeHTML = ENTRIES.map((e) => {
+  const head = `<div class="tree-row${e.id === 'job' ? ' on' : ''}">
+    <svg class="i"><use href="#i-folder"/></svg><span class="label">${e.title}</span>
+    ${e.kids ? `<span class="count">${e.kids.length}</span>` : ''}
+    <button class="add" title="新建子条目">＋</button>
+  </div>` + (e.kids || []).map((k, i) => `
+    <div class="tree-row lvl2${e.id === 'job' && i === 0 ? ' on' : ''}">
+      <svg class="i"><use href="#i-file"/></svg><span class="label">${k}</span>
+      <button class="add" title="新建子条目">＋</button>
+    </div>`).join('');
+  return head;
+}).join('');
+
+const SECTIONS = {
+  tree: { title: '条目目录', body: () => treeHTML, foot: true },
+  search: {
+    title: '全局搜索',
+    body: () => `
+      <div class="search-wrap"><div class="search-box"><svg class="i"><use href="#i-search"/></svg><input placeholder="搜索条目 / 字段"></div></div>
+      <div class="hit-group">
+        <div class="hit-title">当前条目字段</div>
+        <button class="hit-row"><svg class="i"><use href="#i-file"/></svg><span class="label">简历-2026 · 自我评价</span><span class="sub">字段</span></button>
+        <div class="hit-title">全局字段</div>
+        <button class="hit-row"><svg class="i"><use href="#i-file"/></svg><span class="label">nx-as 鉴权网关 · DOMAIN</span><span class="sub">部署配置</span></button>
+        <div class="hit-title">条目</div>
+        <button class="hit-row"><svg class="i"><use href="#i-folder"/></svg><span class="label">目标公司</span><span class="sub">求职档案</span></button>
+      </div>`,
+    foot: false,
+  },
+  files: {
+    title: '附件',
+    body: () => `
+      <div class="tree-row"><svg class="i"><use href="#i-clip"/></svg><span class="label">简历-v3.pdf</span><span class="count">412 KB</span></div>
+      <div class="tree-row"><svg class="i"><use href="#i-clip"/></svg><span class="label">nx-as-compose.yaml</span><span class="count">3 KB</span></div>
+      <div class="tree-row"><svg class="i"><use href="#i-clip"/></svg><span class="label">论文格式-三线表示例.png</span><span class="count">88 KB</span></div>`,
+    foot: false,
+  },
+  settings: {
+    title: '设置',
+    body: () => `
+      <div class="set-row"><svg class="i"><use href="#i-gear"/></svg>外观（浅色 / 深色）</div>
+      <div class="set-row"><svg class="i"><use href="#i-folder"/></svg>条目模板管理</div>
+      <div class="set-row"><svg class="i"><use href="#i-clip"/></svg>导入 / 导出</div>
+      <div class="set-row"><svg class="i"><use href="#i-logo"/></svg>关于 nx-sk</div>`,
+    foot: true,
+  },
+};
+
+/* ── 状态机：pinned（钉住占布局）/ floating（浮层预览）/ railonly / hidden ── */
+const app = document.getElementById('app');
+const rail = document.getElementById('rail');
+const wrap = document.getElementById('panelWrap');
+const panel = document.getElementById('panel');
+const body = document.getElementById('panelBody');
+const ttl = document.getElementById('panelTitle');
+const pinBtn = document.getElementById('panelPinBtn');
+const closeBtn = document.getElementById('panelClose');
+const pill = document.getElementById('edgePill');
+const grip = document.getElementById('grip');
+const W_MIN = 200, W_MAX = 360;
+let state = 'pinned';
+let sec = 'tree';
+let panelW = 264;
+let hoverTimer = null;
+
+function render() {
+  ttl.textContent = SECTIONS[sec].title;
+  body.innerHTML = SECTIONS[sec].body();
+  document.getElementById('panelFoot').hidden = !SECTIONS[sec].foot;
+  rail.querySelectorAll('.rail-btn[data-sec]').forEach((b) => b.classList.toggle('on', b.dataset.sec === sec && state !== 'railonly' && state !== 'hidden'));
+  const show = state === 'pinned' || state === 'floating';
+  wrap.hidden = !show;
+  panel.style.width = panelW + 'px';
+  app.classList.toggle('floating', state === 'floating');
+  pinBtn.hidden = state !== 'pinned' ? true : false;
+  pinBtn.title = state === 'pinned' ? '取消钉住（收回落回悬浮预览）' : '钉住（推内容占宽度）';
+  grip.style.display = state === 'pinned' ? '' : 'none';
+  pill.hidden = state !== 'hidden';
+  rail.hidden = state === 'hidden';
+  syncReview();
+}
+function setState(next) { state = next; render(); }
+function setSec(id) { sec = id; render(); }
+
+/* 悬浮预览 / 点击钉住（VS Code activity bar 手感） */
+rail.addEventListener('click', (e) => {
+  const b = e.target.closest('.rail-btn');
+  if (!b) return;
+  if (b.id === 'railHide') { setState('hidden'); return; }
+  const id = b.dataset.sec;
+  if (!id) return;
+  if (state === 'pinned' && sec === id) setState('railonly');     // 再点已钉住 → 收回
+  else if (state === 'floating' && sec === id) setState('pinned'); // 预览中点击 → 钉住
+  else { setSec(id); setState('pinned'); }
+});
+rail.addEventListener('pointerover', (e) => {
+  const b = e.target.closest('.rail-btn[data-sec]');
+  if (!b || b.dataset.sec === sec) return;
+  if (state !== 'railonly' && state !== 'floating') return;
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => { sec = b.dataset.sec; render(); }, 120); // 轻迟滞，滑过不闪
+});
+rail.addEventListener('pointerleave', () => {
+  clearTimeout(hoverTimer);
+  if (state === 'floating') return;
+  if (state === 'railonly') { /* railonly 本来无面板 */ }
+});
+/* floating 态：指针离开轨 + 面板 → 收回 railonly（钉住态不收） */
+app.addEventListener('pointermove', (e) => {
+  if (state !== 'floating') return;
+  const overRail = !!e.target.closest?.('#rail');
+  const overPanel = !!e.target.closest?.('#panelWrap');
+  const overPill = !!e.target.closest?.('.edge-pill');
+  const overReview = !!e.target.closest?.('.review');
+  clearTimeout(hoverTimer);
+  if (!overRail && !overPanel && !overPill && !overReview) {
+    hoverTimer = setTimeout(() => { if (state === 'floating') setState('railonly'); }, 400);
+  }
+});
+closeBtn.addEventListener('click', () => setState(state === 'pinned' ? 'railonly' : 'railonly'));
+pinBtn.addEventListener('click', () => setState(state === 'pinned' ? 'railonly' : 'pinned'));
+
+/* 钉住态拖宽 */
+grip.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || state !== 'pinned') return;
+  e.preventDefault();
+  document.body.classList.add('dragging');
+  const move = (ev) => { panelW = Math.min(W_MAX, Math.max(W_MIN, ev.clientX - rail.offsetWidth)); panel.style.width = panelW + 'px'; };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    document.body.classList.remove('dragging');
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+});
+
+/* 全隐藏档：左缘圆钮唤回轨 */
+pill.addEventListener('click', () => setState('railonly'));
+
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (state === 'hidden') setState('railonly');
+    setSec('search');
+    if (state !== 'pinned') setState('pinned');
+    setTimeout(() => body.querySelector('input')?.focus(), 0);
+  }
+});
+
+const review = document.querySelector('.review');
+function syncReview() {
+  review.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.state === state));
+}
+review.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-state]');
+  if (!b) return;
+  setState(b.dataset.state);
+  if (b.dataset.state === 'pinned' || b.dataset.state === 'floating') setSec('tree');
+});
+render();
+</script>
+</body>
+</html>
