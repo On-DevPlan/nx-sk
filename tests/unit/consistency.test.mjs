@@ -339,8 +339,7 @@ test('assets/<skill>/ 里的每条命令都真实存在（单向断言：防 age
       if (!'\n|`(:>'.includes(prev)) continue;
 
       const one = m[1];
-      // TODO(v15): assets/nx-sk 的旧教程仍提到已删除的 template / transfer 模块；
-      // 这里先跳过，文档改写后再去掉这个豁免。
+            // v15 起 template / transfer 命令已删除；手册里再出现它们就是文档漂移（下面单独钉）。
       if (one === 'template' || one === 'transfer') continue;
       const two = m[2] ? `${one} ${m[2]}` : null;
       hits++;
@@ -359,7 +358,7 @@ test('SKILL.md 的 ref 路由表 ↔ references/ 目录双向对账', async () =
   // 不看「文档提到的 ref 文件是否存在」。agent 会照着 SKILL.md 去取，然后拿到 NOT_FOUND。
   const skillDir = join(ROOT, 'assets', 'nx-sk');
   const skillMd = await readFile(join(skillDir, 'SKILL.md'), 'utf8');
-  // 合并后的 ref 名是「<序列><两位序号>-<中文动作>」：A01-填一条信息 / B02-字段类型与格式。
+  // ref 名是「<序列><两位序号>-<名字>」：A 序列 = 动作（A01-填一条信息），B 序列 = 特殊字段（B01-表格）。
   const named = [...skillMd.matchAll(/`([AB]\d\d-[\w\u4e00-\u9fff]+)`/g)].map((m) => m[1]);
   assert.ok(named.length >= 4, `SKILL.md 的 ref 路由表只解析出 ${named.length} 条，断言可能失效`);
 
@@ -408,7 +407,7 @@ test('已迁走的开发规范不许重新出现在 assets/nx-sk/（文档漂移
     'SKILL.md 路由表里还留着 40-extend —— 文件已迁走，agent 照它取只会拿到 NOT_FOUND');
 
   // 编号仍要连续、唯一（跳号通常意味着删了一个没重排，或复制粘贴写错序号）。
-  // 现在是双序列：A01–A09（场景 SOP）、B01–B03（知识），各自按序且不重复。
+  // 双序列：A 序列 = 动作 SOP、B 序列 = 特殊字段手册；各自按序且不重复。
   const checkSeq = (letter) => {
     const nums = files.filter((n) => n.startsWith(letter)).map((n) => Number(n.slice(1, 3)));
     assert.deepEqual(nums, [...nums].sort((a, b) => a - b), `${letter} 序列的 ref 应按序号升序`);

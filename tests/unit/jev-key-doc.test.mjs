@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const read = (p) => readFileSync(new URL(p, `file://${ROOT}/`), 'utf8');
 
-const A16 = 'assets/nx-sk/references/A16-按需求定位条目.md';
+const A16 = 'assets/nx-sk/references/A11-按需求定位条目.md';
 const SKILL = 'assets/nx-sk/SKILL.md';
 
 test('手册不再出现过时说法（「只从环境变量读 / 不进仓库 / 不进设置」）', () => {

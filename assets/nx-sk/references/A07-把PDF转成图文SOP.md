@@ -1,7 +1,6 @@
 # A07 · 把 PDF 转成图文 SOP
-> **v15（任务 #86）**：条目模板与 `template *` / `transfer *` 命令已删除；本文若出现这些写法，均为历史参考。新建条目用 `entry add --title ...`（可 `--from <条目>` 复制结构）。
 
-> 一份手册 / 用户指南 / 操作说明，要变成「新手打开就会做」的 nx-sk 条目模板时走这条线。
+> 一份手册 / 用户指南 / 操作说明，要变成「新手打开就会做」的 nx-sk 条目时走这条线。
 > 只是要读 PDF 回答问题 → 直接读，不落盘。
 
 ## 三条铁律
@@ -17,7 +16,7 @@ python scripts/pdf_probe.py <pdf>                      # ① 探查：页数 / �
 python scripts/pdf_extract.py <pdf> --out /tmp/pdf-out  # ② 抽文字 + 图片占位（按版面 y 坐标）
 python scripts/pdf_extract.py <pdf> --images-only --img-dir /tmp/pdf-imgs  # ③ 挑图
 nx-sk file add --path <图> --note "p6 第1图" --json      # ④ 图进附件库
-nx-sk template add <id> --title "<标题>"                  # ⑤ 建条目模板（结构见下节）
+nx-sk entry add --title "<标题>" --desc "…"               # ⑤ 建条目（结构见下节）
 nx-sk entry update <条目> --set "操作手册=$SOP"           # ⑥ 写正文并回读验收
 ```
 
@@ -26,12 +25,10 @@ nx-sk entry update <条目> --set "操作手册=$SOP"           # ⑥ 写正文�
 
 ## 结构设计（摘要）
 
-聚合类文档的标准条目模板：简介 / 准备材料 / 入口与地址 / 操作手册 / 常见问题 / 自检清单，
-三层账号体系各一个 `sensitive` 字段。细节见下节「条目模板结构」。
+聚合类文档的标准结构：简介 / 准备材料 / 入口与地址 / 操作手册 / 常见问题 / 自检清单，
+三层账号体系各一个 `sensitive` 字段。细节见下节「结构怎么设计」。
 
 ## 抽取原理：为什么按版面位置来
-
-抽取原理：为什么必须按版面位置来
 
 ### 三个顺序，只有一个是对的
 
@@ -103,9 +100,7 @@ PDF 里取文字和取图片，各自有「自己的顺序」，都不等于人�
 
 
 
-## 条目模板结构：新手照着能做完
-
-条目模板结构：怎么设计才「新手照着能做完」
+## 结构怎么设计：新手照着能做完
 
 ### 不要照抄 PDF 的目录
 
@@ -153,9 +148,9 @@ PDF 里取文字和取图片，各自有「自己的顺序」，都不等于人�
 - 堡垒机（校外必须）：先连 UniVPN，再用〈堡垒机账号〉/〈堡垒机密码〉
 ```
 
-### 分组（groups）怎么用
+### 分组怎么用
 
-把六段放进 2–3 个分组，条目列表才不糊：
+把六段放进 2–3 个分组，条目才不糊（分组是可选的；字段平铺也完全能用）：
 
 - **入门**：简介、准备材料、入口与地址
 - **操作**：操作手册（可以按任务拆成多个条目）
@@ -172,40 +167,29 @@ PDF 里取文字和取图片，各自有「自己的顺序」，都不等于人�
 
 这样新手先读总览就知道整体要干什么，再按需进子条目，不必一次读完 50 页。
 
-### 可直接粘贴的建条目模板命令
+### 可直接粘贴的建条目命令
 
 ```bash
-nx-sk template add <条目模板id> --title "<标题>" --description "<一句话说明>" --json
+nx-sk entry add --title "<标题>" --desc "50–100 字：这份手册是什么、给谁用" --json
 
-## 建字段（分组 / 类型 / 是否密文）
-nx-sk template update <条目模板id> \
-  --add-field '{"key":"简介","label":"简介","type":"md","group":"g1","groupTitle":"入门"}' \
-  --add-field '{"key":"准备材料","label":"准备材料","type":"md","group":"g1","groupTitle":"入门"}' \
-  --add-field '{"key":"入口与地址","label":"入口与地址","type":"md","group":"g1","groupTitle":"入门"}' \
-  --add-field '{"key":"操作手册","label":"操作手册","type":"md","group":"g2","groupTitle":"操作"}' \
-  --add-field '{"key":"常见问题","label":"常见问题","type":"md","group":"g3","groupTitle":"排错"}' \
-  --add-field '{"key":"自检清单","label":"自检清单","type":"md","group":"g3","groupTitle":"排错"}' \
-  --json
+## 建字段（字段名直接写中文，类型按需；重名会报冲突）
+nx-sk entry add-field <条目> --name 简介 --type md
+nx-sk entry add-field <条目> --name 准备材料 --type md
+nx-sk entry add-field <条目> --name 入口与地址 --type md
+nx-sk entry add-field <条目> --name 操作手册 --type md
+nx-sk entry add-field <条目> --name 常见问题 --type md
+nx-sk entry add-field <条目> --name 自检清单 --type md
 
-## 账号类字段一律 sensitive: true（密文落盘）
-nx-sk template update <条目模板id> \
-  --add-field '{"key":"平台密码","label":"平台密码","type":"text","group":"g0","groupTitle":"账号","sensitive":true}' \
-  --json
+## 账号类字段用 secret（密文落盘；名字带「密码」也会自动变成密文）
+nx-sk entry add-field <条目> --name 平台密码 --type secret
 ```
 
-`--add-field` 遇到同名 key 会报冲突；先 `nx-sk entry fields --template <条目模板id> --json`
-看已有字段，别重复登记。
+先 `nx-sk entry fields <条目> --json` 看已有字段，别重复登记。
+想把这套结构复用到下一份手册：`entry add --title "…" --from <这份条目>`（只复制结构）。
 
 ### 写 md 字段的实操
 
 md 内容往往几百行、有反引号和换行，直接 `--set` 会被 shell 折腾。用文件传：
-
-```bash
-SOP="$(cat /tmp/sop.md)"
-nx-sk entry update <条目名> --set "操作手册=$SOP" --json
-```
-
-Windows（Git Bash）下多行内容推荐：
 
 ```bash
 SOP="$(cat /tmp/sop.md)"
