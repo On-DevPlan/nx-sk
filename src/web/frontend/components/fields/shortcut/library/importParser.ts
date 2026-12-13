@@ -1,12 +1,12 @@
-// import-parser.ts —— Zero-dependency TOML subset parser for ShortcutLibrary import.
-// Supports only the subset defined in the import spec:
-//   - [[groups]] array-of-tables headers
-//   - [[groups.shortcuts]] nested array-of-tables
+// importParser.ts —— 快捷键库导入用的零依赖 TOML 子集解析器。
+// 只支持导入规范里定义的子集:
+//   - [[groups]] 数组表头
+//   - [[groups.shortcuts]] 嵌套数组表
 //   - name = "..."
 //   - combo = "..."
 //   - desc = "..."
 //   - condition = "..."
-//   - # comments
+//   - # 注释
 
 import { labelFor, isModifier } from './keymap.ts';
 import type { ShortcutStroke as KeyStroke } from '../../../../../../shared/fields/types.ts';
@@ -23,8 +23,6 @@ export interface ImportParseResult {
   errors: string[];
 }
 
-// Reverse lookup: display label → KeyboardEvent.code
-// Only covers labels that a user might type in an import file.
 // 导航簇同时收两种写法:KeyboardEvent.code 原名(PageUp)和键盘上的简写(PgUp),
 // 因为用户手写 TOML 时两种都会用,而 labelFor() 最终会归一到 LABEL_MAP 的标签。
 // 方向键同理:AI 生成的 TOML 经常把方向键写成英文名(Alt+Left / ArrowUp 等),
@@ -64,8 +62,7 @@ const LABEL_REVERSE: Record<string, string> = {
   'PgDn': 'PageDown',
 };
 
-// Characters that map to their Symbol-key code directly
-// (the char itself IS the label, e.g. "-" → "Minus")
+// 单字符标点直接映射到对应的 Symbol-key code(字符本身就是显示标签,如 "-" → "Minus")
 const CHAR_TO_CODE: Record<string, string> = {
   '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']': 'BracketRight',
   '\\': 'Backslash', ';': 'Semicolon', "'": 'Quote',
@@ -92,8 +89,8 @@ function unescapeBasicString(s: string): string {
   });
 }
 
-/** Resolve a display-label combo like "Ctrl+R" to KeyStroke[].
- *  Returns the array on success, or an error string on failure. */
+/** 把 "Ctrl+R" 这类显示标签组合串解析成 KeyStroke[]。
+ *  成功返回数组,失败返回错误文案字符串。 */
 export function resolveCombo(input: string): KeyStroke[] | string {
   const trimmed = input.trim();
   if (!trimmed) return '组合键不能为空';
@@ -116,7 +113,6 @@ export function resolveCombo(input: string): KeyStroke[] | string {
       strokes.push({ code, label, isModifier: mod });
       if (!mod) hasNonModifier = true;
     } else if (isModifier(part) || part === 'Ctrl' || part === 'Shift' || part === 'Alt') {
-      // Direct modifier name without labelFor — Ctrl, Shift, Alt
       const code = part === 'Ctrl' ? 'ControlLeft' : part === 'Shift' ? 'ShiftLeft' : 'AltLeft';
       strokes.push({ code, label: part, isModifier: true });
     } else if (part.startsWith('F') && /^F\d{1,2}$/.test(part)) {
@@ -139,7 +135,7 @@ export function resolveCombo(input: string): KeyStroke[] | string {
   return strokes;
 }
 
-/** Parse TOML import text into structured data. */
+/** 把 TOML 导入文本解析成结构化数据。 */
 export function parseImportToml(toml: string): ImportParseResult {
   const groups: ImportParseResult['groups'] = [];
   const errors: string[] = [];
@@ -154,13 +150,10 @@ export function parseImportToml(toml: string): ImportParseResult {
     const raw = lines[i];
     const line = raw.trim();
 
-    // Skip empty lines and comments
     if (line === '' || line.startsWith('#')) continue;
 
-    // Array-of-tables header: [[groups]]
     if (line === '[[groups]]') {
       if (currentGroup) {
-        // Finalize previous group
         finalizeGroup();
       }
       currentGroup = { name: '', shortcuts: [] };
@@ -168,7 +161,6 @@ export function parseImportToml(toml: string): ImportParseResult {
       continue;
     }
 
-    // Array-of-tables header: [[groups.shortcuts]]
     if (line === '[[groups.shortcuts]]') {
       inShortcuts = true;
       pendingDesc = null;
@@ -176,7 +168,6 @@ export function parseImportToml(toml: string): ImportParseResult {
       continue;
     }
 
-    // Key-value pairs
     const eqIdx = line.indexOf('=');
     if (eqIdx === -1) {
       errors.push(`第 ${i + 1} 行: 无法解析 "${raw}"`);
@@ -219,7 +210,6 @@ export function parseImportToml(toml: string): ImportParseResult {
     }
   }
 
-  // Finalize last group
   if (currentGroup) finalizeGroup();
 
   function finalizeGroup() {

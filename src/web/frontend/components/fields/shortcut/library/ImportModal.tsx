@@ -357,7 +357,6 @@ export default function ImportModal({ onImport, onClose, selectedGroupName, sele
     reader.onload = () => {
       const content = reader.result as string;
       setText(content);
-      // Auto-parse on file load
       const result = parseImportToml(content);
       setParseResult(result);
       setParsed(true);
@@ -366,7 +365,6 @@ export default function ImportModal({ onImport, onClose, selectedGroupName, sele
     reader.readAsText(file);
   }
 
-  // Re-parse when text changes in paste mode
   function handleTextChange(val: string) {
     setNotice('');
     setText(val);
