@@ -70,7 +70,16 @@
 .sb .ant-tree .ant-tree-switcher:not(.ant-tree-switcher-noop):hover::before { background: transparent; }
 .sb .ant-tree .ant-tree-node-content-wrapper.ant-tree-node-selected { background: transparent; color: var(--ink); }
 /* 任务 #41：描边 chevron 的对位——仿 anticon 用 inline-flex，避免 antd 给
-   switcher-icon 的 inline-block 挤出基线缝隙。 */
+   switcher-icon 的 inline-block 挤出基线缝隙。
+   任务 #43：格子自身改成 flex 居中——antd 把 switcher 拉到整行高（align-self:stretch），
+   图标却按文字基线排，12px svg 底边骑 baseline，上少下多不居中；格子改居中对齐后
+   与行高无关。antd 对这几条属性没有取值，不会打架。另外 antd 按控件尺寸算出
+   margin-inline-end = (titleHeight-controlInteractiveSize)/2 = (21-14)/2 = 3.5px，
+   图标在 21px 格内两侧本就有 ~4.5px 余量，再垫 3.5px 离标题太远，压成 0。 */
+.sb .ant-tree .ant-tree-switcher {
+  display: flex; align-items: center; justify-content: center;
+  margin-inline-end: 0;
+}
 .sb .ant-tree-switcher-icon.sb-caret { display: inline-flex; align-items: center; }
 .sb .ant-tree-title { display: flex; align-items: center; min-width: 0; }
 .sb-row { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; }
