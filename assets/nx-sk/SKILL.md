@@ -150,7 +150,7 @@ nx-sk entry search --q "关键词" --json       # 轻量定位；找不到再新
 - **跨场景通用 key 进 `secret`**：`key set OPENAI_KEY sk-…`（`key *` 是 `entry *` 的糖，同名覆盖）。
 - **要配置文件就出成品**：`entry get … --json` 取真值 → `scripts/render-config.js` 渲染 `${VAR}` → 落盘。
 - **风险出口只有三个**：推 git / 打印给第三方 / 导出外发。本机文件带真值可以，但别进仓库、别进日志。
-- **nx-sk 自己用的凭据**（只有 Jev 的 API key）走**设置表**，不进条目字段（`A11-按需求定位条目`）。
+- **nx-sk 自己用的凭据**（只有 Jev 的 API key）走**设置表**（明文，像配置文件里的 token），不进条目字段（`A11-按需求定位条目`）。
 
 ## 能力边界（什么时候不用）
 

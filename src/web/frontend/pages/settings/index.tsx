@@ -13,8 +13,6 @@ import type { Settings } from '../../../../shared/model.ts';
 interface SettingsData {
   settings: Settings;
   schema: unknown;
-  /** 任务 #102：密文型设置项的摘要（配没配 + 打码预览），值本身永不下发。 */
-  secrets?: Record<string, { configured: boolean; preview: string | null }>;
 }
 
 /** 保存请求的返回值：`set` 是落盘后的设置。 */
@@ -23,16 +21,14 @@ interface SettingsSaveResult {
   set: Settings;
 }
 
-/** `GET /api/route/key` 的响应（只说明配没配，不含明文）。 */
+/** `GET /api/route/key` 的响应（配没配 / 生效来源 / 存在哪；值本身在 settings.routeApiKey 里）。 */
 interface KeyStatus {
   configured: boolean;
   source: 'env' | 'db' | 'none';
   envName: string;
-  /** 打码预览（`sk-1****cdef`）；未配置为 null。 */
-  preview?: string | null;
   /** 库里（设置表）有没有存——环境变量覆盖时它仍可能是 true。 */
   dbConfigured?: boolean;
-  /** 存在哪（任务 #102：设置表 settings.routeApiKey）。 */
+  /** 存在哪（任务 #104：设置表 settings.routeApiKey，明文）。 */
   storage?: { where: string; key: string; label: string };
 }
 
@@ -52,12 +48,9 @@ export default function SettingsView() {
   const { boot, reload, toast, guard } = useStore();
   const [data, setData] = useState<SettingsData | null>(null);
   const [form, setForm] = useState<Settings | null>(null);
-  // 任务 #96 / #102：Jev API key 的状态（配没配 / 生效来源 / 打码预览 / 存在哪）。
-  // 输入框只在保存时用一次，存完清空；页面任何地方都不显示明文。
+  // 任务 #96 / #104：Jev API key 的状态（配没配 / 生效来源 / 存在哪）。
+  // 任务 #104：key 是**明文设置项**（settings.routeApiKey），输入框直接显示值、随表单保存。
   const [keyStatus, setKeyStatus] = useState<KeyStatus | null>(null);
-  // 「显示」按钮拉到的打码值（面板侧后端只给打码值，明文不通过网络回传）。
-  const [keyPreview, setKeyPreview] = useState('');
-  const [keyInput, setKeyInput] = useState('');
   // 保存后的基准：脏值判断与「放弃改动」都以它为准，不靠逐项对比
   const [baseline, setBaseline] = useState<Baseline | null>(null);
   // 左侧导航当前页：Notion 式设置 = 左边选区块、右边看内容
@@ -126,12 +119,12 @@ export default function SettingsView() {
           historyMode: form.historyMode || 'count',
           historyCount: form.historyCount ?? 50,
           historyDays: form.historyDays ?? 90,
-          // 任务 #96：按需求定位条目的后端。key 不在这份 settings 里——它加密存在
-          // 任务 #96 / #102：key 是设置表的正式一项（settings.routeApiKey，密文），
-          // 设置页只负责存 / 显示打码值 / 清（见下方 Jev API key 行）。
+          // 任务 #96：按需求定位条目的后端。
+          // 任务 #104：key 是普通明文设置项（settings.routeApiKey），随这份 settings 一起存。
           routeBackend: form.routeBackend || 'off',
           routeBaseUrl: form.routeBaseUrl || 'https://jevmodel.org',
           routeModel: form.routeModel || 'jev-latest',
+          routeApiKey: form.routeApiKey || '',
         },
       },
     });
@@ -358,59 +351,41 @@ export default function SettingsView() {
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">Jev API key <InfoDot text={"nx-sk 自己用的凭据（条目里的「密钥」字段是给别的系统取用的，两者不混）。AES-256-GCM 密文存在本机库设置表 settings.routeApiKey；环境变量 JEVMODEL_API_KEY 优先于这里；面板只显示打码值，看原文用 nx-sk route key get。"} /></span>
+                  <span className="name">Jev API key <InfoDot text={"nx-sk 自己用的凭据（条目里的「密钥」字段是给别的系统取用的，两者不混）。明文存在本机库设置表 settings.routeApiKey，和配置文件里的 token 一样；环境变量 JEVMODEL_API_KEY 优先于这里。"} /></span>
                   <span className="desc">当前：{keyStatus
                     ? (keyStatus.source === 'env' ? `环境变量 ${keyStatus.envName}（优先）`
-                      : keyStatus.source === 'db' ? `已存 ${keyStatus.preview || '（密文）'}` : '未配置')
+                      : keyStatus.source === 'db' ? '已存（见右侧输入框）' : '未配置')
                     : '读取中…'}
                     {keyStatus?.storage ? `　·　存放：${keyStatus.storage.label}` : ''}
                   </span>
-                  {keyPreview ? <span className="desc mono">打码预览：{keyPreview}</span> : null}
                 </div>
                 <div className="set-v rowgap">
                   <input
-                    type="password"
+                    type="text"
                     className="mono"
-                    style={{ width: 240 }}
-                    placeholder={keyStatus?.configured ? '已配置（输入新值可覆盖）' : 'sk-...'}
-                    value={keyInput}
+                    style={{ width: 280 }}
+                    placeholder="sk-..."
+                    value={form.routeApiKey || ''}
                     autoComplete="off"
-                    onChange={(e) => setKeyInput(e.target.value)}
+                    spellCheck={false}
+                    onChange={(e) => setForm({ ...form, routeApiKey: e.target.value })}
                   />
                   <button
-                    className="btn small"
-                    disabled={!keyInput.trim()}
-                    onClick={guard(async () => {
-                      const r = await api<{ envOverride?: boolean }>('/api/route/key', {
-                        method: 'PUT',
-                        body: { value: keyInput.trim() },
-                      });
-                      setKeyInput(''); // 存完立刻清空，明文不在页面上多留
-                      toast(r?.envOverride ? '已保存；但环境变量优先，当前生效的仍是环境变量' : '已保存 Jev API key');
-                      await loadKeyStatus();
-                    })}
-                  >
-                    保存 key
-                  </button>
-                  <button
                     className="btn small ghost"
-                    disabled={!keyStatus?.dbConfigured}
                     onClick={guard(async () => {
-                      // 后端 HTTP 出口只给打码值：明文不通过网络回传，页面上也就只可能看到打码值。
-                      const r = await api<{ value?: string }>('/api/route/key/value');
-                      setKeyPreview(r?.value || '（空）');
+                      // 打码预览只为「确认是不是那把 key」，不改变输入框里的值。
+                      const r = await api<{ preview?: string | null }>('/api/route/key');
+                      toast(r?.preview ? `打码预览：${r.preview}` : '库里还没存 key');
                     })}
                   >
-                    显示
+                    看打码预览
                   </button>
                   <button
                     className="btn small ghost"
                     onClick={guard(async () => {
                       await api('/api/route/key', { method: 'DELETE' });
-                      setKeyInput('');
-                      setKeyPreview('');
                       toast('已清除设置表里的 Jev API key');
-                      await loadKeyStatus();
+                      await Promise.all([load(), loadKeyStatus()]);
                     })}
                   >
                     清除

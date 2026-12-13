@@ -59,8 +59,8 @@ test('同名两处都有：nx-sk 只读设置表那一份，不偷偷用密钥�
 });
 
 test('读 Jev key 的入口可枚举：只有 settings 的实现 + route 模块（后端与 key 命令）', async () => {
-  // 静态断言：`readSecretSetting` 的调用点只允许落在 settings（实现）与 route（用 key 的模块）。
-  // 新增第三个模块调用它时这条会红——提醒想清楚「这是不是又一条凭据泄漏路径」。
+  // 静态断言：`readRouteApiKey` 的调用点只允许落在 settings（实现）与 route（用 key 的模块）。
+  // 新增第三个模块调用它时这条会红——提醒想清楚「这是不是又一条凭据读取路径」。
   const hits = [];
   const walk = async (dir) => {
     for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -68,7 +68,7 @@ test('读 Jev key 的入口可枚举：只有 settings 的实现 + route 模块�
       if (e.isDirectory()) { await walk(p); continue; }
       if (!/\.(ts|tsx)$/.test(e.name)) continue;
       const src = readFileSync(p, 'utf8');
-      if (src.includes('readSecretSetting')) hits.push(p.replace(ROOT, '').replace(/\\/g, '/'));
+      if (src.includes('readRouteApiKey')) hits.push(p.replace(ROOT, '').replace(/\\/g, '/'));
     }
   };
   await walk(join(ROOT, 'src'));
@@ -76,5 +76,5 @@ test('读 Jev key 的入口可枚举：只有 settings 的实现 + route 模块�
     'src/modules/route/backends/jev.ts',
     'src/modules/route/service.ts',
     'src/modules/settings/service.ts',
-  ], `readSecretSetting 的调用点变了：${hits.join(', ')}`);
+  ], `readRouteApiKey 的调用点变了：${hits.join(', ')}`);
 });

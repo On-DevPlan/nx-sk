@@ -2,6 +2,45 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-13 Jev key 改明文设置项（任务 #104）
+
+> 用户反馈（第 2 轮）：「可以明文呀，token 在 db 里可以明文呀，就像配置 token 在 json 里」。
+> 任务 #102 把 key 搬进了设置表但存成密文对象，用户要的是**像配置文件一样的明文**。
+
+### Changed
+
+- **`settings.routeApiKey` 从密文对象改为明文字符串**：它就是一个普通设置项，
+  和 `routeBackend` / `routeBaseUrl` / `routeModel` 并排；`setting get`、面板设置页、
+  `/api/settings`、`/api/bootstrap` 都直接看得见值（设置表 = nx-sk 的配置文件）。
+- 删掉 `secret` 设置项类型与整套密文摘要：`getSettings()` 不再返回 `secrets` 字段，
+  `publicSettings()` 不再抹值，`renderSettings` / `renderSettingSet` 按普通设置项渲染。
+- `route key get`（`GET /api/route/key/value`）不再按 transport 打码：key 本来就是明文，
+  默认给原文，`--mask` 只是投屏/截图的显示选项。
+- `KEY_STORAGE.label` 去掉「AES-256-GCM 密文」；`route key status` 仍给打码预览
+  （`sk-1****cdef`）——那只是「确认是不是这把」，不是存储形态。
+
+### 迁移（读时一次性，不留两份真相）
+
+- 设置表里的**密文对象**（任务 #102）→ 解密 → 明文写回设置表。
+- meta 表 `secret:routeApiKey`（任务 #96/#101）→ 解密 → 明文写进设置表 → 删旧行。
+- 解不开（换过口令 / 删过密钥文件）仍抛 BLOCKED，不静默当作「没配」。
+- 真实库已在验证中完成搬迁：值不变（解密前后一致），设置表那一行现在是字符串。
+
+### 防错
+
+- 含 `******` 的值一律拒绝写入（README 记录的「把打码值当成新值写回去」事故）：
+  `setting set`、`route key set`、面板保存三条入口都拦。
+
+### 文档 / 测试
+
+- A11 手册重写「key 存在哪」：明文、设置表里一行、`setting get` 直接看得见、
+  老数据读时转明文；A04 / SKILL / README 同步改口径。
+- `tests/unit/route.test.mjs`：key 用例改为断言明文落盘、setting get 显示原文、
+  bootstrap / settings 带值、老密文（对象 + meta 行）搬迁、打码值写回被拒。
+- `tests/unit/jev-key-doc.test.mjs`：钉住手册讲「明文」，且设置页的 key 输入绑定
+  `settings.routeApiKey`。
+- `tests/unit/credential-split.test.mjs`：读者清单静态断言改为 `readRouteApiKey`。
+
 ## [Unreleased] - 2026-12-13 侧栏三色 token 化（任务 #35）
 
 > 侧栏的背景 / 悬浮 / 选中不再借全局 token，三色以 RGB 原值入 token，全部经变量下发。

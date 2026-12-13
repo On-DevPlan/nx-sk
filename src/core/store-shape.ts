@@ -121,9 +121,9 @@ export function defaultSettings(): StoreSettings {
     routeBackend: 'off',
     routeBaseUrl: 'https://jevmodel.org',
     routeModel: 'jev-latest',
-    // 任务 #102：Jev 的 API key（nx-sk 自己用的凭据）——设置表里固定有这一行，
-    // 值是 AES-256-GCM 密文对象；null = 没配。明文永远不进设置表。
-    routeApiKey: null,
+    // 任务 #104：Jev 的 API key（nx-sk 自己用的凭据）——设置表里固定有这一行，
+    // 值是**明文**；空串 = 没配。老库的密文对象由 settings 模块读时转成明文。
+    routeApiKey: '',
   };
 }
 

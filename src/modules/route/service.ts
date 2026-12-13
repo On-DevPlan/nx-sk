@@ -1,7 +1,8 @@
 // 按需求定位条目的门面（任务 #96）：读设置 → 选后端 → 走 router → 组装结果。
 //
 // 只读：不写 store、不改条目、不建条目。外发开关默认关。
-// Jev 的 key 存**本机库设置表**的密文行（settings.routeApiKey，任务 #102），
+// Jev 的 key 存**本机库设置表**这一行（settings.routeApiKey）——任务 #104 起是**明文**，
+// 和配置文件里的 token 一样（用户口径：「token 在 db 里可以明文呀」）。
 // 环境变量 JEVMODEL_API_KEY 可临时覆盖。
 //
 // 凭据分工（用户口径）：条目里的「密钥」字段 / `key set` 清单是**给别的系统取用**的；
@@ -10,7 +11,9 @@ import { badInput } from '../../core/errors.ts';
 import { maskValue } from '../../core/crypto.ts';
 import { loadStore } from '../../core/store.ts';
 import { resolveEntry } from '../../core/locator.ts';
-import { clearSecretSetting, publicSettings, readSecretSetting, writeSecretSetting } from '../settings/service.ts';
+import {
+  clearRouteApiKey, publicSettings, readRouteApiKey, writeRouteApiKey,
+} from '../settings/service.ts';
 import { createHeuristicJudge } from './backends/heuristic.ts';
 import {
   DEFAULT_BASE_URL, DEFAULT_TIMEOUT_MS, ENV_KEY, SECRET_NAME,
@@ -61,7 +64,7 @@ function backendOf(raw: unknown, fromSettings: unknown): RouteBackend {
 
 /** 路由所需的设置（只读；key 不在这里——它要解密，见 resolveApiKey）。 */
 export async function routeConfig() {
-  // publicSettings：密文项抹成 null，不触发解密——路由只需要后端 / 域名 / 模型三项。
+  // publicSettings：路由只需要后端 / 域名 / 模型三项（key 由 resolveApiKey 单独取）。
   const s = (await publicSettings()) as unknown as Record<string, unknown>;
   return {
     backend: backendOf(undefined, s.routeBackend),
@@ -70,20 +73,21 @@ export async function routeConfig() {
   };
 }
 
-// ── Jev API key（密文进本机库**设置表**这一行）──────────────────────────
+// ── Jev API key（明文进本机库**设置表**这一行）──────────────────────────
 //
-// 任务 #102：key 现在**在设置表里看得见**（一行 settings.routeApiKey，值是密文对象）。
+// 任务 #104：key 是**明文设置项**（一行 settings.routeApiKey），和 routeBackend 并排，
+// `setting get` / `/api/settings` / 面板设置页都直接看得见值——就像配置文件里的 token。
 // 三个口的行为：
 //   set    → 存（覆盖）；只回「存好了 + 存在哪」。
-//   status → 只回「配没配、生效来源、存在哪」+ 打码预览。
-//   get    → **唯一一个会回显明文的口**：CLI 显式调用才给；HTTP 出口只给打码值。
+//   status → 回「配没配、生效来源、存在哪」+ 打码预览（确认是不是那把 key）。
+//   get    → 回显原文（`--mask` 打码，投屏/截图用）。
 
 export interface KeySetCtx { value?: string; 'dry-run'?: boolean }
 export interface KeyClearCtx { 'dry-run'?: boolean }
-export interface KeyGetCtx { mask?: boolean; transport?: 'cli' | 'http' }
+export interface KeyGetCtx { mask?: boolean }
 
 /** key 存在哪（回答「你配置到什么地方去了」）。 */
-export const KEY_STORAGE = { where: 'settings', key: SECRET_NAME, label: `本机库设置表（settings.${SECRET_NAME}，AES-256-GCM 密文）` };
+export const KEY_STORAGE = { where: 'settings', key: SECRET_NAME, label: `本机库设置表（settings.${SECRET_NAME}）` };
 
 /**
  * 存放位置文案。**必须容错**：面板在跑时 CLI 走代理，可能拿到旧版面板返回的数据
@@ -94,13 +98,13 @@ function storageLabel(storage?: { label?: string } | null): string {
 }
 
 export async function routeKeySet(ctx: KeySetCtx = {}) {
-  // stdin 通道（`route key set -`）会带结尾换行，writeSecretSetting 里统一 trim。
+  // stdin 通道（`route key set -`）会带结尾换行，writeRouteApiKey 里统一 trim。
   const value = String(ctx.value ?? '');
   if (!value.trim()) throw badInput('用法: nx-sk route key set <key>（值写 - 则从 stdin 读）');
   if (ctx['dry-run']) {
     return { status: 'skipped', dryRun: true, secret: SECRET_NAME, source: 'db', envOverride: !!envApiKey(), storage: KEY_STORAGE };
   }
-  await writeSecretSetting(SECRET_NAME, value);
+  await writeRouteApiKey(value);
   return {
     status: 'ok',
     secret: SECRET_NAME,
@@ -115,7 +119,7 @@ export async function routeKeyClear(ctx: KeyClearCtx = {}) {
   if (ctx['dry-run']) {
     return { status: 'skipped', dryRun: true, secret: SECRET_NAME, removed: false, envOverride: !!envApiKey(), storage: KEY_STORAGE };
   }
-  const removed = await clearSecretSetting(SECRET_NAME);
+  const removed = await clearRouteApiKey();
   return {
     status: removed ? 'ok' : 'skipped',
     secret: SECRET_NAME,
@@ -127,7 +131,7 @@ export async function routeKeyClear(ctx: KeyClearCtx = {}) {
 
 export async function routeKeyStatus() {
   const env = !!envApiKey();
-  const db = await readSecretSetting(SECRET_NAME);
+  const db = await readRouteApiKey();
   return {
     status: 'ok',
     secret: SECRET_NAME,
@@ -145,13 +149,12 @@ export async function routeKeyStatus() {
 
 /**
  * 回显 key。**默认给明文**——用户要的就是「看得见自己的 token」；
- * 投屏/截图时加 `--mask`。
- * HTTP 出口只给打码值：明文不通过网络回传（本机面板也不需要它）。
+ * 投屏/截图时加 `--mask`。面板设置页本身也直接显示这一行（它就是个明文设置项）。
  */
 export async function routeKeyGet(ctx: KeyGetCtx = {}) {
-  const plain = await readSecretSetting(SECRET_NAME);
+  const plain = await readRouteApiKey();
   if (!plain) throw badInput('库里没有存 Jev API key（存：nx-sk route key set <key>）');
-  const mask = !!ctx.mask || ctx.transport === 'http';
+  const mask = !!ctx.mask;
   return {
     status: 'ok',
     secret: SECRET_NAME,
@@ -180,7 +183,7 @@ export function renderRouteKeyClear(d: Awaited<ReturnType<typeof routeKeyClear>>
 
 export function renderRouteKeyStatus(d: Awaited<ReturnType<typeof routeKeyStatus>>) {
   const src = d.source === 'env' ? `环境变量 ${d.envName}（优先）`
-    : d.source === 'db' ? `本机库设置表（密文）${d.preview || ''}`
+    : d.source === 'db' ? `本机库设置表 ${d.preview || ''}`
       : '未配置';
   return [
     `Jev API key：${src}`,
