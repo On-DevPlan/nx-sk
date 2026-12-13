@@ -58,10 +58,20 @@
 .sb-store { display: inline-block; max-width: 100%; }
 /* 树行：图标 + 名称 + 计数；单色线性图标，与文字同灰阶 */
 .sb .ant-tree { background: transparent; font-size: var(--fs-core); }
-.sb .ant-tree-treenode { padding: 1px 0; }
+.sb .ant-tree-treenode { padding: 1px 0; border-radius: 6px; }
+/* 任务 #41：悬浮高亮整行——缩进空档、展开箭头、标题一段全亮，不再只亮标题段。
+   antd 默认给标题与箭头各亮一块（nodeHoverBg / switcher 自家 :before 小圆底），
+   全部压成透明只留行级一整条。与 cssinjs 平特异性时 antd 会赢，所以覆盖规则都带满前缀。 */
+.sb .ant-tree-treenode:not(.ant-tree-treenode-selected):hover { background: var(--sb-hover); }
+/* 选中底同样铺整行（箭头与缩进也在「在这」的带子里）；悬停选中行不另换色（VS Code / Notion 同款）。 */
+.sb .ant-tree-treenode.ant-tree-treenode-selected { background: var(--sb-selected); }
 .sb .ant-tree-node-content-wrapper { border-radius: 6px; padding: 0 4px; }
-.sb .ant-tree-node-content-wrapper:hover { background: var(--sb-hover); }
-.sb .ant-tree-node-content-wrapper.ant-tree-node-selected { background: var(--sb-selected); color: var(--ink); }
+.sb .ant-tree .ant-tree-node-content-wrapper:not(.ant-tree-node-selected):hover,
+.sb .ant-tree .ant-tree-switcher:not(.ant-tree-switcher-noop):hover::before { background: transparent; }
+.sb .ant-tree .ant-tree-node-content-wrapper.ant-tree-node-selected { background: transparent; color: var(--ink); }
+/* 任务 #41：描边 chevron 的对位——仿 anticon 用 inline-flex，避免 antd 给
+   switcher-icon 的 inline-block 挤出基线缝隙。 */
+.sb .ant-tree-switcher-icon.sb-caret { display: inline-flex; align-items: center; }
 .sb .ant-tree-title { display: flex; align-items: center; min-width: 0; }
 .sb-row { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; }
 /* Notion 式拖拽落点：上/下缘一条 2px 墨线，行中央整行淡底 + 虚线框。 */

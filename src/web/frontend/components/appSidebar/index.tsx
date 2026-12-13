@@ -20,7 +20,6 @@ import type { ComponentType, DragEvent as ReactDragEvent, Key, ReactNode } from 
 import { Dropdown, Tree, Input, Tooltip } from 'antd';
 import type { MenuProps, TreeProps } from 'antd';
 import {
-  CaretDownOutlined,
   EyeInvisibleOutlined, FileTextOutlined, FolderOpenOutlined,
   MenuFoldOutlined, MenuUnfoldOutlined,
   PaperClipOutlined, ProfileOutlined, SearchOutlined, SettingOutlined,
@@ -544,9 +543,10 @@ export default function AppSidebar({
         {treeData.length ? (
           <Tree
             blockNode
-            // #38：展开三角用描边款（CaretDownOutlined），不用默认的实心 CaretDownFilled；
-            // 折叠态由 antd 自带 CSS（switcher_close → svg rotate(-90deg)）转向，无需额外处理。
-            switcherIcon={<CaretDownOutlined />}
+            // #41：展开箭头是细描边 chevron（自绘）——antd 的 caret 系图标（含 CaretDownOutlined）
+            // 名字带 Outlined 但路径仍是实心三角。折叠转向靠 SbCaret 自带的
+            // ant-tree-switcher-icon 类接 antd 的 switcher_close 规则，见组件处的注释。
+            switcherIcon={<SbCaret />}
             draggable={{ icon: false, nodeDraggable }}
             treeData={treeData}
             selectedKeys={selectedKeys}
@@ -647,6 +647,28 @@ export default function AppSidebar({
     </>
   );
 }
+
+// #41：侧栏展开箭头——细描边 chevron（fill:none + stroke），取代 antd 的实心 caret。
+// 类名自带 ant-tree-switcher-icon：antd 的折叠转向规则是
+// `.ant-tree-switcher_close .ant-tree-switcher-icon svg`（svg 必须是它的后代），
+// 本地构建实测 antd 不给克隆进来的 switcherIcon 合并类，自己带上才挂得上这条规则。
+const SbCaret = () => (
+  <span className="sb-caret ant-tree-switcher-icon">
+    <svg
+      viewBox="0 0 16 16"
+      width="12"
+      height="12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4.5 6.2 8 9.7l3.5-3.5" />
+    </svg>
+  </span>
+);
 
 const toolIcon = (id: string) => {
   const Icon = TOOL_ICONS[id] || ProfileOutlined;
