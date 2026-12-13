@@ -52,7 +52,7 @@ function loadSbState(): SbState {
     if (localStorage.getItem(SB_COLLAPSED_KEY_LEGACY) === '1') return 'collapsed';
   } catch { /* 隐私模式 */ }
   try {
-    // 窄屏默认完全隐藏：给内容让满宽，左缘小圆钮唤回。
+    // 窄屏默认完全隐藏：给内容让满宽，鼠标移到屏幕左缘唤回浮层。
     if (window.matchMedia('(max-width: 760px)').matches) return 'hidden';
   } catch { /* 无 matchMedia */ }
   return 'expanded';

@@ -8,11 +8,13 @@
 //
 // 保留的基础设施：右键菜单、底部工具页、全局资源搜索。
 //
-// 三态侧栏（#33 · V2 设计稿落地，参考 nx-kv side-state）：
-//   - expanded 展开（200–420 可拖）↔ collapsed 52px icon 轨 ↔ hidden 完全隐藏。
-//   - 入口全部按钮化（可发现性优先）：品牌行 « 收轨 / 轨上 » 展开 / 隐藏态左缘常驻小圆钮唤出浮层。
-//   - 展开与轨与浮层共用同一棵树 DOM（aside 常挂，切态只翻 display，不重挂 —— nx-kv 闪屏教训）。
-//   - 拖拽只做两档（展开 ↔ 轨），隐藏只走按钮。
+// 三态侧栏（#33 落地，#34 对齐 nx-kv 手感，参考 nx-kv side-state/panel/width-drag）：
+//   - expanded 展开（≥200 可拖）↔ collapsed 52px icon 轨 ↔ hidden 完全隐藏。
+//   - 拖拽三段手感（nx-kv width-drag 口径）：下限吸附带锁死 + warn 气泡、实时切轨 + danger 气泡、
+//     压过屏左 24px 直达隐藏；轨上右拖 120px 实时展开 + reopen 气泡。
+//   - hidden 无按钮入口：屏幕左缘 10px 热区 hover 浮出圆角面板，移开 180ms 宽限后收起；
+//     浮层头部只给「展开」一个动作（nx-kv：浮层里不摆一左一右两个箭头）。
+//   - aside 常挂，轨与浮层与展开共用同一棵树 DOM（sameNode，切态只翻 display 不重挂）。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, DragEvent as ReactDragEvent, Key, ReactNode } from 'react';
 import { Dropdown, Tree, Input, Tooltip } from 'antd';
@@ -119,8 +121,8 @@ export default function AppSidebar({
   const [expanded, setExpanded] = useState<Key[]>(loadExpanded);
   const { toast, reload } = useStore();
 
-  // —— 三态壳交互（两档拖拽 / 浮层收合 / Ctrl+K 搜索）：见 useSidebarShell.ts ——
-  const { sbW, dragSb, startSbDrag, resetSbW, searchRef } = useSidebarShell({
+  // —— 三态壳交互（三段拖拽 / 左缘热区浮层 / Esc / Ctrl+K）：见 useSidebarShell.ts ——
+  const { sbW, dragSb, dragPhase, lockPx, startSbDrag, resetSbW, searchRef, floatRef } = useSidebarShell({
     sbState, floatOpen, onSbState, onFloatOpen,
   });
 
@@ -451,8 +453,9 @@ export default function AppSidebar({
     <>
       <div className={`sb-host${sbState === 'hidden' && !floatOpen ? ' sb-host-none' : ''}`}>
         <aside
+          ref={floatRef}
           className={`sb${floating ? ' sb-float' : ''}${asideOff ? ' sb-off' : ''}`}
-          style={{ width: sbW }}
+          style={floating ? undefined : { width: sbW }}
         >
           <div className="sb-head">
             <span className="brand">
@@ -482,15 +485,17 @@ export default function AppSidebar({
                 <MenuFoldOutlined />
               </button>
             )}
-            <button
-              type="button"
-              className="sb-act"
-              title={floating ? '收起浮层（左缘小圆钮唤回）' : '完全隐藏（左缘小圆钮唤回）'}
-              aria-label="隐藏侧栏"
-              onClick={() => { onFloatOpen(false); if (!floating) onSbState('hidden'); }}
-            >
-              <EyeInvisibleOutlined />
-            </button>
+            {!floating ? (
+              <button
+                type="button"
+                className="sb-act"
+                title="完全隐藏（鼠标移到屏幕左缘可再唤出）"
+                aria-label="隐藏侧栏"
+                onClick={() => onSbState('hidden')}
+              >
+                <EyeInvisibleOutlined />
+              </button>
+            ) : null}
           </div>
 
           <div className="sb-search">
@@ -582,7 +587,7 @@ export default function AppSidebar({
 
         </aside>
 
-        {/* icon 轨（collapsed 态）：轨上 » 展开整栏；底部保留工具页直达。
+        {/* icon 轨（collapsed 态）：轨上 » 展开整栏；底部保留隐藏 + 工具页直达（nx-kv 同序：隐藏在最前）。
             与 aside 常挂共存——切态只翻 display，树 DOM 不重挂。 */}
         <nav className={`sb-rail${sbState === 'collapsed' ? '' : ' sb-off'}`} aria-label="侧栏快捷轨">
           <button
@@ -595,46 +600,46 @@ export default function AppSidebar({
             <MenuUnfoldOutlined className="sb-rail-exp" />
             <span className="sb-rail-label">目录</span>
           </button>
-          {nav.tools.length ? (
-            <div className="sb-rail-acts">
-              {nav.tools.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`sb-rail-act${currentId === t.id ? ' on' : ''}`}
-                  title={t.title}
-                  aria-label={t.title}
-                  onClick={() => onGo(t.id)}
-                >
-                  {toolIcon(t.id)}
-                </button>
-              ))}
-            </div>
-          ) : null}
+          <div className="sb-rail-acts">
+            <button
+              type="button"
+              className="sb-rail-act"
+              title="完全隐藏（鼠标移到屏幕左缘可再唤出）"
+              aria-label="隐藏侧栏"
+              onClick={() => onSbState('hidden')}
+            >
+              <EyeInvisibleOutlined />
+            </button>
+            {nav.tools.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`sb-rail-act${currentId === t.id ? ' on' : ''}`}
+                title={t.title}
+                aria-label={t.title}
+                onClick={() => onGo(t.id)}
+              >
+                {toolIcon(t.id)}
+              </button>
+            ))}
+          </div>
         </nav>
 
         {sbState !== 'hidden' ? (
           <div
-            className={`sb-resizer${dragSb ? ' active' : ''}`}
-            title="拖动调整侧栏宽度（过轨宽切 icon 轨；双击恢复默认）"
+            className={`sb-resizer${dragSb ? ' active' : ''}${dragPhase === 'detent' ? ' detent' : ''}${dragPhase === 'collapse' || dragPhase === 'hide' ? ' cross' : ''}`}
+            title="拖动调整侧栏宽度（吸附带锁死下限 · 压过轨宽收成 icon 轨 · 再往左完全隐藏；双击恢复默认）"
             onMouseDown={startSbDrag}
             onDoubleClick={resetSbW}
           />
         ) : null}
-      </div>
 
-      {/* hidden 态唯一入口：左缘常驻小圆钮，点击唤出浮层（不用看不见的 hover 热区） */}
-      {sbState === 'hidden' && !floatOpen ? (
-        <button
-          type="button"
-          className="sb-pill"
-          title="打开侧栏"
-          aria-label="打开侧栏"
-          onClick={() => onFloatOpen(true)}
-        >
-          <MenuUnfoldOutlined />
-        </button>
-      ) : null}
+        {/* 拖拽阶段气泡（nx-kv .nx-side-tip 同款）：拖拽期只报「要去哪」，松手后落定。
+            hidden 档宿主 display:none，气泡随之消失——与 nx-kv 的隐藏分支一致。 */}
+        {dragPhase === 'collapse' ? <div className="sb-tip danger">松手收起为 icon 轨</div> : null}
+        {dragPhase === 'detent' ? <div className="sb-tip warn">已固定 {lockPx}px · 继续左拖收起</div> : null}
+        {dragPhase === 'reopen' ? <div className="sb-tip">松手完成展开</div> : null}
+      </div>
     </>
   );
 }
