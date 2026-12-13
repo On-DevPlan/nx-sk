@@ -26,6 +26,9 @@
 .sb-search { padding: 4px 10px 6px; }
 .sb-new { padding: 0 10px 6px; }
 .sb-new-btn { width: 100%; justify-content: flex-start; gap: 6px; }
+/* V2：新建条目行与搜索行同款——无边框、悬浮才显底，色随次级字色 */
+.btn.small.ghost.sb-new-btn { height: 26px; color: var(--mid); }
+.btn.small.ghost.sb-new-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .sb-tree { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; }
 /* 侧栏底部工具区（#42）：与条目模板树分开，一条按钮一行，当前页高亮 */
 .sb-tools {
@@ -92,6 +95,89 @@
   cursor: col-resize; z-index: 6;
 }
 .sb-resizer:hover, .sb-resizer.active { background: var(--hover); }
+
+/* ── 侧栏三态（#33 · V2 设计稿落地）：展开 / 52px icon 轨 / 完全隐藏 ──
+   展开与轨与浮层共用同一棵树 DOM：aside 常挂，切态只翻 display 不重挂（nx-kv 闪屏教训）。
+   注意不能用 hidden 属性——.sb 是 display:flex 会把它盖掉，统一走 .sb-off 类。 */
+.sb-host { display: flex; flex: none; position: relative; min-width: 0; }
+.sb-host.sb-host-none { display: none; }
+.sb.sb-off { display: none; }
+/* hidden 态唤出：同一个 aside 换固定浮层（圆角 + 投影，盖在内容上不占宽） */
+.sb.sb-float {
+  position: fixed; left: 6px; top: 6px; bottom: 6px;
+  z-index: 100;
+  background: var(--paper);
+  border: var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+}
+/* icon 轨（collapsed）：轨上 » 展开整栏，底部一列工具页直达 */
+.sb-rail {
+  width: 52px; flex: none;
+  display: flex; flex-direction: column; align-items: center;
+  background: var(--soft);
+  min-height: 0;
+}
+.sb-rail.sb-off { display: none; }
+.sb-rail-main {
+  flex: 1; min-height: 0; width: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 8px 0;
+  border: 0; background: none; cursor: pointer;
+  font: inherit; color: var(--mid);
+}
+.sb-rail-main:hover { background: var(--hover); color: var(--ink); }
+.sb-rail-label { writing-mode: vertical-rl; font-size: 11px; letter-spacing: 3px; }
+.sb-rail-acts {
+  display: flex; flex-direction: column; width: 100%;
+  border-top: var(--border);
+}
+.sb-rail-act {
+  width: 100%; height: 34px;
+  border: 0; background: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--mid); font-size: 14px;
+}
+.sb-rail-act:hover { background: var(--hover); color: var(--ink); }
+.sb-rail-act.on { background: var(--hover); color: var(--accent); }
+/* 品牌行右缘动作钮：« 收轨 / 隐藏（每个状态都有看得见的按钮 —— V2 可发现性口径） */
+.sb-act {
+  width: 24px; height: 24px; flex: none;
+  border: 0; background: none; border-radius: 6px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--mid); font-size: 13px;
+}
+.sb-act:hover { background: var(--hover); color: var(--ink); }
+/* hidden 态唯一入口：左缘常驻小圆钮，点击唤出浮层 */
+.sb-pill {
+  position: fixed; left: 8px; top: 50%; transform: translateY(-50%);
+  z-index: 90;
+  width: 24px; height: 24px; border-radius: 999px;
+  border: var(--border);
+  background: var(--paper);
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--mid); font-size: 12px;
+  opacity: .55;
+}
+.sb-pill:hover { opacity: 1; color: var(--ink); }
+/* 搜索行 Notion 化：无边框，悬浮 / 聚焦才显底色；右侧 Ctrl K 键位提示 */
+.sb-search .ant-input-affix-wrapper { background: none; padding: 3px 8px; }
+.sb-search .ant-input-affix-wrapper:hover,
+.sb-search .ant-input-affix-wrapper:focus-within { background: var(--hover); }
+.sb-kbd {
+  font: 10px ui-monospace, Consolas, monospace;
+  color: var(--mid);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 0 4px;
+  background: var(--paper);
+  white-space: nowrap;
+}
+/* 行尾动作组：＋ 新建子条目 / ⋯ 条目菜单（显形时机沿用 .sb-add 的悬停规则） */
+.sb-acts { display: inline-flex; align-items: center; gap: 1px; }
 
 /* ── 条目模板属性编辑器（#15）：块式分组面板 + 字段行拖拽，Notion 无边框风 ── */
 .dict { padding: 0 14px 20px; max-width: 1080px; }

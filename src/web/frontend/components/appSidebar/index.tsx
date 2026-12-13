@@ -6,23 +6,34 @@
 //   - 条目模板不出现在导航里；条目模板只决定条目初始字段，选中条目时由详情页自己显示。
 //   - 树来自 bootstrap.tree（扁平节点按 parent/sort 深度优先），不再懒加载条目。
 //
-// 保留的基础设施：右缘拖拽改宽、右键菜单、底部工具页、全局资源搜索。
+// 保留的基础设施：右键菜单、底部工具页、全局资源搜索。
+//
+// 三态侧栏（#33 · V2 设计稿落地，参考 nx-kv side-state）：
+//   - expanded 展开（200–420 可拖）↔ collapsed 52px icon 轨 ↔ hidden 完全隐藏。
+//   - 入口全部按钮化（可发现性优先）：品牌行 « 收轨 / 轨上 » 展开 / 隐藏态左缘常驻小圆钮唤出浮层。
+//   - 展开与轨与浮层共用同一棵树 DOM（aside 常挂，切态只翻 display，不重挂 —— nx-kv 闪屏教训）。
+//   - 拖拽只做两档（展开 ↔ 轨），隐藏只走按钮。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, DragEvent as ReactDragEvent, Key, ReactNode } from 'react';
 import { Dropdown, Tree, Input, Tooltip } from 'antd';
 import type { MenuProps, TreeProps } from 'antd';
 import {
-  FileTextOutlined, FolderOpenOutlined,
+  EyeInvisibleOutlined, FileTextOutlined, FolderOpenOutlined,
+  MenuFoldOutlined, MenuUnfoldOutlined,
   PaperClipOutlined, ProfileOutlined, SearchOutlined, SettingOutlined,
 } from '@ant-design/icons';
 import { Copyable } from '../ui/index.tsx';
 import { useStore } from '../../store.tsx';
 import { api } from '../../api/client.ts';
 import { copyText, entryHash, entryRefText } from '../../util/entryRef.ts';
+import { useSidebarShell } from './useSidebarShell.ts';
 import type { Boot } from '../../../../shared/model.ts';
 import type { TreeNode } from '../../../../shared/tree.ts';
 
 type DataNode = NonNullable<TreeProps['treeData']>[number];
+
+/** 侧栏三态：expanded 展开 / collapsed 52px icon 轨 / hidden 完全隐藏。状态机在 App，落盘 `nx-sk-sidebar-state`。 */
+export type SbState = 'expanded' | 'collapsed' | 'hidden';
 
 /** 静态工具页（附件 / 导出导入 / 设置）。component 仅供 App 渲染，侧栏不读。 */
 export interface NavViewItem {
@@ -55,20 +66,7 @@ const TOOL_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   settings: SettingOutlined,
 };
 
-const SB_W_KEY = 'nx-sk-sidebar-w';
 const SB_EXP_KEY = 'nx-sk-sidebar-expanded';
-const SB_W_DEFAULT = 264;
-const SB_W_MIN = 200;
-const SB_W_MAX = 420;
-
-function loadSbW(): number {
-  try {
-    const n = Number(localStorage.getItem(SB_W_KEY));
-    return Number.isFinite(n) && n >= SB_W_MIN && n <= SB_W_MAX ? n : SB_W_DEFAULT;
-  } catch {
-    return SB_W_DEFAULT;
-  }
-}
 
 function loadExpanded(): Key[] {
   try {
@@ -105,46 +103,26 @@ interface AppSidebarProps {
   onMoveEntry: (id: string, parent: string | null, before?: string, after?: string) => Promise<void>;
   /** #67：右键删除条目（整棵子树；确认弹窗由调用方给）。 */
   onRemoveEntry: (id: string, title: string) => void | Promise<void>;
+  /** 侧栏三态 + 浮层开关：状态机与落盘在 App，本组件只渲染与上报。 */
+  sbState: SbState;
+  /** hidden 态下浮层是否打开（浮层就是同一个 aside 换 fixed 定位）。 */
+  floatOpen: boolean;
+  onSbState: (next: SbState) => void;
+  onFloatOpen: (open: boolean) => void;
 }
 
 export default function AppSidebar({
   boot, nav, currentId, entryId, tree, onGo, onOpenEntry, onAddEntry, onMoveEntry, onRemoveEntry,
+  sbState, floatOpen, onSbState, onFloatOpen,
 }: AppSidebarProps) {
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState<Key[]>(loadExpanded);
   const { toast, reload } = useStore();
 
-  // —— 右缘拖拽改宽 ——
-  const asideRef = useRef<HTMLElement>(null);
-  const [sbW, setSbW] = useState(loadSbW);
-  const sbWRef = useRef(sbW);
-  const [dragSb, setDragSb] = useState(false);
-  useEffect(() => {
-    if (!dragSb) return undefined;
-    const move = (ev: MouseEvent) => {
-      const left = asideRef.current?.getBoundingClientRect().left ?? 0;
-      const w = Math.round(Math.min(SB_W_MAX, Math.max(SB_W_MIN, ev.clientX - left)));
-      sbWRef.current = w;
-      setSbW(w);
-    };
-    const up = () => {
-      setDragSb(false);
-      try { localStorage.setItem(SB_W_KEY, String(sbWRef.current)); } catch { /* 隐私模式 */ }
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-    document.body.classList.add('col-resizing');
-    return () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      document.body.classList.remove('col-resizing');
-    };
-  }, [dragSb]);
-  const resetSbW = useCallback(() => {
-    sbWRef.current = SB_W_DEFAULT;
-    setSbW(SB_W_DEFAULT);
-    try { localStorage.setItem(SB_W_KEY, String(SB_W_DEFAULT)); } catch { /* 隐私模式 */ }
-  }, []);
+  // —— 三态壳交互（两档拖拽 / 浮层收合 / Ctrl+K 搜索）：见 useSidebarShell.ts ——
+  const { sbW, dragSb, startSbDrag, resetSbW, searchRef } = useSidebarShell({
+    sbState, floatOpen, onSbState, onFloatOpen,
+  });
 
   useEffect(() => {
     try { localStorage.setItem(SB_EXP_KEY, JSON.stringify(expanded.map(String))); } catch { /* 隐私模式 */ }
@@ -200,12 +178,13 @@ export default function AppSidebar({
   }, [hits, currentId, entryId]);
 
   const openHit = useCallback((r: ResourceHit) => {
+    if (floatOpen) onFloatOpen(false); // 浮层里点搜索结果：跳走后顺手收层
     if (r.kind === 'field') {
       onOpenEntry(r.entryId || entryId || '', r.key);
     } else if (r.kind === 'entry') {
       onOpenEntry(r.entryId || '');
     }
-  }, [onGo, onOpenEntry, entryId]);
+  }, [onGo, onOpenEntry, entryId, floatOpen, onFloatOpen]);
 
   // 节点 key 就是条目 id。
   const parseKey = useCallback((key: string): { id: string } | null => (key ? { id: key } : null), []);
@@ -403,13 +382,24 @@ export default function AppSidebar({
               : <FileTextOutlined className="sb-icon sb-icon-leaf" />}
             <span className="sb-label nowrap">{n.title || '（无标题）'}</span>
             {typeof n.childCount === 'number' && n.childCount > 0 ? <span className="count">{n.childCount}</span> : null}
-            <button
-              type="button"
-              className="sb-add"
-              title={`在「${n.title}」下新建子条目（默认空白）`}
-              aria-label={`在「${n.title}」下新建子条目`}
-              onClick={(e) => { e.stopPropagation(); onAddEntry(n.id); }}
-            >＋</button>
+            <span className="sb-acts">
+              <button
+                type="button"
+                className="sb-add"
+                title={`在「${n.title}」下新建子条目（默认空白）`}
+                aria-label={`在「${n.title}」下新建子条目`}
+                onClick={(e) => { e.stopPropagation(); if (floatOpen) onFloatOpen(false); onAddEntry(n.id); }}
+              >＋</button>
+              <Dropdown trigger={['click']} menu={{ items: nodeMenu(n) }}>
+                <button
+                  type="button"
+                  className="sb-add"
+                  title="条目菜单"
+                  aria-label={`条目「${n.title}」的菜单`}
+                  onClick={(e) => e.stopPropagation()}
+                >⋯</button>
+              </Dropdown>
+            </span>
           </span>
         );
         return {
@@ -421,7 +411,7 @@ export default function AppSidebar({
       });
 
     return build(null);
-  }, [tree, needle, nodeMenu, onAddEntry]);
+  }, [tree, needle, nodeMenu, onAddEntry, floatOpen, onFloatOpen]);
 
   const searchExpanded = useMemo<Key[] | null>(() => {
     if (!needle) return null;
@@ -448,42 +438,85 @@ export default function AppSidebar({
   const onSelect = useCallback((keys: Key[], info: { node: DataNode }) => {
     const parsed = parseKey(String(info.node.key));
     if (!parsed) return;
+    if (floatOpen) onFloatOpen(false); // 浮层里点条目：跳走后顺手收层
     // 再点已选节点也要重新打开（antd 会清空 keys，这里不受影响）
     onOpenEntry(parsed.id);
     void keys;
-  }, [onOpenEntry, parseKey]);
+  }, [onOpenEntry, parseKey, floatOpen, onFloatOpen]);
+
+  const floating = sbState === 'hidden' && floatOpen;
+  const asideOff = !floating && sbState !== 'expanded';
 
   return (
-    <aside className="sb" ref={asideRef} style={{ width: sbW }}>
-      <div className="sb-head">
-        <span className="brand">
-          <img src="/logo-rounded.png" alt="" />
-          nx-sk
-        </span>
-        {boot ? <span className="ver mono">v{boot.app.version}</span> : null}
-      </div>
-
-      <div className="sb-search">
-        <Input
-          size="small"
-          allowClear
-          prefix={<SearchOutlined className="sb-icon" />}
-          placeholder="搜索条目 / 字段"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-      </div>
-
-      <div className="sb-new">
-        <button
-          type="button"
-          className="btn small ghost sb-new-btn"
-          onClick={() => onAddEntry(null)}
-          title="在根目录新建条目（可从现有条目复制结构）"
+    <>
+      <div className={`sb-host${sbState === 'hidden' && !floatOpen ? ' sb-host-none' : ''}`}>
+        <aside
+          className={`sb${floating ? ' sb-float' : ''}${asideOff ? ' sb-off' : ''}`}
+          style={{ width: sbW }}
         >
-          ＋ 新建条目
-        </button>
-      </div>
+          <div className="sb-head">
+            <span className="brand">
+              <img src="/logo-rounded.png" alt="" />
+              nx-sk
+            </span>
+            {boot ? <span className="ver mono">v{boot.app.version}</span> : null}
+            <span className="grow" />
+            {floating ? (
+              <button
+                type="button"
+                className="sb-act"
+                title="展开侧栏（回到固定位置）"
+                aria-label="展开侧栏"
+                onClick={() => { onFloatOpen(false); onSbState('expanded'); }}
+              >
+                <MenuUnfoldOutlined />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="sb-act"
+                title="收起为 icon 轨"
+                aria-label="收起为 icon 轨"
+                onClick={() => onSbState('collapsed')}
+              >
+                <MenuFoldOutlined />
+              </button>
+            )}
+            <button
+              type="button"
+              className="sb-act"
+              title={floating ? '收起浮层（左缘小圆钮唤回）' : '完全隐藏（左缘小圆钮唤回）'}
+              aria-label="隐藏侧栏"
+              onClick={() => { onFloatOpen(false); if (!floating) onSbState('hidden'); }}
+            >
+              <EyeInvisibleOutlined />
+            </button>
+          </div>
+
+          <div className="sb-search">
+            <Input
+              ref={searchRef}
+              size="small"
+              allowClear
+              variant="borderless"
+              prefix={<SearchOutlined className="sb-icon" />}
+              suffix={!q ? <kbd className="sb-kbd">Ctrl K</kbd> : null}
+              placeholder="搜索条目 / 字段"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+
+          <div className="sb-new">
+            <button
+              type="button"
+              className="btn small ghost sb-new-btn"
+              onClick={() => { if (floatOpen) onFloatOpen(false); onAddEntry(null); }}
+              title="在根目录新建条目（可从现有条目复制结构）"
+            >
+              ＋ 新建条目
+            </button>
+          </div>
 
       {needle ? (
         <div className="sb-results" data-testid="sb-results">
@@ -526,7 +559,7 @@ export default function AppSidebar({
                   type="button"
                   className={`sb-tool${currentId === t.id ? ' on' : ''}`}
                   title={t.title}
-                  onClick={() => onGo(t.id)}
+                  onClick={() => { if (floatOpen) onFloatOpen(false); onGo(t.id); }}
                 >
                   {toolIcon(t.id)}
                   <span className="sb-label nowrap">{t.title}</span>
@@ -547,13 +580,62 @@ export default function AppSidebar({
         </div>
       ) : null}
 
-      <div
-        className={`sb-resizer${dragSb ? ' active' : ''}`}
-        title="拖动调整侧栏宽度（双击恢复默认）"
-        onMouseDown={(e) => { e.preventDefault(); setDragSb(true); }}
-        onDoubleClick={resetSbW}
-      />
-    </aside>
+        </aside>
+
+        {/* icon 轨（collapsed 态）：轨上 » 展开整栏；底部保留工具页直达。
+            与 aside 常挂共存——切态只翻 display，树 DOM 不重挂。 */}
+        <nav className={`sb-rail${sbState === 'collapsed' ? '' : ' sb-off'}`} aria-label="侧栏快捷轨">
+          <button
+            type="button"
+            className="sb-rail-main"
+            title="展开目录"
+            aria-label="展开目录"
+            onClick={() => onSbState('expanded')}
+          >
+            <MenuUnfoldOutlined className="sb-rail-exp" />
+            <span className="sb-rail-label">目录</span>
+          </button>
+          {nav.tools.length ? (
+            <div className="sb-rail-acts">
+              {nav.tools.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`sb-rail-act${currentId === t.id ? ' on' : ''}`}
+                  title={t.title}
+                  aria-label={t.title}
+                  onClick={() => onGo(t.id)}
+                >
+                  {toolIcon(t.id)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </nav>
+
+        {sbState !== 'hidden' ? (
+          <div
+            className={`sb-resizer${dragSb ? ' active' : ''}`}
+            title="拖动调整侧栏宽度（过轨宽切 icon 轨；双击恢复默认）"
+            onMouseDown={startSbDrag}
+            onDoubleClick={resetSbW}
+          />
+        ) : null}
+      </div>
+
+      {/* hidden 态唯一入口：左缘常驻小圆钮，点击唤出浮层（不用看不见的 hover 热区） */}
+      {sbState === 'hidden' && !floatOpen ? (
+        <button
+          type="button"
+          className="sb-pill"
+          title="打开侧栏"
+          aria-label="打开侧栏"
+          onClick={() => onFloatOpen(true)}
+        >
+          <MenuUnfoldOutlined />
+        </button>
+      ) : null}
+    </>
   );
 }
 
