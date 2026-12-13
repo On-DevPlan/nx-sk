@@ -1,6 +1,7 @@
-/* ═ 层 3 · 组件与页面样式。下层：styles/tokens.css（变量）、styles/global.css（reset/元素/通用原语），
+/* ═ 层 3 · 组件与页面样式。下层：styles/tokens/（变量，按色彩/尺寸/立体感/侧栏分文件）、
+ * styles/global.css（reset/元素/通用原语），
  * 由 Vite 按 @import 顺序内联（tokens → global → 本层），main.tsx 仍只引这一个入口。 */
-@import './styles/tokens.css';
+@import './styles/tokens/index.css';
 @import './styles/global.css';
 @import './styles/artifact.css';
 
@@ -8,11 +9,12 @@
 .app { display: flex; flex-direction: row; height: 100%; min-height: 0; }
 .app > .main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 
-/* ── 侧栏：浅灰底、无边框（Notion 的侧栏靠底色区分，不画线） ── */
+/* ── 侧栏：浅灰底、无边框（Notion 的侧栏靠底色区分，不画线）。
+   三色（背景/悬浮/选中）走 sidebar token（任务 #35），改 styles/tokens/sidebar.css 即全条生效 ── */
 .sb {
   display: flex; flex-direction: column;
   width: 264px; flex-shrink: 0;
-  background: var(--soft);
+  background: var(--sb-bg);
   min-height: 0;
   position: relative; /* 拖拽线挂在右缘 */
 }
@@ -26,6 +28,8 @@
 .sb-search { padding: 4px 10px 6px; }
 .sb-new { padding: 0 10px 6px; }
 .sb-new-btn { width: 100%; justify-content: flex-start; gap: 6px; }
+/* 侧栏里的 ghost 按钮（新建条目）hover 也走侧栏悬浮色，覆盖 global 的 --hover（任务 #35） */
+.sb .btn.ghost:hover:not(:disabled) { background: var(--sb-hover); }
 .sb-tree { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; }
 /* 侧栏底部工具区（#42）：与条目模板树分开，一条按钮一行，当前页高亮 */
 .sb-tools {
@@ -39,8 +43,8 @@
   padding: 3px 8px; font: inherit; color: inherit; font-size: var(--fs-core);
   text-align: left; cursor: pointer;
 }
-.sb-tool:hover { background: var(--hover); }
-.sb-tool.on { background: var(--hover); color: var(--ink); }
+.sb-tool:hover { background: var(--sb-hover); }
+.sb-tool.on { background: var(--sb-selected); color: var(--ink); }
 .sb-foot {
   padding: 6px 12px 8px;
   border-top: var(--border);
@@ -52,8 +56,8 @@
 .sb .ant-tree { background: transparent; font-size: var(--fs-core); }
 .sb .ant-tree-treenode { padding: 1px 0; }
 .sb .ant-tree-node-content-wrapper { border-radius: 6px; padding: 0 4px; }
-.sb .ant-tree-node-content-wrapper:hover { background: var(--hover); }
-.sb .ant-tree-node-content-wrapper.ant-tree-node-selected { background: var(--hover); color: var(--ink); }
+.sb .ant-tree-node-content-wrapper:hover { background: var(--sb-hover); }
+.sb .ant-tree-node-content-wrapper.ant-tree-node-selected { background: var(--sb-selected); color: var(--ink); }
 .sb .ant-tree-title { display: flex; align-items: center; min-width: 0; }
 .sb-row { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; }
 /* Notion 式拖拽落点：上/下缘一条 2px 墨线，行中央整行淡底 + 虚线框。 */
@@ -66,7 +70,7 @@
 .sb-tree .ant-tree-treenode.notion-drop-before::before { top: -1px; }
 .sb-tree .ant-tree-treenode.notion-drop-after::after { bottom: -1px; }
 .sb-tree .ant-tree-treenode.notion-drop-inside {
-  background: var(--hover);
+  background: var(--sb-hover);
   box-shadow: inset 0 0 0 1px var(--mid);
   border-radius: 3px;
 }
@@ -91,7 +95,7 @@
   position: absolute; top: 0; right: 0; bottom: 0; width: 5px;
   cursor: col-resize; z-index: 6;
 }
-.sb-resizer:hover, .sb-resizer.active { background: var(--hover); }
+.sb-resizer:hover, .sb-resizer.active { background: var(--sb-hover); }
 
 /* ── 条目模板属性编辑器（#15）：块式分组面板 + 字段行拖拽，Notion 无边框风 ── */
 .dict { padding: 0 14px 20px; max-width: 1080px; }
@@ -1802,7 +1806,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   padding: 3px 6px; border: 0; background: none; cursor: pointer;
   font: inherit; color: inherit; text-align: left; border-radius: 4px;
 }
-.sb-result-row:hover { background: var(--hover); }
+.sb-result-row:hover { background: var(--sb-hover); }
 .sb-result-row .sb-label { flex: 0 1 auto; min-width: 40px; }
 .sb-result-sub { flex: 1; min-width: 0; text-align: right; color: var(--mid); font-size: 10px; }
 

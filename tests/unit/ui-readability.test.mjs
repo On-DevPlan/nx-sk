@@ -31,8 +31,18 @@ const contrast = (a, b) => {
 
 function cssFiles() {
   const dir = join(FE, 'styles');
-  return [join(FE, 'styles.css'), ...readdirSync(dir).filter((f) => f.endsWith('.css')).map((f) => join(dir, f))]
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+    const p = join(d, e.name);
+    return e.isDirectory() ? walk(p) : p;
+  });
+  return [join(FE, 'styles.css'), ...walk(dir).filter((p) => p.endsWith('.css'))]
     .filter((p) => !p.endsWith('library.css')); // 快捷键库是独立设计系统（含全屏深色画布），不套面板口径
+}
+
+/** token 定义已拆进 styles/tokens/ 目录（任务 #35），拼接全部文件按单文件解析。 */
+function tokenCss() {
+  const dir = join(FE, 'styles', 'tokens');
+  return readdirSync(dir).filter((f) => f.endsWith('.css')).map((f) => read(join(dir, f))).join('\n');
 }
 
 function token(css, name) {
@@ -42,9 +52,11 @@ function token(css, name) {
 }
 
 test('次级字色 --mid 在三种底色上都达到 AA 正文对比度（≥ 4.5:1）', () => {
-  const tokens = read(join(FE, 'styles/tokens.css'));
+  const tokens = tokenCss();
   const mid = token(tokens, 'mid');
-  for (const bg of ['paper', 'soft', 'hover']) {
+  // 侧栏有自己的悬浮 / 选中底色（任务 #35），行内的计数 / 图标也是 --mid，一并钉进口径
+  const bgs = ['paper', 'soft', 'hover', 'sb-bg', 'sb-hover', 'sb-selected'];
+  for (const bg of bgs) {
     const ratio = contrast(mid, token(tokens, bg));
     assert.ok(ratio >= 4.5, `--mid ${mid} 在 --${bg} 上只有 ${ratio.toFixed(2)}:1，低于 4.5:1`);
   }

@@ -1,0 +1,28 @@
+/* 层 1.1 · 色彩 token：全站字色 / 底色 / 分隔线 / 强调色。
+ * 侧栏专属三色不在本文件，见 sidebar.css。 */
+:root {
+  --ink: #14161a;
+  --paper: #ffffff;
+  --soft: #f9f8f7;
+  --soft-2: #eeeceb;
+  --mid: #635f59;
+  --danger: #b3261e;
+  /* 强调色：主按钮 / 勾选 / 拖拽指示 / 选中态统一用它。全站禁止黑色色块（#54），
+     墨色 --ink 只用于文字，不再做任何背景。与快捷键库同一个去饱和蓝。 */
+  --accent: #4b6b8a;
+  --accent-strong: #3d586f;
+  --accent-soft: #eef2f6;
+  /* 分隔线：比 --soft-2 更淡的一层。全站「无边框」靠它——不是不要线，是不要把容器框起来 */
+  --line: rgba(55, 53, 47, .09);
+  --line-strong: rgba(55, 53, 47, .16);
+  --border: 1px solid var(--line);
+
+  /* 悬浮加深的色块：所有 hover/.active/.selected 底色统一用它（Notion #eeeceb）。
+     侧栏例外：有自己的三色 token（sidebar.css）。 */
+  --hover: #eeeceb;
+
+  /* 悬停/选中前景「加深」的别名：.btn.icon-btn.active 等 3 处引用它但从未定义
+     （悬空变量会回退继承色）。全站 hover 前景的既定口径是 --ink
+     （.head-copy / .sb-add / .tree-grip 同款），收编为别名 */
+  --strong: var(--ink);
+}

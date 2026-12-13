@@ -2,6 +2,26 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-13 侧栏三色 token 化（任务 #35）
+
+> 侧栏的背景 / 悬浮 / 选中不再借全局 token，三色以 RGB 原值入 token，全部经变量下发。
+
+### Added
+
+- `styles/tokens/` 目录：token 从单文件 `tokens.css` 拆成 `colors.css`（色彩）、
+  `metrics.css`（密度 / 图标三档 / 圆角）、`effects.css`（阴影）、`sidebar.css`（侧栏三色），
+  `index.css` 只做装配；`styles.css` 改引 `styles/tokens/index.css`，全站只认变量不认字面值。
+- `sidebar.css` 三个侧栏专属 token：`--sb-bg`（249,248,247）、`--sb-hover`（225,219,216）、
+  `--sb-selected`（239,236,234）。悬浮比选中深一档——悬浮表达「可点」，选中要长停留。
+
+### Changed
+
+- 侧栏全部状态色改走三色 token：`.sb` 底色、树行 / 工具行 / 检索行的 hover 与选中、
+  拖入高亮、右缘拖拽线、侧栏内 ghost 按钮悬浮（覆盖 global 的 `--hover`）。
+  面板其余区域的 `--hover` / `--soft` 不动。
+- `ui-readability` 测试跟进：token 读取改为扫 `styles/tokens/` 目录、CSS 扫描递归进子目录，
+  并把 `--mid` 的 AA 对比度底色清单扩到侧栏三色（侧栏行内的计数 / 图标也是次级灰）。
+
 ## [Unreleased] - 2026-12-13 action 层：装饰器声明 + 生成清单（任务 #100）
 
 > 参考 nx-nx `server-cli-web` 模板与 nx-kv 的 action 层：一条 action = 一个类，

@@ -5,7 +5,7 @@
 //      同功能必须复用既有图标（比如「确认」全站只有 check 一颗），确属新功能
 //      才加新条目并登记进表；禁止给同一个功能画第二个图标。
 //   2. **尺寸不写死**：Icon 的 size 只有三档（sm / md / lg），落到
-//      styles/tokens.css 的 --icon-sm / --icon-md / --icon-lg。
+//      styles/tokens/metrics.css 的 --icon-sm / --icon-md / --icon-lg。
 //      全站要统一调整图标大小，改 token 即可；不要在组件里传像素宽高。
 //   3. **单色线性**（currentColor，strokeWidth 1.2–1.7，viewBox 16）——
 //      彩色图标、面性图标不收；状态色由外层按钮的 CSS（.btn.danger 等）给。
@@ -38,7 +38,7 @@ export type IconName =
   | 'image' | 'upload' | 'search' | 'dots' | 'history' | 'reload'
   | 'pane-side' | 'pane-center' | 'pane-full' | 'new-tab' | 'sliders';
 
-/** 尺寸三档 → token 变量（定义在 styles/tokens.css，改那里即全站生效）。 */
+/** 尺寸三档 → token 变量（定义在 styles/tokens/metrics.css，改那里即全站生效）。 */
 const SIZES: Record<IconSize, string> = {
   sm: 'var(--icon-sm)',
   md: 'var(--icon-md)',
