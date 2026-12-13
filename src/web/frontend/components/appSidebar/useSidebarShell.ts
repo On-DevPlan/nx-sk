@@ -116,12 +116,10 @@ export function useSidebarShell(opts: {
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
     window.addEventListener('pointercancel', up);
-    document.body.classList.add('col-resizing');
     return () => {
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
       window.removeEventListener('pointercancel', up);
-      document.body.classList.remove('col-resizing');
       // effect 卸载时拖拽还在进行（如组件换新）：摘标记，别把热区误伤
       if (dragSessionRef.current) {
         dragSessionRef.current = null;
@@ -130,6 +128,15 @@ export function useSidebarShell(opts: {
       }
     };
   }, [onSbState]);
+
+  // 拖拽期才把 body 挂上 col-resizing（#42）：move/up 监听是常驻的（会话空时 no-op），
+  // 全局拖拽光标不能再跟着上面那个 effect 挂/摘——否则页面一打开就恒为分割线的拖拽光标，
+  // 连侧栏面板内部（树行、头部）也是 col-resize（#42 用户报的现象）。
+  useEffect(() => {
+    if (!dragSb) return undefined;
+    document.body.classList.add('col-resizing');
+    return () => { document.body.classList.remove('col-resizing'); };
+  }, [dragSb]);
 
   const resetSbW = useCallback(() => {
     sbWRef.current = SB_W_DEFAULT;
