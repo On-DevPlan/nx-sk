@@ -6,7 +6,7 @@ import {
 } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
 import { useStore } from '../../store.tsx';
-import { Copyable, InfoDot, Tag } from '../../components/ui/index.tsx';
+import { Copyable, Tag } from '../../components/ui/index.tsx';
 import type { Settings } from '../../../../shared/model.ts';
 
 /** `/api/settings` 的响应（外部 JSON 边界）。 */
@@ -28,8 +28,6 @@ interface KeyStatus {
   envName: string;
   /** 库里（设置表）有没有存——环境变量覆盖时它仍可能是 true。 */
   dbConfigured?: boolean;
-  /** 存在哪（任务 #104：设置表 settings.routeApiKey，明文）。 */
-  storage?: { where: string; key: string; label: string };
 }
 
 /** 保存后的基准：脏值判断与「放弃改动」都以它为准。 */
@@ -182,10 +180,10 @@ export default function SettingsView() {
             {ActiveIcon ? <ActiveIcon className="sb-icon" /> : null}
             {pages.find((p) => p.id === active)?.title}
           </h1>
-          <div className="set-sub">本机配置与运行状态</div>          <div className="set-actions rowgap">
+          <div className="set-actions rowgap">
             {dirty ? (
               <>
-                <span className="tag">有未保存的改动</span>
+                <span className="tag">未保存</span>
                 <button className="btn small" onClick={() => { void save(); }}>保存</button>
                 <button className="btn small ghost" onClick={discard}>放弃改动</button>
               </>
@@ -200,17 +198,17 @@ export default function SettingsView() {
               {/* 任务 #63：默认条目 = agent 的当前工作条目；status 的上下文条数也在这里配 */}
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">默认条目 <InfoDot text={"CLI 省略条目参数时作用在它上面；nx-sk status 带出它与子条目"} /></span>
+                  <span className="name">默认条目</span>
                 </div>
                 <div className="set-v">
                   <select value={form.defaultEntry || ''} onChange={(e) => setForm({ ...form, defaultEntry: e.target.value })}>
-                    <option value="">（未设：命令必须显式给条目）</option>
+                    <option value="">未设置</option>
                     {entryOptions.map((e) => (
                       <option key={e.id} value={e.id}>{`${'　'.repeat(Math.min(e.depth, 6))}${e.title}（${e.id}）`}</option>
                     ))}
                     {/* 指向已删条目：保留原值让人看见，保存时后端会拒绝并提示现有条目 */}
                     {form.defaultEntry && !entryOptions.some((e) => e.id === form.defaultEntry) ? (
-                      <option value={form.defaultEntry}>{form.defaultEntry}（条目已不存在）</option>
+                      <option value={form.defaultEntry}>{form.defaultEntry}（已删除）</option>
                     ) : null}
                   </select>
                 </div>
@@ -218,19 +216,19 @@ export default function SettingsView() {
 
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">新建条目默认布局 <InfoDot text={"点击「新建条目」直接生成空标题草稿；这里决定它默认用卡片块还是整页文档（条目里随时可切）"} /></span>
+                  <span className="name">新建条目布局</span>
                 </div>
                 <div className="set-v">
                   <select value={form.defaultViewMode || 'card'} onChange={(e) => setForm({ ...form, defaultViewMode: e.target.value === 'doc' ? 'doc' : 'card' })}>
-                    <option value="card">卡片块（字段各自一块）</option>
-                    <option value="doc">整页文档（像一篇文档）</option>
+                    <option value="card">卡片块</option>
+                    <option value="doc">整页文档</option>
                   </select>
                 </div>
               </div>
 
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">上下文条数上限 <InfoDot text={"status 一次最多带多少条（含默认条目与其子条目；超过 8 条容易认错条目）"} /></span>
+                  <span className="name">上下文条数上限</span>
                 </div>
                 <div className="set-v rowgap">
                   <input
@@ -248,7 +246,7 @@ export default function SettingsView() {
               {/* 任务 #26：忘记保存丢数据——开启后条目编辑走防抖自动保存（仍是同一个保存链路） */}
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">编辑后自动保存 <InfoDot text={"改完字段停手约 1 秒自动保存；关闭时按「保存」才写入"} /></span>
+                  <span className="name">编辑后自动保存</span>
                 </div>
                 <div className="set-v">
                   <label className="rowgap">
@@ -265,7 +263,7 @@ export default function SettingsView() {
               {/* 任务 #27：字段值历史保留策略——按条数或按时间，保存后立即裁剪存量历史 */}
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">字段历史保留 <InfoDot text={"每个字段的变化版本怎么留：最近 N 版 / 最近 N 天（改完立即生效）"} /></span>
+                  <span className="name">字段历史保留</span>
                 </div>
                 <div className="set-v rowgap">
                   <select
@@ -308,22 +306,22 @@ export default function SettingsView() {
               {/* 任务 #96：按需求定位条目（entry route）的后端开关。默认关——外发是可选能力。 */}
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">定位后端 <InfoDot text={"entry route 用哪种判断：关闭 / 本机关键词 / Jev 决策模型（会把条目的标题 + desc + tag 发给 Jev）"} /></span>
+                  <span className="name">定位后端</span>
                 </div>
                 <div className="set-v">
                   <select
                     value={form.routeBackend || 'off'}
                     onChange={(e) => setForm({ ...form, routeBackend: e.target.value as Settings['routeBackend'] })}
                   >
-                    <option value="off">关闭（默认，不联网）</option>
-                    <option value="heuristic">本机关键词（不联网）</option>
-                    <option value="jev">Jev 决策模型（联网）</option>
+                    <option value="off">关闭</option>
+                    <option value="heuristic">本机关键词</option>
+                    <option value="jev">Jev 模型</option>
                   </select>
                 </div>
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">Jev 地址 <InfoDot text={"默认 https://jevmodel.org；可指向自建代理"} /></span>
+                  <span className="name">Jev 地址</span>
                 </div>
                 <div className="set-v">
                   <input
@@ -337,7 +335,7 @@ export default function SettingsView() {
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">Jev 模型 <InfoDot text={"默认 jev-latest；生产建议钉具体版本（如 jev-1.14.0），免得别名前进时阈值漂移"} /></span>
+                  <span className="name">Jev 模型</span>
                 </div>
                 <div className="set-v">
                   <input
@@ -351,13 +349,11 @@ export default function SettingsView() {
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">Jev API key <InfoDot text={"nx-sk 自己用的凭据（条目里的「密钥」字段是给别的系统取用的，两者不混）。明文存在本机库设置表 settings.routeApiKey，和配置文件里的 token 一样；环境变量 JEVMODEL_API_KEY 优先于这里。"} /></span>
-                  <span className="desc">当前：{keyStatus
-                    ? (keyStatus.source === 'env' ? `环境变量 ${keyStatus.envName}（优先）`
-                      : keyStatus.source === 'db' ? '已存（见右侧输入框）' : '未配置')
-                    : '读取中…'}
-                    {keyStatus?.storage ? `　·　存放：${keyStatus.storage.label}` : ''}
-                  </span>
+                  <span className="name">Jev API key</span>
+                  <span className="desc">{keyStatus
+                    ? (keyStatus.source === 'env' ? `环境变量 ${keyStatus.envName}`
+                      : keyStatus.source === 'db' ? '已存' : '未配置')
+                    : '未配置'}</span>
                 </div>
                 <div className="set-v rowgap">
                   <input
@@ -375,16 +371,16 @@ export default function SettingsView() {
                     onClick={guard(async () => {
                       // 打码预览只为「确认是不是那把 key」，不改变输入框里的值。
                       const r = await api<{ preview?: string | null }>('/api/route/key');
-                      toast(r?.preview ? `打码预览：${r.preview}` : '库里还没存 key');
+                      toast(r?.preview ? `预览：${r.preview}` : '未配置');
                     })}
                   >
-                    看打码预览
+                    预览
                   </button>
                   <button
                     className="btn small ghost"
                     onClick={guard(async () => {
                       await api('/api/route/key', { method: 'DELETE' });
-                      toast('已清除设置表里的 Jev API key');
+                      toast('已清除');
                       await Promise.all([load(), loadKeyStatus()]);
                     })}
                   >
@@ -394,10 +390,10 @@ export default function SettingsView() {
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">调试控制台 <InfoDot text={"输入一句需求、看逐层选择与候选概率（隐藏页，不在导航里）"} /></span>
+                  <span className="name">调试控制台</span>
                 </div>
                 <div className="set-v">
-                  <a className="crumb-link" href="#/route">打开 #/route</a>
+                  <a className="crumb-link" href="#/route">打开</a>
                 </div>
               </div>
             </>
@@ -419,13 +415,10 @@ export default function SettingsView() {
 
           {active === 'vault' ? (
             <>
-              <InfoRow label="密钥来源" value={boot?.vault?.source === 'env' ? '环境变量 NX_SK_PASSPHRASE（口令不落盘）' : '本机密钥文件'} />
+              <InfoRow label="密钥来源" value={boot?.vault?.source === 'env' ? '环境变量 NX_SK_PASSPHRASE' : '本机密钥文件'} />
               <InfoRow label="密钥文件" value={boot?.vault?.keyFile || boot?.vault?.saltFile || ''} copy={boot?.vault?.keyFile || boot?.vault?.saltFile} />
               <div className="set-row">
-                <div className="set-k"><span className="name">密钥说明 <InfoDot text={boot?.vault?.note || ''} /></span></div>
-              </div>
-              <div className="set-row">
-                <div className="set-k"><span className="desc bad">删掉密钥文件或换掉口令后，已存的密文都解不开了——导出前先确认密钥可用。</span></div>
+                <div className="set-k"><span className="desc bad">删除密钥文件或更换口令后，已存密文无法解开。</span></div>
               </div>
             </>
           ) : null}
@@ -443,7 +436,7 @@ export default function SettingsView() {
               </div>
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">重启面板 <InfoDot text={"面板本身就是 serve 提供的；改代码后重启它即可"} /></span>
+                  <span className="name">重启面板</span>
                 </div>
                 <div className="set-v">
                   <Copyable className="mono" text={`nx-sk serve --port ${panelPort}`}>{`nx-sk serve --port ${panelPort}`}</Copyable>
@@ -454,10 +447,10 @@ export default function SettingsView() {
 
           {active === 'migration' && boot?.migration ? (
             <>
-              <InfoRow label="迁移结果" value={`store 已从 v${boot.migration.from} 迁到 v${boot.migration.to}：密钥条目模板字段 ${boot.migration.fieldsBefore} → ${boot.migration.fieldsAfter}，${boot.migration.entries} 条条目`} />
-              <InfoRow label="迁移前的原始文件" value={boot.migration.snapshot} copy={boot.migration.snapshotRaw || ''} />
+              <InfoRow label="迁移结果" value={`v${boot.migration.from} → v${boot.migration.to} · 模板字段 ${boot.migration.fieldsBefore} → ${boot.migration.fieldsAfter} · ${boot.migration.entries} 条条目`} />
+              <InfoRow label="迁移前快照" value={boot.migration.snapshot} copy={boot.migration.snapshotRaw || ''} />
               {boot.migration.legacyValuesKept ? (
-                <InfoRow label="旧字段" value={`另保留了 ${boot.migration.legacyValuesKept} 个旧字段的值（不再显示，但没删）`} />
+                <InfoRow label="旧字段" value={`保留 ${boot.migration.legacyValuesKept} 个旧字段值（已隐藏）`} />
               ) : null}
             </>
           ) : null}
@@ -465,7 +458,7 @@ export default function SettingsView() {
           {active === 'corrupt' && boot?.corrupt ? (
             <div className="set-row">
               <div className="set-k">
-                <span className="desc bad">store.json 解析失败，已挪到 {boot.corrupt.to}（原文件没有被覆盖）</span>
+                <span className="desc bad">store.json 解析失败，已挪到 {boot.corrupt.to}（原文件保留）</span>
               </div>
             </div>
           ) : null}

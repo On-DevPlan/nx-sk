@@ -7,7 +7,8 @@
 // 这里把口径钉成三条可机检的规则：
 //   ① --mid（次级字色）在白底 / 软底 / 悬浮底上都要 ≥ 4.5:1（AA 正文对比度）；
 //   ② 文字颜色不许再用分隔线 / 底色 token（--soft-2 / --line / --hover）；
-//   ③ 解释性文字有统一出口：ui 的 InfoDot（悬浮看全文），不许再写回常驻小字。
+//   ③ 解释性文字有统一出口：ui 的 InfoDot（悬浮看全文），不许再写回常驻小字
+//      （设置页更严：解释一律不放——任务 #46 精简口径）。
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -71,14 +72,15 @@ test('文字颜色不再借用分隔线 / 底色 token', () => {
   }
 });
 
-test('解释性文字有统一出口：InfoDot 存在且设置页的说明都收进了悬浮', () => {
+test('解释性文字有统一出口：InfoDot 存在；设置页连悬浮解释也不放（任务 #46 精简口径）', () => {
   const ui = read(join(FE, 'components/ui/index.tsx'));
   assert.match(ui, /export function InfoDot/, 'ui 里缺 InfoDot（解释性文字的悬浮出口）');
   const settings = read(join(FE, 'pages/settings/index.tsx'));
-  assert.match(settings, /<InfoDot text=/, '设置页没有用 InfoDot：说明又变回了常驻浅色小字');
-  // 设置页允许保留的 .desc 只有「当前状态」这一类（值是动态的，必须常驻可见）
+  // 任务 #46：设置页用语精简——标签自明，解释一律不放（InfoDot 也不用）。
+  assert.doesNotMatch(settings, /<InfoDot/, '设置页出现了 InfoDot：解释要整体拿掉，不是收进悬浮');
+  // 设置页允许保留的 .desc 只有「动态状态 / 警示」这一类（值是动态的，必须常驻可见）
   const desc = [...settings.matchAll(/<span className="desc"/g)];
-  assert.ok(desc.length <= 3, `设置页还有 ${desc.length} 处常驻说明文字，应改成 InfoDot 悬浮`);
+  assert.ok(desc.length <= 3, `设置页还有 ${desc.length} 处常驻说明文字，应删或收进状态行`);
 });
 
 test('CSS 里定义了 .info-dot 的可读样式（不是隐形圆点）', () => {
