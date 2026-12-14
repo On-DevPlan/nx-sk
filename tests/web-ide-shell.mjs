@@ -189,7 +189,7 @@ test('web IDE 外壳：右栏大纲跳转 / 筛选 / 折叠，「更多」菜单
     await page.setViewportSize({ width: 1440, height: 950 });
 
     // ⑥ 侧栏收起后条目列表出现，筛选条按标题过滤
-    await page.getByRole('button', { name: '收起侧栏' }).click();
+    await page.getByRole('button', { name: '收起为 icon 轨' }).click();
     await page.locator('.list-filter').waitFor({ timeout: 5_000 });
     await page.locator('input[aria-label="筛选条目"]').fill('不存在的条目名');
     // 条件等待：输入 → React 重渲染有一拍，固定 sleep 在慢机上会假红。

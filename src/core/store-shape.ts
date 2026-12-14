@@ -124,6 +124,12 @@ export function defaultSettings(): StoreSettings {
     // 任务 #104：Jev 的 API key（nx-sk 自己用的凭据）——设置表里固定有这一行，
     // 值是**明文**；空串 = 没配。老库的密文对象由 settings 模块读时转成明文。
     routeApiKey: '',
+    // 任务 #105：quick 字段（左贴右答）的大模型连接。默认 openai-compatible +
+    // 官方地址 + 一个便宜模型；key 空 = 没配（面板会提示去设置页填）。
+    llmProvider: 'openai-compatible',
+    llmBaseUrl: '',
+    llmModel: '',
+    llmApiKey: '',
   };
 }
 

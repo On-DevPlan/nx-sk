@@ -19,7 +19,7 @@ import { decryptValue, isCipherBlob } from '../../core/crypto.ts';
 import { resolveVaultKey } from '../../core/vault.ts';
 import { clearLegacySecret, readLegacySecret } from '../../core/secrets.ts';
 
-export const SETTING_KEYS = ['defaultEntry', 'defaultViewMode', 'entryScopeLimit', 'autoSaveFields', 'historyMode', 'historyCount', 'historyDays', 'routeBackend', 'routeBaseUrl', 'routeModel', 'routeApiKey'];
+export const SETTING_KEYS = ['defaultEntry', 'defaultViewMode', 'entryScopeLimit', 'autoSaveFields', 'historyMode', 'historyCount', 'historyDays', 'routeBackend', 'routeBaseUrl', 'routeModel', 'routeApiKey', 'llmProvider', 'llmBaseUrl', 'llmModel', 'llmApiKey'];
 
 /** 设置项类型。任务 #104 起没有 `secret` 型——Jev key 是普通明文字符串项。 */
 type SettingType = 'string' | 'number' | 'boolean';
@@ -85,6 +85,26 @@ const SCHEMA: Record<string, SettingSchemaItem> = {
     type: 'string',
     hint: 'Jev 的 API key（nx-sk 自己用；明文存在本机库设置表这一行；环境变量 JEVMODEL_API_KEY 优先；看值用 nx-sk route key get）',
   },
+  // 任务 #105：quick 字段（左贴右答）用的大模型连接。和 Jev 的 key 同一条纪律——
+  // 都是 nx-sk **自己**用的凭据，明文住在设置表；条目里的「密钥」字段仍是给别的系统取用的。
+  llmProvider: {
+    type: 'string',
+    enum: ['openai-compatible', 'anthropic'],
+    listed: true,
+    hint: 'quick 字段用哪个平台：openai-compatible=OpenAI 官方或任何兼容网关 / anthropic=Anthropic 原生',
+  },
+  llmBaseUrl: {
+    type: 'string',
+    hint: '大模型的 API 根（默认按平台：OpenAI 兼容 https://api.openai.com/v1，Anthropic https://api.anthropic.com/v1；可指向自建代理）',
+  },
+  llmModel: {
+    type: 'string',
+    hint: '模型名（默认按平台给一个便宜的；不做白名单，网关上的任意模型名都认）',
+  },
+  llmApiKey: {
+    type: 'string',
+    hint: '大模型的 API key（nx-sk 自己用；明文存在设置表这一行；环境变量 NX_SK_LLM_API_KEY 优先）',
+  },
 };
 
 export function settingsSchema() {
@@ -100,6 +120,9 @@ export function settingsSchema() {
 
 /** Jev API key 的设置项名。 */
 export const ROUTE_API_KEY_SETTING = 'routeApiKey';
+
+/** 任务 #105：大模型 API key 的设置项名（quick 字段用；与 Jev 的 key 分开两条）。 */
+export const LLM_API_KEY_SETTING = 'llmApiKey';
 
 /** 读 Jev API key（明文）；没配返回空串。 */
 export async function readRouteApiKey(): Promise<string> {
@@ -238,8 +261,8 @@ export async function updateSettings({ set, key, value, 'dry-run': dryRun }: { s
   for (const k of keys) {
     const spec = SCHEMA[k];
     if (!spec) throw notFound(`未知设置项: ${k}（可用: ${SETTING_KEYS.join(', ')}）`);
-    if (k === ROUTE_API_KEY_SETTING) {
-      // 任务 #104：key 明文落盘；空 = 清除；打码值（含 ******）拒绝写回。
+    if (k === ROUTE_API_KEY_SETTING || k === LLM_API_KEY_SETTING) {
+      // 任务 #104 / #105：key 明文落盘；空 = 清除；打码值（含 ******）拒绝写回。
       const text = String(patch[k] ?? '').trim();
       if (text.includes('******')) throw badInput('这看起来是打码后的值（含 ******），不是真的 key——请给原文');
       resolved[k] = text;

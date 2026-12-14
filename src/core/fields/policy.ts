@@ -2,6 +2,7 @@
 
 import { looksLikeSourceList } from './source/normalize.ts';
 import { GRILL_SCHEMA } from '../../shared/fields/grill/index.ts';
+import { QUICK_SCHEMA } from '../../shared/fields/quick/index.ts';
 
 /**
  * 字段的**填写策略**——回答「这个字段值不值得填」，与 type 正交。
@@ -93,6 +94,26 @@ function looksLikeGrill(x: unknown): boolean {
   return o.schema === GRILL_SCHEMA || Array.isArray(o.questions);
 }
 
+/**
+ * 值是不是一份 quick 文档：认显式 schema，也认最简 `{turns:[…]}` / `{prompt:…}` 写法。
+ *
+ * 与 grill 同一条：`--set 翻译={…}` 这种「写了一个没登记过的键」要登记成**能渲染的字段**，
+ * 而不是退化成一段 JSON 文本。判据刻意收窄——只看 schema 与 quick 的两个标志键，
+ * 避免把普通对象字段（结构清单的一行）错认成 quick。
+ */
+function looksLikeQuick(x: unknown): boolean {
+  let v = x;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (!s.startsWith('{')) return false;
+    try { v = JSON.parse(s); } catch { return false; }
+  }
+  if (!looksLikeRow(v)) return false;
+  const o = v as Record<string, unknown>;
+  if (o.schema === QUICK_SCHEMA) return true;
+  return Array.isArray(o.turns) && typeof o.prompt === 'string';
+}
+
 // 标量类型：值就是一个字符串/数字/布尔。能安全地改成密文字段（type: 'secret'）。
 // 数组类（file / entrylist / source / tags）有自己的形状，不在自动改型的范围里。
 export const SCALAR_FIELD_TYPES = new Set(['text', 'textarea', 'number', 'date', 'month', 'bool']);
@@ -104,6 +125,7 @@ export const SCALAR_FIELD_TYPES = new Set(['text', 'textarea', 'number', 'date',
  */
 export function inferFieldType(raw: unknown): string {
   if (looksLikeGrill(raw)) return 'grill';
+  if (looksLikeQuick(raw)) return 'quick';
   if (Array.isArray(raw)) {
     if (raw.length && raw.every(looksLikeFileId)) return 'file';
     // 一袋 source（带 kind 且有内容）→ 登记成原始资料袋；判断比 entrylist 严，

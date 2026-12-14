@@ -28,6 +28,7 @@ import { MdControl } from './md/index.tsx';
 import { DebugControl } from './debug/index.tsx';
 import { GrillControl } from './grill/index.tsx';
 import { ArtifactControl } from './artifact/index.tsx';
+import { QuickControl } from './quick/index.tsx';
 
 export const FIELD_CONTROLS: Record<FieldType, Control> = {
   text: TextControl,
@@ -48,6 +49,7 @@ export const FIELD_CONTROLS: Record<FieldType, Control> = {
   debug: DebugControl,
   grill: GrillControl,
   artifact: ArtifactControl,
+  quick: QuickControl,
 };
 
 /**
@@ -96,6 +98,8 @@ export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
   debug: CAP({ convertible: false }),
   grill: CAP({ convertible: false }),
   artifact: CAP({ convertible: false }),
+  // 工作台自带标题与两栏版式；空块转过来也能用（提示词与输入都在值里），但先建块更清楚
+  quick: CAP({ convertible: false }),
 };
 
 /** 未知类型（历史脏数据）按 text 的能力处理，与 `controlOf` 的兜底同一口径。 */

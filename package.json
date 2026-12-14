@@ -44,12 +44,15 @@
     "gen:check": "node --import tsx scripts/gen-actions.mjs --check",
     "test:unit": "node --import tsx --test \"tests/**/*.test.mjs\" \"tests/**/*.test.ts\"",
     "test:smoke": "node tests/smoke.mjs",
-    "test:web": "node --test tests/web-sop.mjs tests/web-grill.mjs tests/web-tree.mjs tests/web-doc.mjs tests/web-all-fields.mjs tests/web-artifact.mjs tests/web-doc-group.mjs tests/web-ide-shell.mjs",
+    "test:web": "node --test tests/web-sop.mjs tests/web-grill.mjs tests/web-quick.mjs tests/web-tree.mjs tests/web-doc.mjs tests/web-all-fields.mjs tests/web-artifact.mjs tests/web-doc-group.mjs tests/web-ide-shell.mjs",
     "test": "pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test:smoke && pnpm run test:unit && pnpm run test:web"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "2.0.117",
+    "@ai-sdk/openai-compatible": "1.0.65",
     "@ant-design/icons": "^5.6.1",
     "@typesafe-ai/sdk": "0.7.0",
+    "ai": "5.0.299",
     "antd": "^5.24.0",
     "flexlayout-react": "0.8.17",
     "react": "^18.3.1",

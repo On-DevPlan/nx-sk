@@ -2,6 +2,41 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-14 quick 字段（左贴右答）+ LLM 基础设施（任务 #105）
+
+> 用户口径：仿翻译器截图——左边粘贴、右边流式出答案；提示词自己定义（模板语法）；
+> 连接信息存设置表；**不要手写 HTTP，用 SDK**；把 Jev 与 LLM 请求相关的封装按 DDD 分层。
+
+### Added
+
+- **字段类型 `quick`（快速响应）**：左「输入」右「输出」两栏工作台，中间可对调；
+  提示词是用户自己的模板（`{{input}}` / `{{text}}` / `{{正文}}`，不写占位符则正文接在后面）；
+  右侧流式逐字出现，完成后这一轮连同「实际发出的提示词」一起追加进值里的 `turns`。
+  - 主页面只露一张状态卡（模板摘要 + 轮次数），点开进入 Peek（默认整页，可切侧边 / 居中）。
+  - 值 = `{prompt, input, output, status, turns[]}`：历史内嵌在字段值里，
+    导出 / 搬库 / 看历史只有一份真相；空文档不落盘。
+  - 面板完成后自动落盘一轮；可「停止 / 复制 / 收进历史 / 载回某一轮」。
+- **`src/core/llm/`（DDD 分层）**：`domain`（词汇 + 错误分类）← `application`（`streamChat` / `collectChat` + 端口）
+  ← `infrastructure`（唯一 import `ai` / `@ai-sdk/*` 的地方，动态 import；设置表 → 连接）。
+  组装根 `index.ts` 只暴露 `llmChat` / `llmComplete`。详见 `docs/llm-infrastructure.md`。
+- **依赖**：`ai@5.0.299`、`@ai-sdk/openai-compatible@1.0.65`、`@ai-sdk/anthropic@2.0.117`。
+- **设置项**：`llmProvider` / `llmBaseUrl` / `llmModel` / `llmApiKey`（明文，与 Jev key 同一条纪律）；
+  环境变量 `NX_SK_LLM_API_KEY` 优先；设置页新增「大模型」页（平台 / 地址 / 模型 / key + 清除）。
+- **CLI / HTTP**：`quick ask`（HTTP 为 SSE 流；`--dry-run` 只算提示词）、`quick history`、`quick config`。
+- **文档**：`B13-快速响应` 用户手册；`docs/llm-infrastructure.md`；`docs/field-notion-ux.md` 补 quick 小节。
+
+### Changed
+
+- 新键类型推断（`inferFieldType`）认识 quick 文档：`--set 翻译={schema:'nx-sk/quick@1',…}`
+  自动登记成 `quick` 字段，而不是退化成一段 JSON 文本（与 grill 同一条）。
+
+### 测试
+
+- `tests/unit/quick.test.mjs`：模板渲染 / 值归一 / 历史截断 / 类型推断 / 字段行为。
+- `tests/unit/llm.test.mjs`：分层（SDK 只许出现在适配器）、连接映射、错误分类、用例端口注入、无 key 不发请求。
+- `tests/web-quick.mjs`：状态卡 → 两栏并排 → 流式 → 收进历史 → 刷新读回（进程内 mock OpenAI 兼容服务）。
+- `tests/web-ide-shell.mjs`：侧栏收起按钮的 aria-label 已改（`收起为 icon 轨`），修掉陈旧选择器。
+
 ## [Unreleased] - 2026-12-13 Jev key 改明文设置项（任务 #104）
 
 > 用户反馈（第 2 轮）：「可以明文呀，token 在 db 里可以明文呀，就像配置 token 在 json 里」。
