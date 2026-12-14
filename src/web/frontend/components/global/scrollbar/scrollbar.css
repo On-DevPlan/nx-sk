@@ -1,0 +1,79 @@
+/* ════════════════════════════════════════════════════════════════
+   全局滚动条（组件：components/global/scrollbar/）
+   —— 更细（5px 滑块），默认**完全透明**，只在滚动那一拍渐显，停手约 0.7s 后淡出。
+
+   为什么抽成一份全局组件样式，而不是各容器各写一遍：
+     面板里的滚动容器散落在各处（侧栏树、正文、弹层、FlexLayout 浮窗、附件列表…），
+     各写一遍必然漂移——同一个面板里能同时看见系统宽条和自定义细条两种观感。
+     口径与 nx-kv 的 components/scroll/scrollbar.css 对齐（同一套尺寸与时序）。
+
+   两个实现分支（同一套观感，互不覆盖）：
+     · Chromium / WebKit：::-webkit-scrollbar* 伪元素。
+       **不能用 opacity**——Chromium 不认伪元素上的 opacity，写了等于没写；
+       所以改用 rgba 背景 + background-color 过渡做等价的淡入淡出。
+       滑块再留 2px 透明 border（background-clip: padding-box）让条比槽窄。
+     · Firefox：标准属性 scrollbar-color。它不支持过渡，只能瞬现（可接受的降级）。
+       用 `@supports not selector(::-webkit-scrollbar)` 隔离：Chrome 121+ 同样认标准
+       属性，不隔离的话标准属性会把上面的伪元素配色整块盖掉。
+
+   显示时机由 JS 给滚动容器挂 data-sb="active"（见 ./scrollbar.ts）：
+     只在「真的在滚」时亮；停手后 JS 摘标记 → CSS 过渡回透明。
+
+   注意：Chrome 121+ 里只要某个元素被写了 `scrollbar-width` / `scrollbar-color`（非 auto），
+   它就**不再认** ::-webkit-scrollbar 伪元素——那个容器会退回系统细条且常显。
+   所以组件样式之外不要再对单个容器写这两个属性。
+   ════════════════════════════════════════════════════════════════ */
+:root {
+  --sb-size: 9px;                           /* 槽宽（滑块 = 9 - 2×2 = 5px） */
+  --sb-thumb: rgba(20, 22, 26, 0.24);       /* 滚动中（墨色 --ink 的透明度档） */
+  --sb-thumb-hover: rgba(20, 22, 26, 0.42); /* 悬停滑块：提示可拖 */
+  --sb-thumb-drag: rgba(20, 22, 26, 0.58);  /* 正在拖 */
+  --sb-fade-in: 120ms;                      /* 渐显要跟手，别拖 */
+  --sb-fade-out: 300ms;                     /* 淡出慢一点，不闪 */
+}
+
+/* ---- Chromium / WebKit ---- */
+*::-webkit-scrollbar {
+  width: var(--sb-size);
+  height: var(--sb-size);
+  background: transparent;
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner,
+*::-webkit-scrollbar-button {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  /* 过渡读的是「变化后那一侧」的规则：默认态 300ms（淡出）、active 态 120ms（渐显） */
+  transition: background-color var(--sb-fade-out) ease;
+}
+/* 滚动中：JS 挂上 data-sb="active" 的容器 */
+*[data-sb='active']::-webkit-scrollbar-thumb {
+  background-color: var(--sb-thumb);
+  transition-duration: var(--sb-fade-in);
+}
+/* 悬停 / 拖动滑块：透明条也能摸到（Chrome 对透明滑块仍可命中），给一点抓握反馈 */
+*::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
+*::-webkit-scrollbar-thumb:active { background-color: var(--sb-thumb-drag); }
+
+/* 常显变体：需要「一直看得见」的容器加 .nx-sb-always（默认不用） */
+.nx-sb-always::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
+
+/* ---- Firefox：标准属性（无过渡，瞬现） ---- */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  *[data-sb='active'] { scrollbar-color: var(--sb-thumb) transparent; }
+  .nx-sb-always { scrollbar-color: var(--sb-thumb) transparent; }
+}
+
+/* 减少动效偏好：不做淡入淡出，亮/灭即时切换（可读性不受影响） */
+@media (prefers-reduced-motion: reduce) {
+  *::-webkit-scrollbar-thumb { transition: none; }
+}

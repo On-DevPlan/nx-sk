@@ -1819,7 +1819,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   max-height: 266px;            /* ≈ 5 行（每行 ~50px）+ 间隙 */
   overflow-y: auto; overflow-x: hidden;
   padding-right: 2px;           /* 给滚动条留位，滚动条不压住「移除」按钮 */
-  scrollbar-width: thin;
+  /* 滚动条不再就地写：全站统一走 components/global/scrollbar/scrollbar.css（更细、默认透明、
+     滚动渐显）。Chrome 121+ 里写了 scrollbar-width 就不再认 ::-webkit-scrollbar 伪元素，
+     留一行 thin 等于把这个容器踢出统一口径（常显的系统细条）。 */
 }
 .file-picker-list.expanded { max-height: none; }
 .file-picker-list .file-preview { flex-shrink: 0; }

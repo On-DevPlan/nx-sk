@@ -13,6 +13,7 @@ import { normalizeViewId, resolveActiveView } from './route/activeView.ts';
 import AppSidebar from './components/appSidebar/index.tsx';
 import type { SbState } from './components/appSidebar/index.tsx';
 import PinBar from './components/pinBar/index.tsx';
+import { installScrollbarFade } from './components/global/scrollbar/index.ts';
 import { ENTRY_VIEW_ID, entryHash } from './util/entryRef.ts';
 import { requestNavigate } from './util/navigateGuard.ts';
 
@@ -119,6 +120,10 @@ export default function App() {
   const booted = !!boot;
   const current = resolveActiveView(ui.view, nav.all, { booted });
   const currentId = current ? current.id : '';
+
+  // 全局滚动条（任务 #48）：装一次全站覆盖——滚动那一拍渐显，停手约 0.7s 后淡出；
+  // 卸载时摘掉监听并清掉所有 data-sb 标记。视觉在 components/global/scrollbar/scrollbar.css。
+  useEffect(() => installScrollbarFade(), []);
 
   // hash → ui：挂载时把深链里的选择写回 ui，之后交给 hashchange。
   useEffect(() => {
