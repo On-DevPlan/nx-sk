@@ -556,8 +556,14 @@ function undeclaredBodyKeys(src, label = '') {
     const keys = topLevelKeys(body);
     if (!keys.length) continue;
     const lits = (literalsOf(call[0])[0] || {}).lits || [];
-    // 路径 + **方法**都要对上：/api/settings 同时挂着 GET 与 PATCH 两条 action
-    const action = ACTIONS.find((a) => Array.isArray(a.http) && a.http[0] === method && covered(lits, a.http[1]));
+    // 路径 + **方法**都要对上：/api/settings 同时挂着 GET 与 PATCH 两条 action。
+    // 子序列匹配会同时命中「更长的」路由（/api/entries/:ref/move 也满足
+    // /api/entries/:ref/blocks/move 的子序列），但真实路由器按段数精确匹配，
+    // 所以这里取**字面量段数最接近**的那条，与运行时一致。
+    const candidates = ACTIONS.filter((a) => Array.isArray(a.http) && a.http[0] === method && covered(lits, a.http[1]));
+    const action = candidates.sort(
+      (a, b) => Math.abs(routeLiterals(a.http[1]).length - lits.length) - Math.abs(routeLiterals(b.http[1]).length - lits.length),
+    )[0];
     if (!action) continue; // 路径对不对由上面那条断言负责
     const declared = new Set([
       ...(action.args || []).map((a) => (typeof a === 'string' ? a : a.name)),

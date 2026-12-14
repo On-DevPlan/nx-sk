@@ -171,21 +171,33 @@ test('web quick SOP：状态卡 → 左贴右答流式 → 收进历史 → 刷�
     assert.match(await page.locator('.quick-turns').innerText(), /Hello world/);
     assert.match(await page.locator('.quick-turns').innerText(), /译文从这里开始。/);
 
+    // ③b 任务 #107：粘贴即自动生成——不点按钮，直接触发一轮
+    await page.locator('.quick-input').fill('');
+    await page.locator('.quick-input').evaluate((el, text) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', text);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, 'Paste auto runs');
+    await page.locator('.quick-turns .quick-turn').nth(1).waitFor({ timeout: 30_000 });
+    assert.match(await page.locator('.quick-turns').innerText(), /Paste auto runs/);
+
     // ④ 刷新后历史还在（值内嵌 turns，不靠内存）
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.quick-chip').waitFor();
-    assert.match(await page.locator('.quick-chip').innerText(), /1 轮/);
+    assert.match(await page.locator('.quick-chip').innerText(), /2 轮/);
     await page.locator('.quick-chip').click();
     await page.locator('.quick-turns .quick-turn').first().waitFor({ timeout: 10_000 });
 
-    // ⑤ 服务端值形状：turns 里是这一轮的输入 + 完整输出
+    // ⑤ 服务端值形状：turns 里是每一轮的输入 + 完整输出
     const dump = await (await fetch(`${base}/api/entries/${encodeURIComponent(id)}`)).json();
     const key = dump.data.structure.find((n) => n.label === 'quick')?.key;
     const doc = dump.data.values[key];
-    assert.equal(doc.turns.length, 1);
+    assert.equal(doc.turns.length, 2);
     assert.equal(doc.turns[0].input, 'Hello world');
     assert.equal(doc.turns[0].output, '译文从这里开始。');
     assert.equal(doc.turns[0].status, 'done');
+    assert.equal(doc.turns[1].input, 'Paste auto runs');
+    assert.equal(doc.turns[1].status, 'done');
 
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {

@@ -46,30 +46,35 @@ body {
 .tab:hover { background: var(--hover); color: var(--ink); }
 /* 计数是「元数据」不是名字的一部分：更小 + 等宽数字，让它退到标签之后 */
 .tab .count { color: var(--mid); font-size: 10px; font-variant-numeric: tabular-nums; }
-.tab.active { background: var(--hover); color: var(--ink); font-weight: 600; }
+/* 任务 #107：选中不再铺底色块，改用一条主题色底线（线条表达「在这」）。 */
+.tab.active { background: transparent; color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
 
-/* ── 按钮：平色块 + hover 加深，按下沉 1px（不再用浮雕投影） ── */
+/* ── 按钮：边框线条风（任务 #107）——内部与外部同色（透明底），只用 1px 线条勾边；
+ * 悬浮加一层**主题色浅色阴影**（--shadow-hover），按下轻微下沉。
+ * 主按钮（无修饰）也是同一口径：文字用强调色、边框用强调色，不再铺整块色。 ── */
 .btn {
   font: inherit;
   font-size: var(--fs-core);
   cursor: pointer;
   height: var(--btn-h);
   padding: 0 12px;
-  border: 0;
+  border: 1px solid var(--accent);
   border-radius: var(--radius-btn);
-  background: var(--accent);
-  color: var(--paper);
+  background: transparent;
+  color: var(--accent);
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  transition: background .12s, transform .08s, opacity .12s;
+  transition: box-shadow .12s, border-color .12s, color .12s, transform .08s, background .12s;
 }
-.btn:hover:not(:disabled) { background: var(--accent-strong); }
+.btn:hover:not(:disabled) { box-shadow: var(--shadow-hover); background: transparent; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
-.btn:disabled { background: var(--soft); color: var(--mid); cursor: not-allowed; }
-.btn.ghost { background: transparent; color: var(--ink); }
-.btn.ghost:hover:not(:disabled) { background: var(--hover); }
-.btn.danger { background: var(--danger); color: #fff; }
+.btn:disabled { border-color: var(--line); color: var(--mid); background: transparent; cursor: not-allowed; }
+/* ghost：线条也退到弱线，文字用墨色；悬浮仍是主题色光 */
+.btn.ghost { border-color: var(--line); color: var(--ink); background: transparent; }
+.btn.ghost:hover:not(:disabled) { border-color: var(--line-strong); background: transparent; box-shadow: var(--shadow-hover); }
+.btn.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
+.btn.danger:hover:not(:disabled) { box-shadow: 0 0 0 3px rgba(179, 38, 30, .12); background: transparent; }
 .btn.small { height: 22px; padding: 0 8px; font-size: 11px; border-radius: 6px; }
 
 /* ── 输入：白底 + 1px 弱线（无边框设计：静止靠线不靠色块），hover 线加深，focus 再深一档 ── */
@@ -147,22 +152,43 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
 .row .desc { color: var(--mid); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .acts { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .row.selectable { cursor: pointer; }
-.row.selected { background: var(--hover); box-shadow: inset 2px 0 0 var(--accent); }
+/* 任务 #107：选中行不再铺底色块，改用左侧一条主题色竖线（线条表达选中）。 */
+.row.selected { background: transparent; box-shadow: inset 2px 0 0 var(--accent); }
+/* 行内拖拽手柄：默认只露一条淡点，悬浮整行才提亮；拖动时按下沉。 */
+.row-grip {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 18px; flex: 0 0 16px; margin-left: -6px;
+  border: 0; background: transparent; color: var(--mid); cursor: grab;
+  padding: 0; opacity: 0; transition: opacity .12s, color .12s;
+}
+.row:hover .row-grip, .row.selected .row-grip { opacity: 1; }
+.row-grip:hover { color: var(--ink); }
+.row-grip:active { cursor: grabbing; }
+/* 拖到某行上缘 = 插到它前面：一条主题色落点线。 */
+.row.drop-target { box-shadow: inset 0 2px 0 var(--accent); }
+/* 列表最后一个元素：添加行（不是 selectable，不参与筛选计数）。 */
+.row.row-add {
+  width: 100%; border: 0; border-top: var(--border); background: transparent;
+  color: var(--mid); cursor: pointer; font: inherit; font-size: var(--fs-core);
+  text-align: left; gap: 7px;
+}
+.row.row-add:hover { background: var(--hover); color: var(--ink); }
 
-/* ── 标签：比行更紧凑 ── */
+/* ── 标签：比行更紧凑。任务 #107 起走线条风（透明底 + 1px 描边），不再铺灰底 ── */
 .tag {
   display: inline-flex;
   align-items: center;
   height: 22px;
   padding: 0 7px;
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  background: var(--soft);
+  background: transparent;
   color: var(--mid);
   font-size: 11px;
   white-space: nowrap;
 }
-.tag.strong { background: var(--accent-soft); color: var(--accent-strong); }
-.tag.bad { background: #fbeae9; color: var(--danger); }
+.tag.strong { border-color: var(--accent); color: var(--accent-strong); background: transparent; }
+.tag.bad { border-color: rgba(179, 38, 30, .4); color: var(--danger); background: transparent; }
 
 /* ── 点击即复制 ── */
 .copyable { cursor: copy; border-radius: 4px; padding: 0 3px; }

@@ -12,6 +12,7 @@ import type { QuickDoc } from '../../../../../shared/fields/types.ts';
 import { parseQuick, quickSummary, renderPromptTemplate } from '../../../../../shared/fields/quick/index.ts';
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
+import { Icon } from '../../../asset/icon/index.tsx';
 import type { ControlProps } from '../types.ts';
 import QuickWorkbench from './panel/index.tsx';
 
@@ -74,13 +75,13 @@ export function QuickControl({ def, value, onChange, ctx }: ControlProps) {
         aria-expanded={open}
         title={promptPreview ? `提示词：${promptPreview.slice(0, 300)}` : '打开快速响应工作台'}
       >
-        <span className="quick-chip-icon" aria-hidden>⇄</span>
+        <span className="quick-chip-icon" aria-hidden><Icon name="swap" size="sm" /></span>
         <span className="quick-chip-text">
           <strong className="nowrap">{label}</strong>
           <small className="nowrap">{empty ? '还没有内容' : summary}</small>
         </span>
         <span className="quick-chip-count">{doc.turns.length ? `${doc.turns.length} 轮` : '空'}</span>
-        <span className="quick-chip-go" aria-hidden>→</span>
+        <span className="quick-chip-go" aria-hidden><Icon name="arrow-right" size="sm" /></span>
       </button>
       {open ? (
         <QuickWorkbench

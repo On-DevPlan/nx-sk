@@ -11,6 +11,7 @@ import {
   hasInputPlaceholder, makeTurn, parseQuick, renderPromptTemplate,
 } from '../../../../../../shared/fields/quick/index.ts';
 import { copyText } from '../../../ui/index.tsx';
+import { Icon } from '../../../../asset/icon/index.tsx';
 import { Peek } from '../../../peek/index.tsx';
 import type { PeekMode } from '../../../peek/index.tsx';
 import { ASK_ENDPOINT } from '../index.tsx';
@@ -75,24 +76,24 @@ export default function QuickWorkbench({
   const canRun = !!input.trim() && !streaming;
 
   /** 把「当前这一轮」收成值。完成时才调；流式中途不落盘。 */
-  const buildDoc = useCallback((turn: QuickTurn | null, nextStatus: QuickDoc['status'], nextOutput: string, nextError: string): QuickDoc => {
+  const buildDoc = useCallback((turn: QuickTurn | null, nextStatus: QuickDoc['status'], nextOutput: string, nextError: string, inputText: string): QuickDoc => {
     const base = parseQuick(doc);
     const turns = turn ? [...base.turns, turn].slice(-100) : base.turns;
     return {
       ...base,
       prompt,
-      input,
+      input: inputText,
       output: nextOutput,
       status: nextStatus,
       turns,
       ...(nextError ? { error: nextError } : { error: undefined }),
       updatedAt: nowIso(),
     } as QuickDoc;
-  }, [doc, prompt, input]);
+  }, [doc, prompt]);
 
-  const finishTurn = useCallback((text: string, nextStatus: 'done' | 'error', nextError: string, conn?: { provider?: string; model?: string }) => {
+  const finishTurn = useCallback((text: string, nextStatus: 'done' | 'error', nextError: string, conn?: { provider?: string; model?: string }, inputText = input) => {
     const turn = makeTurn({
-      input,
+      input: inputText,
       output: text,
       status: nextStatus,
       prompt: rendered,
@@ -102,7 +103,7 @@ export default function QuickWorkbench({
       ...(conn?.model ? { model: conn.model } : {}),
       ...(nextError ? { error: nextError } : {}),
     });
-    const next = buildDoc(turn, nextStatus, text, nextError);
+    const next = buildDoc(turn, nextStatus, text, nextError, inputText);
     onDoc(next);
     // 「右边完成 = 一轮完整输出」：完成即落盘，不等用户再点保存。
     // 失败也落盘（历史里保留错误，用户回头能看出哪一轮没成）。
@@ -111,8 +112,9 @@ export default function QuickWorkbench({
     }
   }, [input, rendered, buildDoc, onDoc, onCommit, defKey]);
 
-  const run = useCallback(async () => {
-    if (!input.trim() || streaming) return;
+  const run = useCallback(async (textOverride?: string) => {
+    const text = textOverride ?? input;
+    if (!text.trim() || streaming) return;
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -125,7 +127,7 @@ export default function QuickWorkbench({
       const res = await fetch(ASK_ENDPOINT, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ input, prompt }),
+        body: JSON.stringify({ input: text, prompt }),
         signal: ctrl.signal,
       });
       if (!res.ok || !res.body) {
@@ -161,7 +163,7 @@ export default function QuickWorkbench({
           else if (frame.type === 'error') {
             setStatus('error');
             setError(frame.message);
-            finishTurn(acc, 'error', frame.message, conn);
+            finishTurn(acc, 'error', frame.message, conn, text);
             return;
           }
         }
@@ -169,7 +171,7 @@ export default function QuickWorkbench({
       const finalText = doneText || acc;
       setOutput(finalText);
       setStatus('done');
-      finishTurn(finalText, 'done', '', conn);
+      finishTurn(finalText, 'done', '', conn, text);
     } catch (e) {
       if ((e as Error)?.name === 'AbortError') {
         setStatus('idle');
@@ -178,7 +180,7 @@ export default function QuickWorkbench({
       }
       setStatus('error');
       setError(errText(e));
-      finishTurn(acc, 'error', errText(e));
+      finishTurn(acc, 'error', errText(e), undefined, text);
     } finally {
       abortRef.current = null;
     }
@@ -190,7 +192,7 @@ export default function QuickWorkbench({
   const archive = async () => {
     if (!output.trim()) { setNotice('右侧还没有结果'); return; }
     if (onCommit) {
-      const next = buildDoc(makeTurn({ input, output, status: 'done', prompt: rendered, finishedAt: nowIso() }), 'done', output, '');
+      const next = buildDoc(makeTurn({ input, output, status: 'done', prompt: rendered, finishedAt: nowIso() }), 'done', output, '', input);
       const ok = await onCommit(defKey, next);
       setSaved(!!ok);
       setNotice(ok ? '已保存到条目' : '保存失败：条目未改动');
@@ -261,6 +263,16 @@ export default function QuickWorkbench({
             placeholder="把要处理的文字粘在这里（左贴右答）…"
             spellCheck={false}
             onChange={(e) => setInput(e.target.value)}
+            onPaste={(e) => {
+              // 任务 #107：粘一段就自动生成——贴完不必再点按钮（用户口径「ctrl c 就自动触发」）。
+              // 只接管**纯文本**粘贴（带文件的粘贴交给默认行为）；用剪贴板文本作为这一轮的输入，
+              // 避免受控 state 还没更新就发请求。streaming 时 pasteGuard 拦住重复触发。
+              const text = e.clipboardData?.getData('text');
+              if (!text || !text.trim() || streaming) return;
+              e.preventDefault();
+              setInput(text);
+              void run(text);
+            }}
             onKeyDown={(e) => {
               // Ctrl/Cmd+Enter = 生成：与多数编辑器一致，不抢回车（粘多行时还要换行）。
               if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void run(); }
@@ -308,7 +320,7 @@ export default function QuickWorkbench({
             title="对调左右两栏（把结果放回输入）"
             aria-label="对调左右两栏"
           >
-            ⇄
+            <Icon name="swap" size="sm" />
           </button>
         </div>
 

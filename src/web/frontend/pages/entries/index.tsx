@@ -26,6 +26,7 @@ import { norm, syncEntryHash } from './viewTypes.ts';
 import { useEntryBoardDerived } from './useEntryBoardDerived.ts';
 import { jumpToBlock as jumpToBlockImpl } from './blockJump.ts';
 import { useFileDragMask } from './useFileDragMask.ts';
+import { removeFieldWithUndo } from './removeField.ts';
 import type { Draft, EntryDetail } from './viewTypes.ts';
 
 /**
@@ -531,20 +532,13 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
 
   const removeField = guard(async (key: string, def: FieldDef) => {
     if (!draft) return;
-    const isExtension = def.extension === true;
-    const label = def.label || key;
-    const ok = await dialog({
-      message: isExtension
-        ? `删除扩展字段「${label}」？值会一并删除，不可恢复`
-        : `从本条目移除「${label}」？（值仍保留，可恢复）`,
-      danger: isExtension,
-      confirmText: isExtension ? '删除字段' : '移除',
+    const entryId = draft.id;
+    // 任务 #107：可撤销的移除不弹确认、给「撤回」toast；扩展字段（连值一起删）才确认。
+    // 逻辑在 removeField.ts（条目页行数预算），这里只提供上下文与「改完重读」。
+    await removeFieldWithUndo({
+      entryId, key, def, toast, dialog,
+      after: async () => { await load(entryId); await reload(); },
     });
-    if (!ok) return;
-    await api(`/api/entries/${encodeURIComponent(draft.id)}/fields/${encodeURIComponent(key)}`, { method: 'DELETE' });
-    toast(isExtension ? `已删除扩展字段「${label}」` : `已从本条目移除「${label}」`);
-    await load(draft.id);
-    await reload();
   });
 
   const fieldActions = {
@@ -566,6 +560,19 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   });
 
   const addEntry = () => onCreateEntry?.();
+
+  /** 任务 #107：列表内拖动重排——把 from 插到 before 之前（同父级；跨父级仍走侧栏树）。 */
+  const moveInList = guard(async (from: string, before: string) => {
+    const target = list.find((e) => e.id === before);
+    if (!target) return;
+    await api(`/api/entries/${encodeURIComponent(from)}/move`, {
+      method: 'POST',
+      body: { parent: target.parent || 'root', before },
+    });
+    toast('已调整顺序');
+    await load(draft?.id || entryRef.current || '');
+    await reload();
+  });
 
   const removeEntry = guard(async () => {
     if (!current) return;
@@ -660,6 +667,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
             onStartDrag={startColDrag}
             onResetDrag={resetColDrag}
             onAdd={addEntry}
+            onMove={moveInList}
           />
         )}
 

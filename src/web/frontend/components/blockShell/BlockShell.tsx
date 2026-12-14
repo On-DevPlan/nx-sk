@@ -22,6 +22,7 @@ import type { BlockView } from '../../../../shared/structureTree.ts';
 import { useDraggable, useDroppable, useDragState, type DropEdge } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
 import { MoreMenu, type MoreMenuEntry } from '../menu/index.tsx';
+import { Icon } from '../../asset/icon/index.tsx';
 import { SELF_HEAD_TYPES } from '../fields/index.ts';
 import type { FieldActions, KeyMove } from './types.ts';
 
@@ -324,10 +325,10 @@ export default function BlockShell({
                   title="把这个空块转成别的类型"
                   aria-label="转换块类型"
                   onClick={(e) => e.stopPropagation()}
-                >⇄</button>
+                ><Icon name="swap" size="sm" /></button>
               </Dropdown>
             ) : null}
-            <span className="doc-grip" aria-hidden>⋮⋮</span>
+            <span className="doc-grip" aria-hidden><Icon name="grip" size="sm" /></span>
             {!isContainer && actions && def ? (
               <MoreMenu
                 label={`字段操作 ${def.label}`}
@@ -400,7 +401,7 @@ export default function BlockShell({
           </>
         ) : (
           <>
-            {selfHead ? <span className="blk-grip" aria-hidden>⠿</span> : null}
+            {selfHead ? <span className="blk-grip" aria-hidden><Icon name="grip" size="sm" /></span> : null}
             {selfHead ? null : (
               <>
                 <span className="blk-label nowrap">{node.label}</span>

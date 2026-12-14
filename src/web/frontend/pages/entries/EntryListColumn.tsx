@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { Input } from 'antd';
-import { SearchOutlined } from '@ant-design/icons';
 import { Empty } from '../../components/ui/index.tsx';
+import { Icon } from '../../asset/icon/index.tsx';
 import { listCountOf } from '../../components/fields/index.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
@@ -49,6 +49,7 @@ export default function EntryListColumn({
   onStartDrag,
   onResetDrag,
   onAdd,
+  onMove,
 }: {
   listW: number;
   entries: SerializedEntry[];
@@ -62,9 +63,13 @@ export default function EntryListColumn({
   onResetDrag: () => void;
   /** 空列表时也要有个显眼的「新建条目」入口（#43）。 */
   onAdd: () => void;
+  /** 任务 #107：拖动行到另一行前/后（同父级重排）。没有它时手柄只做视觉。 */
+  onMove?: (id: string, before: string) => Promise<void> | void;
 }) {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<EntryFilter>('all');
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
   const needle = q.trim().toLowerCase();
 
   const shown = useMemo(
@@ -72,6 +77,14 @@ export default function EntryListColumn({
     [entries, filter, needle],
   );
   const filtering = !!needle || filter !== 'all';
+
+  const dropOn = (target: SerializedEntry) => {
+    setOverId(null);
+    const from = dragId;
+    setDragId(null);
+    if (!from || from === target.id || !onMove) return;
+    void onMove(from, target.id);
+  };
 
   return (
     <>
@@ -81,7 +94,6 @@ export default function EntryListColumn({
             <span className="pickall">条目列表</span>
             <span className="grow" />
             <span className="right muted">{filtering ? `${shown.length} / ${count}` : count}</span>
-            <button type="button" className="btn small ghost" onClick={onAdd} title="新建条目">＋ 新建</button>
           </div>
           <div className="list-filter">
             <Input
@@ -91,7 +103,7 @@ export default function EntryListColumn({
               onChange={(e) => setQ(e.target.value)}
               placeholder="筛选条目"
               aria-label="筛选条目"
-              prefix={<SearchOutlined className="sb-icon" />}
+              prefix={<Icon name="search" size="sm" />}
             />
             <div className="list-filter-tabs" role="group" aria-label="按状态筛选">
               {FILTERS.map((f) => (
@@ -107,12 +119,37 @@ export default function EntryListColumn({
             </div>
           </div>
           <div className="colbody">
-            {shown.length ? shown.map((e) => (
+            {shown.map((e) => (
               <div
                 key={e.id}
-                className={`row selectable ${e.id === draftId ? 'selected' : ''}`}
+                className={`row selectable${e.id === draftId ? ' selected' : ''}${overId === e.id ? ' drop-target' : ''}`}
                 onClick={() => onPick(e)}
+                onDragOver={(ev: ReactDragEvent) => {
+                  if (!dragId || dragId === e.id) return;
+                  ev.preventDefault();
+                  setOverId(e.id);
+                }}
+                onDragLeave={() => setOverId((cur) => (cur === e.id ? null : cur))}
+                onDrop={(ev: ReactDragEvent) => { ev.preventDefault(); dropOn(e); }}
               >
+                <button
+                  type="button"
+                  className="row-grip"
+                  draggable={!!onMove}
+                  title={onMove ? '拖动调整顺序' : '拖动调整顺序（仅树视图）'}
+                  aria-label={`拖动 ${e.title || '（无名）'}`}
+                  onClick={(ev) => ev.stopPropagation()}
+                  onDragStart={(ev: ReactDragEvent) => {
+                    if (!onMove) return;
+                    ev.stopPropagation();
+                    setDragId(e.id);
+                    ev.dataTransfer.effectAllowed = 'move';
+                    ev.dataTransfer.setData('text/plain', e.id);
+                  }}
+                  onDragEnd={() => { setDragId(null); setOverId(null); }}
+                >
+                  <Icon name="grip" size="sm" />
+                </button>
                 <span className="name">{e.title || '（无名）'}</span>
                 <span className="acts">
                   {shortcutDefs.map((def) => {
@@ -131,15 +168,20 @@ export default function EntryListColumn({
                     type="button"
                     className="row-copy"
                     title="复制条目定位（贴给 agent 即可修改）"
+                    aria-label="复制条目定位"
                     onClick={(ev) => { ev.stopPropagation(); onCopyRef(e); }}
-                  >⧉</button>
+                  ><Icon name="copy" size="sm" /></button>
                 </span>
               </div>
-            )) : (
-              <Empty>
-                {filtering ? '没有符合条件的条目' : '还没有条目。点上方「＋ 新建」创建第一条。'}
-              </Empty>
-            )}
+            ))}
+            {/* 任务 #107：列表最后一个元素永远是「添加」——不加 selectable，不参与筛选计数。 */}
+            <button type="button" className="row row-add" onClick={onAdd} title="新建条目">
+              <Icon name="plus" size="sm" />
+              <span>{filtering ? '新建条目（当前有筛选）' : '新建条目'}</span>
+            </button>
+            {!shown.length && filtering ? (
+              <Empty>没有符合条件的条目</Empty>
+            ) : null}
           </div>
         </div>
       </div>

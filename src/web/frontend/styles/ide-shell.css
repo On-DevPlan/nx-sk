@@ -21,15 +21,16 @@
   font-size: 11px;
   height: 22px;
   padding: 0 8px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
   color: var(--mid);
   cursor: pointer;
-  transition: background .12s, color .12s;
+  transition: background .12s, color .12s, border-color .12s;
 }
-.chip-filter:hover { background: var(--hover); color: var(--ink); }
-.chip-filter.on { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.chip-filter:hover { background: transparent; border-color: var(--line-strong); color: var(--ink); }
+/* 任务 #107：选中不再铺色块，改描边 + 强调字色（线条风）。 */
+.chip-filter.on { background: transparent; border-color: var(--accent); color: var(--accent-strong); font-weight: 600; }
 
 /* ── 「更多」菜单的搜索框（Notion 的 Search actions） ───────────────
    popupRender 包住「搜索框 + antd 菜单」两层，所以这一层要自己画出菜单的
