@@ -2,6 +2,33 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-15 全局光标不再被压成左右箭头（任务 #108）
+
+> 用户口径：「怎么光标显示变成了左右移动的光标」。
+
+### Fixed
+
+- **全局光标**：页面一加载 `body` 就永久带着 `col-resizing` 类，于是
+  `body.col-resizing *` 把**全站所有元素**的光标强制成 `col-resize`（左右箭头），
+  并连带 `user-select: none !important` 禁掉全站选字。根因在
+  `appSidebar/useSidebarShell.ts`：任务 #34 把侧栏拖拽的 window 监听改成**常驻**后，
+  `document.body.classList.add('col-resizing')` 仍留在那个常驻 effect 里——
+  类只在 effect 卸载（组件卸载）时才摘，等于「页面一开就摘不掉」。
+- 改法：类**跟着拖拽会话走**，不再跟着 effect 生命周期走——
+  `startSbDrag` 起拖时挂、`up` 收尾时摘、effect 卸载且会话还活着时也摘。
+  `up` 里保留「会话为空就直接返回」的早退：另外三个 splitter（条目列 `.col-splitter`、
+  右栏大纲 `.rail-resizer`、附件袋分栏）**共用同一个类名**，谁都不能替谁摘。
+- 补 `blur` 兜底：在窗口外松手时 mouseup 收不到，靠失焦收尾，避免类卡在 body 上。
+- 拖拽手感本身没动：`.sb-resizer` / `.rail-resizer` / `.col-splitter` 这几条命中区
+  悬停时**仍然**是左右箭头光标（这是它们本来的意思）。
+
+### Added（测试）
+
+- `tests/web-cursor.mjs`：钉三件事——① 首屏 `body` 不带 `col-resizing`
+  （光标 `auto`、`user-select` 不为 `none`）；② 真拖一次侧栏拖拽线：拖拽中有类且光标是
+  `col-resize`，松手后类被摘掉、宽度仍落盘；③ 条目页 `.col-splitter` 拖拽时类不被
+  侧栏误摘（同类名共享的边界）。
+
 ## [Unreleased] - 2026-12-14 UI 线条风与交互体验（任务 #107 第 1 轮）
 
 > 用户口径：不要渐变 / 不要色块 / 按钮优先边框线条风（内外同色，悬浮主题色浅色阴影）；

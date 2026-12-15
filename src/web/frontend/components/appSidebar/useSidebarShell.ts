@@ -82,6 +82,10 @@ export function useSidebarShell(opts: {
     dragStartXRef.current = e.clientX;
     draggingRef.current = true;
     setDragSb(true);
+    // 拖拽期给全局挂「左右箭头」光标（.sb-resizer 只覆盖那 12px 命中区）。
+    // 只在**本组件的会话活着时**挂：别的组件（条目列 .col-splitter / 右栏大纲 / 附件袋）
+    // 用的是同一个类名，谁都别替谁摘。
+    document.body.classList.add('col-resizing');
   }, []);
 
   // move/up 常驻挂 window（会话为空时 no-op）：拖拽中跨形态 aside 只翻可见性，
@@ -111,22 +115,28 @@ export function useSidebarShell(opts: {
       draggingRef.current = false;
       setDragSb(false);
       setDragPhase('idle');
+      // 只摘自己挂的：会话为空说明这次 mouseup 根本不是本组件的拖拽，
+      // 别的组件（条目列 / 大纲 / 附件袋的 splitter）正用着同一个类名。
+      document.body.classList.remove('col-resizing');
       try { localStorage.setItem(SB_W_KEY, String(sbWRef.current)); } catch { /* 隐私模式 */ }
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
     window.addEventListener('pointercancel', up);
-    document.body.classList.add('col-resizing');
+    // 在窗口外松手时 mouseup 收不到（指针已离开文档）——靠 blur 兜底收尾，
+    // 否则 col-resizing 标记会留在 body 上，全站光标卡成左右箭头。
+    window.addEventListener('blur', up);
     return () => {
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
       window.removeEventListener('pointercancel', up);
-      document.body.classList.remove('col-resizing');
+      window.removeEventListener('blur', up);
       // effect 卸载时拖拽还在进行（如组件换新）：摘标记，别把热区误伤
       if (dragSessionRef.current) {
         dragSessionRef.current = null;
         draggingRef.current = false;
         setDragPhase('idle');
+        document.body.classList.remove('col-resizing');
       }
     };
   }, [onSbState]);
