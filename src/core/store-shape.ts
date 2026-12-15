@@ -180,7 +180,9 @@ export function normalize(data: unknown): Store {
   base.version = STORE_VERSION;
   const settings = { ...base.settings, ...rawSettings } as Record<string, unknown>;
   // v15：模板相关设置项与旧名一并退役。
-  for (const key of ['defaultSection', 'defaultTemplate', 'navGroups', 'navHidden', 'navOrder', 'kvSection', 'kvTemplate']) {
+  // navTree 是更早的导航树 JSON，指向 v15 之前的 section id，已无任何读侧；
+  // 与 navGroups / navHidden / navOrder 同批清掉，免得旧库每次读出来都带着它。
+  for (const key of ['defaultSection', 'defaultTemplate', 'navGroups', 'navHidden', 'navOrder', 'navTree', 'kvSection', 'kvTemplate']) {
     delete settings[key];
   }
   base.settings = settings as unknown as StoreSettings;

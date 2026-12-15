@@ -328,7 +328,7 @@ export default {
       id: 'entry.remove',
       cli: ['entry', 'remove'],
       http: ['DELETE', '/api/entries/:ref'],
-      summary: '删条目。目标不存在报 NOT_FOUND（不静默成功）。写前自动留快照',
+      summary: '删条目。目标不存在报 NOT_FOUND（不静默成功）；不会自动留快照，回滚只能靠自己做的整体备份',
       args: ['ref'],
       flags: {
         'dry-run': { type: 'boolean' },

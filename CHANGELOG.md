@@ -2,6 +2,24 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-15 清理 #109 的两项代码遗留
+
+> 只改代码与文案，不动生产数据里的条目 / 字段 / 附件；不发版。
+
+### Changed
+
+- **退役 `settings.navTree`**：这是一份指向 v15 之前 section id 的旧导航树 JSON，全仓已无读侧。
+  把 `navTree` 加进 `src/core/store-shape.ts` 的「退役设置键」名单（与 `navGroups / navHidden /
+  navOrder` 同批），加载时从内存 settings 收口、下一次写入时从库里物理删掉。
+  删除值 635 字节（4 项数组），删前已另存到仓库外可见的 `.backup/navTree-20261215/`
+  （该目录由 `.gitignore` 的 `/.backup/` 挡掉，不进 git）。
+
+### Fixed
+
+- **`entry remove` 帮助文案**：原文「写前自动留快照」与实现对不上——本地备份功能早已移除。
+  改为说明「不会自动留快照，回滚只能靠自己做的整体备份」。README 里 `key remove` 的同一句
+  过期说法一并改掉。
+
 ## [Unreleased] - 2026-12-15 生产数据整理（任务 #109 第 1 轮）
 
 > 口径：先整体备份，再清理没用的条目、整理层级与文件夹逻辑、补齐描述、该删的字段删掉。

@@ -225,7 +225,7 @@ nx-sk key set OPENAI_KEY sk-xxxxxxxx     # 写入：不存在则新建，存在�
 nx-sk key get OPENAI_KEY                 # 取值：默认就是原文
 nx-sk key get OPENAI_KEY --mask           # 投屏/截图时才打码：sk-x******xxxx
 nx-sk key list                            # 所有键（默认原文）
-nx-sk key remove OPENAI_KEY               # 删除，写前自动留快照
+nx-sk key remove OPENAI_KEY               # 删除，只删清单里这一行（不会自动留快照）
 ```
 
 `key *` 只是 `entry *` 的语法糖（同模块、同一批 service 函数）：它找/建一个带 `keys`
