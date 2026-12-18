@@ -79,7 +79,10 @@ export default function QuickWorkbench({
   const buildDoc = useCallback((turn: QuickTurn | null, nextStatus: QuickDoc['status'], nextOutput: string, nextError: string, inputText: string): QuickDoc => {
     const base = parseQuick(doc);
     const turns = turn ? [...base.turns, turn].slice(-100) : base.turns;
-    return {
+    // 交给上层之前先过一遍 parseQuick：**与服务端归一（coerce）同一份形状**。
+    // 不然面板手里这份与服务端存的那份键序不同，脏值比较会一直判「有改动」，
+    // 自动保存就成了 endless 的 PATCH 链（任务 #110）。
+    return parseQuick({
       ...base,
       prompt,
       input: inputText,
@@ -88,7 +91,7 @@ export default function QuickWorkbench({
       turns,
       ...(nextError ? { error: nextError } : { error: undefined }),
       updatedAt: nowIso(),
-    } as QuickDoc;
+    }) as QuickDoc;
   }, [doc, prompt]);
 
   const finishTurn = useCallback((text: string, nextStatus: 'done' | 'error', nextError: string, conn?: { provider?: string; model?: string }, inputText = input) => {

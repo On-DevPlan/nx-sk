@@ -99,7 +99,7 @@ export function Toasts() {
   return (
     <div className="toasts">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.kind === 'ok' ? '' : 'bad'}`}>
+        <div key={t.id} className={`toast ${t.kind === 'ok' ? '' : 'bad'}${t.undo ? ' undoable' : ''}`}>
           <span className="toast-msg">{t.message}</span>
           {t.undo ? (
             <button

@@ -705,8 +705,13 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   font-size: var(--fs-core);
   box-shadow: var(--shadow-float);
   max-width: 420px;
-  display: flex; align-items: center; gap: 10px; pointer-events: auto;
+  display: flex; align-items: center; gap: 10px;
+  /* 任务 #110：普通提示只是「通报」，不拦点击——它压在右下角时
+     不该挡住它下面的按钮（用户反馈：提示堆起来挡住了「再生成一次」）。
+     带「撤回」的才要接点击。 */
+  pointer-events: none;
 }
+.toast.undoable { pointer-events: auto; }
 .toast.bad { background: var(--danger); color: var(--paper); border-color: transparent; }
 .toast-msg { min-width: 0; }
 /* 任务 #107：可撤销操作在 toast 上给「撤回」，不再弹确认框。 */

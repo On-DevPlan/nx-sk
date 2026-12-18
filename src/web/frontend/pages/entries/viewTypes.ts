@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
+import { stableStringify } from '../../../../shared/json.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { entryHash, ENTRY_VIEW_ID } from '../../util/entryRef.ts';
@@ -33,8 +34,10 @@ export type Conflict = 'skip' | 'copy' | 'overwrite';
 export interface ModalState { title: string; body: ReactNode }
 
 // 脏值比较用：对象/数组（tags、entrylist 的行）必须走 JSON 序列化——
-// String(obj) 恒为 '[object Object]'，会把「没改」误判成「每处都改了」
-export const norm = (x: unknown) => (x === null || x === undefined ? '' : (typeof x === 'object' ? JSON.stringify(x) : String(x)));
+// String(obj) 恒为 '[object Object]'，会把「没改」误判成「每处都改了」。
+// 走**稳定序列化**（键序无关）：服务端归一后会重排对象的键，
+// 逐字比较会把「同一份」判成「有改动」，自动保存就停不下来（任务 #110）。
+export const norm = (x: unknown) => (x === null || x === undefined ? '' : (typeof x === 'object' ? stableStringify(x) : String(x)));
 
 /**
  * 选中条目后把 `?entry=<id>` 同步进地址栏，让当前地址本身就能分享/新开标签。
