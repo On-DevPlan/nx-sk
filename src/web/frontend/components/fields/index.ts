@@ -71,10 +71,15 @@ export interface FieldCapability {
   plain: boolean;
   /** 条目列表行显示「N 组 · M 条」这类计数摘要。 */
   listCount: boolean;
+  /**
+   * 内置「乱入袋」：每个条目自带一块（任务 #114 的命令输入条挂在它上面）。
+   * 页面据此找袋，不写 `type === 'source'` 这类分支。
+   */
+  builtinBag: boolean;
 }
 
 const CAP = (patch: Partial<FieldCapability> = {}): FieldCapability => ({
-  addable: true, convertible: true, selfHead: false, plain: false, listCount: false, ...patch,
+  addable: true, convertible: true, selfHead: false, plain: false, listCount: false, builtinBag: false, ...patch,
 });
 
 export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
@@ -89,8 +94,8 @@ export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
   // 需要先配列 / 子字段，空块直接转只会得到空壳
   entrylist: CAP({ convertible: false }),
   table: CAP({ convertible: false }),
-  // 内置资料袋：不是手动添加的类型，且折叠条自带标题
-  source: CAP({ addable: false, convertible: false, selfHead: true }),
+  // 内置资料袋：不是手动添加的类型，折叠条自带标题，且是全站唯一的「乱入袋」
+  source: CAP({ addable: false, convertible: false, selfHead: true, builtinBag: true }),
   secret: CAP(),
   file: CAP({ convertible: false }),
   md: CAP({ plain: true }),
@@ -105,6 +110,14 @@ export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
 /** 未知类型（历史脏数据）按 text 的能力处理，与 `controlOf` 的兜底同一口径。 */
 export function capsOf(type: string): FieldCapability {
   return (FIELD_CAPS as Record<string, FieldCapability>)[type] ?? FIELD_CAPS.text;
+}
+
+/**
+ * 找一个字段定义里的**内置乱入袋**（source）。
+ * 页面（命令输入条等「挂在袋上」的 UI）通过它找袋，不写 `type === 'source'`。
+ */
+export function bagDefOf<T extends { type: string }>(defs: T[] | null | undefined): T | undefined {
+  return (defs || []).find((d) => capsOf(d.type).builtinBag);
 }
 
 /**

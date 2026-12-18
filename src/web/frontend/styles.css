@@ -678,6 +678,46 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 /* 条目内字段扩展条（#19：快填旁路按验收反馈撤除，只剩正门） */
 .add-field-bar { display: flex; align-items: flex-start; gap: 4px; }
 .add-field-bar > .btn { margin: 0 14px 8px; }
+
+/* ── 命令输入条（任务 #114）：线条风、透明底、无渐变色块 ──
+   常驻条目头部：一行「命令 → 入袋」。输入框只是 1px 线；悬浮加主题色浅阴影。 */
+.cmd-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 10px; height: 32px;
+  border: 1px solid var(--line); border-radius: var(--radius-btn);
+  background: transparent;
+  transition: border-color .12s, box-shadow .12s;
+}
+.cmd-bar:focus-within { border-color: var(--accent); box-shadow: var(--shadow-hover); }
+.cmd-bar-icon { display: grid; place-items: center; color: var(--mid); flex: 0 0 auto; }
+.cmd-bar-input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+  font: inherit; font-size: 12.5px; color: var(--ink);
+}
+.cmd-bar-input::placeholder { color: var(--mid); opacity: .75; }
+.cmd-bar-pending {
+  flex: 0 0 auto; font-size: 10.5px; color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 999px; padding: 1px 7px;
+}
+/* 命令条目的状态标（袋里清单 / 抽屉共用）。 */
+.cmd-status { font-size: 10px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--mid); }
+.cmd-status.done { color: var(--ink-2); border-color: var(--line-strong); }
+.cmd-status.failed { color: var(--danger); border-color: rgba(179, 38, 30, .45); }
+.cmd-status.pending { color: var(--accent); border-color: var(--accent); }
+/* 命令条目的执行面板（资料袋右侧）：线条框 + 等宽原文 + 结果；不铺色块。 */
+.cmd-panel {
+  display: flex; flex-direction: column; gap: 6px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 8px 10px; margin-bottom: 10px;
+}
+.cmd-panel-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cmd-panel-text {
+  margin: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+  font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--ink);
+  white-space: pre-wrap; word-break: break-word;
+}
+.cmd-panel-result { font-size: 11.5px; line-height: 1.6; color: var(--ink-2); }
+.cmd-panel-note { font-size: 10.5px; line-height: 1.6; color: var(--mid); }
 /* 任务 #20：已脱离模板字段管理条——弱字 chips（沿用 .tag 样式族），每个带「恢复」小按钮 */
 .detached-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 14px 8px; }
 .detached-chip { gap: 6px; color: var(--mid); }

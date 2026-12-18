@@ -1,4 +1,5 @@
 import * as service from './service.ts';
+import * as sourceCommands from './source-commands.ts';
 
 export default {
   id: 'entries',
@@ -335,6 +336,36 @@ export default {
       },
       run: (ctx: { ref?: string; 'dry-run'?: boolean } = {}) => service.removeEntry(ctx.ref, ctx),
       render: (d: Parameters<typeof service.renderEntryChange>[0]) => service.renderEntryChange(d),
+    },
+
+    // —— source 里的命令条目（任务 #114）——
+    // 外部 AI 用这两个命令「领取」条目自带的原始资料里的建条目/建字段命令并回写状态；
+    // 面板的「领取并执行」只是同一条链的快捷入口。
+    {
+      id: 'entry.source',
+      cli: ['entry', 'source'],
+      http: ['GET', '/api/entries/:ref/source-commands'],
+      summary: '列原始资料里的命令条目（id / 状态 / 命令原文 / 上次结果）；默认全部状态，--status pending 只看待领取',
+      args: ['ref'],
+      flags: {
+        status: { type: 'string', hint: 'pending / done / failed / all（缺省 all）' },
+      },
+      run: (ctx: { ref?: string; status?: string } = {}) => sourceCommands.listSourceCommands(ctx),
+      render: (d: Parameters<typeof sourceCommands.renderSourceCommands>[0]) => sourceCommands.renderSourceCommands(d),
+    },
+    {
+      id: 'entry.source-mark',
+      cli: ['entry', 'source-mark'],
+      http: ['POST', '/api/entries/:ref/source-commands/:item/mark'],
+      summary: '把某条命令条目的执行状态写回（原文不改；结果单独记）',
+      args: ['ref', 'item'],
+      flags: {
+        status: { type: 'string', required: true, hint: 'pending / done / failed' },
+        result: { type: 'string', hint: '执行结果（可写错误原因）' },
+        'dry-run': { type: 'boolean' },
+      },
+      run: (ctx: { ref?: string; item?: string; status?: string; result?: string } = {}) => sourceCommands.markSourceCommand(ctx),
+      render: (d: Parameters<typeof sourceCommands.renderSourceMark>[0]) => sourceCommands.renderSourceMark(d),
     },
 
     // —— 密钥直通命令 ——

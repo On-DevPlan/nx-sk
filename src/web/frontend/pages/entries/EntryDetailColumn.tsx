@@ -2,12 +2,15 @@ import { useEffect, useRef } from 'react';
 import { TagsOutlined } from '@ant-design/icons';
 import { Empty, Tag } from '../../components/ui/index.tsx';
 import { MoreMenu } from '../../components/menu/index.tsx';
+import { bagDefOf } from '../../components/fields/index.ts';
 import { entryMenuItems } from './entryMenu.ts';
+import CommandBar from './CommandBar.tsx';
 import BlockBoard from '../../components/blockBoard/index.tsx';
 import type { BlockMove, FieldActions } from '../../components/blockBoard/index.tsx';
 import type { BlockView } from '../../../../shared/structureTree.ts';
-import type { FieldDef } from '../../../../shared/fields/types.ts';
+import type { FieldDef, SourceItem } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
+import { commandStatus, isCommandItem } from '../../../../shared/fields/source/command.ts';
 import type { Draft } from './viewTypes.ts';
 
 /**
@@ -51,6 +54,7 @@ export default function EntryDetailColumn({
   onDiscard,
   onRemoveEntry,
   onOpenHistory,
+  onAppendCommand,
 }: {
   draft: Draft | null;
   current: SerializedEntry | null;
@@ -108,6 +112,8 @@ export default function EntryDetailColumn({
   onRemoveEntry: () => void;
   /** 任务 #27：打开本条目全字段变化时间线。 */
   onOpenHistory: () => void;
+  /** 任务 #114：命令入袋（写回该条目的 source 字段；不自动执行）。 */
+  onAppendCommand?: (command: string) => Promise<boolean | undefined> | boolean | undefined;
 }) {
   const titleRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
@@ -116,6 +122,13 @@ export default function EntryDetailColumn({
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   }, [draft?.title]);
+
+  // 任务 #114：命令输入条只在「这条有原始资料字段」时出现（内置袋：每个条目都有）。
+  const sourceDef = bagDefOf(fieldDefs);
+  const sourceItems: SourceItem[] = sourceDef && Array.isArray(draft?.values?.[sourceDef.key])
+    ? (draft!.values[sourceDef.key] as SourceItem[])
+    : [];
+  const pendingCommands = sourceItems.filter((it) => isCommandItem(it) && commandStatus(it) === 'pending').length;
 
   return (
     <div className="col">
@@ -211,6 +224,17 @@ export default function EntryDetailColumn({
               aria-label="条目说明"
             />
           </div>
+
+          {/* 任务 #114：命令输入条常驻在头部——命令是「搭条目」的入口，
+              埋进袋子深处就没人想得起来用。输入只入袋，不自动执行。 */}
+          {sourceDef ? (
+            <div className="pad">
+              <CommandBar
+                pending={pendingCommands}
+                onAppend={(command) => onAppendCommand?.(command) ?? false}
+              />
+            </div>
+          ) : null}
 
           {/* 条目内字段扩展正门（类型/分组可选）。#19：「字段=值 快填」旁路按验收反馈撤除 */}
           <div className="add-field-bar">

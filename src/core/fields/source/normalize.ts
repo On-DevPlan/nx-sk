@@ -23,6 +23,7 @@
 //      时间新的那条是「当前版本」，旧的被标 `superseded` 但**仍留在袋里**。
 import { newId, nowIso } from '../../ids.ts';
 import { mdImageIds } from '../md/images.ts';
+import { COMMAND_PREFIX } from '../../../shared/fields/source/command.ts';
 import type { SourceItem } from '../../../shared/fields/types.ts';
 
 export const SOURCE_KINDS = ['text', 'file', 'url'];
@@ -45,11 +46,21 @@ interface RawSourceItem {
   superseded?: unknown;
   supersededBy?: unknown;
   supersedes?: unknown;
+  /** 任务 #114：命令条目的状态（待领取 / 已执行 / 执行失败）。 */
+  status?: unknown;
+  /** 命令条目的执行结果（原文不改；结果单独记）。 */
+  result?: unknown;
+  executedAt?: unknown;
 }
 
 export function isSourceItem(x: unknown): boolean {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
   return SOURCE_KINDS.includes((x as { kind?: string }).kind as string);
+}
+
+/** 这条是不是「命令条目」（任务 #114：text 以 `nx-sk ` 开头）。命令是队列，不是文档版本。 */
+export function isCommandText(text: unknown): boolean {
+  return String(text || '').startsWith(COMMAND_PREFIX);
 }
 
 /** 这段数组像不像一袋 source（用于「没登记过的键自动推断类型」）。 */
@@ -124,6 +135,10 @@ export function normalizeSourceItem(
   if (raw.superseded === true) item.superseded = true;
   if (raw.supersededBy) item.supersededBy = String(raw.supersededBy);
   if (Array.isArray(raw.supersedes) && raw.supersedes.length) item.supersedes = raw.supersedes.map(String);
+  // 任务 #114：命令条目的状态与执行结果（原文 text 不动，结果单独记）。
+  if (raw.status === 'pending' || raw.status === 'done' || raw.status === 'failed') item.status = raw.status;
+  if (typeof raw.result === 'string' && raw.result) item.result = raw.result;
+  if (raw.executedAt) item.executedAt = String(raw.executedAt);
   return item;
 }
 
@@ -139,8 +154,12 @@ export function normalizeSourceItem(
  */
 export function resolveSourceConflicts(items: SourceItem[] | null | undefined): SourceItem[] {
   const out: SourceItem[] = (items || []).map((x) => ({ ...x }));
+  // 任务 #114：命令条目是**待执行的队列**，不是「同一份文档的新旧版本」——
+  // 两条一模一样的命令不该互相取代（否则第二条一进来第一条就变「留痕」了）。
+  const isCommand = (it: SourceItem) => isCommandText(it.text);
   // 显式取代：新条指向的旧条，一律标被取代
   for (const it of out) {
+    if (isCommand(it)) continue;
     for (const oldId of (it.supersedes as string[] | undefined) || []) {
       const old = out.find((x) => x.id === oldId);
       if (old && old.id !== it.id) { old.superseded = true; old.supersededBy = it.id; }
@@ -149,6 +168,7 @@ export function resolveSourceConflicts(items: SourceItem[] | null | undefined): 
   // 同名冲突：时间新的胜出（同时间则后加入的胜出）
   const byName = new Map<string, SourceItem[]>();
   for (const it of out) {
+    if (isCommand(it)) continue;
     const key = String(it.name || '').trim().toLowerCase();
     if (!key) continue;
     if (!byName.has(key)) byName.set(key, []);

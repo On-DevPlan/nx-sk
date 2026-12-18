@@ -244,10 +244,14 @@ test('视图里调用的每个 /api/... 都有对应路由（规则本身先反�
 
   const problems = [];
   let seen = 0;
+  // 元端点（不是 action 路由，声明在 runtime/api.ts）：CLI 代理口要能和 action 路由一起被放行，
+  // 否则面板想「按 actionId 执行」就只能绕过统一入口。除它之外仍要求一次性对齐。
+  const META_ROUTES = new Set(['/api/cli']);
   for (const f of files) {
     const src = await readFile(f.path, 'utf8');
     for (const { raw, lits } of literalsOf(src)) {
       seen++;
+      if (META_ROUTES.has(`/${lits.join('/')}`)) continue;
       if (!ROUTES.some((r) => covered(lits, r.path))) problems.push(`${f.id}: ${raw}`);
     }
   }

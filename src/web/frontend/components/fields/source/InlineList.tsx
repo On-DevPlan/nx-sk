@@ -7,6 +7,9 @@
 // 两句说明用 `source-inline-note` 而不是 `.hint`：文档视图会把块体里的 `.hint` 全部藏掉
 // （Notion 的空白就是空白），可这条清单是用户**亲手展开**的，展开后得看得见自己展出了什么。
 import { KIND_LABEL, KIND_TAG, fmtTime, titleOf } from './meta.ts';
+import { commandStatus, isCommandItem } from '../../../../../shared/fields/source/command.ts';
+
+const STATUS_LABEL = { pending: '待领取', done: '已执行', failed: '执行失败' } as const;
 
 interface InlineListProps {
   items: any[];
@@ -48,6 +51,9 @@ export default function SourceInlineList({ items, onOpen }: InlineListProps) {
         >
           <span className={`tag ${KIND_TAG[it.kind] || ''}`}>{KIND_LABEL[it.kind] || it.kind}</span>
           <span className="source-item-name">{titleOf(it)}</span>
+          {isCommandItem(it) ? (
+            <span className={`tag cmd-status ${commandStatus(it)}`}>{STATUS_LABEL[commandStatus(it)]}</span>
+          ) : null}
           {it.at || it.addedAt ? <span className="source-item-time">{fmtTime(it.at || it.addedAt)}</span> : null}
         </button>
       ))}
