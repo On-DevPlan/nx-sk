@@ -2,6 +2,7 @@ import { Component, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { Tooltip } from 'antd';
 import { useStore } from '../../store.tsx';
+import { Icon } from '../../asset/icon/index.tsx';
 
 /** 复制到剪贴板，返回是否成功。`Copyable` 与 md 正文里的 IP（点击即复制）共用一条实现。 */
 export async function copyText(value: unknown): Promise<boolean> {
@@ -97,7 +98,21 @@ export function Toasts() {
   if (!toasts.length) return null;
   return (
     <div className="toasts">
-      {toasts.map((t) => <div key={t.id} className={`toast ${t.kind === 'ok' ? '' : 'bad'}`}>{t.message}</div>)}
+      {toasts.map((t) => (
+        <div key={t.id} className={`toast ${t.kind === 'ok' ? '' : 'bad'}${t.undo ? ' undoable' : ''}`}>
+          <span className="toast-msg">{t.message}</span>
+          {t.undo ? (
+            <button
+              type="button"
+              className="toast-undo"
+              onClick={() => { void t.undo?.run(); }}
+            >
+              <Icon name="undo" size="sm" />
+              {t.undo.label || '撤回'}
+            </button>
+          ) : null}
+        </div>
+      ))}
     </div>
   );
 }

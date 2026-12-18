@@ -124,6 +124,12 @@ export function defaultSettings(): StoreSettings {
     // 任务 #104：Jev 的 API key（nx-sk 自己用的凭据）——设置表里固定有这一行，
     // 值是**明文**；空串 = 没配。老库的密文对象由 settings 模块读时转成明文。
     routeApiKey: '',
+    // 任务 #105：quick 字段（左贴右答）的大模型连接。默认 openai-compatible +
+    // 官方地址 + 一个便宜模型；key 空 = 没配（面板会提示去设置页填）。
+    llmProvider: 'openai-compatible',
+    llmBaseUrl: '',
+    llmModel: '',
+    llmApiKey: '',
   };
 }
 
@@ -174,7 +180,9 @@ export function normalize(data: unknown): Store {
   base.version = STORE_VERSION;
   const settings = { ...base.settings, ...rawSettings } as Record<string, unknown>;
   // v15：模板相关设置项与旧名一并退役。
-  for (const key of ['defaultSection', 'defaultTemplate', 'navGroups', 'navHidden', 'navOrder', 'kvSection', 'kvTemplate']) {
+  // navTree 是更早的导航树 JSON，指向 v15 之前的 section id，已无任何读侧；
+  // 与 navGroups / navHidden / navOrder 同批清掉，免得旧库每次读出来都带着它。
+  for (const key of ['defaultSection', 'defaultTemplate', 'navGroups', 'navHidden', 'navOrder', 'navTree', 'kvSection', 'kvTemplate']) {
     delete settings[key];
   }
   base.settings = settings as unknown as StoreSettings;

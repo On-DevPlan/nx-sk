@@ -31,6 +31,10 @@ import type { PeekMode } from '../../peek/index.tsx';
 import { useStore } from '../../../store.tsx';
 import type { ControlProps } from '../types.ts';
 import SourceInlineList from './InlineList.tsx';
+import SourceComposer from './Composer.tsx';
+import CommandPanel from './CommandPanel.tsx';
+import TaskHistory from './TaskHistory.tsx';
+import { commandStatus, isCommandItem, makeCommandItem } from '../../../../../shared/fields/source/command.ts';
 import { KIND_LABEL, KIND_TAG, fmtTime, titleOf } from './meta.ts';
 
 // —— 清单 / 预览之间的拖拽线 ——
@@ -55,6 +59,8 @@ function loadSrcW(): number {
 interface SourceDrawerProps {
   items: any[];
   onChange: (value: any) => void;
+  /** 任务 #114：命令状态要**立刻落盘**（外部 AI 从库里读），不能等手动保存。 */
+  onCommit?: (items: any[]) => Promise<boolean | undefined> | undefined;
   onClose: () => void;
   title?: string;
   entryId?: string;
@@ -72,7 +78,7 @@ interface SourceDrawerProps {
  * 混在字段控件里会让两件事互相干扰。
  */
 function SourceDrawer({
-  items, onChange, onClose, title, entryId, initialSelId, selectReq,
+  items, onChange, onCommit, onClose, title, entryId, initialSelId, selectReq,
 }: SourceDrawerProps) {
   const { toast, guard } = useStore() as any;
   const [selId, setSelId] = useState(() => initialSelId || items[0]?.id || null);
@@ -134,6 +140,8 @@ function SourceDrawer({
   // 三态外壳：默认 side = 迁移前的右侧栏；center/fullpage 由 Peek 负责遮罩与焦点陷阱。
   // 默认形态可被「编辑默认视图」改写（localStorage，键按面板类型隔离）。
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('source', 'side'));
+  // 任务历史（任务 #117）：Peek 里的第三层视图——覆盖在清单 / 正文之上，返回即回到清单。
+  const [showHistory, setShowHistory] = useState(false);
 
   const loadFiles = useCallback(async (force = false) => {
     try {
@@ -335,6 +343,13 @@ function SourceDrawer({
     requestAnimationFrame(() => taRef.current?.focus());
   };
 
+  /** 命令条目的状态/结果写回：先改草稿，再**立刻落盘**（外部 AI 从库里读到的才是最新）。 */
+  const patchCommandItem = useCallback(async (id: string, patch: Record<string, unknown>) => {
+    const next = items.map((x) => (String(x.id) === id ? { ...x, ...patch } : x));
+    onChange(next);
+    if (onCommit) await onCommit(next);
+  }, [items, onChange, onCommit]);
+
   const removeSel = () => {
     if (!selected) return;
     if (editId === selected.id) { setEditId(null); setDraft(''); }
@@ -361,7 +376,23 @@ function SourceDrawer({
         ariaLabel="原始资料（侧边栏）"
         title="原始资料"
         subtitle={title || ''}
-        meta={<span className="tag">{items.length} 条</span>}
+        meta={(
+          <>
+            <span className="tag">{items.length} 条</span>
+            {entryId ? (
+              <button
+                type="button"
+                className={`btn small ghost icon-btn${showHistory ? ' on' : ''}`}
+                onClick={() => setShowHistory((v) => !v)}
+                title={showHistory ? '返回资料清单' : '看命令任务历史与完成进度'}
+                aria-label={showHistory ? '返回资料清单' : '命令任务历史'}
+                aria-pressed={showHistory}
+              >
+                <Icon name="history" size="sm" />
+              </button>
+            ) : null}
+          </>
+        )}
         mode={mode}
         onMode={setMode}
         onClose={onClose}
@@ -470,6 +501,11 @@ function SourceDrawer({
                 >
                   <span className={`tag ${KIND_TAG[it.kind] || ''}`}>{KIND_LABEL[it.kind] || it.kind}</span>
                   <span className="source-item-name">{titleOf(it)}</span>
+                  {isCommandItem(it) ? (
+                    <span className={`tag cmd-status ${commandStatus(it)}`}>
+                      {commandStatus(it) === 'done' ? '已执行' : commandStatus(it) === 'failed' ? '执行失败' : '待领取'}
+                    </span>
+                  ) : null}
                   {it.at || it.addedAt ? <span className="source-item-time">{fmtTime(it.at || it.addedAt)}</span> : null}
                 </button>
               )) : (
@@ -522,6 +558,11 @@ function SourceDrawer({
                 <div className="source-view-head">
                   <span className={`tag ${KIND_TAG[selected.kind] || ''}`}>{KIND_LABEL[selected.kind] || selected.kind}</span>
                   <strong className="grow">{titleOf(selected)}</strong>
+                  {isCommandItem(selected) ? (
+                    <span className={`tag cmd-status ${commandStatus(selected)}`}>
+                      {commandStatus(selected) === 'done' ? '已执行' : commandStatus(selected) === 'failed' ? '执行失败' : '待领取'}
+                    </span>
+                  ) : null}
                   {selected.superseded ? <span className="tag bad">已被取代</span> : null}
                   {selected.addedAt ? <span className="muted nowrap">{fmtTime(selected.at || selected.addedAt)}</span> : null}
                   {selected.kind === 'text' ? (
@@ -534,6 +575,13 @@ function SourceDrawer({
                 </div>
 
                 <div className="source-view-body">
+                  {/* 任务 #114：命令条目 → 状态 + 领取并执行 + 人工标记 + 结果（原文在下面照常显示） */}
+                  {isCommandItem(selected) ? (
+                    <CommandPanel
+                      item={selected}
+                      onPatch={(patch) => patchCommandItem(String(selected.id || ''), patch)}
+                    />
+                  ) : null}
                   {selected.kind === 'text' ? (
                     <div className="md-preview reading">
                       <MdView
@@ -584,6 +632,11 @@ function SourceDrawer({
             )}
           </div>
         </div>
+        {showHistory && entryId ? (
+          <div className="source-history-layer">
+            <TaskHistory entryId={String(entryId)} onBack={() => setShowHistory(false)} />
+          </div>
+        ) : null}
       </Peek>
 
       {zoom ? <Lightbox item={zoom} onClose={() => setZoom(null)} /> : null}
@@ -598,12 +651,15 @@ interface SourceFieldControlProps {
 }
 
 /**
- * 一行入口（箭头 + 折叠条）+ 就地清单 + 资料袋。
+ * 命令输入框（第一层）+ 就地清单 + 资料袋。
  *
- * 日常填表不该被暂存区挤占，所以默认只占一行；
- * 想「瞄一眼袋里有什么」点箭头就地展开（只读）；想整理才点开资料袋（那里才有左清单与正文）。
+ * 工具栏左边是资料袋（点开 Peek），右边箭头就地展开只读清单——
+ * 入口只有一个，不再在输入框下面另挂一条折叠条（任务 #116）。
  */
-function SourceFieldControl({ def, value, onChange }: SourceFieldControlProps) {
+function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldControlProps & {
+  /** 任务 #114：命令状态立刻落盘（外部 AI 从库里读）。 */
+  onCommit?: (items: any[]) => Promise<boolean | undefined> | undefined;
+}) {
   const items = Array.isArray(value) ? value : [];
   const [open, setOpen] = useState(false);
   // 箭头 ▸/▾ 管的是**就地展开**（袋里有什么），不是抽屉：画了折叠符就得真的能展开、收起。
@@ -635,43 +691,64 @@ function SourceFieldControl({ def, value, onChange }: SourceFieldControlProps) {
     setOpen(true);
   };
 
-  // 摘要只显示**当前版本**（被取代的旧条不进摘要——它们是留痕，不是现状）
-  const preview = items.filter((x) => !x.superseded).slice(0, 2).map(titleOf).join('　·　');
-  const oldCount = items.filter((x) => x.superseded).length;
-
   return (
-    <div className={`source-field${expanded ? ' expanded' : ''}`}>
-      {/* 两个按钮并排（不是嵌套）：箭头 = 展开/收起就地清单；这一行 = 打开资料袋 */}
-      <div className="source-strip-row">
-        <button
-          type="button"
-          className="source-caret-btn"
-          onClick={() => setExpanded((v) => !v)}
-          aria-expanded={expanded}
-          aria-controls={expanded ? listId : undefined}
-          aria-label={expanded ? '收起原始资料清单' : '展开原始资料清单'}
-          title={expanded ? '收起清单' : '展开看看袋里有什么'}
-        >
-          <span className="source-caret" aria-hidden>{expanded ? '▾' : '▸'}</span>
-        </button>
-        <button
-          type="button"
-          ref={stripRef}
-          className="source-strip"
-          onClick={() => openBag()}
-          aria-expanded={open}
-          aria-label={`打开原始资料袋（${items.length} 条）`}
-          title="打开原始资料袋"
-        >
-          <span className="source-strip-label">{def.label || '原始资料'}</span>
-          <span className="tag">{items.length}</span>
-          {oldCount ? <span className="tag">旧 {oldCount}</span> : null}
-          {preview ? <span className="source-strip-preview">{preview}</span> : <span className="hint">（空）</span>}
-          <span className="grow" />
-        </button>
-      </div>
+    <div className={`source-field${expanded ? ' expanded' : ''}${items.length ? '' : ' empty'}`}>
+      {def.doc === true ? (
+        /* 文档模式：正文里只留一条轻入口（箭头 + 资料条），命令输入框退场——
+           读一篇文档时不该在正文中间摆一台输入框（任务 #116）。 */
+        <div className="source-strip-row">
+          <button
+            type="button"
+            className="source-caret-btn"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            aria-controls={expanded ? listId : undefined}
+            aria-label={expanded ? '收起原始资料清单' : '展开原始资料清单'}
+            title={expanded ? '收起清单' : '展开看看袋里有什么'}
+          >
+            <span className="source-caret" aria-hidden>{expanded ? '▾' : '▸'}</span>
+          </button>
+          <button
+            type="button"
+            ref={stripRef}
+            className="source-strip"
+            onClick={() => openBag()}
+            aria-expanded={open}
+            aria-label={`打开原始资料袋（${items.length} 条）`}
+            title="打开原始资料袋"
+          >
+            <span className="source-strip-label">{def.label || '原始资料'}</span>
+            {items.length ? <span className="tag">{items.length}</span> : null}
+            <span className="grow" />
+          </button>
+        </div>
+      ) : (
+        /* 卡片模式：输入框是 source 的**唯一**第一层——资料袋入口、条数、
+           就地清单开关都在它的工具栏里；清单/正文/命令执行仍在 Peek（第二层）。
+           原来输入框下面还挂着一条「资料袋 · N 条（空）」入口行，三套入口叠在一起，
+           现在删掉了：同一个「空」不再说三遍。 */
+        <SourceComposer
+          label={def.label || '原始资料'}
+          total={items.length}
+          pending={items.filter((x) => isCommandItem(x) && commandStatus(x) === 'pending').length}
+          onSend={async (command) => {
+            const item = makeCommandItem(command, {
+              id: `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+            });
+            const next = [...items, item];
+            onChange(next);
+            const ok = onCommit ? await onCommit(next) : true;
+            // 入袋回执（ack）：id 是外部 AI / 人手回写状态时要用的定位。
+            return ok === false ? null : `已入袋 · 待领取 · ${item.id}`;
+          }}
+          onOpenBag={() => openBag()}
+          onToggleList={() => setExpanded((v) => !v)}
+          expanded={expanded}
+          bagRef={stripRef}
+        />
+      )}
 
-      {expanded ? (
+      {expanded && items.length ? (
         <div id={listId} className="source-inline-wrap">
           <SourceInlineList items={items} onOpen={openBag} />
         </div>
@@ -681,6 +758,7 @@ function SourceFieldControl({ def, value, onChange }: SourceFieldControlProps) {
         <SourceDrawer
           items={items}
           onChange={onChange}
+          onCommit={onCommit}
           onClose={close}
           title={def.entryTitle}
           entryId={def.entryId}
@@ -697,6 +775,17 @@ function SourceFieldControl({ def, value, onChange }: SourceFieldControlProps) {
  * 与 P2-B 包装层的合并方式完全相同（后者只做转发，已随之删除）。
  */
 export function SourceControl({ def, value, onChange, ctx }: ControlProps) {
-  return <SourceFieldControl def={{ ...def, ...(ctx || {}) }} value={value} onChange={onChange} />;
+  // 任务 #114：命令状态写回要立刻落盘（与 quick/grill 同一个 onCommitField 入口）。
+  const commitField = typeof ctx?.onCommitField === 'function'
+    ? ctx.onCommitField as (key: string, value: unknown) => Promise<boolean | undefined>
+    : undefined;
+  return (
+    <SourceFieldControl
+      def={{ ...def, ...(ctx || {}) }}
+      value={value}
+      onChange={onChange}
+      onCommit={commitField ? (items: any[]) => commitField(String(def.key), items) : undefined}
+    />
+  );
 }
 

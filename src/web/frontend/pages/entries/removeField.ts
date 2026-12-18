@@ -1,0 +1,63 @@
+// 条目页的「移除字段」流程（任务 #107 抽出）。
+//
+// 为什么要单独一个文件：条目页已经接近 800 行登记档，这段逻辑又有清晰边界——
+// 「可撤销的移除 vs 不可撤销的删除」两条路，各自 toast / 确认 / 撤回行为都不同。
+//
+// 口径（任务 #107）：
+//   · **可撤销**（普通字段：只是从条目移除，值仍保留）→ 不弹确认，直接移除，
+//     给一条带「撤回」的 toast；
+//   · **不可撤销**（扩展字段：连值一起删）→ 才走确认框。
+import { api } from '../../api/client.ts';
+import type { FieldDef } from '../../../../shared/fields/types.ts';
+import type { ToastUndo } from '../../store.tsx';
+
+type Toast = (message: string, kind?: string, undo?: ToastUndo) => void;
+type Confirm = (opts: { message: string; danger?: boolean; confirmText?: string }) => Promise<unknown>;
+
+const fieldUrl = (entryId: string, key: string) => `/api/entries/${encodeURIComponent(entryId)}/fields/${encodeURIComponent(key)}`;
+
+/**
+ * 移除 / 删除一个字段。
+ *
+ * `after` 在每次改动后调用（重读条目 + 刷新全局）——把它传进来而不是在 hook 里
+ * 直接依赖页面状态，保证这个文件不认识页面。
+ */
+export async function removeFieldWithUndo({
+  entryId,
+  key,
+  def,
+  toast,
+  dialog,
+  after,
+}: {
+  entryId: string;
+  key: string;
+  def: FieldDef;
+  toast: Toast;
+  dialog: Confirm;
+  after: () => Promise<void>;
+}): Promise<void> {
+  const label = def.label || key;
+  if (def.extension !== true) {
+    await api(fieldUrl(entryId, key), { method: 'DELETE' });
+    toast(`已移除「${label}」`, 'ok', {
+      label: '撤回',
+      run: async () => {
+        await api(fieldUrl(entryId, key), { method: 'DELETE', body: { restore: true } });
+        toast(`已恢复「${label}」`);
+        await after();
+      },
+    });
+    await after();
+    return;
+  }
+  const ok = await dialog({
+    message: `删除扩展字段「${label}」？值会一并删除，不可恢复`,
+    danger: true,
+    confirmText: '删除字段',
+  });
+  if (!ok) return;
+  await api(fieldUrl(entryId, key), { method: 'DELETE' });
+  toast(`已删除扩展字段「${label}」`);
+  await after();
+}

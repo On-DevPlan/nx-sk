@@ -25,6 +25,7 @@ import {
   PaperClipOutlined, ProfileOutlined, SearchOutlined, SettingOutlined,
 } from '@ant-design/icons';
 import { Copyable } from '../ui/index.tsx';
+import { Icon } from '../../asset/icon/index.tsx';
 import { useStore } from '../../store.tsx';
 import { api } from '../../api/client.ts';
 import { copyText, entryHash, entryRefText } from '../../util/entryRef.ts';
@@ -391,7 +392,7 @@ export default function AppSidebar({
                 title={`在「${n.title}」下新建子条目（默认空白）`}
                 aria-label={`在「${n.title}」下新建子条目`}
                 onClick={(e) => { e.stopPropagation(); if (floatOpen) onFloatOpen(false); onAddEntry(n.id); }}
-              >＋</button>
+              ><Icon name="plus" size="sm" /></button>
               <Dropdown trigger={['click']} menu={{ items: nodeMenu(n) }}>
                 <button
                   type="button"
@@ -519,7 +520,8 @@ export default function AppSidebar({
               onClick={() => { if (floatOpen) onFloatOpen(false); onAddEntry(null); }}
               title="在根目录新建条目（可从现有条目复制结构）"
             >
-              ＋ 新建条目
+              <Icon name="plus" size="sm" />
+              新建条目
             </button>
           </div>
 

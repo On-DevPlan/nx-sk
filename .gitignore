@@ -78,6 +78,11 @@ workbuddy-ai/
 /temp/
 /.tmp-*/
 
+# 生产数据整库备份（任务 #109）：库本体 + 附件原件 + .vaultkey 全套。
+# 仓库是公开的，备份里是身份证号 / 手机号 / 银行卡 / 密钥——绝不入库。
+# 回滚方法见 .backup/nx-sk-<时间戳>/MANIFEST.md（该目录本身也被本规则挡掉，不进 git）。
+/.backup/
+
 # Python 脚本运行产物（nx-sk 的论文模板生成器等）
 __pycache__/
 *.pyc

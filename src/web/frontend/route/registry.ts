@@ -4,11 +4,6 @@ import type { ComponentType, LazyExoticComponent } from 'react';
 /** 面板视图的公共 props（工具页多数不收）。 */
 export interface ViewProps {
   /**
-   * #14：侧栏树里已经能看到条目时，正文不再重复渲染条目列表
-   * （列表列与它的拖拽线一起隐藏，编辑器独占正文宽度）。由 App 计算后传入。
-   */
-  listHidden?: boolean;
-  /**
    * 任务 #28：侧栏收起时侧栏行上的「＋」不可见，条目页的工具条要留一个
    * 「新建条目」兜底；侧栏展开时不再重复摆第二个新建入口。
    */

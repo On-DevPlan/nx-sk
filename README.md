@@ -108,7 +108,7 @@ CLI 与 API 同源，skill 驱动 agent**。落到具体功能上：
 - **敏感字段**落盘即密文；读出来默认原文，`--mask` 打码。数据只在本机 `~/nx-sk/`。
 
 > v15 起没有条目模板；新建条目 = 空白或从现有条目复制结构。完整迁移口径见
-> `docs/v15-template-removal.md`，文档模式见 `docs/doc-mode.md`，18 种字段的场景/Notion 对照
+> `docs/v15-template-removal.md`，文档模式见 `docs/doc-mode.md`，19 种字段的场景/Notion 对照
 > 见 [`docs/field-notion-ux.md`](./docs/field-notion-ux.md)；
 > 生成式 UI / artifact 调研见 [`docs/artifact-field-research.md`](./docs/artifact-field-research.md)。
 
@@ -166,7 +166,7 @@ entry_fields + field_data     每条的字段结构与值（自包含）
 | `nx-sk entry remove-many <ids>` | 批量删条目（ids 逗号分隔）；找不到的跳过并报告，一个都找不到才报错 |
 | `nx-sk entry list \| get \| add \| update \| remove` | 条目 CRUD（PATCH 语义）；`add --parent` 建子条目，删有子条目的条目会删整棵子树。`--tags` 读写条目标签，`entry list --tag` / `--tag-mode all` 按标签过滤。`--desc` 是条目的一句话说明（给 agent / 人认条目用，不是字段、不进完整度）；`entry list --missing-desc` 专找还没写的 |
 | `nx-sk entry get \| update \| table \| history \| context`（省略 `<ref>`） | 作用在 `settings.defaultEntry` 上；删除 / 移动 / 改标题仍必须显式给 id |
-| `nx-sk entry search [--q] [--tag] [--tag-mode all|any] [--template] [--parent] [--limit]` | 轻量搜索：标题 / tag / 字段标签 / 非敏感字段值；只返回命中定位信息，不返回完整 values |
+| `nx-sk entry search [--q] [--tag] [--tag-mode all|any] [--parent] [--limit]` | 轻量搜索：标题 / tag / 字段标签 / 非敏感字段值；只返回命中定位信息，不返回完整 values |
 | `nx-sk entry route "<需求>" [--from <条目>] [--backend off\|heuristic\|jev] [--dry-run]` | **按需求定位条目**：在目录树里逐层判断（标题 + desc + tag 为依据），返回带路径与逐层概率的候选。默认关（`setting set --set routeBackend=heuristic` 本机试 / `=jev` 用 Jev 决策模型）；key 用 `route key set <key>` 存进设置表（环境变量 `JEVMODEL_API_KEY` 优先）；`--dry-run` 打印真实出站 payload。面板隐藏调试页：`#/route` |
 | `nx-sk route key set <key> \| get \| clear \| status` | 管理 Jev API key：**存在设置表的 `routeApiKey` 这一行，明文**（像配置文件里的 token，`setting get` 直接看得见值）；`get` 回显原文（`--mask` 打码）；`status` 报配没配 / 存在哪 / 生效来源 + 打码预览 |
 | `nx-sk entry add --tags` / `entry update --tags` | 新建时直接写 tags；更新时整体替换条目标签 |
@@ -225,7 +225,7 @@ nx-sk key set OPENAI_KEY sk-xxxxxxxx     # 写入：不存在则新建，存在�
 nx-sk key get OPENAI_KEY                 # 取值：默认就是原文
 nx-sk key get OPENAI_KEY --mask           # 投屏/截图时才打码：sk-x******xxxx
 nx-sk key list                            # 所有键（默认原文）
-nx-sk key remove OPENAI_KEY               # 删除，写前自动留快照
+nx-sk key remove OPENAI_KEY               # 删除，只删清单里这一行（不会自动留快照）
 ```
 
 `key *` 只是 `entry *` 的语法糖（同模块、同一批 service 函数）：它找/建一个带 `keys`
@@ -274,8 +274,8 @@ node assets/nx-sk/scripts/render-config.js /tmp/e.json ./docker-compose.local.ym
 
 ```bash
 nx-sk file add --path "D:\简历\张三-简历.pdf"   # 默认移动原件进库
-nx-sk file list                                  # 台账：按条目模板汇总 + 被引用情况
-nx-sk file list --template none                   # 只看还没有条目引用的
+nx-sk file list                                  # 台账：按条目引用汇总 + 被引用情况
+nx-sk file list --entry none                      # 只看还没有条目引用的
 nx-sk file cleanup --dry-run                     # 一键清理未引用附件：先看会删哪些
 nx-sk file cleanup                               # 真删（物理原件一起删，不可撤销）
 nx-sk file restore f_xxxx                        # 可逆：移回原始位置、撤销台账
@@ -302,7 +302,7 @@ nx-sk file restore f_xxxx --to "D:\资料" --copy  # 或导出副本到指定目
 FID=$(nx-sk file add --path "D:\简历\张三-简历.pdf" --json | 取 id)
 nx-sk entry update 张三 --set resumeFile=$FID       # 挂一个（存成单元素数组）
 nx-sk entry update 张三 --set resumeFile=$FID,f_xxx # 逗号分隔挂多个
-nx-sk entry get 张三 --template job              # 每个附件各占一行：附件名 + 物理路径
+nx-sk entry get 张三                              # 每个附件各占一行：附件名 + 物理路径
 nx-sk file get $FID                             # 反查「被引用：求职 / 张三 / 简历附件」
 ```
 
@@ -313,13 +313,12 @@ nx-sk file get $FID                             # 反查「被引用：求职 / 
 编辑名称与备注、还原。求职条目表单的「附件资料」组里，
 **简历附件 / 头像图片 / 成绩单 / 证书扫描件** 直接就地「上传文件」或从库里选。
 
-> **看不到这些上传框？** 条目在创建时把条目模板字段**深拷贝**下来，此后独立演化，
-> 所以**条目模板后来新增的字段不会自动出现在已建好的条目里**。
-> 若你的求职条目是很早建的，跑一次 `nx-sk template sync job`（或面板「条目模板 → 编辑 → 同步预置字段」）
-> 就能把预置新增的「附件资料」组与 4 个 `file` 字段补进来，且不改动你已有的字段与数据。
+> **缺这些上传框？** v15 起没有模板同步：字段结构就在条目自己身上。
+> 用 `nx-sk entry add-field <条目> --name 简历附件 --type file`（或面板里的「＋ 加字段」）
+> 直接给这条加上缺的字段即可，其它条目不受影响。
 
-**条目模板只负责初始化，不做分组**：左侧导航是条目树，模板页只管字段结构与「新建条目」时的初始值。
-旧版的头部导航分组配置（`settings.navGroups` / `navHidden` / `navOrder`）保留为兼容读取，
+**字段结构就在条目里**：左侧导航是条目树，没有独立的模板页；
+旧版的头部导航分组配置（`settings.navGroups` / `navHidden` / `navOrder`）已退役，
 面板不再提供管理入口，也不再拿模板当导航容器。
 
 ### 表格字段（table）：结构在**数据里**的表单表格
@@ -330,13 +329,13 @@ nx-sk file get $FID                             # 反查「被引用：求职 / 
 也不会影响同一条目模板下的其它条目。
 
 ```bash
-# 建字段：只给类型 + **初始列**（新建条目时表格长什么样；初始列也可以不写）
-nx-sk template update mysec --add-field '{"key":"tasks","label":"任务表","type":"table","group":"main","columns":[
+# 建字段：v15 起字段定义在条目自己身上，用 entry add-field（或面板「＋ 加字段」）
+nx-sk entry add-field 周报 --name 任务表 --type table --columns '[
   {"key":"task","label":"任务"},
   {"key":"done","label":"已办","type":"bool"},
   {"key":"hours","label":"工时","type":"number","total":"sum"},
   {"key":"rate","label":"单价","type":"number","total":"none"},
-  {"key":"cost","label":"费用","formula":"hours * rate","unit":"元"}]}'
+  {"key":"cost","label":"费用","formula":"hours * rate","unit":"元"}]'
 
 # 写入：值是一份自描述文档（列 + 行）。计算列不用给值——给了也不落盘，读的时候现算
 nx-sk entry update 周报 --data '{"任务表":{"columns":[…],"rows":[
@@ -383,7 +382,7 @@ nx-sk entry table 周报 --field 任务表
 - 求值作用域用 `with` + Proxy 封死：`window` / `document` / `process` / `fetch` 都取不到。
   这不是安全沙箱（公式是数据所有者自己写的），而是**把写错的边界前移**。
 
-形状、列的每个键、公式内建表、错误对照表：`nx-sk skill get nx-sk B02-字段类型与格式`
+形状、列的每个键、公式内建表、错误对照表：`nx-sk skill get nx-sk B01-表格`
 （同一篇也讲了 `entrylist` / `md` / `file` / `source` / `secret` 这几种「值不是标量」的字段）。
 
 ### 对齐确认（grill）：AI 提问，你在 Web 里逐条答，agent 读 ack
@@ -395,8 +394,7 @@ nx-sk entry table 周报 --field 任务表
 
 ```bash
 # 1) 建字段（已有字段就跳过；类型必须是 grill）
-nx-sk template update mysec --add-field \
-  '{"key":"grill","label":"对齐确认","type":"grill","group":"main"}'
+nx-sk entry add-field 周报 --name 对齐确认 --type grill
 
 # 2) AI 写问题。最小形状只需要 questions；schema / intro / prompt 可选
 nx-sk entry update 周报 --set 'grill={
@@ -456,36 +454,6 @@ agent 的判据只有一条：**`ack.status === "acknowledged"` 才继续执行*
 所以外层始终能正常打开（只看到一个 `payload.enc`），不会报「文件夹无效」；
 缺口令时明确提示要口令，不会误报成坏包。
 
-整库包结构 `bundle.json + templates/<id>.zip`，与单条目模板包同构；导入时逐条目模板复用同一套逻辑。
-
-```bash
-nx-sk transfer bundle-export --templates job,projects --out all.zip
-nx-sk transfer bundle-import --file all.zip --dry-run
-nx-sk transfer bundle-import --file all.zip --on-conflict copy
-nx-sk transfer import-new --file all.zip      # 零配置：自动识别单条目模板包 / 整库包
-```
-
-### 只搬一个模板定义（CLI 兼容）
-
-面板不再提供「按条目模板导出」入口：搬内容统一去「导出导入」页按条目树选。
-条目模板页只保留「把 ZIP 拖进来」的快捷导入（导入到当前模板），不再摆导出菜单。
-
-CLI 仍保留按模板打包的兼容路径（含条目、模板定义、实际引用到的附件），适合脚本与批量迁移：
-
-```bash
-nx-sk transfer export deploy --out D:/tmp/deploy.zip            # 含凭据明文
-nx-sk transfer export deploy --passphrase 口令 --out D:/tmp/share.zip # 设口令再给别人
-nx-sk transfer export deploy --entries "k8s-deployment,compose" --out D:/tmp/part.zip  # 只导选中条目
-nx-sk transfer bundle-export --templates job,deploy --passphrase 口令 --out D:/tmp/enc.zip # 整包加密
-nx-sk transfer import deploy2 --file D:/tmp/deploy.zip --dry-run # 先预览：新增/冲突/补字段/附件
-nx-sk transfer import deploy2 --file D:/tmp/deploy.zip           # 条目模板不存在就新建
-nx-sk transfer import deploy2 --file D:/tmp/deploy.zip --on-conflict copy      # 另存
-nx-sk transfer import deploy2 --file D:/tmp/deploy.zip --on-conflict overwrite # 覆盖字段
-nx-sk transfer import-new --file D:/tmp/deploy.zip               # 零配置：按包内结构新建
-```
-
-包里有条目时，层级仍按 `parent/sort` 还原；附件按 sha256 去重（本机已有就复用），`file` 字段与 `md` 图文里的旧 id 会自动重映射。
-
 ## 数据与安全
 
 > **v15 起没有 `transfer` / `export` 命令。** 备份 = 先停掉 `nx-sk serve`，再复制整个
@@ -497,7 +465,7 @@ nx-sk transfer import-new --file D:/tmp/deploy.zip               # 零配置：�
 | 数据目录 | `~/nx-sk/`，可用 `NX_SK_HOME` 覆盖 |
 | 状态文件 | `~/nx-sk/store.json`，可用 `NX_SK_STORE` 覆盖；**原子写**（临时文件 + rename） |
 | 密文密钥 | 环境变量 `NX_SK_PASSPHRASE`（scrypt 派生 + 盐）优先，否则 `~/nx-sk/.vaultkey`（32 字节随机，0600） |
-| 迁移 | 破坏性删除**不留本地快照**：先 `nx-sk transfer export` 导一份，导出的包就是唯一回退手段 |
+| 迁移 | 破坏性删除**不留本地快照**：先停服，复制整个 `~/nx-sk/` 目录（含 `nxsk.db` / `-wal` / `-shm` / `files/`）留一份 |
 | 导出 | `~/nx-sk/export/`，默认不含凭据明文 |
 | 附件 | `~/nx-sk/files/` 存二进制原件，元数据在 `store.json` 的 `files`（sha256 去重；条目 `file` 字段存附件 id 即建立链接；`file restore` 可逆） |
 | 加密导出 | `transfer` 的 `--passphrase`：内部数据经 scrypt(口令)+AES-256-GCM 加密成 `payload.enc`，再套一层**合法 ZIP**（外层能正常打开，不会报「文件夹无效」）；口令不落盘，导入时缺口令明确提示 |
@@ -514,7 +482,7 @@ export NX_SK_PASSPHRASE='你的长口令'      # 之后所有密文都用它派�
 
 ## 给 agent 用
 
-**随包只有一个 skill**：`assets/nx-sk/`（A 序列 = 动作，B 序列 = 知识：`A07-把PDF转成图文SOP` 是「做这件事」，`B02-字段类型与格式` 是「查这条知识」），
+**随包只有一个 skill**：`assets/nx-sk/`（A 序列 = 动作，B 序列 = 知识：`A07-把PDF转成图文SOP` 是「做这件事」，`B01-表格` 是「查这条知识」），
 脚本与论文模板也在同一个目录里跟着走。
 
 ```bash
@@ -536,15 +504,20 @@ nx-sk skill get nx-sk A01-填一条信息   # 裸名 → references/A01-….md
 | `A06-存一份部署配置` | 存/取 Dockerfile、compose、k8s 清单：一份配置一个条目 |
 | `A07-把PDF转成图文SOP` | 手册 PDF → 图文 SOP 条目模板（抽取脚本 + 挑图 + 条目模板结构） |
 | `A08-排一篇论文格式` | 信息工程学院 2022 版格式、模板生成、交稿自检 |
-| `A09-搬走一个条目模板` | 条目 / 子树 ZIP 导出导入（条目树选择、层级保留）、设置页全量备份、三种冲突策略 |
+| `A09-备份与搬库` | 停服复制整库 / 从旧库迁移；没有 ZIP 导出命令 |
+| `A10-标签与搜索` | 按 tag / 关键字把东西找回来 |
+| `A11-按需求定位条目` | 用 desc + Jev 决策模型定位条目 |
+| `A12-搭一个项目` | 从一条需求搭出可执行的条目结构 |
 
-### B 序列：格式与字段的知识（查，不是动作）
+### B 序列：字段与心智的知识（查，不是动作）
 
 | ref | 内容 |
 | --- | --- |
-| `B01-概念与放置` | 条目模板=结构 / 条目=数据 / 分组=组字段；东西该往哪儿放 |
-| `B02-字段类型与格式` | 全字段值形状、table 公式与统计、entrylist 列、md 图片、file id… |
-| `B03-踩坑合集` | PDF、论文、归档三组真实踩坑 |
+| `B01-表格` … `B09-快捷键` | 按字段类型分篇：值形状、公式、列、图片、引用、AI 回答… |
+| `B10-对齐确认单` | grill 字段：AI 提问，用户逐条确认 |
+| `B11-概念与放置` | 条目=数据 / 字段=结构 / 东西该往哪儿放 |
+| `B12-踩坑合集` | PDF、论文、归档三组真实踩坑 |
+| `B13-快速响应` | quick 字段：左贴右答 + 历史轮次 |
 
 ### 脚本与模板（都在这一个 skill 里）
 
@@ -558,7 +531,7 @@ node assets/nx-sk/scripts/render-config.js entry.json ./docker-compose.local.yml
 
 `A07` 的 ref 里还写着「为什么必须按版面坐标取图」（顺序错 = 图全配错步骤）；
 `A08` 的 ref 里是页边距/字号/标题层级/图表/参考文献的全部数值与章节骨架。
-毕业论文条目模板本身用 `nx-sk template add thesis --preset thesis` 建，`template get thesis` 查硬指标。
+论文写作的字段与检查清单写在 `A08-排一篇论文格式` 与随包模板文件里；v15 起条目自己带着字段结构，不再有条目模板命令。
 
 ## 开发
 
@@ -605,13 +578,13 @@ agent 手册** —— 它写在创建本项目的脚手架 skill `server-cli-web
 | 把「读命令的过滤 flag」照抄写命令的 `default` | 参数层无条件注入默认值 → 「不传 = 全部」的分支**永远走不到**，不报错、不崩，只是永远返回半个结果 | 写命令的 flag 可带 `default`；读命令的过滤 flag 一律不带 |
 | 路由只按声明顺序匹配 | `GET /api/templates/templates` 被 `GET /api/templates/:ref` 遮蔽，命中哪条取决于 actions 数组顺序 | 路由按「字面量段优先」排序，让声明顺序无关（`runtime/spec.js` 的 `compareRoutes`） |
 | 把打码值当成新值写回去 | 密钥字段被写成 `sk-1****cdef` 这串掩码，**原凭据永久丢失** | 写入前比对掩码：相等就当成「未改动」保留原密文；含 `******` 的值直接拒绝 |
-| 删条目/条目模板没有留退路 | 误删即不可逆；这是用户的**唯一一份**个人信息 | 破坏性写操作一律先 `transfer export` 导出，导出的包就是唯一回退手段 —— 不另设本地备份模块 |
+| 删条目没有留退路 | 误删即不可逆；这是用户的**唯一一份**个人信息 | 破坏性写操作前先停服复制 `~/nx-sk/` 整目录 —— 不另设本地备份模块 |
 | store.json 解析失败就当空库继续 | 下一次写入把用户数据永久覆盖 | 先把损坏文件改名为 `store.json.corrupt-<时间>.json`，再降级返回空结构 |
 | 前端 import 了 `node:*` 或 `core/` | Vite 把 Node 侧代码打进浏览器包，dev 模式白屏 | lint 的 `files` 覆盖整个 `src/web/frontend/**`（视图都在这里），禁掉 `node:*` / `core` / `runtime` / `service.js` |
 | 新增模块忘了往 eslint 互依禁列里补一行 | **静默**：新模块变成「谁都可以依赖」，且规则随模块数增加持续衰减 | 在禁列旁留注释说明它是**逐模块枚举**的、漏补是静默的；加模块前先读 `eslint.config.js` |
 | 代理前缀 `/api` 与前端源码目录 `api/` 撞车 | 只在 dev 模式整页白屏，报错却是 404 / ECONNREFUSED，离根因很远 | vite 代理加 `bypass`，按「是不是前端资源」分流；并用测试钉住 `shouldServeLocally` |
 | 把「上传 / 选择」放到附件中心，再让条目去引用 | 条目里看不到上传入口，用户不知道该在哪儿加文件；附件中心还被迫预定义分类与槽位，跟条目脱节 | **上传 / 选择发生在条目里**（`file` 字段的值 = 附件 id）；附件中心只按条目引用做统一展示与库存管理，**不预定义分类、不做指派** |
-| 字段字典只在模板里、条目模板不落盘 | 模板后来新增的字段永远不出现在老条目模板里（求职没显示上传框），且没有任何报错 | 条目模板实例化时**深拷贝**模板字段；模板演进用 `template sync`（只增不改不删）补 |
+| 字段字典与条目分离（旧设计） | 模板新增的字段不会出现在老条目里（求职没显示上传框），且没有任何报错 | v15 起字段结构直接挂在条目上：`entry add-field` 就地补字段，不存在「模板同步」 |
 | 清单的行只认列 key | 人写的是「密码」，声明的是 `pass` —— agent 按文档写就报错 | 列名**key 与 label 都认**，与顶层 `--set` 同一口径 |
 
 **开发环境：TypeScript LSP**（详见 `docs/dev-lsp.md`）

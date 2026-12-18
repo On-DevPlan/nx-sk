@@ -28,6 +28,13 @@
 //   peek 三态：侧边 / 居中 / 整页            pane-side / pane-center / pane-full
 //   新窗口打开                               new-tab
 //   peek 视图选项                            sliders
+//   拖拽手柄（列表项可拖时）                 grip
+//   删除到回收箱 / 危险操作                  trash
+//   撤销（可撤销的删除）                     undo
+//   对调两栏（quick 工作台 / 空块转类型）    swap
+//   前进 / 打开箭头（入口卡片的「进入」）    arrow-right
+//   展开 / 收起（折叠区、列表行展开）        chevron
+//   发送 / 入袋（source 命令输入条）         send
 
 import type { ReactNode } from 'react';
 
@@ -36,7 +43,8 @@ export type IconSize = 'sm' | 'md' | 'lg';
 export type IconName =
   | 'plus' | 'x' | 'download' | 'copy' | 'pencil' | 'check' | 'save' | 'eye'
   | 'image' | 'upload' | 'search' | 'dots' | 'history' | 'reload'
-  | 'pane-side' | 'pane-center' | 'pane-full' | 'new-tab' | 'sliders';
+  | 'pane-side' | 'pane-center' | 'pane-full' | 'new-tab' | 'sliders'
+  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send';
 
 /** 尺寸三档 → token 变量（定义在 styles/tokens/metrics.css，改那里即全站生效）。 */
 const SIZES: Record<IconSize, string> = {
@@ -133,6 +141,41 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="10" cy="10.8" r="1.7" style={{ fill: 'var(--paper)' }} stroke="currentColor" strokeWidth="1.3" />
     </>
   ),
+  // 拖拽手柄：两列点（列表项可拖时用）。与 .btn 的线条风一致，点用 currentColor。
+  grip: (
+    <>
+      <circle cx="6" cy="4.5" r="1" fill="currentColor" />
+      <circle cx="10" cy="4.5" r="1" fill="currentColor" />
+      <circle cx="6" cy="8" r="1" fill="currentColor" />
+      <circle cx="10" cy="8" r="1" fill="currentColor" />
+      <circle cx="6" cy="11.5" r="1" fill="currentColor" />
+      <circle cx="10" cy="11.5" r="1" fill="currentColor" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M3 4.5h10M6 4.5V3h4v1.5M4.3 4.5l.6 8.2a1 1 0 0 0 1 .8h4.2a1 1 0 0 0 1-.8l.6-8.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M6.8 7v3.6M9.2 7v3.6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </>
+  ),
+  undo: (
+    <>
+      <path d="M5.5 4.5L2.6 7.4l2.9 2.9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M2.6 7.4h6.2a4 4 0 0 1 0 8H6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  // 对调两栏（quick 工作台 / 交换按钮）：一对反向箭头。
+  swap: (
+    <>
+      <path d="M3 5.5h8.5M9 3l2.5 2.5L9 8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M13 10.5H4.5M7 8l-2.5 2.5L7 13" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  'arrow-right': <path d="M3 8h9.5M9 4.5L12.5 8 9 11.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />,
+  // 展开 / 收起：朝下的尖角（收起时由 CSS 旋转 180°）。
+  chevron: <path d="M4 6.5L8 10.5L12 6.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />,
+  // 发送 / 入袋：向上的箭头（source 命令输入条的提交键）。
+  send: <path d="M8 13V3.5M4.5 7L8 3.5 11.5 7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />,
 };
 
 export function Icon({ name, size = 'md', className }: { name: IconName; size?: IconSize; className?: string }) {

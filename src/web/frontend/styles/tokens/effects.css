@@ -1,7 +1,10 @@
-/* 层 1.3 · 立体感 token：阴影只给可按 / 可浮出的元素（不变量 3），容器一律不投影。 */
+/* 层 1.3 · 立体感 token：阴影只给可按 / 可浮出的元素（不变量 3），容器一律不投影。
+ *
+ * 任务 #107 口径：按钮改**边框线条**风（内部与外部同色），不再用浮雕投影；
+ * 悬浮时给一层**主题色浅色阴影**（不是灰色投影）——这是全站唯一的「悬浮反馈光」。
+ * 卡片 / 容器永远不投影：区域只用 1px 线条表达，不做岛屿。 */
 :root {
-  --shadow-relief: -1px -1px 2px rgba(255, 255, 255, .85), 2px 2px 6px rgba(20, 22, 26, .07);
-  --shadow-relief-press: inset 1px 1px 2px rgba(20, 22, 26, .10), inset -1px -1px 2px rgba(255, 255, 255, .7);
-  --shadow-relief-inset: inset 1px 1px 2px rgba(20, 22, 26, .06), inset -1px -1px 2px rgba(255, 255, 255, .9);
+  /* 悬浮反馈光：主题色的浅色扩散，替代旧的灰色浮雕（--shadow-relief 已退役）。 */
+  --shadow-hover: 0 0 0 3px rgba(75, 107, 138, .12);
   --shadow-float: 0 6px 24px rgba(20, 22, 26, .12), 0 1px 2px rgba(20, 22, 26, .06);
 }

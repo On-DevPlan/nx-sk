@@ -188,21 +188,12 @@ test('web IDE 外壳：右栏大纲跳转 / 筛选 / 折叠，「更多」菜单
     assert.equal(await page.locator('.entry-rail').isVisible().catch(() => false), true, '1101px 应恢复右栏');
     await page.setViewportSize({ width: 1440, height: 950 });
 
-    // ⑥ 侧栏收起后条目列表出现，筛选条按标题过滤
-    await page.getByRole('button', { name: '收起侧栏' }).click();
-    await page.locator('.list-filter').waitFor({ timeout: 5_000 });
-    await page.locator('input[aria-label="筛选条目"]').fill('不存在的条目名');
-    // 条件等待：输入 → React 重渲染有一拍，固定 sleep 在慢机上会假红。
-    // 计数只算条目行（`.row.selectable`）；空态文案自己不是一行。
-    await page.waitForFunction(
-      () => document.querySelectorAll('.entry-list-col .row.selectable').length === 0,
-      null,
-      { timeout: 10_000 },
-    ).catch(async () => {
-      const rows = await page.locator('.entry-list-col .row.selectable').allInnerTexts();
-      throw new Error(`标题筛选没生效，剩：${rows.join(' / ')}`);
-    });
-    assert.ok((await page.locator('.entry-list-col').innerText()).includes('没有符合条件的条目'));
+    // ⑥ #113：条目导航只走左侧目录树——视图内不再有第二份「条目列表」。
+    await page.getByRole('button', { name: '收起为 icon 轨' }).click();
+    assert.equal(await page.locator('.entry-list-col').count(), 0, '视图内不该再渲染条目列表列');
+    assert.equal(await page.locator('.list-filter').count(), 0, '视图内不该再有列表筛选条');
+    // 轨态的侧栏仍在（图标轨），可点目录图标重新展开条目树。
+    assert.equal(await page.locator('.sb-rail').count(), 1, '侧栏快捷轨应还在');
 
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {

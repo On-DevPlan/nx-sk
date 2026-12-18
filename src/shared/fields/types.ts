@@ -15,7 +15,7 @@
 export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
   'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'debug',
-  'grill', 'artifact',
+  'grill', 'artifact', 'quick',
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -48,6 +48,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   debug: '资源引用（可检索）',
   grill: 'Grill & Ack（对齐确认单）',
   artifact: 'AI Artifact（字段化回答）',
+  quick: '快速响应（左贴右答）',
 };
 
 export type FillPolicy = 'normal' | 'optional' | 'avoid';
@@ -246,6 +247,63 @@ export interface ArtifactFieldDef extends FieldDefBase {
   type: 'artifact';
 }
 
+// ---------------------------------------------------------------------------
+// quick（快速响应）
+//
+// 一台小工作台：左边贴一段原文，右边按用户自己的提示词流式出答案。
+// 值里同时装「当前这一轮」与「已完成的历史」——历史不是另一张表，
+// 它就是同一个值里的 turns 数组，导出/搬库/看历史都只有一份真相。
+//
+// 提示词模板用 `{{input}}`（别名 `{{text}}` / `{{正文}}`）占位；
+// 没有占位符时正文接在模板后面（见 shared/fields/quick/index.ts 的 renderPromptTemplate）。
+// ---------------------------------------------------------------------------
+
+export type QuickStatus = 'idle' | 'streaming' | 'done' | 'error';
+
+/** 一轮已完成的问答（历史里的一项）。 */
+export interface QuickTurn {
+  id: string;
+  /** 左侧粘进来的原文。 */
+  input: string;
+  /** 右侧流式输出的结果。 */
+  output: string;
+  status: QuickStatus;
+  /** 这一轮真正发出去的提示词（模板渲染后的全文）——回看时能解释「为什么得到这个答案」。 */
+  prompt?: string;
+  provider?: string;
+  model?: string;
+  /** 失败原因（status='error' 时给用户看）。 */
+  error?: string;
+  startedAt?: string;
+  finishedAt?: string;
+}
+
+/** quick 字段的完整值。 */
+export interface QuickDoc {
+  v: 1;
+  schema: 'nx-sk/quick@1';
+  /** 提示词模板（用户自己定义；空 = 直接把正文发出去）。 */
+  prompt: string;
+  /** 当前这一轮的输入（面板草稿）。 */
+  input: string;
+  /** 当前这一轮的输出（流式中/已完成）。 */
+  output: string;
+  status: QuickStatus;
+  /** 已完成的历史轮次（最新的在最后）。 */
+  turns: QuickTurn[];
+  /** 当前这一轮的错误（status='error' 时）。 */
+  error?: string;
+  provider?: string;
+  model?: string;
+  updatedAt?: string;
+}
+
+export interface QuickFieldDef extends FieldDefBase {
+  type: 'quick';
+  /** 默认提示词模板（新建这个字段时的种子；之后值里的 prompt 才是真相）。 */
+  prompt?: string;
+}
+
 export interface ArtifactDoc {
   v?: number;
   kicker?: string;
@@ -337,7 +395,7 @@ export interface ContainerDef extends Omit<FieldDefBase, 'type'> {
 }
 
 /** 模板字典的一项：字段定义，或一个容器行。 */
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | ArtifactFieldDef | ContainerDef;
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | ContainerDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =
@@ -352,6 +410,7 @@ export type FieldValue =
   | RefDoc
   | GrillDoc
   | ArtifactDoc
+  | QuickDoc
   | ShortcutGroup[]
   | SourceItem[];
 

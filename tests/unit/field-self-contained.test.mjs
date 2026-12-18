@@ -83,7 +83,6 @@ test('字段类型目录不 import 页面 / 壳 / 引擎（fields 是最底层�
 test('字段类型名只出现在注册表与字段目录：页面 / 壳 / 引擎 / 侧栏零字面量', () => {
   const scanned = [
     'src/web/frontend/pages/entries/index.tsx',
-    'src/web/frontend/pages/entries/EntryListColumn.tsx',
     'src/web/frontend/pages/entries/EntryDetailColumn.tsx',
     'src/web/frontend/pages/entries/useEntryBoardDerived.ts',
     'src/web/frontend/pages/entries/EntryOutlineRail.tsx',
@@ -115,7 +114,6 @@ test('字段类型名只出现在注册表与字段目录：页面 / 壳 / 引�
 test('页面不得直接 import 某个字段目录的实现（列表计数也要经注册表）', () => {
   const offenders = [];
   for (const rel of [
-    'src/web/frontend/pages/entries/EntryListColumn.tsx',
     'src/web/frontend/pages/entries/index.tsx',
     'src/web/frontend/pages/entries/useEntryBoardDerived.ts',
     'src/web/frontend/pages/entries/EntryDetailColumn.tsx',

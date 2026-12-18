@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from './api/client.ts';
 import type { Boot, UiState } from '../../shared/model.ts';
@@ -55,11 +55,28 @@ interface ToastItem {
   id: string;
   message: string;
   kind: string;
+  /** 任务 #107：可撤销操作的「撤回」按钮（有它 = 这条 toast 显示撤回入口，停留更久）。 */
+  undo?: ToastUndo;
+  /**
+   * 任务 #110：同一条「事」的身份。
+   * 给了 key 的 toast 同一时刻**只留一条**：再来一次就地换文案，不新起一条
+   * （右下角不许堆成一片挡住操作）。
+   */
+  key?: string;
+}
+
+/** 可撤销 toast 的撤回入口。 */
+export interface ToastUndo {
+  label?: string;
+  run: () => void | Promise<void>;
 }
 
 interface DialogState extends DialogOptions {
   resolve?: (value: unknown) => void;
 }
+
+/** 右下角同时最多留几条 toast（超出的挤掉最老的一条）。 */
+const MAX_TOASTS = 3;
 
 export interface StoreValue {
   boot: Boot | null;
@@ -67,7 +84,7 @@ export interface StoreValue {
   ui: UiState;
   patchUi: (patch: Partial<UiState>) => void;
   reload: () => Promise<Boot | null>;
-  toast: (message: string, kind?: string) => void;
+  toast: (message: string, kind?: string, undo?: ToastItem['undo'], key?: string) => void;
   dialog: (opts: DialogOptions) => Promise<unknown>;
   closeDialog: (value?: unknown) => void;
   guard: <A extends unknown[], R>(fn: (...args: A) => R) => (...args: A) => Promise<Awaited<R> | undefined>;
@@ -83,6 +100,17 @@ export function StoreProvider({ children }: { children?: ReactNode }) {
   const [ui, setUi] = useState<UiState>(loadUi);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [dialogState, setDialogState] = useState<DialogState | null>(null);
+  /** 任务 #110：当前 toast 列表的镜像（合并同一条时要在 setState 之外先看一眼）。 */
+  const toastsRef = useRef<ToastItem[]>([]);
+  toastsRef.current = toasts;
+  /** 每条 toast 的消失计时（就地合并时要先把旧的清掉再重新计）。 */
+  const toastTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const clearToastTimer = useCallback((id: string) => {
+    const timer = toastTimers.current[id];
+    if (!timer) return;
+    clearTimeout(timer);
+    delete toastTimers.current[id];
+  }, []);
 
   const patchUi = useCallback((patch: Partial<UiState>) => {
     setUi((prev) => {
@@ -112,11 +140,40 @@ export function StoreProvider({ children }: { children?: ReactNode }) {
 
   useEffect(() => { reload(); }, [reload]);
 
-  const toast = useCallback((message: string, kind = 'ok') => {
+  const toast = useCallback((message: string, kind = 'ok', undo?: ToastItem['undo'], key?: string) => {
+    // 任务 #110：同一件事（同一个 key，或同一条文案）**只留一条**——
+    // 再来一次就地换文案并重新计时，不新起一条。
+    // 不设这道合并时，一次自动保存能连着弹十几条，右下角堆起来挡住操作。
+    const hit = key
+      ? toastsRef.current.find((x) => x.key === key)
+      : toastsRef.current.find((x) => x.kind === kind && x.message === message);
+    const life = undo ? 8000 : 2600;
+    if (hit) {
+      clearToastTimer(hit.id);
+      setToasts((t) => t.map((x) => (x.id === hit.id
+        ? { ...x, message, kind, ...(undo ? { undo } : {}) }
+        : x)));
+      toastTimers.current[hit.id] = setTimeout(() => {
+        delete toastTimers.current[hit.id];
+        setToasts((t) => t.filter((x) => x.id !== hit.id));
+      }, life);
+      return;
+    }
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((t) => [...t, { id, message, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2600);
-  }, []);
+    setToasts((t) => {
+      const next = [...t, { id, message, kind, ...(undo ? { undo } : {}), ...(key ? { key } : {}) }];
+      if (next.length <= MAX_TOASTS) return next;
+      // 超了：挤掉最老的一条（带「撤回」的那条最后才动——它要给用户点的时间更长）。
+      const plain = next.findIndex((x) => !x.undo);
+      const drop = plain >= 0 ? plain : 0;
+      return next.filter((_, i) => i !== drop);
+    });
+    // 带撤回的 toast 停留更久（用户要来得及点）；普通反馈 2.6s。
+    toastTimers.current[id] = setTimeout(() => {
+      delete toastTimers.current[id];
+      setToasts((t) => t.filter((x) => x.id !== id));
+    }, life);
+  }, [clearToastTimer]);
 
   // Promise 风格：调用处读起来是同步的 —— `const ok = await dialog({...}); if (!ok) return;`
   const dialog = useCallback((opts: DialogOptions) => new Promise<unknown>((resolve) => {

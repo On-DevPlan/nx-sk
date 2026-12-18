@@ -8,6 +8,9 @@ import { api } from '../../api/client.ts';
 import { useStore } from '../../store.tsx';
 import { InfoDot, Modal } from '../ui/index.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
+// 「与当前值相同吗」：键序无关（服务端归一会重排对象的键），
+// 逐字比较会把「同一份」判成「有改动」。
+import { sameValue } from '../../../../shared/json.ts';
 
 interface HistoryItem {
   rev: number;
@@ -52,11 +55,6 @@ function valueText(v: unknown, max = 1200): string {
   if (v === null || v === undefined || v === '') return '（空）';
   const s = typeof v === 'string' ? v : JSON.stringify(v, null, 2);
   return s.length > max ? `${s.slice(0, max)}…` : s;
-}
-
-function sameValue(a: unknown, b: unknown): boolean {
-  const norm = (x: unknown) => (x === null || x === undefined ? '' : typeof x === 'object' ? JSON.stringify(x) : String(x));
-  return norm(a) === norm(b);
 }
 
 /** 单个字段的历史：版本号 = rev（恢复也追加新版本，历史只增不改）。 */

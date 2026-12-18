@@ -2,6 +2,343 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-18 source 命令任务：ack、队列、状态机与历史（任务 #117）
+
+> 用户口径：「source 字段对于命令的输入需要进行 ack 回调」「支持快速通过 CLI 查询出需要
+> 完成的命令，以及自动提示词封装」「在 peek 实现历史记录管理」「任务有状态
+> 草稿-等待-完成-删除，这部分状态机可以参考 nx-kv」「命令的原文和完成结果都需要记录下来」。
+
+### Added
+
+- **命令任务状态机**扩到五态：`draft` 草稿 → `pending` 待领取 → `done` 已执行 /
+  `failed` 执行失败 → `deleted` 已删除（**软删**，命令与结果留在袋里）。
+  合法转移只有一份（`shared/fields/source/command.ts` 的 `COMMAND_STATUS_TRANSITIONS`）：
+  已删除不能直接变已执行，必须先 `pending` 找回；非法转移由 CLI 与面板一起拒绝。
+- **入袋回执（ack）**：新命令 `nx-sk task add <条目> --command "…" [--status draft]`
+  输入即返回 `ack`（条目 / 字段 / 资料 id / `locate` / 回写命令 `mark`），命令条记 `ackAt`；
+  `source add --text "nx-sk …"` 也走同一条口径。面板输入框入袋后显示「已入袋 · 待领取 · 资料 id」。
+- **全局队列**：`nx-sk task list` 跨条目列出待领取命令（`--status` 支持组合 / `all`，
+  `--entry` 限定条目），每条带定位串、回写命令与面板深链；`--prompt` 输出可直接粘贴给
+  外部 AI 的提示词（条目 id / 标题 / 字段 key / 资料 id + 回写命令）。
+- **任务历史与进度**：`nx-sk task history <条目>` 按字段历史版本还原每条任务的
+  「入袋 → 状态变化 → 结果」事件链，并给出完成数 / 百分比；面板资料袋 Peek 右上角
+  「历史」按钮打开同一份数据（新 `GET /api/entries/:ref/task-history`）。
+- **面板命令面板**补齐人工标记：完成 / 失败 / 待领取 / 退回草稿 / 软删（只给合法转移），
+  显示入袋时间与执行结果；`entry source-mark` 增加 `task mark` 别名。
+- **标准 SOP**：`docs/source-command-sop.md`（输入 → ack → 队列 → 执行 → 回写 → 历史），
+  随包 skill 的 `B05-原始资料` 同步更新。
+
+### Tests
+
+- 新增 `tests/unit/source-task.test.mjs`（状态机 / 转移矩阵 / ack / 全局队列 / 提示词 /
+  回写与软删 / 历史进度 / source add 回执 7 项）。
+- `tests/unit/source-command.test.mjs`、`source-command-cli.test.mjs` 等既有断言保持全绿。
+
+
+## [Unreleased] - 2026-12-18 source 第一层去重：一个入口、一句提示（任务 #116）
+
+> 用户口径（附图）：「你觉得好看吗 ?? 完全是混乱的 而且小字太多了」。
+> 截图里同一个空袋子被说了三遍：输入框工具栏的 `＋ · ▾ · 空`、下面独立的
+> 「原始资料 0 （空）」折叠条、再下面一句「袋子是空的。点上面这一行……」
+
+### Changed
+
+- **source 只剩一台控件**：资料袋入口（「原始资料 · N 条」文字按钮）、就地清单箭头、
+  条数 / 待领取、发送全部收进输入框底部工具栏；删掉输入框下面那条独立的
+  「箭头 + 折叠条」入口行——同一个「空」不再说三遍。
+- **小字退场**：占位文案从一整条 CLI 示例收成「输入命令，回车入袋」（示例移进 title）；
+  空袋不再显示「空 / （空）」与说明句，就地清单的箭头在空袋时直接不出现；
+  资料袋按钮压成 12.5px / 500 字重，不跟输入内容抢注意力。
+- **文档模式只留轻入口**：doc 下不再渲染命令输入框（读文档时正文中间不摆表单），
+  回到「箭头 + 资料条」一行；空袋仍只在 hover / focus 时出现。
+- 入袋构造改用 shared 的 `makeCommandItem`（页面不再自己拼条目形状）。
+
+### Tests
+
+- `tests/web-tree.mjs`：入口选择器跟到 `.src-composer .source-strip` / `.src-composer-caret`，
+  箭头状态改断言 `aria-expanded`（不再依赖 ▸/▾ 字形）；条数断言改为「N 条」。
+
+## [Unreleased] - 2026-12-18 source 输入框成为字段第一层（任务 #115 反馈）
+
+> 用户口径：「复刻这个输入框……整体的这种输入框的呼吸感可以迁移」；
+> 「这个是作为 source field 的第一层显示呀，peek 页面还是需要保留 存储各种信息」。
+
+### Changed
+
+- 命令输入框从「条目顶部另起一条」改为 **source 字段自身的第一层显示**：
+  大圆角、留白足、输入区随内容长高（最多 6 行），聚焦时整块亮起主题色浅阴影；
+  底部工具栏：`＋` 打开资料袋、`▾` 就地展开清单、`N 条 / N 待领取`、右侧圆形发送键。
+  回车入袋（Shift+回车换行），仍不调 LLM、不自动执行。
+- 入袋逻辑收进 source 控件（不再由条目页转发），折叠条与 Peek 原样保留——
+  清单 / 正文 / 命令状态 / 领取并执行仍在第二层。
+- 新增 `send` 图标（向上箭头）；删掉旧的 `.cmd-bar` 与页面级 CommandBar。
+
+## [Unreleased] - 2026-12-18 source 字段可放命令条目（任务 #114）
+
+> 用户口径：「这个 source 可以提交命令的条目，这样我只需要让 AI 触发、领取 source 字段，
+> 就能完成一个条目的搭建」。底层不接 AI SDK——它只是**读**：外部 AI 用 CLI 领取命令。
+> 只改代码，不动生产数据；不发版。
+
+### Added
+
+- **条目头部命令输入条**：主视图顶部一行输入框（线条风、透明底），输入 nx-sk 命令后
+  回车即**入袋**（source 字段追加一条 text item，状态待领取）；不调 LLM、不自动执行。
+  每个条目本来就自带 source 字段且是结构树第一块，命令条因此常驻头部。
+- **命令条目的状态机**：待领取 / 已执行 / 执行失败；结果单独记（`result` / `executedAt`），
+  **命令原文一个字都不改**。命令条目按队列处理，两条相同的命令不会互相「取代」。
+- **AI 侧的 CLI 读写口**：`entry source <条目> [--status pending]` 列命令（id/状态/原文/结果）；
+  `entry source-mark <条目> <itemId> --status done|failed [--result 文本]` 回写状态。
+  `entry get` 里每条命令显示为 `[命令·待领取] …`，AI 一眼看出哪条还没领。
+- **面板「领取并执行」**：选中命令条目后可真执行，走 `POST /api/cli`（actionId + ctx），
+  但**只认白名单**：`entry add` / `entry add-field` / `entry update`；白名单外、参数不全
+  或有歧义一律不执行，把原因写进结果并标「执行失败」。另有 ✓ / ✗ / ↻ 人工标记兜底。
+
+### Fixed
+
+- **回写后重读不再用过期草稿覆盖**：`load(preserve)` 以前会用上一帧的草稿副本 setDraft，
+  同一拍才写入的改动会被冲掉（命令入袋后界面不显示、库里却有）。现在保草稿时不再 setDraft。
+
+## [Unreleased] - 2026-12-18 删除条目页的重复列表视图（任务 #113）
+
+> 用户口径（附图）：那个页面「连分页都没有」，而且「条目面板和左侧的树是冲突的，
+> 把这个条目列表的视图删除掉吧」。只改代码，不动数据；不发版。
+
+### Removed
+
+- `pages/entries/EntryListColumn.tsx` 与条目页里的列表列：条目导航从此**只走左侧目录树**。
+  同时删掉它带来的 listW 拖宽状态、列表内换序、`.col-splitter` / `.list-filter` /
+  `.chip-filter` / `.entry-list-col` 的死 CSS，以及 `ViewProps.listHidden`（App 不再按
+  侧栏状态显隐第二份列表）。侧栏收成 icon 轨 / 隐藏态时，轨上的目录入口与
+  「新建条目」按钮仍是导航兜底。
+
+### Changed
+
+- `tests/web-ide-shell.mjs` / `tests/web-cursor.mjs`：把「列表列筛选 / 列表列拽线」的断言
+  换成「列表列不存在 / 右栏大纲拽线」的断言（全局 col-resizing 契约仍在）。
+- 新增 `tests/web-no-entry-list.mjs`：三态下都无 `.entry-list-col`，侧栏树点行能切正文，
+  轨态仍有新建入口（截图 `.tool/present/113/entries-no-list.png`）。
+
+## [Unreleased] - 2026-12-18 残留清理（任务 #112）
+
+> 口径：「哪些设计是残留的就改删就删；单测也是该删就删」。
+> 只删死设计 / 死用法 / 恒真测试，不动正在工作的代码与数据；不发版。
+
+### Removed
+
+- `docs/design/sidebar/`（任务 #31 的三版 HTML 高保真原型 + README）：侧栏三态早已由
+  #33 / #34 / #35 落地到代码，原型只被自己的 README 引用，属于设计残留。
+- `tests/unit/argsafe.test.mjs` 两条恒真测试：一条只断言局部对象
+  `Object.keys({a,b}).length === 2` / `.value === undefined`（不碰任何被测代码），
+  一条只是把前面已测过的 `parseStdinValue('-')` 再测一遍却挂着「CLI 解析层」的名字。
+
+### Changed（残留用法 → 当前用法）
+
+- `README.md`：清掉 v15 已删除命令的「当前用法」教学——`template *` / `transfer *`
+  的导出导入示例块、`entry search --template`、`file list --template`、
+  `entry get --template`、旧「模板同步」口径；换成 `entry add-field` /
+  `file list --entry none` / 停服复制整库等现行做法。skill 路由表换成实际存在的 ref
+  （A09 备份与搬库、A10–A12、B01–B13）。
+
+### Added（覆盖）
+
+- `tests/unit/readme-residue.test.mjs`：钉住 README 不再把已删除命令 / flag 当当前用法教，
+  且 skill 路由表列的 ref 都存在（用 HEAD 里的旧 README 实测会红：4 处残留用法）。
+- `tests/unit/skill-series.test.mjs`：B 序列字段手册清单补上 `B13-快速响应`
+  （quick 字段是 #105 起的高频工作台，之前漏在清单外）。
+
+## [Unreleased] - 2026-12-18 quick 工作台的 UI 统一规范（任务 #111）
+
+> 用户口径：不要渐变 / 色块，按钮线条风；列表必须有 filter，最后一个元素是「添加」；
+> 列表项操作用 SVG 图标；可撤销的不反复确认；展示列表可拖拽且有手柄；面板支持拽线、
+> 展开收起。只改代码，不动生产数据；不发版。
+
+### Changed
+
+- **quick（快速响应）工作台的历史区重写**：新增关键词 + 状态 filter；
+  最后一个元素是「＋ 新一轮」；每行提供**拖拽手柄**、展开/收起、复制/删除两个 SVG 图标；
+  删除**可撤销**（直接删 + toast「撤回」，不弹确认框）。
+- **两栏分界与历史区上沿都能拖着改大小**（拽线），版面按字段 key 记在本地，
+  下次打开还在；历史区整体也能折叠。
+- 样式回归线条风：按钮透明底、悬浮主题色浅阴影，删掉面板里的浅色块与阴影；
+  图标统一从 `asset/icon` 出（新增 `chevron` 一颗），不在组件里另画 SVG。
+
+### Fixed
+
+- 可见的「复制」文字按钮换成 SVG 图标按钮（与全站图标纪律一致）。
+
+## [Unreleased] - 2026-12-18 右下角「已保存」不再源源不断（任务 #110）
+
+> 用户口径：「右下角源源不断显示已保存 已经干扰了正常操作」。
+> 只改代码与文案，不动生产数据；不发版、不 bump version。
+
+### Fixed
+
+- **自动保存不再变成 endless 的 PATCH 链**（真正的根因）：面板判断「这个字段改了没」用的是
+  `JSON.stringify` 逐字比较，**认键序**。而服务端写入时每个字段类型都会过一遍自己的归一
+  （`coerce`），归一会重排对象的键、丢掉没填的键——于是面板手里那份与服务端存的那份
+  「语义一样、键序不同」，被逐字比较判成「有改动」。脏值永远清不掉 → 自动保存每 800ms
+  存一次 → 每存一次弹一条「已保存 N 处改动」→ 右下角堆成一片挡住操作。
+  现在脏值比较走**稳定序列化**（`src/shared/json.ts`，对象键按字典序排），
+  并在自动保存前再叠一道闸门：**跟刚存过的那份一样就不存**。
+  手动保存 / 自动保存 / 面板回写三条路径共用同一份算法与同一道闸门
+  （新模块 `src/web/frontend/pages/entries/useEntrySave.ts`）。
+- **quick（快速响应）面板写出的值与服务端存的值同一份形状**：面板交出去的值先过一遍
+  `parseQuick`（与服务端归一同一份契约），不再出现「面板一份、服务端一份」。
+
+### Changed
+
+- **右下角提示只留一条、不堆叠**：同一条提示（同一个 key，或同一条文案）再来一次时
+  **就地换文案并重新计时**，不再新起一条；右下角同时最多 3 条（超出的挤掉最老的一条，
+  带「撤回」的那条最后才动）。
+- **普通提示不再拦点击**：只有带「撤回」按钮的提示才接鼠标事件——压在右下角时
+  不会挡住它下面的按钮（用户反馈里被挡住的正是「再生成一次」）。
+
+## [Unreleased] - 2026-12-15 清理 #109 的两项代码遗留
+
+> 只改代码与文案，不动生产数据里的条目 / 字段 / 附件；不发版。
+
+### Changed
+
+- **退役 `settings.navTree`**：这是一份指向 v15 之前 section id 的旧导航树 JSON，全仓已无读侧。
+  把 `navTree` 加进 `src/core/store-shape.ts` 的「退役设置键」名单（与 `navGroups / navHidden /
+  navOrder` 同批），加载时从内存 settings 收口、下一次写入时从库里物理删掉。
+  删除值 635 字节（4 项数组），删前已另存到仓库外可见的 `.backup/navTree-20261215/`
+  （该目录由 `.gitignore` 的 `/.backup/` 挡掉，不进 git）。
+
+### Fixed
+
+- **`entry remove` 帮助文案**：原文「写前自动留快照」与实现对不上——本地备份功能早已移除。
+  改为说明「不会自动留快照，回滚只能靠自己做的整体备份」。README 里 `key remove` 的同一句
+  过期说法一并改掉。
+
+## [Unreleased] - 2026-12-15 生产数据整理（任务 #109 第 1 轮）
+
+> 口径：先整体备份，再清理没用的条目、整理层级与文件夹逻辑、补齐描述、该删的字段删掉。
+> 仓库公开，备份与个人信息一律不入库。
+
+### Changed（本机生产数据 · 计数口径，详见 `docs/data-cleanup-2026-12-15.md`）
+
+- **先备份**：整库快照（`VACUUM INTO` + 原样 `db/wal/shm` 副本）+ `.vaultkey` + `files/` 附件原件，
+  落在仓库内 `.backup/<时间戳>/`，并加 `.gitignore` 规则 `/.backup/` 挡掉——
+  **物理上在本仓库工作树里，git 历史里一个字都没有**。备份已验证可还原（复制成临时 home 后
+  `health` / 读值 / 解密都正常）。
+- **删了 21 个测试/演示残留条目**（61 → 40）：删除前逐条确认过——全库逐值扫描**外部引用 = 0**、
+  全部无子条目、有值的字段逐个看过要么是空要么是占位内容。其中一条的备注里写着
+  一行盗版 Windows/Office 激活命令，一并删掉。
+- **删了 24 个字段 + 18 个空容器**：走 `entry remove-field` 的**脱离**语义（值保留、可 `--restore`），
+  清掉的包括测试字段、空的历史遗留 `ext` 字段、`g1/g2/g3` 占位容器与「未命名」容器。
+- **理层级**：每层 sort 统一成 10/20/30…（原来根级 10~21 后直接跳到 50/60/90/130~148）；
+  24 个容器标题从占位名（`main`/`g1`/`extra`/`access`/`detail`）改成中文块名；
+  1 个空字段从正文根级移进它该在的容器。**没有新建分类目录**——现有分类是用户在用的心智模型。
+- **补描述**：40 个条目现在全部有 `desc`（`entry list --missing-desc` → 0），
+  改了 13 条与内容对不上的描述。
+- **验证**：整理后与备份**逐字段**比对，留存 40 条**值丢失 0 / 值变化 0 / 结构丢失 0**；
+  CLI（`health`/`entry tree`/`entry list`/`entry get`/`key list`）与面板
+  （`/api/health`、`/api/tree`、`/api/entries`、`/api/entries/:id`、`/api/keys`）均正常；
+  单测 347 通过、冒烟 28 通过。
+
+### Fixed（文档）
+
+- `entry remove` 的帮助文案写着「写前自动留快照」，但代码里**已经没有本地备份功能**
+  （`src/core/paths.ts` 注明「本地备份功能已移除」）。文案与实现对不上，先记在
+  `docs/data-cleanup-2026-12-15.md` 第七节，本次不动代码。
+
+## [Unreleased] - 2026-12-15 全局光标不再被压成左右箭头（任务 #108）
+
+> 用户口径：「怎么光标显示变成了左右移动的光标」。
+
+### Fixed
+
+- **全局光标**：页面一加载 `body` 就永久带着 `col-resizing` 类，于是
+  `body.col-resizing *` 把**全站所有元素**的光标强制成 `col-resize`（左右箭头），
+  并连带 `user-select: none !important` 禁掉全站选字。根因在
+  `appSidebar/useSidebarShell.ts`：任务 #34 把侧栏拖拽的 window 监听改成**常驻**后，
+  `document.body.classList.add('col-resizing')` 仍留在那个常驻 effect 里——
+  类只在 effect 卸载（组件卸载）时才摘，等于「页面一开就摘不掉」。
+- 改法：类**跟着拖拽会话走**，不再跟着 effect 生命周期走——
+  `startSbDrag` 起拖时挂、`up` 收尾时摘、effect 卸载且会话还活着时也摘。
+  `up` 里保留「会话为空就直接返回」的早退：另外三个 splitter（条目列 `.col-splitter`、
+  右栏大纲 `.rail-resizer`、附件袋分栏）**共用同一个类名**，谁都不能替谁摘。
+- 补 `blur` 兜底：在窗口外松手时 mouseup 收不到，靠失焦收尾，避免类卡在 body 上。
+- 拖拽手感本身没动：`.sb-resizer` / `.rail-resizer` / `.col-splitter` 这几条命中区
+  悬停时**仍然**是左右箭头光标（这是它们本来的意思）。
+
+### Added（测试）
+
+- `tests/web-cursor.mjs`：钉三件事——① 首屏 `body` 不带 `col-resizing`
+  （光标 `auto`、`user-select` 不为 `none`）；② 真拖一次侧栏拖拽线：拖拽中有类且光标是
+  `col-resize`，松手后类被摘掉、宽度仍落盘；③ 条目页 `.col-splitter` 拖拽时类不被
+  侧栏误摘（同类名共享的边界）。
+
+## [Unreleased] - 2026-12-14 UI 线条风与交互体验（任务 #107 第 1 轮）
+
+> 用户口径：不要渐变 / 不要色块 / 按钮优先边框线条风（内外同色，悬浮主题色浅色阴影）；
+> 列表必须有筛选、最后一个是「添加」、行有拖拽手柄；图标走统一 SVG 目录；
+> 可撤销的操作不反复确认，删除给「撤回」；粘贴即自动生成。
+
+### Changed（视觉：色块 → 线条）
+
+- **按钮**：`.btn` 改边框线条风——透明底、1px 描边、文字用强调色；悬浮加一层
+  **主题色浅色阴影**（新 token `--shadow-hover`），不再铺整块底色。`.btn.ghost` / `.btn.danger`
+  同口径（danger 用语义红描边）。按下轻微下沉。
+- **标签**：`.tag` 透明底 + 1px 描边；`.tag.strong` / `.tag.bad` 改用描边 + 语义色文字。
+- **选中态**：`.row.selected` 从铺底色改为**左侧一条主题色竖线**；`.tab.active` 改为**底部主题色线**；
+  `.chip-filter.on` 改为描边 + 强调字色。全站「区域」只用 1px 线条表达，不做岛屿。
+- **渐变退役**：快捷键库全屏热力键盘画布的 `radial-gradient` 改纯色（全站唯一一处渐变）。
+- `effects.css` 删掉浮雕投影三件套（`--shadow-relief*`，已无引用），只留悬浮光与浮层阴影。
+
+### Added（交互）
+
+- **粘贴即生成**（quick 工作台）：左栏粘贴纯文本自动触发一轮生成，不必再点按钮；
+  流式中或粘贴文件时不接管。
+- **条目列表**：每行加**拖拽手柄**（`grip` 图标，悬浮才显），拖动行到另一行上缘即重排
+  （走已有的 `entry.move` action，同父级）；列表**最后一个元素固定是「新建条目」**（不参与筛选计数）。
+- **可撤销删除**：普通字段「移除」不再弹确认框，直接移除并给一条带**「撤回」按钮**的 toast
+  （8 秒内可点；走 `fields DELETE {restore:true}`）。扩展字段（连值一起删）仍走确认。
+  toast 组件支持 `undo` 参数（`toast(msg, kind, { label, run })`）。
+- **SVG 图标补齐**：`asset/icon` 新增 `grip` / `trash` / `undo` / `swap` / `arrow-right`，
+  并把侧栏「＋」、空块「转类型 ⇄」、块拖拽手柄、quick 卡片的「⇄ / →」等文字字形换成 SVG 图标。
+
+### Fixed（测试）
+
+- `consistency.test.mjs` 的「视图 body 键」断言改为按**字面量段数最接近**匹配 action，
+  与运行时路由的精确段匹配一致（此前 `/api/entries/:ref/move` 会被误判成 `block-move`）。
+
+## [Unreleased] - 2026-12-14 quick 字段（左贴右答）+ LLM 基础设施（任务 #105）
+
+> 用户口径：仿翻译器截图——左边粘贴、右边流式出答案；提示词自己定义（模板语法）；
+> 连接信息存设置表；**不要手写 HTTP，用 SDK**；把 Jev 与 LLM 请求相关的封装按 DDD 分层。
+
+### Added
+
+- **字段类型 `quick`（快速响应）**：左「输入」右「输出」两栏工作台，中间可对调；
+  提示词是用户自己的模板（`{{input}}` / `{{text}}` / `{{正文}}`，不写占位符则正文接在后面）；
+  右侧流式逐字出现，完成后这一轮连同「实际发出的提示词」一起追加进值里的 `turns`。
+  - 主页面只露一张状态卡（模板摘要 + 轮次数），点开进入 Peek（默认整页，可切侧边 / 居中）。
+  - 值 = `{prompt, input, output, status, turns[]}`：历史内嵌在字段值里，
+    导出 / 搬库 / 看历史只有一份真相；空文档不落盘。
+  - 面板完成后自动落盘一轮；可「停止 / 复制 / 收进历史 / 载回某一轮」。
+- **`src/core/llm/`（DDD 分层）**：`domain`（词汇 + 错误分类）← `application`（`streamChat` / `collectChat` + 端口）
+  ← `infrastructure`（唯一 import `ai` / `@ai-sdk/*` 的地方，动态 import；设置表 → 连接）。
+  组装根 `index.ts` 只暴露 `llmChat` / `llmComplete`。详见 `docs/llm-infrastructure.md`。
+- **依赖**：`ai@5.0.299`、`@ai-sdk/openai-compatible@1.0.65`、`@ai-sdk/anthropic@2.0.117`。
+- **设置项**：`llmProvider` / `llmBaseUrl` / `llmModel` / `llmApiKey`（明文，与 Jev key 同一条纪律）；
+  环境变量 `NX_SK_LLM_API_KEY` 优先；设置页新增「大模型」页（平台 / 地址 / 模型 / key + 清除）。
+- **CLI / HTTP**：`quick ask`（HTTP 为 SSE 流；`--dry-run` 只算提示词）、`quick history`、`quick config`。
+- **文档**：`B13-快速响应` 用户手册；`docs/llm-infrastructure.md`；`docs/field-notion-ux.md` 补 quick 小节。
+
+### Changed
+
+- 新键类型推断（`inferFieldType`）认识 quick 文档：`--set 翻译={schema:'nx-sk/quick@1',…}`
+  自动登记成 `quick` 字段，而不是退化成一段 JSON 文本（与 grill 同一条）。
+
+### 测试
+
+- `tests/unit/quick.test.mjs`：模板渲染 / 值归一 / 历史截断 / 类型推断 / 字段行为。
+- `tests/unit/llm.test.mjs`：分层（SDK 只许出现在适配器）、连接映射、错误分类、用例端口注入、无 key 不发请求。
+- `tests/web-quick.mjs`：状态卡 → 两栏并排 → 流式 → 收进历史 → 刷新读回（进程内 mock OpenAI 兼容服务）。
+- `tests/web-ide-shell.mjs`：侧栏收起按钮的 aria-label 已改（`收起为 icon 轨`），修掉陈旧选择器。
+
 ## [Unreleased] - 2026-12-13 Jev key 改明文设置项（任务 #104）
 
 > 用户反馈（第 2 轮）：「可以明文呀，token 在 db 里可以明文呀，就像配置 token 在 json 里」。

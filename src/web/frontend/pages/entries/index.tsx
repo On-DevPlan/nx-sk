@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
 import { EyeInvisibleOutlined, EyeOutlined, MenuOutlined } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
 import { useStore, REFRESH_EVENT } from '../../store.tsx';
@@ -14,7 +13,6 @@ import type { ViewProps } from '../../route/registry.ts';
 import { Tag } from '../../components/ui/index.tsx';
 import { capsOf } from '../../components/fields/index.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
-import EntryListColumn from './EntryListColumn.tsx';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
 import AddFieldModal from './AddFieldModal.tsx';
 import GroupFieldsModal, { type GroupFieldOption } from './GroupFieldsModal.tsx';
@@ -22,17 +20,19 @@ import TagEditorModal from './TagEditorModal.tsx';
 import FieldModals from './FieldModals.tsx';
 import EntryOutlineRail, { loadRailCollapsed, saveRailCollapsed } from './EntryOutlineRail.tsx';
 import { entryMenuItems } from './entryMenu.ts';
-import { norm, syncEntryHash } from './viewTypes.ts';
+import { syncEntryHash } from './viewTypes.ts';
+import { useEntrySave } from './useEntrySave.ts';
 import { useEntryBoardDerived } from './useEntryBoardDerived.ts';
 import { jumpToBlock as jumpToBlockImpl } from './blockJump.ts';
 import { useFileDragMask } from './useFileDragMask.ts';
+import { removeFieldWithUndo } from './removeField.ts';
 import type { Draft, EntryDetail } from './viewTypes.ts';
 
 /**
  * 条目视图：左侧条目列表 + 右侧条目详情。
  * v15：没有「条目模板」这一层——所有字段结构都来自条目自己。
  */
-export default function EntryView({ listHidden = false, sidebarCollapsed = false, onCreateEntry }: ViewProps) {
+export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: ViewProps) {
   const { ui, boot, patchUi, toast, guard, dialog, reload } = useStore();
   const [list, setList] = useState<SerializedEntry[]>([]);
   const [detail, setDetail] = useState<EntryDetail | null>(null);
@@ -64,39 +64,6 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
       return next;
     });
   }, []);
-  // —— 左右栏拖宽 ——
-  const colsRef = useRef<HTMLDivElement>(null);
-  const listWRef = useRef(Number(ui.listW) || 300);
-  const [listW, setListW] = useState(listWRef.current);
-  const [draggingCol, setDraggingCol] = useState(false);
-  const startColDrag = (e: ReactMouseEvent) => { e.preventDefault(); setDraggingCol(true); };
-  useEffect(() => {
-    if (!draggingCol) return undefined;
-    const move = (ev: MouseEvent) => {
-      const rect = colsRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const w = Math.round(Math.min(560, Math.max(240, ev.clientX - rect.left)));
-      listWRef.current = w;
-      setListW(w);
-    };
-    const up = () => setDraggingCol(false);
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-    document.body.classList.add('col-resizing');
-    return () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      document.body.classList.remove('col-resizing');
-      if (listWRef.current !== (Number(ui.listW) || 300)) patchUi({ listW: listWRef.current });
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draggingCol]);
-  const resetColDrag = () => {
-    listWRef.current = 300;
-    setListW(300);
-    patchUi({ listW: 300 });
-  };
-
   const entryRef = useRef(ui.entry);
   entryRef.current = ui.entry;
 
@@ -108,10 +75,11 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     }
     const one = await api<EntryDetail>(`/api/entries/${encodeURIComponent(id)}${mask ? '?mask=1' : ''}`);
     setDetail(one);
-    const prev = preserve ? draftRef.current : null;
-    setDraft(prev && prev.id === one.id
-      ? { ...prev, values: { ...prev.values } }
-      : { id: one.id, title: one.title, desc: one.desc || '', values: { ...one.values } });
+    // 保住草稿时**不要再 setDraft**：这一拍可能刚有 setDraft(fn) 排队（比如面板刚写回
+    // 一个字段就立刻提交），此时 draftRef 还是上一帧的副本，拿它覆盖会把刚写的改动冲掉
+    // （任务 #114 实测：命令入袋后 UI 不显示、库里却有）。不动它，排队的更新自然会生效。
+    if (preserve && draftRef.current?.id === one.id) return one;
+    setDraft({ id: one.id, title: one.title, desc: one.desc || '', values: { ...one.values } });
     return one;
   }, [mask]);
 
@@ -153,6 +121,17 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   }, [ui.entry, draft?.id, loadEntry]);
 
   const current = detail;
+  // 保存链（脏值 → 保存体 → 手动/自动保存 / 字段回写）单独一个模块：见 useEntrySave.ts。
+  // 三条路径共用同一份算法与同一道闸门（任务 #110：刚存过的那份不再存第二遍）。
+  const { dirty, save, commitField, cancelAutoSave } = useEntrySave({
+    draft,
+    current,
+    autoSave: boot?.settings?.autoSaveFields === true,
+    load,
+    reload,
+    toast,
+    guard,
+  });
   // 侧栏全局搜索 / doc 续块写入 ui.focus：滚到目标块并（doc）把光标放进去。
   // 续块后必须能直接继续打字，否则每加一块都要再点一次。
   const focusKey = String(ui.focus || '');
@@ -178,7 +157,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   // 结构树 / 字段定义 / 类型清单都是纯派生：抽到 useEntryBoardDerived（同目录），
   // 页面只留草稿、保存、导航这些真正有状态的逻辑。
   const {
-    structure, renderStructure, fieldDefs, listCountDefs, groupOptions,
+    structure, renderStructure, fieldDefs, groupOptions,
     addTypes, addableTypes, convertTypes, skippedExcluded,
   } = useEntryBoardDerived(current, boot);
 
@@ -272,7 +251,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   /** 放弃未保存改动：把草稿还原成服务端当前值（不能走 load(preserve=true)，那会保留草稿）。 */
   const discardChanges = () => {
     if (!current) return;
-    if (autoTimer.current) { clearTimeout(autoTimer.current); autoTimer.current = null; }
+    cancelAutoSave();
     setDraft({ id: current.id, title: current.title, desc: current.desc || '', values: { ...current.values } });
   };
   const addBlockAfter = guard(async (key: string | null, type: string = DEFAULT_FIELD_TYPE) => {
@@ -385,31 +364,6 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     await reload();
   });
 
-  const dirty = useMemo(() => {
-    if (!draft || !current) return { set: {} as Record<string, unknown>, titleChanged: false, descChanged: false, count: 0 };
-    const set: Record<string, unknown> = {};
-    const defs = current.entryFields?.length ? current.entryFields : [];
-    for (const f of defs) {
-      if (norm(current.values[f.key]) !== norm(draft.values[f.key])) set[f.key] = draft.values[f.key];
-    }
-    const titleChanged = draft.title !== current.title;
-    const descChanged = draft.desc !== (current.desc || '');
-    return { set, titleChanged, descChanged, count: Object.keys(set).length + (titleChanged ? 1 : 0) + (descChanged ? 1 : 0) };
-  }, [draft, current]);
-
-  const save = guard(async (): Promise<boolean> => {
-    if (!draft || !current) return false;
-    if (!dirty.count) { toast('没有改动'); return true; }
-    const body: { set: Record<string, unknown>; title?: string; desc?: string } = { set: dirty.set };
-    if (dirty.titleChanged) body.title = draft.title;
-    if (dirty.descChanged) body.desc = draft.desc;
-    await api(`/api/entries/${encodeURIComponent(draft.id)}`, { method: 'PATCH', body });
-    toast(`已保存 ${dirty.count} 处改动`);
-    await load(draft.id);
-    await reload();
-    return true;
-  });
-
   // 引用格子 / 深链跳转前先过守卫：当前条目有未保存改动时，先落盘再离开。
   // 栏内字段 locator（目标就是本条目）不会触发 requestNavigate，因此不会打扰。
   const saveRef = useRef(save);
@@ -454,46 +408,6 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
     }
   });
 
-  // 编辑后自动保存（与手动保存同一条链）。
-  const autoSave = boot?.settings?.autoSaveFields === true;
-  const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const autoSaveRef = useRef(save);
-  useEffect(() => { autoSaveRef.current = save; });
-  useEffect(() => {
-    if (!autoSave || !dirty.count) return undefined;
-    if (autoTimer.current) clearTimeout(autoTimer.current);
-    autoTimer.current = setTimeout(() => {
-      autoTimer.current = null;
-      void autoSaveRef.current();
-    }, 800);
-    return () => {
-      if (autoTimer.current) { clearTimeout(autoTimer.current); autoTimer.current = null; }
-    };
-  }, [autoSave, dirty.count, dirty.set, dirty.titleChanged, dirty.descChanged]);
-  useEffect(() => () => { if (autoTimer.current) clearTimeout(autoTimer.current); }, []);
-
-  const commitField = guard(async (key: string, value: unknown) => {
-    if (!draft || !current) return false;
-    const nextValues = { ...draft.values, [key]: value };
-    const set: Record<string, unknown> = {};
-    for (const f of current.entryFields || []) {
-      if (norm(current.values[f.key]) !== norm(nextValues[f.key])) set[f.key] = nextValues[f.key];
-    }
-    const titleChanged = draft.title !== current.title;
-    const descChanged = draft.desc !== (current.desc || '');
-    const count = Object.keys(set).length + (titleChanged ? 1 : 0) + (descChanged ? 1 : 0);
-    if (!count) { toast('没有改动'); return true; }
-    if (autoTimer.current) { clearTimeout(autoTimer.current); autoTimer.current = null; }
-    const body: { set: Record<string, unknown>; title?: string; desc?: string } = { set };
-    if (titleChanged) body.title = draft.title;
-    if (descChanged) body.desc = draft.desc;
-    await api(`/api/entries/${encodeURIComponent(draft.id)}`, { method: 'PATCH', body });
-    toast(`已回写 ${count} 处改动`);
-    await load(draft.id);
-    await reload();
-    return true;
-  });
-
   useEffect(() => {
     if (!dirty.count) return undefined;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -531,20 +445,13 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
 
   const removeField = guard(async (key: string, def: FieldDef) => {
     if (!draft) return;
-    const isExtension = def.extension === true;
-    const label = def.label || key;
-    const ok = await dialog({
-      message: isExtension
-        ? `删除扩展字段「${label}」？值会一并删除，不可恢复`
-        : `从本条目移除「${label}」？（值仍保留，可恢复）`,
-      danger: isExtension,
-      confirmText: isExtension ? '删除字段' : '移除',
+    const entryId = draft.id;
+    // 任务 #107：可撤销的移除不弹确认、给「撤回」toast；扩展字段（连值一起删）才确认。
+    // 逻辑在 removeField.ts（条目页行数预算），这里只提供上下文与「改完重读」。
+    await removeFieldWithUndo({
+      entryId, key, def, toast, dialog,
+      after: async () => { await load(entryId); await reload(); },
     });
-    if (!ok) return;
-    await api(`/api/entries/${encodeURIComponent(draft.id)}/fields/${encodeURIComponent(key)}`, { method: 'DELETE' });
-    toast(isExtension ? `已删除扩展字段「${label}」` : `已从本条目移除「${label}」`);
-    await load(draft.id);
-    await reload();
   });
 
   const fieldActions = {
@@ -639,30 +546,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
         {sidebarCollapsed ? <button className="btn small" onClick={addEntry}>新建条目</button> : null}
       </div>
 
-      <div className="cols" ref={colsRef}>
-        {listHidden ? null : (
-          <EntryListColumn
-            listW={listW}
-            entries={list}
-            count={list.length}
-            shortcutDefs={listCountDefs}
-            draftId={draft?.id}
-            dragging={draggingCol}
-            onPick={(e) => {
-              if (e.id === draft?.id) return;
-              requestNavigate(() => {
-                patchUi({ entry: e.id });
-                syncEntryHash(e.id);
-                void loadEntry(e.id);
-              });
-            }}
-            onCopyRef={copyEntryRef}
-            onStartDrag={startColDrag}
-            onResetDrag={resetColDrag}
-            onAdd={addEntry}
-          />
-        )}
-
+      <div className="cols">
         <EntryDetailColumn
           draft={draft}
           current={current}

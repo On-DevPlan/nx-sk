@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentType } from 'react';
 import {
-  AimOutlined, CodeOutlined, CompassOutlined, DatabaseOutlined,
+  AimOutlined, ApiOutlined, CodeOutlined, CompassOutlined, DatabaseOutlined,
   LockOutlined, SwapOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
@@ -123,6 +123,11 @@ export default function SettingsView() {
           routeBaseUrl: form.routeBaseUrl || 'https://jevmodel.org',
           routeModel: form.routeModel || 'jev-latest',
           routeApiKey: form.routeApiKey || '',
+          // 任务 #105：quick 字段（左贴右答）的大模型连接。
+          llmProvider: form.llmProvider || 'openai-compatible',
+          llmBaseUrl: form.llmBaseUrl || '',
+          llmModel: form.llmModel || '',
+          llmApiKey: form.llmApiKey || '',
         },
       },
     });
@@ -143,6 +148,7 @@ export default function SettingsView() {
   const pages = useMemo<SettingsPage[]>(() => [
     { id: 'default', title: '默认行为', icon: AimOutlined },
     { id: 'route', title: '按需求定位', icon: CompassOutlined },
+    { id: 'llm', title: '大模型', icon: ApiOutlined },
     { id: 'storage', title: '存储与运行', icon: DatabaseOutlined },
     { id: 'vault', title: '密钥', icon: LockOutlined },
     { id: 'panel', title: '面板与 CLI', icon: CodeOutlined },
@@ -394,6 +400,93 @@ export default function SettingsView() {
                 </div>
                 <div className="set-v">
                   <a className="crumb-link" href="#/route">打开</a>
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          {active === 'llm' ? (
+            <>
+              {/* 任务 #105：quick 字段（左贴右答）用的大模型连接。和 Jev 的 key 同一条纪律——
+                  都是 nx-sk **自己**用的凭据，明文住在设置表；条目里的「密钥」字段仍是给别的系统取用的。 */}
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">平台</span>
+                </div>
+                <div className="set-v">
+                  <select
+                    value={form.llmProvider || 'openai-compatible'}
+                    onChange={(e) => setForm({ ...form, llmProvider: e.target.value as Settings['llmProvider'] })}
+                  >
+                    <option value="openai-compatible">OpenAI 兼容（含各类 AI 网关）</option>
+                    <option value="anthropic">Anthropic</option>
+                  </select>
+                </div>
+              </div>
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">API 地址</span>
+                </div>
+                <div className="set-v">
+                  <input
+                    className="mono"
+                    style={{ width: 300 }}
+                    value={form.llmBaseUrl || ''}
+                    placeholder={form.llmProvider === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1'}
+                    onChange={(e) => setForm({ ...form, llmBaseUrl: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">模型</span>
+                </div>
+                <div className="set-v">
+                  <input
+                    className="mono"
+                    style={{ width: 220 }}
+                    value={form.llmModel || ''}
+                    placeholder={form.llmProvider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4o-mini'}
+                    onChange={(e) => setForm({ ...form, llmModel: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">API key</span>
+                </div>
+                <div className="set-v rowgap">
+                  <input
+                    type="text"
+                    className="mono"
+                    style={{ width: 300 }}
+                    placeholder="sk-..."
+                    value={form.llmApiKey || ''}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => setForm({ ...form, llmApiKey: e.target.value })}
+                  />
+                  <button
+                    className="btn small ghost"
+                    onClick={guard(async () => {
+                      await api('/api/settings', { method: 'PATCH', body: { set: { llmApiKey: '' } } });
+                      toast('已清除大模型的 API key');
+                      await load();
+                    })}
+                  >
+                    清除
+                  </button>
+                </div>
+              </div>
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">当前生效</span>
+                </div>
+                <div className="set-v">
+                  <span className="mono nowrap">
+                    {(form.llmProvider || 'openai-compatible')} · {form.llmModel || (form.llmProvider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4o-mini')}
+                    {' · '}{form.llmApiKey ? 'key 已配置' : 'key 未配置'}
+                  </span>
                 </div>
               </div>
             </>

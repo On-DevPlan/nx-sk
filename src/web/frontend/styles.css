@@ -4,6 +4,7 @@
 @import './styles/tokens/index.css';
 @import './styles/global.css';
 @import './styles/artifact.css';
+@import './styles/quick.css';
 
 /* ── 骨架（Notion 化）：左边是可收起的导航树，右边是「面包屑 + 内容」 ── */
 .app { display: flex; flex-direction: row; height: 100%; min-height: 0; }
@@ -686,6 +687,79 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 /* 条目内字段扩展条（#19：快填旁路按验收反馈撤除，只剩正门） */
 .add-field-bar { display: flex; align-items: flex-start; gap: 4px; }
 .add-field-bar > .btn { margin: 0 14px 8px; }
+
+/* ── source 命令输入框（任务 #114 / #115）：source 字段的**第一层显示** ──
+   「呼吸感」来自留白 + 大圆角 + 过渡，不靠渐变和色块（#111 口径）：
+   静止时只有 1px 弱线，聚焦时整块亮起主题色浅阴影；输入区随内容长高（最多 6 行），
+   底部一条工具栏（＋ 打开袋子 / 条数与待领取 / 展开清单 / 发送）。 */
+.src-composer {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 10px 12px 8px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: transparent;
+  transition: border-color .14s, box-shadow .14s;
+}
+.src-composer:hover { border-color: var(--line-strong); }
+.src-composer:focus-within { border-color: var(--accent); box-shadow: var(--shadow-hover); }
+.src-composer-input {
+  width: 100%; min-height: 46px; max-height: 160px; resize: none;
+  border: 0; outline: none; background: transparent;
+  font: inherit; font-size: 13.5px; line-height: 1.75; color: var(--ink);
+    padding: 2px 2px 4px;
+}
+.src-composer-input::placeholder { color: var(--mid); opacity: .8; }
+.src-composer-tools { display: flex; align-items: center; gap: 2px; }
+.src-composer-caret {
+  display: grid; place-items: center; width: 22px; height: 22px;
+  border: 1px solid transparent; border-radius: 6px; background: transparent;
+  color: var(--mid); cursor: pointer;
+  transition: transform .14s, color .12s, border-color .12s, box-shadow .12s;
+}
+.src-composer-caret svg { transition: transform .14s; }
+.src-composer-caret.open svg { transform: rotate(180deg); }
+.src-composer-caret:hover { color: var(--accent); border-color: var(--line); box-shadow: var(--shadow-hover); }
+/* 资料袋入口（工具栏左侧）：一颗文字按钮，不再是「＋」——它看起来像「加一条」。
+   条数只在有东西时出现；空袋什么也不说，把「空」留给输入框本身。 */
+.src-composer .source-strip {
+  flex: 0 1 auto; min-height: 24px; padding: 0 6px;
+  font-size: 12.5px; color: var(--ink-2);
+}
+/* 资料袋是一颗按钮，不是标题：字重压低，不跟输入内容抢注意力 */
+.src-composer .source-strip-label { font-weight: 500; }
+.src-composer .source-strip:hover { background: var(--hover); }
+.src-composer-count { font-size: 11.5px; color: var(--mid); }
+.src-composer-pending {
+  margin-left: 2px;
+  font-size: 11px; color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 999px; padding: 0 6px;
+}
+.src-composer-send {
+  width: 28px; height: 28px; display: grid; place-items: center;
+  border: 1px solid var(--accent); border-radius: 50%; background: transparent;
+  color: var(--accent); cursor: pointer;
+  transition: box-shadow .12s, border-color .12s, color .12s;
+}
+.src-composer-send:hover:not(:disabled) { box-shadow: var(--shadow-hover); }
+.src-composer-send:disabled { border-color: var(--line); color: var(--mid); cursor: not-allowed; }
+/* 命令条目的状态标（袋里清单 / 抽屉共用）。 */
+.cmd-status { font-size: 10px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--mid); }
+.cmd-status.done { color: var(--ink-2); border-color: var(--line-strong); }
+.cmd-status.failed { color: var(--danger); border-color: rgba(179, 38, 30, .45); }
+.cmd-status.pending { color: var(--accent); border-color: var(--accent); }
+/* 命令条目的执行面板（资料袋右侧）：线条框 + 等宽原文 + 结果；不铺色块。 */
+.cmd-panel {
+  display: flex; flex-direction: column; gap: 6px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 8px 10px; margin-bottom: 10px;
+}
+.cmd-panel-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cmd-panel-text {
+  margin: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+  font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--ink);
+  white-space: pre-wrap; word-break: break-word;
+}
+.cmd-panel-result { font-size: 11.5px; line-height: 1.6; color: var(--ink-2); }
+.cmd-panel-note { font-size: 10.5px; line-height: 1.6; color: var(--mid); }
 /* 任务 #20：已脱离模板字段管理条——弱字 chips（沿用 .tag 样式族），每个带「恢复」小按钮 */
 .detached-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 14px 8px; }
 .detached-chip { gap: 6px; color: var(--mid); }
@@ -713,8 +787,24 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   font-size: var(--fs-core);
   box-shadow: var(--shadow-float);
   max-width: 420px;
+  display: flex; align-items: center; gap: 10px;
+  /* 任务 #110：普通提示只是「通报」，不拦点击——它压在右下角时
+     不该挡住它下面的按钮（用户反馈：提示堆起来挡住了「再生成一次」）。
+     带「撤回」的才要接点击。 */
+  pointer-events: none;
 }
+.toast.undoable { pointer-events: auto; }
 .toast.bad { background: var(--danger); color: var(--paper); border-color: transparent; }
+.toast-msg { min-width: 0; }
+/* 任务 #107：可撤销操作在 toast 上给「撤回」，不再弹确认框。 */
+.toast-undo {
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto;
+  height: 22px; padding: 0 8px; border-radius: 6px;
+  border: 1px solid currentColor; background: transparent; color: inherit;
+  font: inherit; font-size: 11px; cursor: pointer;
+  transition: box-shadow .12s;
+}
+.toast-undo:hover { box-shadow: var(--shadow-hover); }
 
 /* ── 附件工作台 ─────────────────────────────────────── */
 .files-page { min-height: 100%; position: relative; }
@@ -1521,33 +1611,17 @@ a.file-name:hover { text-decoration: underline; }
 .tf-pop-item.danger .tf-pop-glyph { color: var(--danger); }
 .tf-pop-foot { color: var(--mid); font-size: 10px; line-height: 1.5; }
 
-/* ============ 左右栏拖宽（条目列表 ↔ 内容） ============ */
-/* margin: 0 -14px 让把手恰好骑在 .cols 的 14px 间隙上——间距节奏不变，命中区变成整条间隙 */
-.col-splitter {
-  flex: 0 0 14px; margin: 0 -14px; align-self: stretch;
-  cursor: col-resize; position: relative; z-index: 1; border-radius: 3px; min-width: 0;
-}
-.col-splitter:hover, .col-splitter.active { background: var(--hover); }
+/* ============ 拖拽光标 ============ */
+/* 侧栏 / 原始资料袋 / 右栏大纲共用：拖的时候全站光标锁成 col-resize（#113 起条目页不再有列表列） */
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
 
 /* ============ 原始资料袋（source） ============ */
-/* 一行入口（箭头 + 折叠条）→ 就地清单；折叠条本身 → 右侧资料袋（左清单 + 中正文）。
+/* 卡片模式：命令输入框（.src-composer）底部工具栏 = 资料袋入口 + 就地清单箭头；
+   资料袋本身 → 右侧侧栏（左清单 + 中正文）。文档模式只留「箭头 + 资料条」一行。
    容器一律不投影（全站不变量：立体感只给可按的元素）。 */
-.source-field { display: flex; flex-direction: column; gap: 2px; }
-/* 入口行：箭头与折叠条是**两个并排的按钮**（不是嵌套）。箭头只管就地展开/收起，
-   折叠条只管打开资料袋——画了折叠符就得真的能展开、收起。 */
-.source-strip-row { display: flex; align-items: stretch; min-width: 0; }
-.source-caret-btn {
-  flex: 0 0 auto;
-  display: inline-flex; align-items: center; justify-content: center;
-  /* 24px 是 WCAG 2.2 AA 2.5.8 的点击目标下限：它紧贴折叠条（无间距），只能靠自身尺寸达标 */
-  width: 24px; min-height: var(--row-h); padding: 0;
-  background: transparent; border: 0; border-radius: var(--radius-btn);
-  cursor: pointer; font: inherit; color: inherit;
-  transition: background .15s ease;
-}
-.source-caret-btn:hover { background: var(--hover); }
-/* 折叠条就是一行文字：卡片模式里也不再套一圈框 / 铺一层底（那一圈是「外层包裹的线」里最碍眼的一条） */
+.source-field { display: flex; flex-direction: column; gap: 4px; }
+/* 资料袋入口就是一行文字（任务 #116 起长在输入框工具栏里；shortcut 字段仍单独用）：
+   不再套一圈框 / 铺一层底（那一圈是「外层包裹的线」里最碍眼的一条）。 */
 .source-strip {
   display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0;
   min-height: var(--row-h); padding: 3px 8px;
@@ -1557,11 +1631,10 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .source-strip:hover { background: var(--hover); }
 .source-strip-label { font-weight: 600; }
-.source-strip-preview { color: var(--mid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 42%; }
 .source-caret { color: var(--mid); }
 /* 就地展开的清单：只读，点一条 = 进资料袋看它。与折叠条的文字左对齐（箭头宽 + 条内边距）。 */
 /* 清单再长也不把整张表单顶下去：超过一屏就在这一块里自己滚。 */
-.source-inline { display: flex; flex-direction: column; padding: 0 0 2px 24px; max-height: 260px; overflow: auto; }
+.source-inline { display: flex; flex-direction: column; padding: 0 12px 2px; max-height: 260px; overflow: auto; }
 .source-inline-item {
   display: flex; align-items: center; gap: 6px; width: 100%;
   min-height: 24px; padding: 3px 8px;
@@ -1571,8 +1644,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .source-inline-item:hover { background: var(--hover); }
 .source-inline-note { padding: 3px 8px; color: var(--mid); font-size: 11px; }
-/* 入口行与就地清单的焦点指示器：WCAG 2.2 要求可见且至少 2px（3:1 对比），与块头同一套。 */
-.source-caret-btn:focus-visible,
+/* 资料袋入口与就地清单的焦点指示器：WCAG 2.2 要求可见且至少 2px（3:1 对比），与块头同一套。 */
 .source-strip:focus-visible,
 .source-inline-item:focus-visible {
   outline: 2px solid var(--accent);
@@ -1784,7 +1856,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .peek :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .source-strip, .source-caret-btn, .source-item, .source-inline-item { transition: none; }
+  .source-strip, .source-item, .source-inline-item { transition: none; }
 }
 
 /* shortcut（快捷键）：折叠条只报「几组/几条」，详细面板才是键位与说明的正文。
@@ -2143,10 +2215,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
      否则 402px 时列表 + 正文各占一半，正文只剩二十几像素。 */
   .cols { flex-direction: column; gap: 0; padding: 0; }
   /* 上下堆叠后左右拖宽没有意义；把手还带着负 14px 外边距，会在 402px 下探出屏幕。 */
-  .col-splitter { display: none; }
-  .entry-list-col { flex: 1 1 auto !important; width: 100%; }
-  .entry-list-col .card { max-height: 38vh; overflow: auto; }
-  .cols > .col:not(.entry-list-col) { flex: 1 1 auto; width: 100%; min-height: 0; }
+  .cols > .col { flex: 1 1 auto; width: 100%; min-height: 0; }
 }
 
 /* ── 结构树正文（v12，任务 #76）────────────────────────────────────────
@@ -2339,28 +2408,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .board-doc .doc-empty-start:hover { color: var(--mid); }
 .board-doc .doc-add-plus { font-size: 14px; margin-right: 4px; }
 /* 文档里的内置折叠条也去框：它们是内容的一部分，不是表单控件 */
-.board-doc .source-strip {
-  border: 0;
-  background: transparent;
-  padding-left: 0;
-  opacity: 0;
-  transition: opacity .12s;
-}
-.board-doc .source-field:hover .source-strip,
-.board-doc .source-strip:focus-visible { opacity: 1; }
-/* 箭头钮与折叠条同进同出：只让折叠条隐身的话，文档里会多出一个永远亮着的孤零零箭头
-   （docs/doc-mode.md：空袋子 hover / focus 才出现）。就地清单已经展开时入口行当然留着。 */
-.board-doc .source-caret-btn { opacity: 0; transition: opacity .12s; }
-.board-doc .source-field:hover .source-caret-btn,
-.board-doc .source-field.expanded .source-caret-btn,
-.board-doc .source-caret-btn:focus-visible { opacity: 1; }
 .board-doc .shortcut-field { border: 0; background: transparent; padding-left: 0; }
 .board-doc .source-strip:hover { background: var(--hover); }
-/* 文档里 source 只留一个极弱的折叠符：标签/计数/预览都是表单语言 */
-.board-doc .source-strip-label,
-.board-doc .source-strip .tag,
-.board-doc .source-strip-preview,
-.board-doc .source-strip .hint { display: none; }
 /* 文档模式的条目头也克制：小字标签退场，标题就是标题 */
 .entry-doc .entry-title-label { display: none; }
 .entry-doc .entry-title,
@@ -2411,7 +2460,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .board-doc .panel-head { opacity: 1; background: color-mix(in srgb, var(--paper) 88%, transparent); }
 }
 @media (hover: none) {
-  .board-doc .source-strip, .board-doc .source-caret-btn { opacity: .6; }
+  .board-doc .source-strip { opacity: .6; }
 }
 .board-doc textarea.doc-text-line {
   resize: none;
@@ -2461,3 +2510,59 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* ── 按需求定位调试台（任务 #96，隐藏页 #/route） ──
    只给候选卡片一点边界；pre.block 已有底色与滚动，这里不再覆盖。 */
 .route-console .card { border: var(--border); border-radius: var(--radius-box); background: var(--paper); }
+
+/* —— source 命令任务（任务 #117）：入袋回执 / 状态机 / Peek 历史层 ——
+   颜色沿用字段与条目的线条风：草稿 = 中性，已删除 = 划线退后；不引入新色板。 */
+.cmd-status.draft { color: var(--mid); border-style: dashed; }
+.cmd-status.deleted { color: var(--mid); border-color: var(--line); text-decoration: line-through; }
+
+.src-composer-ack {
+  padding: 2px 4px 0;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.icon-btn.on { color: var(--accent); border-color: var(--accent); }
+
+/* 历史层盖住 Peek 的**正文区**（头部按钮仍在，随时能关/切形态）。 */
+.source-drawer .peek-body { position: relative; }
+.source-history-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  min-height: 0;
+  background: var(--paper);
+}
+.task-history { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.task-history-head,
+.task-history-counts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+}
+.task-history-head { border-bottom: 1px solid var(--line); }
+.task-history-progress { display: inline-flex; align-items: center; gap: 6px; color: var(--mid); font-size: 12px; }
+.task-history-bar {
+  display: inline-block;
+  width: 96px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.task-history-bar i { display: block; height: 100%; background: var(--accent); }
+.task-history-counts { padding-top: 6px; padding-bottom: 4px; }
+.task-history-list { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; }
+.task-history-item { padding: 8px 0; border-top: 1px solid var(--line); }
+.task-history-item:first-child { border-top: none; }
+.task-history-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.task-history-cmd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.task-history-id { color: var(--mid); font-size: 11.5px; }
+.task-history-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 3px; color: var(--mid); font-size: 12px; }
+.task-history-result { color: var(--ink-2); }
+.task-history-events { margin: 4px 0 0; padding: 0 0 0 4px; list-style: none; }
+.task-history-events li { color: var(--mid); font-size: 12px; line-height: 1.7; }
+.task-history-at { display: inline-block; min-width: 116px; margin-right: 6px; }

@@ -1,0 +1,234 @@
+/* quick（快速响应）：主页一张状态卡 + Peek 里的「左贴右答」工作台。
+   口径（任务 #111 的 UI 规范）：
+     · 不要渐变、不要色块——区域只用**边框线条**体现（1px 弱线 / 强调线）；
+     · 按钮是线条风：内部与外部同色（透明底），悬浮加一层主题色浅色阴影；
+     · 页面本身黑白灰即可，颜色只留给强调色（线、字、图标），不铺底。
+   颜色只用 nx-sk token（墨色 / 弱线 / 强调色），不引入新的色板；
+   两栏版式参照用户给的翻译器截图：左边输入、右边输出，中间不留装饰。 */
+
+/* ── 主页状态卡 ── */
+.quick-field { min-width: 0; }
+.quick-chip {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper);
+  text-align: left; font: inherit; color: inherit; cursor: pointer;
+  transition: border-color .12s, box-shadow .12s;
+}
+/* 悬浮：线加深 + 主题色浅阴影（不铺底色）。 */
+.quick-chip:hover { border-color: var(--line-strong); box-shadow: var(--shadow-hover); }
+.quick-chip.busy { border-color: var(--accent); }
+.quick-chip.bad { border-color: rgba(179, 38, 30, .35); }
+.quick-chip-icon {
+  flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center;
+  color: var(--mid);
+}
+.quick-chip-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.quick-chip-text strong { color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.quick-chip-text small { color: var(--mid); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+.quick-chip-count { color: var(--mid); font-size: 10.5px; font-family: var(--mono); flex: 0 0 auto; }
+.quick-chip-go { color: var(--mid); font-size: 14px; }
+
+/* ── Peek 工作台：上下两段（工作区 / 历史），工作区左右两栏 ── */
+.quick-peek .peek-body { display: flex; flex-direction: column; min-height: 0; }
+.quick-meta { color: var(--mid); font-size: 11px; }
+.quick-work {
+  position: relative;
+  display: flex; flex: 1; min-height: 0;
+}
+/* 两栏之间的对调按钮：骑在分界线上，不占栏宽。 */
+.quick-swap-wrap {
+  position: absolute; left: var(--quick-split, 50%); top: 50%; transform: translate(-50%, -50%);
+  z-index: 2; pointer-events: none;
+}
+.quick-swap {
+  pointer-events: auto; width: 28px; height: 28px; display: grid; place-items: center;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--paper);
+  color: var(--mid); cursor: pointer;
+  transition: color .12s, border-color .12s, box-shadow .12s;
+}
+.quick-swap:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); box-shadow: var(--shadow-hover); }
+.quick-swap:disabled { opacity: .4; cursor: default; }
+.quick-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--paper); }
+/* 左栏宽度由拽线决定（--quick-split），右栏吃掉剩下的。 */
+.quick-pane-in { flex: 0 0 var(--quick-split, 50%); }
+.quick-pane-out { flex: 1 1 auto; }
+.quick-pane-head {
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px 6px;
+  flex: 0 0 auto;
+}
+.quick-pane-title { font-size: 11.5px; font-weight: 600; color: var(--ink-2); letter-spacing: .2px; }
+.quick-live { font-size: 10.5px; color: var(--accent); }
+.quick-pane-foot {
+  display: flex; align-items: center; gap: 8px; padding: 7px 14px 9px;
+  flex: 0 0 auto; border-top: 1px solid var(--line);
+}
+.quick-hint { color: var(--mid); font-size: 10.5px; }
+.quick-hint.pad { padding: 10px 14px; }
+.quick-count { color: var(--mid); font-size: 10.5px; font-family: var(--mono); }
+.grow { flex: 1; }
+
+/* 拽线（任务 #111）：两栏之间的竖把手 / 历史区上沿的横把手。
+   静止时只有一条 1px 弱线；悬浮（或正在拖）时线变强调色、抓手显形。 */
+.quick-vsplit {
+  position: relative; flex: 0 0 10px; display: grid; place-items: center;
+  cursor: col-resize; color: var(--accent); touch-action: none;
+}
+.quick-vsplit::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px;
+  background: var(--line); transform: translateX(-50%); transition: background .12s;
+}
+.quick-vsplit svg { transform: rotate(90deg); opacity: 0; transition: opacity .12s; }
+.quick-vsplit:hover::before, .quick-work.dragging .quick-vsplit::before { background: var(--accent); }
+.quick-vsplit:hover svg, .quick-work.dragging .quick-vsplit svg { opacity: 1; }
+
+.quick-hsplit {
+  position: relative; flex: 0 0 10px; display: grid; place-items: center;
+  cursor: row-resize; color: var(--accent); touch-action: none;
+}
+.quick-hsplit::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px;
+  background: var(--line); transition: background .12s;
+}
+.quick-hsplit svg { opacity: 0; transition: opacity .12s; }
+.quick-hsplit:hover::before, .quick-hsplit.dragging::before { background: var(--accent); }
+.quick-hsplit:hover svg, .quick-hsplit.dragging svg { opacity: 1; }
+
+/* 左栏：大号正文输入（无内框，像一张纸） */
+.quick-input {
+  flex: 1; min-height: 0; resize: none; border: 0; outline: none; background: transparent;
+  padding: 6px 16px 12px; font: inherit; font-size: 15px; line-height: 1.75; color: var(--ink);
+}
+.quick-input::placeholder { color: var(--mid); opacity: .7; }
+
+/* 提示词模板区：展开后压在输入下方，与正文同一栏（区域只用一条线分隔）。 */
+.quick-prompt { flex: 0 0 auto; border-top: 1px solid var(--line); padding: 8px 14px 10px; }
+.quick-prompt-input {
+  width: 100%; min-height: 84px; resize: vertical; border: 1px solid var(--line);
+  border-radius: var(--radius-sm); background: var(--paper); padding: 8px 10px;
+  font: inherit; font-size: 12.5px; line-height: 1.6; color: var(--ink);
+}
+.quick-preview { margin-top: 6px; }
+.quick-preview summary { cursor: pointer; color: var(--mid); font-size: 11px; }
+.quick-preview pre {
+  margin: 6px 0 0; max-height: 160px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 8px 10px; font-family: var(--mono); font-size: 11.5px; line-height: 1.6; color: var(--ink-2);
+}
+
+/* 右栏：流式输出 */
+.quick-output { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 12px; }
+.quick-output pre {
+  margin: 0; white-space: pre-wrap; word-break: break-word;
+  font: inherit; font-size: 14px; line-height: 1.8; color: var(--ink);
+}
+.quick-empty { display: grid; place-items: center; min-height: 120px; color: var(--mid); font-size: 12px; }
+/* 报错只用一条线 + 文字颜色，不铺色块。 */
+.quick-error {
+  margin-top: 10px; padding: 2px 0 2px 10px; border-left: 2px solid var(--danger);
+  color: var(--danger); font-size: 12px; line-height: 1.6;
+}
+
+/* ── 历史：工作区下面的一段，可滚；高度由拽线决定 ── */
+.quick-history {
+  flex: 0 0 auto; min-height: 0; overflow: hidden;
+  border-top: 1px solid var(--line); display: flex; flex-direction: column;
+}
+.quick-history-head { display: flex; align-items: center; gap: 10px; padding: 8px 16px 6px; flex: 0 0 auto; }
+.quick-history-body { flex: 1; min-height: 0; overflow: auto; }
+
+/* filter（列表必备）：关键词 + 状态。 */
+.quick-filter {
+  display: flex; align-items: center; gap: 8px; padding: 0 16px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.quick-filter-box {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--mid);
+  transition: border-color .12s, box-shadow .12s;
+}
+.quick-filter-box:focus-within { border-color: var(--accent); box-shadow: var(--shadow-hover); }
+.quick-filter-input {
+  width: 150px; border: 0; outline: none; background: transparent;
+  font: inherit; font-size: 12px; color: var(--ink);
+}
+.quick-filter-clear {
+  display: grid; place-items: center; border: 0; padding: 0; background: transparent;
+  color: var(--mid); cursor: pointer;
+}
+.quick-filter-clear:hover { color: var(--accent); }
+.quick-filter-chips { display: inline-flex; gap: 4px; }
+.quick-chip-btn {
+  height: 22px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px;
+  background: transparent; color: var(--mid); font: inherit; font-size: 11px; cursor: pointer;
+  transition: color .12s, border-color .12s, box-shadow .12s;
+}
+.quick-chip-btn:hover { color: var(--ink); border-color: var(--line-strong); box-shadow: var(--shadow-hover); }
+.quick-chip-btn.on { color: var(--accent); border-color: var(--accent); }
+
+.quick-turns { list-style: none; margin: 0; padding: 4px 8px 10px; }
+.quick-turn {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px;
+  border-radius: 6px;
+}
+.quick-turn:hover { background: var(--hover); }
+.quick-turn.dragging { opacity: .4; }
+.quick-turn.drop { box-shadow: inset 0 2px 0 var(--accent); }
+/* 拖拽手柄（列表项可拖 → 给把手）。静止时隐，悬浮显形。 */
+.quick-turn-grip {
+  display: grid; place-items: center; width: 14px; flex: 0 0 auto;
+  color: var(--mid); cursor: grab; opacity: 0; transition: opacity .12s, color .12s;
+}
+.quick-turn:hover .quick-turn-grip { opacity: 1; }
+.quick-turn-grip:hover { color: var(--accent); }
+/* 展开 / 收起这一行。 */
+.quick-turn-caret {
+  display: grid; place-items: center; width: 18px; height: 18px; flex: 0 0 auto;
+  border: 0; padding: 0; background: transparent; color: var(--mid); cursor: pointer;
+}
+.quick-turn-caret svg { transition: transform .12s; }
+.quick-turn-caret.open svg { transform: rotate(180deg); }
+.quick-turn-caret:hover { color: var(--accent); }
+.quick-turn-main {
+  display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 200px;
+  border: 0; background: transparent; padding: 0; text-align: left; font: inherit; cursor: pointer; color: inherit;
+}
+.quick-turn-in { color: var(--ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-turn-out { color: var(--mid); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-turn.bad .quick-turn-out { color: var(--danger); }
+/* 展开后的完整输入 / 输出。 */
+.quick-turn-full { flex: 1 1 100%; display: grid; gap: 6px; padding: 4px 0 2px 38px; }
+.quick-turn-full pre {
+  margin: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.6; color: var(--ink-2);
+  white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto;
+}
+.quick-turn-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; color: var(--mid); font-size: 10px; font-family: var(--mono); flex: 0 0 auto; }
+/* 列表项的操作：SVG 图标（悬浮显形，点击有动作）。 */
+.quick-turn-ops { display: inline-flex; gap: 2px; flex: 0 0 auto; }
+.quick-op {
+  display: grid; place-items: center; width: 22px; height: 22px;
+  border: 1px solid transparent; border-radius: 6px; background: transparent;
+  color: var(--mid); cursor: pointer; opacity: 0; transition: opacity .12s, color .12s, border-color .12s, box-shadow .12s;
+}
+.quick-turn:hover .quick-op, .quick-op:focus-visible { opacity: 1; }
+.quick-op:hover { color: var(--accent); border-color: var(--line); box-shadow: var(--shadow-hover); }
+
+/* 列表的最后一个元素：添加这个元素。 */
+.quick-turn-add { list-style: none; padding: 2px 6px 0; }
+.quick-add-btn {
+  display: inline-flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px;
+  border: 1px dashed var(--line); border-radius: 6px; background: transparent;
+  color: var(--mid); font: inherit; font-size: 12px; cursor: pointer;
+  transition: color .12s, border-color .12s, box-shadow .12s;
+}
+.quick-add-btn:hover { color: var(--accent); border-color: var(--accent); box-shadow: var(--shadow-hover); }
+
+/* 窄屏：两栏上下叠（手机 / 窄窗） */
+@media (max-width: 860px) {
+  .quick-work { flex-direction: column; }
+  .quick-pane-in, .quick-pane-out { flex: 1 1 50%; }
+  .quick-vsplit { display: none; }
+  .quick-output { min-height: 160px; }
+  /* 上下叠时对调按钮落在中缝中间 */
+  .quick-swap-wrap { left: 50%; top: 50%; }
+}

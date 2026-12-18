@@ -99,6 +99,17 @@ export interface Settings {
    * `setting get` / 面板设置页直接看得见值。空串 = 没配。
    */
   routeApiKey?: string;
+  /**
+   * 任务 #105：quick 字段（左贴右答）用的大模型平台。
+   * `openai-compatible` = OpenAI 官方与一切兼容 `/chat/completions` 的网关；`anthropic` = Anthropic 原生。
+   */
+  llmProvider?: 'openai-compatible' | 'anthropic';
+  /** 大模型的 API 根（空 = 按平台取默认）。 */
+  llmBaseUrl?: string;
+  /** 模型名（空 = 按平台取默认；不做白名单）。 */
+  llmModel?: string;
+  /** 大模型的 API key（nx-sk 自己用；**明文**存在设置表；环境变量 NX_SK_LLM_API_KEY 优先）。 */
+  llmApiKey?: string;
 }
 
 /** 附件台账记录（`store.files` 与 `/api/files` 的条目）。 */
