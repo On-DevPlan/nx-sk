@@ -15,6 +15,8 @@ import { Icon } from '../../../../asset/icon/index.tsx';
 import { Peek } from '../../../peek/index.tsx';
 import type { PeekMode } from '../../../peek/index.tsx';
 import { ASK_ENDPOINT } from '../index.tsx';
+import QuickHistory from './history.tsx';
+import { useQuickLayout } from './useQuickLayout.ts';
 
 /** SSE 帧（后端 `serveAsk` 写的形状）。 */
 type Frame =
@@ -58,7 +60,20 @@ export default function QuickWorkbench({
   const [saved, setSaved] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const outRef = useRef<HTMLDivElement>(null);
+  const workRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const streaming = status === 'streaming';
+
+  // 版面：两栏的分界 / 历史区的高度都能拖着改（任务 #111 的「拽线」）。
+  const { layout, dragging, startColumnDrag, startRowDrag, setCollapsed } = useQuickLayout(defKey, workRef);
+
+  /** 把改过的 turns 交出去：先改草稿，再走同一条落盘链（与「完成一轮」同一入口）。 */
+  const applyTurns = useCallback((turns: QuickTurn[]) => {
+    const base = parseQuick(doc);
+    const next = parseQuick({ ...base, turns, updatedAt: nowIso() }) as QuickDoc;
+    onDoc(next);
+    if (onCommit) void onCommit(defKey, next);
+  }, [doc, onDoc, onCommit, defKey]);
 
   // 面板关闭 / 组件卸载时把正在跑的请求停掉：否则关掉工作台后它还在后台烧 token。
   useEffect(() => () => { abortRef.current?.abort(); }, []);
@@ -239,6 +254,19 @@ export default function QuickWorkbench({
     setNotice('已对调左右两栏');
   };
 
+  /** 新一轮：清掉右边这一轮的输出，光标回到左栏（历史里的「＋ 新一轮」）。 */
+  const newTurn = () => {
+    setOutput('');
+    setStatus('idle');
+    setError('');
+    setNotice('');
+    inputRef.current?.focus();
+  };
+
+  // 历史在值里是**从旧到新**，显示时最新的在上面（与之前一致）。
+  // 拖拽换序发生在「显示顺序」里，落盘前再翻回「从旧到新」。
+  const displayTurns = useMemo(() => [...doc.turns].reverse(), [doc.turns]);
+
   return (
     <Peek
       ariaLabel={label}
@@ -253,7 +281,11 @@ export default function QuickWorkbench({
       defaultMode="fullpage"
       newTabHref={newTabHref}
     >
-      <div className="quick-work">
+      <div
+        className={`quick-work${dragging === 'column' ? ' dragging' : ''}`}
+        ref={workRef}
+        style={{ '--quick-split': `${layout.split}%` } as React.CSSProperties}
+      >
         <div className="quick-pane quick-pane-in">
           <div className="quick-pane-head">
             <span className="quick-pane-title">输入</span>
@@ -262,6 +294,7 @@ export default function QuickWorkbench({
           </div>
           <textarea
             className="quick-input"
+            ref={inputRef}
             value={input}
             placeholder="把要处理的文字粘在这里（左贴右答）…"
             spellCheck={false}
@@ -313,6 +346,17 @@ export default function QuickWorkbench({
           ) : null}
         </div>
 
+        {/* 两栏之间的拽线：拖着改两栏宽度（任务 #111：不同面板要能拽）。 */}
+        <div
+          className="quick-vsplit"
+          role="separator"
+          aria-orientation="vertical"
+          title="拖动改两栏宽度"
+          onPointerDown={startColumnDrag}
+        >
+          <Icon name="grip" size="sm" />
+        </div>
+
         {/* 两栏之间的对调按钮（参照翻译器截图）：把结果放回输入，改一改再生成。 */}
         <div className="quick-swap-wrap">
           <button
@@ -335,7 +379,16 @@ export default function QuickWorkbench({
             {streaming ? (
               <button type="button" className="btn small ghost" onClick={stop}>停止</button>
             ) : (
-              <button type="button" className="btn small ghost" onClick={() => void copy()} disabled={!output}>复制</button>
+              <button
+                type="button"
+                className="btn small ghost icon-btn"
+                onClick={() => void copy()}
+                disabled={!output}
+                title="复制结果"
+                aria-label="复制结果"
+              >
+                <Icon name="copy" size="sm" />
+              </button>
             )}
             <button type="button" className="btn small ghost" onClick={() => void archive()} disabled={streaming || !output}>
               {saved ? '已保存' : '收进历史'}
@@ -361,27 +414,39 @@ export default function QuickWorkbench({
         </div>
       </div>
 
-      <div className="quick-history">
+      {/* 历史区上沿的拽线：拖着改历史区高度。 */}
+      <div
+        className={`quick-hsplit${dragging === 'row' ? ' dragging' : ''}`}
+        role="separator"
+        aria-orientation="horizontal"
+        title="拖动改历史区高度"
+        onPointerDown={startRowDrag}
+      >
+        <Icon name="grip" size="sm" />
+      </div>
+
+      <div className="quick-history" style={{ height: layout.collapsed ? 'auto' : `${layout.historyH}px` }}>
         <div className="quick-history-head">
           <span className="quick-pane-title">历史</span>
-          <span className="quick-hint">共 {doc.turns.length} 轮 · 点一条载回左栏</span>
+          <span className="quick-hint">共 {doc.turns.length} 轮</span>
+          <span className="grow" />
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={() => setCollapsed(!layout.collapsed)}
+            aria-expanded={!layout.collapsed}
+          >
+            {layout.collapsed ? '展开' : '收起'}
+          </button>
         </div>
-        {doc.turns.length ? (
-          <ol className="quick-turns">
-            {[...doc.turns].reverse().map((t) => (
-              <li key={t.id} className={`quick-turn${t.status === 'error' ? ' bad' : ''}`}>
-                <button type="button" className="quick-turn-main" onClick={() => loadTurn(t)}>
-                  <span className="quick-turn-in">{t.input.trim().replace(/\s+/g, ' ').slice(0, 60) || '（空输入）'}</span>
-                  <span className="quick-turn-out">{t.output.trim().replace(/\s+/g, ' ').slice(0, 90) || t.error || '（无输出）'}</span>
-                </button>
-                <span className="quick-turn-meta">
-                  {t.model ? <span>{t.model}</span> : null}
-                  {t.finishedAt ? <span>{new Date(t.finishedAt).toLocaleTimeString('zh-CN', { hour12: false })}</span> : null}
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : <div className="quick-hint pad">还没有历史。完成一轮后会自动出现在这里。</div>}
+        {layout.collapsed ? null : (
+          <QuickHistory
+            turns={displayTurns}
+            onLoad={loadTurn}
+            onTurnsChange={(next) => applyTurns([...next].reverse())}
+            onNewTurn={newTurn}
+          />
+        )}
       </div>
     </Peek>
   );

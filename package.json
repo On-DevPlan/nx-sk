@@ -44,7 +44,7 @@
     "gen:check": "node --import tsx scripts/gen-actions.mjs --check",
     "test:unit": "node --import tsx --test \"tests/**/*.test.mjs\" \"tests/**/*.test.ts\"",
     "test:smoke": "node tests/smoke.mjs",
-    "test:web": "node --test tests/web-sop.mjs tests/web-grill.mjs tests/web-quick.mjs tests/web-tree.mjs tests/web-doc.mjs tests/web-all-fields.mjs tests/web-artifact.mjs tests/web-doc-group.mjs tests/web-ide-shell.mjs tests/web-cursor.mjs tests/web-autosave.mjs",
+    "test:web": "node --test tests/web-sop.mjs tests/web-grill.mjs tests/web-quick.mjs tests/web-tree.mjs tests/web-doc.mjs tests/web-all-fields.mjs tests/web-artifact.mjs tests/web-doc-group.mjs tests/web-ide-shell.mjs tests/web-cursor.mjs tests/web-autosave.mjs tests/web-quick-ui.mjs",
     "test": "pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test:smoke && pnpm run test:unit && pnpm run test:web"
   },
   "dependencies": {
