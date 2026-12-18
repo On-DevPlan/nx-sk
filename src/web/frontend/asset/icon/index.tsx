@@ -34,6 +34,7 @@
 //   对调两栏（quick 工作台 / 空块转类型）    swap
 //   前进 / 打开箭头（入口卡片的「进入」）    arrow-right
 //   展开 / 收起（折叠区、列表行展开）        chevron
+//   发送 / 入袋（source 命令输入条）         send
 
 import type { ReactNode } from 'react';
 
@@ -43,7 +44,7 @@ export type IconName =
   | 'plus' | 'x' | 'download' | 'copy' | 'pencil' | 'check' | 'save' | 'eye'
   | 'image' | 'upload' | 'search' | 'dots' | 'history' | 'reload'
   | 'pane-side' | 'pane-center' | 'pane-full' | 'new-tab' | 'sliders'
-  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron';
+  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send';
 
 /** 尺寸三档 → token 变量（定义在 styles/tokens/metrics.css，改那里即全站生效）。 */
 const SIZES: Record<IconSize, string> = {
@@ -173,6 +174,8 @@ const PATHS: Record<IconName, ReactNode> = {
   'arrow-right': <path d="M3 8h9.5M9 4.5L12.5 8 9 11.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />,
   // 展开 / 收起：朝下的尖角（收起时由 CSS 旋转 180°）。
   chevron: <path d="M4 6.5L8 10.5L12 6.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />,
+  // 发送 / 入袋：向上的箭头（source 命令输入条的提交键）。
+  send: <path d="M8 13V3.5M4.5 7L8 3.5 11.5 7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />,
 };
 
 export function Icon({ name, size = 'md', className }: { name: IconName; size?: IconSize; className?: string }) {

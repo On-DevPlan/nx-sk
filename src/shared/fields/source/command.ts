@@ -37,6 +37,19 @@ export const COMMAND_STATUS_LABEL: Record<SourceCommandStatus, string> = {
 /** text item 的正文以这个前缀开头 = 它是一条命令（原文仍是 nx-sk CLI）。 */
 export const COMMAND_PREFIX = 'nx-sk ';
 
+/**
+ * 把输入规整成一条命令原文：已经带 `nx-sk ` 就照原样，否则补上前缀。
+ * 只做这一件事——不校验白名单（白名单外的命令也要能先入袋，由执行方拒绝并记原因）。
+ */
+export function normalizeCommandInput(raw: string): string {
+  const text = String(raw || '').trim();
+  if (!text) return '';
+  if (text === COMMAND_PREFIX.trim()) return COMMAND_PREFIX.trim();
+  if (text.startsWith(COMMAND_PREFIX)) return text;
+  if (text.startsWith(COMMAND_PREFIX.trim())) return `${COMMAND_PREFIX}${text.slice(COMMAND_PREFIX.trim().length).trimStart()}`;
+  return `${COMMAND_PREFIX}${text}`;
+}
+
 /** 一条 item 是命令条目吗（text 且以 `nx-sk ` 开头）。 */
 export function isCommandItem(item: SourceItem | null | undefined): boolean {
   return !!item && item.kind === 'text' && String(item.text || '').startsWith(COMMAND_PREFIX);

@@ -11,8 +11,7 @@ import type { BlockMove } from '../../components/blockBoard/index.tsx';
 import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import type { ViewProps } from '../../route/registry.ts';
 import { Tag } from '../../components/ui/index.tsx';
-import { capsOf, bagDefOf } from '../../components/fields/index.ts';
-import { makeCommandItem } from '../../../../shared/fields/source/command.ts';
+import { capsOf } from '../../components/fields/index.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
 import AddFieldModal from './AddFieldModal.tsx';
@@ -475,26 +474,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
 
   const addEntry = () => onCreateEntry?.();
 
-  /**
-   * 任务 #114：命令入袋——把命令原文追加进本条目自带的 source 字段。
-   * 只入袋、不执行：执行是「领取并执行」（面板）或外部 AI 拿 CLI 跑（同一条链）。
-   */
-  const appendSourceCommand = guard(async (command: string) => {
-    if (!draft) return false;
-    const def = bagDefOf(current?.entryFields);
-    if (!def) { toast('这条没有原始资料字段，命令入不了袋', 'bad'); return false; }
-    const prev = Array.isArray(draft.values[def.key]) ? (draft.values[def.key] as unknown[]) : [];
-    const text = String(command || '').trim();
-    if (!text) return false;
-    const item = makeCommandItem(text, { id: `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` });
-    const nextItems = [...prev, item];
-    // 先更新草稿（界面立刻看得见），再走回写链落盘。
-    patchField(def.key, nextItems);
-    const ok = await commitField(def.key, nextItems);
-    if (ok) toast('命令已入袋（待领取执行）');
-    return ok !== false;
-  });
-
   const removeEntry = guard(async () => {
     if (!current) return;
     const ok = await dialog({
@@ -607,7 +586,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           onDiscard={discardChanges}
           onRemoveEntry={removeEntry}
           onOpenHistory={() => setEntryHistoryOpen(true)}
-          onAppendCommand={appendSourceCommand}
         />
 
         {/* 大纲是「正文的索引」：用 renderStructure——doc 模式里容器已被拍平，

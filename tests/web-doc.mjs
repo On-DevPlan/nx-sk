@@ -130,7 +130,9 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
 
     // Enter = 在下方续一个文本块；未保存输入不能被旧值冲掉
     const beforeEnter = info.blocks;
-    const field = page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').first();
+    // 只认**正文文本行**：source 字段自带命令输入框（任务 #114/#115），
+    // 它也住在 .blk 里，泛选 textarea 会把它当成第一个文本块。
+    const field = page.locator('.board-doc .blk .doc-text-line').first();
     await field.waitFor({ timeout: 10_000 });
     await field.click();
     await field.fill('SURVIVE-1');
@@ -159,11 +161,11 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
         el.dispatchEvent(new Event('input', { bubbles: true }));
       }
     });
-    assert.equal(await page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').first().inputValue(),
+    assert.equal(await page.locator('.board-doc .blk .doc-text-line').first().inputValue(),
       'SURVIVE-1', 'Enter 续块后未保存的输入被服务器旧值冲掉了');
 
     // 斜杠：空块内 / = 就地转换当前块（不是再加一块）
-    const newest = page.locator('.board-doc .blk textarea, .board-doc .blk input[type="text"]').last();
+    const newest = page.locator('.board-doc .blk .doc-text-line').last();
     const slashKey = await newest.evaluate((el) => el.closest('[data-block]')?.getAttribute('data-block'));
     const beforeSlash = await page.locator('.board-doc .blk').count();
     await newest.click();

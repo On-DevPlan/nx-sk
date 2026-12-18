@@ -85,13 +85,13 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto(`${base}/#/entries?entry=${encodeURIComponent(id)}`, { waitUntil: 'networkidle' });
 
-    // ① 主视图头部有命令输入条；输入一条白名单命令 → 入袋（待领取）。
-    const bar = page.locator('.cmd-bar-input');
+    // ① source 字段的第一层就是输入框；输入一条白名单命令 → 入袋（待领取）。
+    const bar = page.locator('.src-composer-input');
     await bar.waitFor({ timeout: 15_000 });
     const cmd = `entry add-field ${id} --name 项目名称 --type text`;
     await bar.fill(cmd);
     await bar.press('Enter');
-    await page.waitForFunction(() => document.querySelector('.cmd-bar-pending')?.textContent?.includes('1'), null, { timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelector('.src-composer-pending')?.textContent?.includes('1'), null, { timeout: 10_000 });
     let src = await readSource(base, id);
     assert.equal(src.items.length, 1);
     assert.equal(src.items[0].kind, 'text');
@@ -118,7 +118,7 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     await bar.waitFor({ timeout: 10_000 });
     await bar.fill('file cleanup');
     await bar.press('Enter');
-    await page.waitForFunction(() => document.querySelector('.cmd-bar-pending')?.textContent?.includes('1'), null, { timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelector('.src-composer-pending')?.textContent?.includes('1'), null, { timeout: 10_000 });
     src = await readSource(base, id);
     const bad = src.items.find((x) => x.text === 'nx-sk file cleanup');
     assert.ok(bad, '白名单外的命令也要能先入袋（由执行方拒绝）');

@@ -31,6 +31,7 @@ import type { PeekMode } from '../../peek/index.tsx';
 import { useStore } from '../../../store.tsx';
 import type { ControlProps } from '../types.ts';
 import SourceInlineList from './InlineList.tsx';
+import SourceComposer from './Composer.tsx';
 import CommandPanel from './CommandPanel.tsx';
 import { commandStatus, isCommandItem } from '../../../../../shared/fields/source/command.ts';
 import { KIND_LABEL, KIND_TAG, fmtTime, titleOf } from './meta.ts';
@@ -672,6 +673,30 @@ function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldContr
 
   return (
     <div className={`source-field${expanded ? ' expanded' : ''}`}>
+      {/* 任务 #115：输入框是 source 的**第一层显示**——袋子在这里「呼吸」，
+          清单/正文/命令执行仍在 Peek（点 ＋ 或下面这条折叠条进入）。 */}
+      <SourceComposer
+        total={items.length}
+        pending={items.filter((x) => isCommandItem(x) && commandStatus(x) === 'pending').length}
+        onSend={async (command) => {
+          const firstLine = command.split('\n').find((l) => l.trim())?.trim().slice(0, 40) || '命令';
+          const item = {
+            id: `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+            kind: 'text',
+            name: firstLine,
+            text: command,
+            addedAt: new Date().toISOString(),
+            status: 'pending',
+          };
+          const next = [...items, item];
+          onChange(next);
+          const ok = onCommit ? await onCommit(next) : true;
+          return ok !== false;
+        }}
+        onOpenBag={() => openBag()}
+        onToggleList={() => setExpanded((v) => !v)}
+        expanded={expanded}
+      />
       {/* 两个按钮并排（不是嵌套）：箭头 = 展开/收起就地清单；这一行 = 打开资料袋 */}
       <div className="source-strip-row">
         <button
