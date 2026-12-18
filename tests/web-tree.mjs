@@ -143,18 +143,17 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
 
     await step('原始资料：箭头 = 就地展开/收起只读清单，整条 = 打开资料袋', async () => {
       const field = page.locator('.source-field');
-      const caret = field.locator('.source-caret-btn');
-      const strip = field.locator('.source-strip');
-      // 默认收起：没有就地清单，箭头是 ▸，资料袋也没开
+      // 任务 #116：入口不再是一条独立折叠条，两个按钮都长在命令输入框的工具栏里。
+      const caret = field.locator('.src-composer-caret');
+      const strip = field.locator('.src-composer .source-strip');
+      // 默认收起：没有就地清单，箭头 aria-expanded=false，资料袋也没开
       assert.equal(await field.locator('.source-inline').count(), 0, '默认不该展开');
-      assert.equal((await caret.innerText()).trim(), '▸', '收起时箭头应是 ▸');
       assert.equal(await caret.getAttribute('aria-expanded'), 'false');
       assert.equal(await page.locator('.nx-flexpeek').count(), 0, '默认不该开着资料袋');
 
-      // 点箭头：就地展开（不是开资料袋），列出当前版本两条 + 一句「旧版留痕」
+      // 点箭头：就地展开（不是开资料袋），列出当前版本三条 + 一句「旧版留痕」
       await caret.click();
       await field.locator('.source-inline').waitFor({ timeout: 5_000 });
-      assert.equal((await caret.innerText()).trim(), '▾', '展开后箭头应是 ▾');
       assert.equal(await caret.getAttribute('aria-expanded'), 'true');
       assert.equal(await page.locator('.nx-flexpeek').count(), 0, '点箭头不该打开资料袋');
       const rows = field.locator('.source-inline-item');
@@ -169,7 +168,7 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       // 再点一次：收起
       await caret.click();
       assert.equal(await field.locator('.source-inline').count(), 0, '再点箭头应收起');
-      assert.equal((await caret.innerText()).trim(), '▸');
+      assert.equal(await caret.getAttribute('aria-expanded'), 'false');
 
       // 点清单里的第二条：资料袋打开并**选中它**（不是第一条），焦点落在它上面
       await caret.click();
@@ -192,12 +191,12 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       assert.equal(await field.locator('.source-inline').count(), 0, '点整条不该展开就地清单');
       await page.keyboard.press('Escape');
       await page.locator('.nx-flexpeek').waitFor({ state: 'detached', timeout: 5_000 });
-      // 关掉后焦点回到折叠条（可访问性：焦点归还）
+      // 关掉后焦点回到工具栏里的资料袋按钮（可访问性：焦点归还）
       await page.waitForFunction(() => document.activeElement?.classList.contains('source-strip'), null, { timeout: 5_000 });
     });
 
     await step('原始资料：全是旧版的袋子，展开后不说「袋子是空的」', async () => {
-      // 同一个条目换一份数据：两条都在、都被取代（折叠条上写着「2 旧 2」）。
+      // 同一个条目换一份数据：两条都在、都被取代（工具栏写着 2 条，展开才说是旧版留痕）。
       await api(`/api/entries/${entryId}`, 'PATCH', {
         set: {
           原始资料: [
@@ -209,8 +208,8 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       await page.reload({ waitUntil: 'networkidle' });
       const field = page.locator('.source-field');
       await field.waitFor({ timeout: 15_000 });
-      assert.ok((await field.locator('.source-strip').innerText()).replace(/\s+/g, ' ').includes('2 旧 2'), '折叠条应写着 2 条 / 旧 2');
-      await field.locator('.source-caret-btn').click();
+      assert.ok((await field.locator('.src-composer .source-strip').innerText()).replace(/\s+/g, ' ').includes('2 条'), '工具栏应写着资料袋 2 条');
+      await field.locator('.src-composer-caret').click();
       const note = field.locator('.source-inline-note');
       await note.waitFor({ timeout: 5_000 });
       assert.ok((await note.innerText()).includes('2 条都已被取代'), `全是旧版时的说明不对：${await note.innerText()}`);

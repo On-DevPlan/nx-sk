@@ -33,7 +33,7 @@ import type { ControlProps } from '../types.ts';
 import SourceInlineList from './InlineList.tsx';
 import SourceComposer from './Composer.tsx';
 import CommandPanel from './CommandPanel.tsx';
-import { commandStatus, isCommandItem } from '../../../../../shared/fields/source/command.ts';
+import { commandStatus, isCommandItem, makeCommandItem } from '../../../../../shared/fields/source/command.ts';
 import { KIND_LABEL, KIND_TAG, fmtTime, titleOf } from './meta.ts';
 
 // —— 清单 / 预览之间的拖拽线 ——
@@ -627,10 +627,10 @@ interface SourceFieldControlProps {
 }
 
 /**
- * 一行入口（箭头 + 折叠条）+ 就地清单 + 资料袋。
+ * 命令输入框（第一层）+ 就地清单 + 资料袋。
  *
- * 日常填表不该被暂存区挤占，所以默认只占一行；
- * 想「瞄一眼袋里有什么」点箭头就地展开（只读）；想整理才点开资料袋（那里才有左清单与正文）。
+ * 工具栏左边是资料袋（点开 Peek），右边箭头就地展开只读清单——
+ * 入口只有一个，不再在输入框下面另挂一条折叠条（任务 #116）。
  */
 function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldControlProps & {
   /** 任务 #114：命令状态立刻落盘（外部 AI 从库里读）。 */
@@ -667,67 +667,62 @@ function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldContr
     setOpen(true);
   };
 
-  // 摘要只显示**当前版本**（被取代的旧条不进摘要——它们是留痕，不是现状）
-  const preview = items.filter((x) => !x.superseded).slice(0, 2).map(titleOf).join('　·　');
-  const oldCount = items.filter((x) => x.superseded).length;
-
   return (
-    <div className={`source-field${expanded ? ' expanded' : ''}`}>
-      {/* 任务 #115：输入框是 source 的**第一层显示**——袋子在这里「呼吸」，
-          清单/正文/命令执行仍在 Peek（点 ＋ 或下面这条折叠条进入）。 */}
-      <SourceComposer
-        total={items.length}
-        pending={items.filter((x) => isCommandItem(x) && commandStatus(x) === 'pending').length}
-        onSend={async (command) => {
-          const firstLine = command.split('\n').find((l) => l.trim())?.trim().slice(0, 40) || '命令';
-          const item = {
-            id: `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
-            kind: 'text',
-            name: firstLine,
-            text: command,
-            addedAt: new Date().toISOString(),
-            status: 'pending',
-          };
-          const next = [...items, item];
-          onChange(next);
-          const ok = onCommit ? await onCommit(next) : true;
-          return ok !== false;
-        }}
-        onOpenBag={() => openBag()}
-        onToggleList={() => setExpanded((v) => !v)}
-        expanded={expanded}
-      />
-      {/* 两个按钮并排（不是嵌套）：箭头 = 展开/收起就地清单；这一行 = 打开资料袋 */}
-      <div className="source-strip-row">
-        <button
-          type="button"
-          className="source-caret-btn"
-          onClick={() => setExpanded((v) => !v)}
-          aria-expanded={expanded}
-          aria-controls={expanded ? listId : undefined}
-          aria-label={expanded ? '收起原始资料清单' : '展开原始资料清单'}
-          title={expanded ? '收起清单' : '展开看看袋里有什么'}
-        >
-          <span className="source-caret" aria-hidden>{expanded ? '▾' : '▸'}</span>
-        </button>
-        <button
-          type="button"
-          ref={stripRef}
-          className="source-strip"
-          onClick={() => openBag()}
-          aria-expanded={open}
-          aria-label={`打开原始资料袋（${items.length} 条）`}
-          title="打开原始资料袋"
-        >
-          <span className="source-strip-label">{def.label || '原始资料'}</span>
-          <span className="tag">{items.length}</span>
-          {oldCount ? <span className="tag">旧 {oldCount}</span> : null}
-          {preview ? <span className="source-strip-preview">{preview}</span> : <span className="hint">（空）</span>}
-          <span className="grow" />
-        </button>
-      </div>
+    <div className={`source-field${expanded ? ' expanded' : ''}${items.length ? '' : ' empty'}`}>
+      {def.doc === true ? (
+        /* 文档模式：正文里只留一条轻入口（箭头 + 资料条），命令输入框退场——
+           读一篇文档时不该在正文中间摆一台输入框（任务 #116）。 */
+        <div className="source-strip-row">
+          <button
+            type="button"
+            className="source-caret-btn"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            aria-controls={expanded ? listId : undefined}
+            aria-label={expanded ? '收起原始资料清单' : '展开原始资料清单'}
+            title={expanded ? '收起清单' : '展开看看袋里有什么'}
+          >
+            <span className="source-caret" aria-hidden>{expanded ? '▾' : '▸'}</span>
+          </button>
+          <button
+            type="button"
+            ref={stripRef}
+            className="source-strip"
+            onClick={() => openBag()}
+            aria-expanded={open}
+            aria-label={`打开原始资料袋（${items.length} 条）`}
+            title="打开原始资料袋"
+          >
+            <span className="source-strip-label">{def.label || '原始资料'}</span>
+            {items.length ? <span className="tag">{items.length}</span> : null}
+            <span className="grow" />
+          </button>
+        </div>
+      ) : (
+        /* 卡片模式：输入框是 source 的**唯一**第一层——资料袋入口、条数、
+           就地清单开关都在它的工具栏里；清单/正文/命令执行仍在 Peek（第二层）。
+           原来输入框下面还挂着一条「资料袋 · N 条（空）」入口行，三套入口叠在一起，
+           现在删掉了：同一个「空」不再说三遍。 */
+        <SourceComposer
+          label={def.label || '原始资料'}
+          total={items.length}
+          pending={items.filter((x) => isCommandItem(x) && commandStatus(x) === 'pending').length}
+          onSend={async (command) => {
+            const next = [...items, makeCommandItem(command, {
+              id: `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+            })];
+            onChange(next);
+            const ok = onCommit ? await onCommit(next) : true;
+            return ok !== false;
+          }}
+          onOpenBag={() => openBag()}
+          onToggleList={() => setExpanded((v) => !v)}
+          expanded={expanded}
+          bagRef={stripRef}
+        />
+      )}
 
-      {expanded ? (
+      {expanded && items.length ? (
         <div id={listId} className="source-inline-wrap">
           <SourceInlineList items={items} onOpen={openBag} />
         </div>

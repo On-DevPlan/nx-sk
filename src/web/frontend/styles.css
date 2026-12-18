@@ -699,7 +699,7 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
     padding: 2px 2px 4px;
 }
 .src-composer-input::placeholder { color: var(--mid); opacity: .8; }
-.src-composer-tools { display: flex; align-items: center; gap: 4px; }
+.src-composer-tools { display: flex; align-items: center; gap: 2px; }
 .src-composer-caret {
   display: grid; place-items: center; width: 22px; height: 22px;
   border: 1px solid transparent; border-radius: 6px; background: transparent;
@@ -709,9 +709,20 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .src-composer-caret svg { transition: transform .14s; }
 .src-composer-caret.open svg { transform: rotate(180deg); }
 .src-composer-caret:hover { color: var(--accent); border-color: var(--line); box-shadow: var(--shadow-hover); }
-.src-composer-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--mid); }
+/* 资料袋入口（工具栏左侧）：一颗文字按钮，不再是「＋」——它看起来像「加一条」。
+   条数只在有东西时出现；空袋什么也不说，把「空」留给输入框本身。 */
+.src-composer .source-strip {
+  flex: 0 1 auto; min-height: 24px; padding: 0 6px;
+  font-size: 12.5px; color: var(--ink-2);
+}
+/* 资料袋是一颗按钮，不是标题：字重压低，不跟输入内容抢注意力 */
+.src-composer .source-strip-label { font-weight: 500; }
+.src-composer .source-strip:hover { background: var(--hover); }
+.src-composer-count { font-size: 11.5px; color: var(--mid); }
 .src-composer-pending {
-  color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 0 6px;
+  margin-left: 2px;
+  font-size: 11px; color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 999px; padding: 0 6px;
 }
 .src-composer-send {
   width: 28px; height: 28px; display: grid; place-items: center;
@@ -1596,23 +1607,12 @@ a.file-name:hover { text-decoration: underline; }
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
 
 /* ============ 原始资料袋（source） ============ */
-/* 一行入口（箭头 + 折叠条）→ 就地清单；折叠条本身 → 右侧资料袋（左清单 + 中正文）。
+/* 卡片模式：命令输入框（.src-composer）底部工具栏 = 资料袋入口 + 就地清单箭头；
+   资料袋本身 → 右侧侧栏（左清单 + 中正文）。文档模式只留「箭头 + 资料条」一行。
    容器一律不投影（全站不变量：立体感只给可按的元素）。 */
-.source-field { display: flex; flex-direction: column; gap: 2px; }
-/* 入口行：箭头与折叠条是**两个并排的按钮**（不是嵌套）。箭头只管就地展开/收起，
-   折叠条只管打开资料袋——画了折叠符就得真的能展开、收起。 */
-.source-strip-row { display: flex; align-items: stretch; min-width: 0; }
-.source-caret-btn {
-  flex: 0 0 auto;
-  display: inline-flex; align-items: center; justify-content: center;
-  /* 24px 是 WCAG 2.2 AA 2.5.8 的点击目标下限：它紧贴折叠条（无间距），只能靠自身尺寸达标 */
-  width: 24px; min-height: var(--row-h); padding: 0;
-  background: transparent; border: 0; border-radius: var(--radius-btn);
-  cursor: pointer; font: inherit; color: inherit;
-  transition: background .15s ease;
-}
-.source-caret-btn:hover { background: var(--hover); }
-/* 折叠条就是一行文字：卡片模式里也不再套一圈框 / 铺一层底（那一圈是「外层包裹的线」里最碍眼的一条） */
+.source-field { display: flex; flex-direction: column; gap: 4px; }
+/* 资料袋入口就是一行文字（任务 #116 起长在输入框工具栏里；shortcut 字段仍单独用）：
+   不再套一圈框 / 铺一层底（那一圈是「外层包裹的线」里最碍眼的一条）。 */
 .source-strip {
   display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0;
   min-height: var(--row-h); padding: 3px 8px;
@@ -1622,11 +1622,10 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .source-strip:hover { background: var(--hover); }
 .source-strip-label { font-weight: 600; }
-.source-strip-preview { color: var(--mid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 42%; }
 .source-caret { color: var(--mid); }
 /* 就地展开的清单：只读，点一条 = 进资料袋看它。与折叠条的文字左对齐（箭头宽 + 条内边距）。 */
 /* 清单再长也不把整张表单顶下去：超过一屏就在这一块里自己滚。 */
-.source-inline { display: flex; flex-direction: column; padding: 0 0 2px 24px; max-height: 260px; overflow: auto; }
+.source-inline { display: flex; flex-direction: column; padding: 0 12px 2px; max-height: 260px; overflow: auto; }
 .source-inline-item {
   display: flex; align-items: center; gap: 6px; width: 100%;
   min-height: 24px; padding: 3px 8px;
@@ -1636,8 +1635,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .source-inline-item:hover { background: var(--hover); }
 .source-inline-note { padding: 3px 8px; color: var(--mid); font-size: 11px; }
-/* 入口行与就地清单的焦点指示器：WCAG 2.2 要求可见且至少 2px（3:1 对比），与块头同一套。 */
-.source-caret-btn:focus-visible,
+/* 资料袋入口与就地清单的焦点指示器：WCAG 2.2 要求可见且至少 2px（3:1 对比），与块头同一套。 */
 .source-strip:focus-visible,
 .source-inline-item:focus-visible {
   outline: 2px solid var(--accent);
@@ -1849,7 +1847,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .peek :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .source-strip, .source-caret-btn, .source-item, .source-inline-item { transition: none; }
+  .source-strip, .source-item, .source-inline-item { transition: none; }
 }
 
 /* shortcut（快捷键）：折叠条只报「几组/几条」，详细面板才是键位与说明的正文。
@@ -2400,28 +2398,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .board-doc .doc-empty-start:hover { color: var(--mid); }
 .board-doc .doc-add-plus { font-size: 14px; margin-right: 4px; }
 /* 文档里的内置折叠条也去框：它们是内容的一部分，不是表单控件 */
-.board-doc .source-strip {
-  border: 0;
-  background: transparent;
-  padding-left: 0;
-  opacity: 0;
-  transition: opacity .12s;
-}
-.board-doc .source-field:hover .source-strip,
-.board-doc .source-strip:focus-visible { opacity: 1; }
-/* 箭头钮与折叠条同进同出：只让折叠条隐身的话，文档里会多出一个永远亮着的孤零零箭头
-   （docs/doc-mode.md：空袋子 hover / focus 才出现）。就地清单已经展开时入口行当然留着。 */
-.board-doc .source-caret-btn { opacity: 0; transition: opacity .12s; }
-.board-doc .source-field:hover .source-caret-btn,
-.board-doc .source-field.expanded .source-caret-btn,
-.board-doc .source-caret-btn:focus-visible { opacity: 1; }
 .board-doc .shortcut-field { border: 0; background: transparent; padding-left: 0; }
 .board-doc .source-strip:hover { background: var(--hover); }
-/* 文档里 source 只留一个极弱的折叠符：标签/计数/预览都是表单语言 */
-.board-doc .source-strip-label,
-.board-doc .source-strip .tag,
-.board-doc .source-strip-preview,
-.board-doc .source-strip .hint { display: none; }
 /* 文档模式的条目头也克制：小字标签退场，标题就是标题 */
 .entry-doc .entry-title-label { display: none; }
 .entry-doc .entry-title,
@@ -2472,7 +2450,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   .board-doc .panel-head { opacity: 1; background: color-mix(in srgb, var(--paper) 88%, transparent); }
 }
 @media (hover: none) {
-  .board-doc .source-strip, .board-doc .source-caret-btn { opacity: .6; }
+  .board-doc .source-strip { opacity: .6; }
 }
 .board-doc textarea.doc-text-line {
   resize: none;
