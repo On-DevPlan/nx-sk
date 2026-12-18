@@ -187,9 +187,7 @@ export default function App() {
     return out;
   }, [tree, ui.entry]);
 
-  // 侧栏展开时条目树就摆在左边，视图内的列表列不必再重复一份；
-  // 轨 / 隐藏态侧栏树不可见，把列表列还给内容区（浮层开合不改变内容布局，避免跳动）。
-  const listHidden = sbState === 'expanded' && tree.length > 0;
+  // 条目导航只走左侧目录树（#113：视图内不再重复一份条目列表）。
   const sidebarCollapsed = sbState !== 'expanded';
 
   const crumbs = useMemo(() => {
@@ -333,7 +331,7 @@ export default function App() {
               <ErrorBoundary key={current.id}>
                 <Suspense fallback={<div className="pad muted">加载中…</div>}>
                   {current.id === ENTRY_VIEW_ID
-                    ? <EntriesPane view={current} listHidden={listHidden} sidebarCollapsed={sidebarCollapsed} onCreateEntry={() => openAddEntry(null)} />
+                    ? <EntriesPane view={current} sidebarCollapsed={sidebarCollapsed} onCreateEntry={() => openAddEntry(null)} />
                     : <ToolPane view={current} />}
                 </Suspense>
               </ErrorBoundary>
@@ -349,10 +347,10 @@ export default function App() {
 }
 
 /** 条目视图的动态挂载点：把侧栏状态与新建入口传进去。 */
-function EntriesPane({ view, listHidden, sidebarCollapsed, onCreateEntry }: { view: CurrentView; listHidden: boolean; sidebarCollapsed: boolean; onCreateEntry: () => void }) {
+function EntriesPane({ view, sidebarCollapsed, onCreateEntry }: { view: CurrentView; sidebarCollapsed: boolean; onCreateEntry: () => void }) {
   const Component = view.component;
   if (!Component) return null;
-  return <Component listHidden={listHidden} sidebarCollapsed={sidebarCollapsed} onCreateEntry={onCreateEntry} />;
+  return <Component sidebarCollapsed={sidebarCollapsed} onCreateEntry={onCreateEntry} />;
 }
 
 /** 工具页的动态挂载点。 */

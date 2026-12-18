@@ -1529,13 +1529,8 @@ a.file-name:hover { text-decoration: underline; }
 .tf-pop-item.danger .tf-pop-glyph { color: var(--danger); }
 .tf-pop-foot { color: var(--mid); font-size: 10px; line-height: 1.5; }
 
-/* ============ 左右栏拖宽（条目列表 ↔ 内容） ============ */
-/* margin: 0 -14px 让把手恰好骑在 .cols 的 14px 间隙上——间距节奏不变，命中区变成整条间隙 */
-.col-splitter {
-  flex: 0 0 14px; margin: 0 -14px; align-self: stretch;
-  cursor: col-resize; position: relative; z-index: 1; border-radius: 3px; min-width: 0;
-}
-.col-splitter:hover, .col-splitter.active { background: var(--hover); }
+/* ============ 拖拽光标 ============ */
+/* 侧栏 / 原始资料袋 / 右栏大纲共用：拖的时候全站光标锁成 col-resize（#113 起条目页不再有列表列） */
 body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
 
 /* ============ 原始资料袋（source） ============ */
@@ -2150,10 +2145,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
      否则 402px 时列表 + 正文各占一半，正文只剩二十几像素。 */
   .cols { flex-direction: column; gap: 0; padding: 0; }
   /* 上下堆叠后左右拖宽没有意义；把手还带着负 14px 外边距，会在 402px 下探出屏幕。 */
-  .col-splitter { display: none; }
-  .entry-list-col { flex: 1 1 auto !important; width: 100%; }
-  .entry-list-col .card { max-height: 38vh; overflow: auto; }
-  .cols > .col:not(.entry-list-col) { flex: 1 1 auto; width: 100%; min-height: 0; }
+  .cols > .col { flex: 1 1 auto; width: 100%; min-height: 0; }
 }
 
 /* ── 结构树正文（v12，任务 #76）────────────────────────────────────────

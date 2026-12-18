@@ -2,6 +2,26 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-18 删除条目页的重复列表视图（任务 #113）
+
+> 用户口径（附图）：那个页面「连分页都没有」，而且「条目面板和左侧的树是冲突的，
+> 把这个条目列表的视图删除掉吧」。只改代码，不动数据；不发版。
+
+### Removed
+
+- `pages/entries/EntryListColumn.tsx` 与条目页里的列表列：条目导航从此**只走左侧目录树**。
+  同时删掉它带来的 listW 拖宽状态、列表内换序、`.col-splitter` / `.list-filter` /
+  `.chip-filter` / `.entry-list-col` 的死 CSS，以及 `ViewProps.listHidden`（App 不再按
+  侧栏状态显隐第二份列表）。侧栏收成 icon 轨 / 隐藏态时，轨上的目录入口与
+  「新建条目」按钮仍是导航兜底。
+
+### Changed
+
+- `tests/web-ide-shell.mjs` / `tests/web-cursor.mjs`：把「列表列筛选 / 列表列拽线」的断言
+  换成「列表列不存在 / 右栏大纲拽线」的断言（全局 col-resizing 契约仍在）。
+- 新增 `tests/web-no-entry-list.mjs`：三态下都无 `.entry-list-col`，侧栏树点行能切正文，
+  轨态仍有新建入口（截图 `.tool/present/113/entries-no-list.png`）。
+
 ## [Unreleased] - 2026-12-18 残留清理（任务 #112）
 
 > 口径：「哪些设计是残留的就改删就删；单测也是该删就删」。

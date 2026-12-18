@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
 import { EyeInvisibleOutlined, EyeOutlined, MenuOutlined } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
 import { useStore, REFRESH_EVENT } from '../../store.tsx';
@@ -14,7 +13,6 @@ import type { ViewProps } from '../../route/registry.ts';
 import { Tag } from '../../components/ui/index.tsx';
 import { capsOf } from '../../components/fields/index.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
-import EntryListColumn from './EntryListColumn.tsx';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
 import AddFieldModal from './AddFieldModal.tsx';
 import GroupFieldsModal, { type GroupFieldOption } from './GroupFieldsModal.tsx';
@@ -34,7 +32,7 @@ import type { Draft, EntryDetail } from './viewTypes.ts';
  * 条目视图：左侧条目列表 + 右侧条目详情。
  * v15：没有「条目模板」这一层——所有字段结构都来自条目自己。
  */
-export default function EntryView({ listHidden = false, sidebarCollapsed = false, onCreateEntry }: ViewProps) {
+export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: ViewProps) {
   const { ui, boot, patchUi, toast, guard, dialog, reload } = useStore();
   const [list, setList] = useState<SerializedEntry[]>([]);
   const [detail, setDetail] = useState<EntryDetail | null>(null);
@@ -66,39 +64,6 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
       return next;
     });
   }, []);
-  // —— 左右栏拖宽 ——
-  const colsRef = useRef<HTMLDivElement>(null);
-  const listWRef = useRef(Number(ui.listW) || 300);
-  const [listW, setListW] = useState(listWRef.current);
-  const [draggingCol, setDraggingCol] = useState(false);
-  const startColDrag = (e: ReactMouseEvent) => { e.preventDefault(); setDraggingCol(true); };
-  useEffect(() => {
-    if (!draggingCol) return undefined;
-    const move = (ev: MouseEvent) => {
-      const rect = colsRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      const w = Math.round(Math.min(560, Math.max(240, ev.clientX - rect.left)));
-      listWRef.current = w;
-      setListW(w);
-    };
-    const up = () => setDraggingCol(false);
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-    document.body.classList.add('col-resizing');
-    return () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      document.body.classList.remove('col-resizing');
-      if (listWRef.current !== (Number(ui.listW) || 300)) patchUi({ listW: listWRef.current });
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draggingCol]);
-  const resetColDrag = () => {
-    listWRef.current = 300;
-    setListW(300);
-    patchUi({ listW: 300 });
-  };
-
   const entryRef = useRef(ui.entry);
   entryRef.current = ui.entry;
 
@@ -191,7 +156,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
   // 结构树 / 字段定义 / 类型清单都是纯派生：抽到 useEntryBoardDerived（同目录），
   // 页面只留草稿、保存、导航这些真正有状态的逻辑。
   const {
-    structure, renderStructure, fieldDefs, listCountDefs, groupOptions,
+    structure, renderStructure, fieldDefs, groupOptions,
     addTypes, addableTypes, convertTypes, skippedExcluded,
   } = useEntryBoardDerived(current, boot);
 
@@ -508,19 +473,6 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
 
   const addEntry = () => onCreateEntry?.();
 
-  /** 任务 #107：列表内拖动重排——把 from 插到 before 之前（同父级；跨父级仍走侧栏树）。 */
-  const moveInList = guard(async (from: string, before: string) => {
-    const target = list.find((e) => e.id === before);
-    if (!target) return;
-    await api(`/api/entries/${encodeURIComponent(from)}/move`, {
-      method: 'POST',
-      body: { parent: target.parent || 'root', before },
-    });
-    toast('已调整顺序');
-    await load(draft?.id || entryRef.current || '');
-    await reload();
-  });
-
   const removeEntry = guard(async () => {
     if (!current) return;
     const ok = await dialog({
@@ -593,31 +545,7 @@ export default function EntryView({ listHidden = false, sidebarCollapsed = false
         {sidebarCollapsed ? <button className="btn small" onClick={addEntry}>新建条目</button> : null}
       </div>
 
-      <div className="cols" ref={colsRef}>
-        {listHidden ? null : (
-          <EntryListColumn
-            listW={listW}
-            entries={list}
-            count={list.length}
-            shortcutDefs={listCountDefs}
-            draftId={draft?.id}
-            dragging={draggingCol}
-            onPick={(e) => {
-              if (e.id === draft?.id) return;
-              requestNavigate(() => {
-                patchUi({ entry: e.id });
-                syncEntryHash(e.id);
-                void loadEntry(e.id);
-              });
-            }}
-            onCopyRef={copyEntryRef}
-            onStartDrag={startColDrag}
-            onResetDrag={resetColDrag}
-            onAdd={addEntry}
-            onMove={moveInList}
-          />
-        )}
-
+      <div className="cols">
         <EntryDetailColumn
           draft={draft}
           current={current}

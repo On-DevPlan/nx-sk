@@ -98,16 +98,14 @@ test('web 光标：body 不常驻 col-resizing；侧栏拖拽时才有，松手�
     assert.ok(saved && Number(saved) > 264, `侧栏宽度没落盘或没变：${saved}`);
 
     // ④ 别的 splitter 拖拽时，侧栏的 up 监听不能把别人的类摘掉：
-    //    条目页的 .col-splitter 也用 col-resizing，两者是共用类名。
-    //    条目列表列只在「侧栏不是展开态」时出现（App.tsx: listHidden），
-    //    所以先建一条目、刷新让目录树认到它，再把侧栏收成 icon 轨。
+    //    右栏大纲的 .rail-resizer 也用 col-resizing（两者共用类名）。
+    //    #113 起条目页不再有列表列，改测右栏大纲的拽线（同一条全局光标契约）。
     await api('/api/entries', 'POST', { title: '光标用例条目', desc: ' splitter 拖拽' });
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.sb-resizer').waitFor({ timeout: 15_000 });
-    await page.getByRole('button', { name: '收起为 icon 轨' }).click();
-    await page.locator('.col-splitter').waitFor({ timeout: 10_000 });
-    const sp = await page.locator('.col-splitter').boundingBox();
-    assert.ok(sp, '条目页没有分栏拖拽线');
+    await page.locator('.rail-resizer').waitFor({ timeout: 10_000 });
+    const sp = await page.locator('.rail-resizer').boundingBox();
+    assert.ok(sp, '右栏大纲没有拽线');
     const sx = sp.x + sp.width / 2;
     const sy = sp.y + sp.height / 2;
     await page.mouse.move(sx, sy);
@@ -115,12 +113,12 @@ test('web 光标：body 不常驻 col-resizing；侧栏拖拽时才有，松手�
     await page.mouse.move(sx + 30, sy, { steps: 6 });
     const during2 = await page.evaluate(probe);
     assert.ok(during2.bodyClass.includes('col-resizing'),
-      `条目页分栏拖拽中 body 没有 col-resizing（bodyClass="${during2.bodyClass}"）`);
+      `右栏大纲拖拽中 body 没有 col-resizing（bodyClass="${during2.bodyClass}"）`);
     await page.mouse.up();
     await page.waitForTimeout(300);
     const after2 = await page.evaluate(probe);
     assert.ok(!after2.bodyClass.includes('col-resizing'),
-      `条目页分栏松手后 col-resizing 没摘掉（bodyClass="${after2.bodyClass}"）`);
+      `右栏大纲松手后 col-resizing 没摘掉（bodyClass="${after2.bodyClass}"）`);
 
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {

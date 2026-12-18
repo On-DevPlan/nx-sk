@@ -7,31 +7,6 @@
      · 折叠 / 宽度是视图偏好，键前缀 nx-sk-rail-*，与 ui 选择分开。
    ══════════════════════════════════════════════════════════════════ */
 
-/* ── 左栏：筛选条（搜索 + 状态 chips） ───────────────────────────── */
-.list-filter {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 6px 10px 8px;
-  border-bottom: var(--border);
-}
-.list-filter-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
-.chip-filter {
-  font: inherit;
-  font-size: 11px;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--mid);
-  cursor: pointer;
-  transition: background .12s, color .12s, border-color .12s;
-}
-.chip-filter:hover { background: transparent; border-color: var(--line-strong); color: var(--ink); }
-/* 任务 #107：选中不再铺色块，改描边 + 强调字色（线条风）。 */
-.chip-filter.on { background: transparent; border-color: var(--accent); color: var(--accent-strong); font-weight: 600; }
-
 /* ── 「更多」菜单的搜索框（Notion 的 Search actions） ───────────────
    popupRender 包住「搜索框 + antd 菜单」两层，所以这一层要自己画出菜单的
    底板与投影：否则搜索框会飘在菜单卡片外面，看起来像两条无关的浮层。 */
@@ -172,9 +147,6 @@
 @media (max-width: 1100px) {
   .entry-rail { display: none; }
   .rail-toggle-btn { display: none; }
-}
-@media (max-width: 720px) {
-  .list-filter-tabs { display: none; }
 }
 
 /* ── 右栏筛选条（字段搜索 + 只看空） ─────────────────────────────── */
