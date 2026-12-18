@@ -2,6 +2,34 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-18 残留清理（任务 #112）
+
+> 口径：「哪些设计是残留的就改删就删；单测也是该删就删」。
+> 只删死设计 / 死用法 / 恒真测试，不动正在工作的代码与数据；不发版。
+
+### Removed
+
+- `docs/design/sidebar/`（任务 #31 的三版 HTML 高保真原型 + README）：侧栏三态早已由
+  #33 / #34 / #35 落地到代码，原型只被自己的 README 引用，属于设计残留。
+- `tests/unit/argsafe.test.mjs` 两条恒真测试：一条只断言局部对象
+  `Object.keys({a,b}).length === 2` / `.value === undefined`（不碰任何被测代码），
+  一条只是把前面已测过的 `parseStdinValue('-')` 再测一遍却挂着「CLI 解析层」的名字。
+
+### Changed（残留用法 → 当前用法）
+
+- `README.md`：清掉 v15 已删除命令的「当前用法」教学——`template *` / `transfer *`
+  的导出导入示例块、`entry search --template`、`file list --template`、
+  `entry get --template`、旧「模板同步」口径；换成 `entry add-field` /
+  `file list --entry none` / 停服复制整库等现行做法。skill 路由表换成实际存在的 ref
+  （A09 备份与搬库、A10–A12、B01–B13）。
+
+### Added（覆盖）
+
+- `tests/unit/readme-residue.test.mjs`：钉住 README 不再把已删除命令 / flag 当当前用法教，
+  且 skill 路由表列的 ref 都存在（用 HEAD 里的旧 README 实测会红：4 处残留用法）。
+- `tests/unit/skill-series.test.mjs`：B 序列字段手册清单补上 `B13-快速响应`
+  （quick 字段是 #105 起的高频工作台，之前漏在清单外）。
+
 ## [Unreleased] - 2026-12-18 quick 工作台的 UI 统一规范（任务 #111）
 
 > 用户口径：不要渐变 / 色块，按钮线条风；列表必须有 filter，最后一个元素是「添加」；
