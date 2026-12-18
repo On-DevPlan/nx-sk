@@ -33,6 +33,7 @@ import type { ControlProps } from '../types.ts';
 import SourceInlineList from './InlineList.tsx';
 import SourceComposer from './Composer.tsx';
 import CommandPanel from './CommandPanel.tsx';
+import TaskHistory from './TaskHistory.tsx';
 import { commandStatus, isCommandItem, makeCommandItem } from '../../../../../shared/fields/source/command.ts';
 import { KIND_LABEL, KIND_TAG, fmtTime, titleOf } from './meta.ts';
 
@@ -139,6 +140,8 @@ function SourceDrawer({
   // 三态外壳：默认 side = 迁移前的右侧栏；center/fullpage 由 Peek 负责遮罩与焦点陷阱。
   // 默认形态可被「编辑默认视图」改写（localStorage，键按面板类型隔离）。
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('source', 'side'));
+  // 任务历史（任务 #117）：Peek 里的第三层视图——覆盖在清单 / 正文之上，返回即回到清单。
+  const [showHistory, setShowHistory] = useState(false);
 
   const loadFiles = useCallback(async (force = false) => {
     try {
@@ -373,7 +376,23 @@ function SourceDrawer({
         ariaLabel="原始资料（侧边栏）"
         title="原始资料"
         subtitle={title || ''}
-        meta={<span className="tag">{items.length} 条</span>}
+        meta={(
+          <>
+            <span className="tag">{items.length} 条</span>
+            {entryId ? (
+              <button
+                type="button"
+                className={`btn small ghost icon-btn${showHistory ? ' on' : ''}`}
+                onClick={() => setShowHistory((v) => !v)}
+                title={showHistory ? '返回资料清单' : '看命令任务历史与完成进度'}
+                aria-label={showHistory ? '返回资料清单' : '命令任务历史'}
+                aria-pressed={showHistory}
+              >
+                <Icon name="history" size="sm" />
+              </button>
+            ) : null}
+          </>
+        )}
         mode={mode}
         onMode={setMode}
         onClose={onClose}
@@ -613,6 +632,11 @@ function SourceDrawer({
             )}
           </div>
         </div>
+        {showHistory && entryId ? (
+          <div className="source-history-layer">
+            <TaskHistory entryId={String(entryId)} onBack={() => setShowHistory(false)} />
+          </div>
+        ) : null}
       </Peek>
 
       {zoom ? <Lightbox item={zoom} onClose={() => setZoom(null)} /> : null}
@@ -708,12 +732,14 @@ function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldContr
           total={items.length}
           pending={items.filter((x) => isCommandItem(x) && commandStatus(x) === 'pending').length}
           onSend={async (command) => {
-            const next = [...items, makeCommandItem(command, {
+            const item = makeCommandItem(command, {
               id: `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
-            })];
+            });
+            const next = [...items, item];
             onChange(next);
             const ok = onCommit ? await onCommit(next) : true;
-            return ok !== false;
+            // 入袋回执（ack）：id 是外部 AI / 人手回写状态时要用的定位。
+            return ok === false ? null : `已入袋 · 待领取 · ${item.id}`;
           }}
           onOpenBag={() => openBag()}
           onToggleList={() => setExpanded((v) => !v)}

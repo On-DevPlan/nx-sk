@@ -23,7 +23,7 @@
 //      时间新的那条是「当前版本」，旧的被标 `superseded` 但**仍留在袋里**。
 import { newId, nowIso } from '../../ids.ts';
 import { mdImageIds } from '../md/images.ts';
-import { COMMAND_PREFIX } from '../../../shared/fields/source/command.ts';
+import { COMMAND_PREFIX, isCommandStatus } from '../../../shared/fields/source/command.ts';
 import type { SourceItem } from '../../../shared/fields/types.ts';
 
 export const SOURCE_KINDS = ['text', 'file', 'url'];
@@ -46,11 +46,14 @@ interface RawSourceItem {
   superseded?: unknown;
   supersededBy?: unknown;
   supersedes?: unknown;
-  /** 任务 #114：命令条目的状态（待领取 / 已执行 / 执行失败）。 */
+  /** 任务 #114：命令条目的状态（草稿 / 待领取 / 已执行 / 执行失败 / 已删除）。 */
   status?: unknown;
   /** 命令条目的执行结果（原文不改；结果单独记）。 */
   result?: unknown;
   executedAt?: unknown;
+  /** 任务 #117：入袋回执时间与（软）删除时间。 */
+  ackAt?: unknown;
+  deletedAt?: unknown;
 }
 
 export function isSourceItem(x: unknown): boolean {
@@ -136,9 +139,12 @@ export function normalizeSourceItem(
   if (raw.supersededBy) item.supersededBy = String(raw.supersededBy);
   if (Array.isArray(raw.supersedes) && raw.supersedes.length) item.supersedes = raw.supersedes.map(String);
   // 任务 #114：命令条目的状态与执行结果（原文 text 不动，结果单独记）。
-  if (raw.status === 'pending' || raw.status === 'done' || raw.status === 'failed') item.status = raw.status;
+  // 任务 #117：状态机扩到 草稿 / 待领取 / 已执行 / 执行失败 / 已删除；非法状态不落盘。
+  if (isCommandStatus(raw.status)) item.status = raw.status;
   if (typeof raw.result === 'string' && raw.result) item.result = raw.result;
   if (raw.executedAt) item.executedAt = String(raw.executedAt);
+  if (raw.ackAt) item.ackAt = String(raw.ackAt);
+  if (raw.deletedAt) item.deletedAt = String(raw.deletedAt);
   return item;
 }
 

@@ -6,6 +6,7 @@
 // 所以它长在 source 字段里（不是条目顶部另起一条），是袋子的**入口层**：
 //   · 大圆角、留白足、聚焦时整块亮起主题色浅阴影（呼吸感来自留白与过渡，不靠渐变/色块）；
 //   · 回车 = 把命令原文推进袋子（状态待领取），**不自动执行**；
+//   · 入袋后显示**回执（ack）**：资料 id + 状态，输入方一眼确认「系统收下了」（任务 #117）；
 //   · 底部一行工具栏：资料袋（点开 Peek）、条数 / 待领取、展开就地清单、发送。
 //
 // 任务 #116（验收反馈「完全是混乱的，而且小字太多了」）：
@@ -13,7 +14,7 @@
 //     重复成三套入口、三层「空」提示——现在**只剩这一台输入框**：资料袋的入口就是
 //     工具栏左侧那颗文字按钮，就地清单由它右边的箭头管，不再有第二行。
 //   · 占位文案收短（原来把一整条 CLI 示例塞在输入框里）；空袋不显示任何说明句。
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { normalizeCommandInput } from '../../../../../shared/fields/source/command.ts';
@@ -35,8 +36,11 @@ export default function SourceComposer({
   total: number;
   /** 待领取的命令条数（0 = 不显示角标）。 */
   pending: number;
-  /** 入袋；返回 false/undefined 表示没成（保留输入，别让人重打）。 */
-  onSend: (command: string) => Promise<boolean | undefined> | boolean | undefined;
+  /**
+   * 入袋；返回回执文案（ack）表示成功，返回 null/undefined 表示没成
+   * （保留输入，别让人重打）。回执在输入框下方短暂显示，几秒后自动退场。
+   */
+  onSend: (command: string) => Promise<string | null | undefined> | string | null | undefined;
   /** 打开资料袋（Peek）。 */
   onOpenBag: () => void;
   /** 就地展开 / 收起清单。 */
@@ -48,7 +52,12 @@ export default function SourceComposer({
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [ack, setAck] = useState('');
+  const ackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const taRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // 回执不是常驻文字：它是「刚才那次输入被收下了」的确认，过几秒就该退场。
+  useEffect(() => () => { if (ackTimer.current) clearTimeout(ackTimer.current); }, []);
 
   // 自适应高度（最多 6 行）：输入一行时也是一台「输入框」，不是一条细线。
   useLayoutEffect(() => {
@@ -63,8 +72,13 @@ export default function SourceComposer({
     if (!command || busy) return;
     setBusy(true);
     try {
-      const ok = await onSend(command);
-      if (ok !== false) setText('');
+      const message = await onSend(command);
+      if (message) {
+        setText('');
+        setAck(message);
+        if (ackTimer.current) clearTimeout(ackTimer.current);
+        ackTimer.current = setTimeout(() => setAck(''), 6000);
+      }
     } finally {
       setBusy(false);
     }
@@ -127,6 +141,7 @@ export default function SourceComposer({
           <Icon name="send" size="sm" />
         </button>
       </div>
+      {ack ? <div className="src-composer-ack" role="status">{ack}</div> : null}
     </div>
   );
 }

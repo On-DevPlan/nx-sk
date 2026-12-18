@@ -2,6 +2,39 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-18 source 命令任务：ack、队列、状态机与历史（任务 #117）
+
+> 用户口径：「source 字段对于命令的输入需要进行 ack 回调」「支持快速通过 CLI 查询出需要
+> 完成的命令，以及自动提示词封装」「在 peek 实现历史记录管理」「任务有状态
+> 草稿-等待-完成-删除，这部分状态机可以参考 nx-kv」「命令的原文和完成结果都需要记录下来」。
+
+### Added
+
+- **命令任务状态机**扩到五态：`draft` 草稿 → `pending` 待领取 → `done` 已执行 /
+  `failed` 执行失败 → `deleted` 已删除（**软删**，命令与结果留在袋里）。
+  合法转移只有一份（`shared/fields/source/command.ts` 的 `COMMAND_STATUS_TRANSITIONS`）：
+  已删除不能直接变已执行，必须先 `pending` 找回；非法转移由 CLI 与面板一起拒绝。
+- **入袋回执（ack）**：新命令 `nx-sk task add <条目> --command "…" [--status draft]`
+  输入即返回 `ack`（条目 / 字段 / 资料 id / `locate` / 回写命令 `mark`），命令条记 `ackAt`；
+  `source add --text "nx-sk …"` 也走同一条口径。面板输入框入袋后显示「已入袋 · 待领取 · 资料 id」。
+- **全局队列**：`nx-sk task list` 跨条目列出待领取命令（`--status` 支持组合 / `all`，
+  `--entry` 限定条目），每条带定位串、回写命令与面板深链；`--prompt` 输出可直接粘贴给
+  外部 AI 的提示词（条目 id / 标题 / 字段 key / 资料 id + 回写命令）。
+- **任务历史与进度**：`nx-sk task history <条目>` 按字段历史版本还原每条任务的
+  「入袋 → 状态变化 → 结果」事件链，并给出完成数 / 百分比；面板资料袋 Peek 右上角
+  「历史」按钮打开同一份数据（新 `GET /api/entries/:ref/task-history`）。
+- **面板命令面板**补齐人工标记：完成 / 失败 / 待领取 / 退回草稿 / 软删（只给合法转移），
+  显示入袋时间与执行结果；`entry source-mark` 增加 `task mark` 别名。
+- **标准 SOP**：`docs/source-command-sop.md`（输入 → ack → 队列 → 执行 → 回写 → 历史），
+  随包 skill 的 `B05-原始资料` 同步更新。
+
+### Tests
+
+- 新增 `tests/unit/source-task.test.mjs`（状态机 / 转移矩阵 / ack / 全局队列 / 提示词 /
+  回写与软删 / 历史进度 / source add 回执 7 项）。
+- `tests/unit/source-command.test.mjs`、`source-command-cli.test.mjs` 等既有断言保持全绿。
+
+
 ## [Unreleased] - 2026-12-18 source 第一层去重：一个入口、一句提示（任务 #116）
 
 > 用户口径（附图）：「你觉得好看吗 ?? 完全是混乱的 而且小字太多了」。

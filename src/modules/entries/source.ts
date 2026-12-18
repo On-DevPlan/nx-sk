@@ -6,6 +6,10 @@ import * as att from '../../core/attachments.ts';
 import { mdImageIds, rewriteMdImages } from '../../core/fields/md/images.ts';
 import { displayPath } from '../../core/paths.ts';
 import { normalizeSourceItem, normalizeSourceItems, resolveSourceConflicts, sourceItemTimeLabel } from '../../core/fields/source/normalize.ts';
+import {
+  COMMAND_STATUS_LABEL, commandAckAt, commandResult, commandStatus, commandText, isCommandItem,
+} from '../../shared/fields/source/command.ts';
+import { ackOf } from './source-commands.ts';
 import type { FieldDef, SourceItem } from '../../shared/fields/types.ts';
 import { resolveEntry, resolveEntryOr } from './shared.ts';
 
@@ -116,14 +120,23 @@ export async function addSourceItem(ref: unknown, { text, file, url, name, note,
     throw badInput('要给一条资料：--text <文字> | --file <本机路径> | --url <网址>');
   }
   if (!item) throw badInput('这条资料是空的，没东西可加');
+  // 任务 #117：输入就是命令 → 入袋即待领取，并记回执时间（输入方拿到 ack）。
+  if (isCommandItem(item)) {
+    item.status = 'pending';
+    item.ackAt = commandAckAt(item) || nowIso();
+  }
+  const commandAck = isCommandItem(item) ? ackOf(target, { key: SOURCE_FIELD.key, label: SOURCE_FIELD.label }, item) : null;
   const next = resolveSourceConflicts([...items, item]);
-  if (dryRun) return { status: 'skipped', dryRun: true, wouldAdd: item, count: next.length };
+  if (dryRun) return { status: 'skipped', dryRun: true, wouldAdd: item, count: next.length, ack: commandAck };
   await mutateStore((s) => {
     const e = s.entries.find((x) => x.id === target.id)!;
     e.values[SOURCE_FIELD.key] = next;
     e.updatedAt = nowIso();
   });
-  return { status: 'ok', added: item, count: next.length, current: next.filter((x) => !x.superseded).length, id: target.id, title: target.title };
+  return {
+    status: 'ok', added: item, count: next.length, current: next.filter((x) => !x.superseded).length,
+    id: target.id, title: target.title, ack: commandAck,
+  };
 }
 
 /**
@@ -229,6 +242,13 @@ export function renderSourceGet(d: Awaited<ReturnType<typeof getSource>>) {
     return lines.join('\n');
   }
   for (const item of d.items) {
+    if (isCommandItem(item)) {
+      const ack = commandAckAt(item);
+      const res = commandResult(item);
+      lines.push(`  ${item.id}　[命令·${COMMAND_STATUS_LABEL[commandStatus(item)]}] ${commandText(item)}`
+        + `${ack ? `　入袋 ${sourceItemTimeLabel({ addedAt: ack } as SourceItem)}` : ''}${res ? `\n      → ${res.split('\n')[0]}` : ''}`);
+      continue;
+    }
     const kind = SOURCE_KIND_LABEL[item.kind] || item.kind;
     const mapped = item.mapped?.length ? `　→ 已整理到 ${item.mapped.join('、')}` : '';
     const old = item.superseded ? '　[已被取代，留痕]' : '';
@@ -258,6 +278,8 @@ interface SourceChangeView {
   added?: unknown;
   removed?: SourceItem | null;
   count?: number;
+  /** 命令条目的入袋回执（任务 #117）。 */
+  ack?: { locate?: string; mark?: string } | null;
 }
 
 export function renderSourceChange(d: SourceChangeView) {
@@ -272,7 +294,10 @@ export function renderSourceChange(d: SourceChangeView) {
     return `试运行（未落盘）：${JSON.stringify(d.wouldAdd || d.wouldRemove || {})}`;
   }
   if (d.removed) return `已从资料袋移除 ${d.removed.id}（${d.removed.name}）· 袋里还剩 ${d.count} 条`;
-  if (d.added && !Array.isArray(d.added)) return `已加入资料 [${(d.added as SourceItem).kind}] ${(d.added as SourceItem).name} · 袋里共 ${d.count} 条`;
+  if (d.added && !Array.isArray(d.added)) {
+    const ack = d.ack?.locate ? `\n  回执：${d.ack.locate}${d.ack.mark ? `\n  完成后回写：${d.ack.mark}` : ''}` : '';
+    return `已加入资料 [${(d.added as SourceItem).kind}] ${(d.added as SourceItem).name} · 袋里共 ${d.count} 条${ack}`;
+  }
   if (Array.isArray(d.added)) {
     return d.added.length
       ? `已给 ${d.added.length} 个条目补上「原始资料」字段：${d.added.join('、')}`

@@ -1,20 +1,24 @@
-// 命令条目的**执行面板**（任务 #114）：在原始资料袋里选中一条命令时显示。
+// 命令条目的**执行面板**（任务 #114 / #117）：在原始资料袋里选中一条命令时显示。
 //
 // 口径（协调者确认）：
 //   · 「领取并执行」走 POST /api/cli（actionId + ctx）**真跑**，但只认白名单
 //     （shared/fields/source/command.ts）；白名单外 / 参数不全 / 有歧义 → **不执行**，
 //     把原因写进 result、状态标「执行失败」，不猜参数、不静默跳过。
-//   · 原文一个字都不改；执行结果单独记（status / result / executedAt）。
+//   · 原文一个字都不改；执行结果单独记（status / result / executedAt / deletedAt）。
+//   · 状态机：草稿 → 待领取 → 已执行 / 执行失败 → 已删除（软删，可找回）。
+//     面板只给**合法转移**的按钮（shared 的 canTransition 是唯一判据）。
 //   · 保留**人工标记**兜底：外部 AI 拿 CLI 跑完，也能回来把状态勾掉。
 import { useState } from 'react';
 import { api } from '../../../api/client.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { useStore } from '../../../store.tsx';
 import {
-  COMMAND_STATUS_LABEL, commandResult, commandStatus, commandText, parseCommand,
+  COMMAND_STATUS_LABEL, canTransition, commandAckAt, commandResult, commandStatus,
+  commandText, parseCommand,
 } from '../../../../../shared/fields/source/command.ts';
 import type { SourceCommandStatus } from '../../../../../shared/fields/source/command.ts';
 import type { SourceItem } from '../../../../../shared/fields/types.ts';
+import { fmtTime } from './meta.ts';
 
 /** 执行成功后给一句人话（不同 action 的返回形状不同，只取最能确认「真做了」的那句）。 */
 function successSummary(actionId: string, data: any): string {
@@ -31,18 +35,33 @@ function successSummary(actionId: string, data: any): string {
   return '已执行';
 }
 
+/** 合法的人工状态按钮（当前状态除外；顺序 = 常见操作优先级）。 */
+const MARK_BUTTONS: Array<{ to: SourceCommandStatus; icon: 'check' | 'x' | 'reload' | 'pencil' | 'trash'; label: string }> = [
+  { to: 'done', icon: 'check', label: '标记已执行' },
+  { to: 'failed', icon: 'x', label: '标记执行失败' },
+  { to: 'pending', icon: 'reload', label: '改回待领取' },
+  { to: 'draft', icon: 'pencil', label: '退回草稿' },
+  { to: 'deleted', icon: 'trash', label: '删除（软删，可找回）' },
+];
+
 export default function CommandPanel({
   item,
   onPatch,
 }: {
   item: SourceItem;
   /** 把状态/结果写回这条 item（父组件负责落盘；原文不动）。 */
-  onPatch: (patch: { status: SourceCommandStatus; result?: string; executedAt?: string }) => Promise<void> | void;
+  onPatch: (patch: {
+    status: SourceCommandStatus;
+    result?: string;
+    executedAt?: string;
+    deletedAt?: string;
+  }) => Promise<void> | void;
 }) {
   const { toast } = useStore();
   const [busy, setBusy] = useState(false);
   const status = commandStatus(item);
   const result = commandResult(item);
+  const ackAt = commandAckAt(item);
   const now = () => new Date().toISOString();
 
   const exec = async () => {
@@ -69,62 +88,52 @@ export default function CommandPanel({
     }
   };
 
-  /** 人工标记（外部 AI 跑完回来勾）：不动原文，只改状态；done/failed 记时间。 */
+  /** 人工标记（外部 AI 跑完回来勾）：不动原文，只改状态；执行 / 删除记时间。 */
   const mark = async (next: SourceCommandStatus) => {
+    const at = now();
     await onPatch({
       status: next,
-      ...(next === 'pending' ? { executedAt: '' } : { executedAt: now() }),
+      ...(next === 'done' || next === 'failed' ? { executedAt: at, deletedAt: '' } : {}),
+      ...(next === 'draft' || next === 'pending' ? { executedAt: '', deletedAt: '' } : {}),
+      ...(next === 'deleted' ? { deletedAt: at } : {}),
     });
     toast(`已标记为「${COMMAND_STATUS_LABEL[next]}」`);
   };
 
+  const canExec = status === 'pending' || status === 'failed';
   return (
     <div className="cmd-panel">
       <div className="cmd-panel-head">
         <span className={`tag cmd-status ${status}`}>{COMMAND_STATUS_LABEL[status]}</span>
+        {ackAt ? <span className="nowrap muted">入袋 {fmtTime(ackAt)}</span> : null}
         <span className="grow" />
         <button
           type="button"
           className="btn small"
           onClick={() => void exec()}
-          disabled={busy}
-          title="按白名单执行这条命令（结果写回这一条，原文不改）"
+          disabled={busy || !canExec}
+          title={canExec ? '按白名单执行这条命令（结果写回这一条，原文不改）' : '只有待领取 / 执行失败的命令才能领取执行'}
         >
           {busy ? '执行中…' : '领取并执行'}
         </button>
-        <button
-          type="button"
-          className="btn small ghost icon-btn"
-          onClick={() => void mark('done')}
-          title="标记已执行（外部 CLI 跑完后回来勾）"
-          aria-label="标记已执行"
-        >
-          <Icon name="check" size="sm" />
-        </button>
-        <button
-          type="button"
-          className="btn small ghost icon-btn"
-          onClick={() => void mark('failed')}
-          title="标记执行失败"
-          aria-label="标记执行失败"
-        >
-          <Icon name="x" size="sm" />
-        </button>
-        <button
-          type="button"
-          className="btn small ghost icon-btn"
-          onClick={() => void mark('pending')}
-          title="重置为待领取"
-          aria-label="重置为待领取"
-        >
-          <Icon name="reload" size="sm" />
-        </button>
+        {MARK_BUTTONS.filter((b) => b.to !== status && canTransition(status, b.to)).map((b) => (
+          <button
+            key={b.to}
+            type="button"
+            className="btn small ghost icon-btn"
+            onClick={() => void mark(b.to)}
+            title={b.label}
+            aria-label={b.label}
+          >
+            <Icon name={b.icon} size="sm" />
+          </button>
+        ))}
       </div>
       <pre className="cmd-panel-text">{commandText(item)}</pre>
       {result ? <div className="cmd-panel-result">结果：{result}</div> : null}
       <div className="cmd-panel-note">
-        原文不改；执行结果单独记。外部 AI 也可以直接 `nx-sk entry get` 读命令、用
-        `entry source-mark` 回写状态。
+        原文不改；状态与结果单独记。外部 AI 也可以直接 `nx-sk task list` 领取、用
+        `task mark` 回写状态。
       </div>
     </div>
   );

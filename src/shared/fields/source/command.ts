@@ -7,8 +7,11 @@
 //     白名单外、参数不全、有歧义 → 一律**不执行**（result 里写原因，status 标失败）。
 //   · 解析结果 = `{ actionId, ctx }`，正好是 `POST /api/cli` 的请求体形状
 //     （runtime/api.ts 的 CLI 代理口；actionId + 未经强转的 flag 原值，强转由 applySpec 做）。
-//   · 状态只有三个：pending（待领取）→ done（已执行）/ failed（执行失败）。
+//   · 状态机（任务 #117，对齐 nx-kv 的任务生命周期）：
+//       draft（草稿）→ pending（待领取）→ done（已执行）/ failed（执行失败）
+//       → deleted（已删除，**软删**：命令与结果都留在袋里，历史仍可查）
 //     命令**原文与状态要能被 AI 读到、执行后能回写**——这是整条链的契约。
+//     入袋即记 `ackAt`（回执时间）：输入方拿到 ack，外部 AI 从库里读得到确认。
 //
 // 命令写法 = nx-sk CLI 原样（不是新 DSL）：
 //   entry add --title 项目甲 --desc 一句话 --parent <条目id>
@@ -18,17 +21,47 @@
 import type { SourceItem } from '../types.ts';
 
 // ---------------------------------------------------------------------------
-// 状态：一条命令的生命周期（只这三个；失败不回 pending，重跑由「领取并执行」再做一次）
+// 状态：一条命令的生命周期（草稿 → 待领取 → 已执行 / 执行失败 → 已删除）
 // ---------------------------------------------------------------------------
 
-export type SourceCommandStatus = 'pending' | 'done' | 'failed';
+export type SourceCommandStatus = 'draft' | 'pending' | 'done' | 'failed' | 'deleted';
+
+/** 全部合法状态（读侧校验、CLI 过滤都用它，不再各写一份名单）。 */
+export const COMMAND_STATUSES: readonly SourceCommandStatus[] = ['draft', 'pending', 'done', 'failed', 'deleted'];
 
 /** 状态的中文标签（面板清单与 CLI format 共用一份）。 */
 export const COMMAND_STATUS_LABEL: Record<SourceCommandStatus, string> = {
+  draft: '草稿',
   pending: '待领取',
   done: '已执行',
   failed: '执行失败',
+  deleted: '已删除',
 };
+
+/**
+ * 状态机：从某个状态可以走到哪些状态。
+ *
+ * 为什么允许回头：任务会被重做（done → pending）、失败会被重试（failed → pending），
+ * 删除是**软删**（deleted → pending 找回）。不允许的是「已删除直接变已执行」——
+ * 那等于跳过重新领取，历史会出现一条没有领取记录的执行。
+ */
+export const COMMAND_STATUS_TRANSITIONS: Record<SourceCommandStatus, readonly SourceCommandStatus[]> = {
+  draft: ['pending', 'deleted'],
+  pending: ['draft', 'done', 'failed', 'deleted'],
+  failed: ['draft', 'pending', 'done', 'deleted'],
+  done: ['pending', 'failed', 'deleted'],
+  deleted: ['draft', 'pending'],
+};
+
+/** 这个状态值是不是合法状态（历史脏数据 / 手写 JSON 的读边界）。 */
+export function isCommandStatus(value: unknown): value is SourceCommandStatus {
+  return typeof value === 'string' && (COMMAND_STATUSES as readonly string[]).includes(value);
+}
+
+/** 状态转移是否合法（同状态 = 幂等，放行）。 */
+export function canTransition(from: SourceCommandStatus, to: SourceCommandStatus): boolean {
+  return from === to || COMMAND_STATUS_TRANSITIONS[from].includes(to);
+}
 
 // ---------------------------------------------------------------------------
 // item 判定：一条 source item 是不是「命令条目」
@@ -56,27 +89,50 @@ export function isCommandItem(item: SourceItem | null | undefined): boolean {
 }
 
 /**
- * 造一条**新**的命令条目（面板输入条入袋用）。
+ * 造一条**新**的命令条目（面板输入条入袋 / CLI 投递用）。
  * 放在这里而不是页面里：`kind: 'text'` 与状态初值是这条形状的一部分，
  * 页面不该自己拼（否则又多一处「命令条目长什么样」的真相）。
+ *
+ * `ackAt` = 入袋回执时间（任务 #117）：输入方拿到 ack，读到这条的人也知道
+ * 「系统确实收下了这条输入」，而不只是看见一条没有时间的文本。
  */
-export function makeCommandItem(command: string, opts: { id: string; addedAt?: string }): SourceItem {
+export function makeCommandItem(command: string, opts: {
+  id: string;
+  addedAt?: string;
+  /** 入袋状态：默认 pending（输入 = 提交）；draft = 先存草稿再提交。 */
+  status?: SourceCommandStatus;
+  ackAt?: string;
+}): SourceItem {
   const text = String(command || '').trim();
   const firstLine = text.split('\n').find((l) => l.trim())?.trim().slice(0, 40) || '命令';
+  const addedAt = opts.addedAt || new Date().toISOString();
   return {
     id: opts.id,
     kind: 'text',
     name: firstLine,
     text,
-    addedAt: opts.addedAt || new Date().toISOString(),
-    status: 'pending',
+    addedAt,
+    status: opts.status === 'draft' ? 'draft' : 'pending',
+    ackAt: opts.ackAt || addedAt,
   } as SourceItem;
 }
 
-/** 读一条命令 item 的状态（没有就是待领取）。 */
+/** 读一条命令 item 的状态（没有 / 非法 = 待领取）。 */
 export function commandStatus(item: SourceItem | null | undefined): SourceCommandStatus {
   const s = (item as { status?: unknown } | null | undefined)?.status;
-  return s === 'done' || s === 'failed' ? s : 'pending';
+  return isCommandStatus(s) ? s : 'pending';
+}
+
+/** 入袋回执时间（老数据没有 ackAt 时退回 addedAt）。 */
+export function commandAckAt(item: SourceItem | null | undefined): string {
+  const it = item as { ackAt?: unknown; addedAt?: unknown } | null | undefined;
+  return String(it?.ackAt || it?.addedAt || '');
+}
+
+/** 还没被处理掉吗（草稿 / 待领取 = 还需要人或 AI 接手）。 */
+export function isOpenCommand(item: SourceItem | null | undefined): boolean {
+  const st = commandStatus(item);
+  return st === 'draft' || st === 'pending';
 }
 
 /** 命令文本（去掉 `nx-sk ` 前缀后的 argv 原文）。 */

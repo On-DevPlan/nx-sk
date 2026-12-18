@@ -2500,3 +2500,59 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* ── 按需求定位调试台（任务 #96，隐藏页 #/route） ──
    只给候选卡片一点边界；pre.block 已有底色与滚动，这里不再覆盖。 */
 .route-console .card { border: var(--border); border-radius: var(--radius-box); background: var(--paper); }
+
+/* —— source 命令任务（任务 #117）：入袋回执 / 状态机 / Peek 历史层 ——
+   颜色沿用字段与条目的线条风：草稿 = 中性，已删除 = 划线退后；不引入新色板。 */
+.cmd-status.draft { color: var(--mid); border-style: dashed; }
+.cmd-status.deleted { color: var(--mid); border-color: var(--line); text-decoration: line-through; }
+
+.src-composer-ack {
+  padding: 2px 4px 0;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.icon-btn.on { color: var(--accent); border-color: var(--accent); }
+
+/* 历史层盖住 Peek 的**正文区**（头部按钮仍在，随时能关/切形态）。 */
+.source-drawer .peek-body { position: relative; }
+.source-history-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  min-height: 0;
+  background: var(--paper);
+}
+.task-history { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.task-history-head,
+.task-history-counts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+}
+.task-history-head { border-bottom: 1px solid var(--line); }
+.task-history-progress { display: inline-flex; align-items: center; gap: 6px; color: var(--mid); font-size: 12px; }
+.task-history-bar {
+  display: inline-block;
+  width: 96px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.task-history-bar i { display: block; height: 100%; background: var(--accent); }
+.task-history-counts { padding-top: 6px; padding-bottom: 4px; }
+.task-history-list { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; }
+.task-history-item { padding: 8px 0; border-top: 1px solid var(--line); }
+.task-history-item:first-child { border-top: none; }
+.task-history-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.task-history-cmd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.task-history-id { color: var(--mid); font-size: 11.5px; }
+.task-history-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 3px; color: var(--mid); font-size: 12px; }
+.task-history-result { color: var(--ink-2); }
+.task-history-events { margin: 4px 0 0; padding: 0 0 0 4px; list-style: none; }
+.task-history-events li { color: var(--mid); font-size: 12px; line-height: 1.7; }
+.task-history-at { display: inline-block; min-width: 116px; margin-right: 6px; }

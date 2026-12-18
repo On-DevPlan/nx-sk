@@ -97,10 +97,31 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     assert.equal(src.items[0].kind, 'text');
     assert.equal(src.items[0].text, `nx-sk ${cmd}`, '原文入袋（补 nx-sk 前缀）');
     assert.equal(src.items[0].status, 'pending', '入袋不自动执行');
+    assert.ok(src.items[0].ackAt, '入袋要记回执时间（ack）');
     const cmdId = src.items[0].id;
+
+    // ①b 入袋回执（ack）：输入框下方短暂显示「已入袋 · 待领取 · 资料 id」。
+    const ackLine = page.locator('.src-composer-ack');
+    await ackLine.waitFor({ timeout: 10_000 });
+    assert.match(await ackLine.innerText(), /已入袋/);
+    assert.ok((await ackLine.innerText()).includes(cmdId), '回执要带资料 id（回写时定位用）');
 
     // ② 打开资料袋，选中这条命令 → 「领取并执行」→ 字段真的建出来。
     await page.locator('.source-strip').click();
+    await page.locator('.cmd-panel').waitFor({ timeout: 10_000 });
+
+    // ②a Peek 的「历史」：任务数 / 完成进度 / 入袋事件都能看见。
+    await page.getByRole('button', { name: '命令任务历史' }).click();
+    await page.locator('.task-history').waitFor({ timeout: 10_000 });
+    // 数据是异步读的：进度出现之前先等，别抢在第一帧断言。
+    await page.waitForFunction(
+      () => document.querySelector('.task-history-head')?.textContent?.includes('完成 0/1'),
+      null,
+      { timeout: 10_000 },
+    );
+    assert.match(await page.locator('.task-history-counts').innerText(), /待领取 1/);
+    assert.match(await page.locator('.task-history-list').innerText(), /入袋/);
+    await page.getByRole('button', { name: '返回清单' }).click();
     await page.locator('.cmd-panel').waitFor({ timeout: 10_000 });
     assert.match(await page.locator('.cmd-panel-head').innerText(), /待领取/);
     await page.getByRole('button', { name: '领取并执行' }).click();

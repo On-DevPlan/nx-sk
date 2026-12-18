@@ -1,5 +1,6 @@
 import * as service from './service.ts';
 import * as sourceCommands from './source-commands.ts';
+import { taskActions } from './task-actions.ts';
 
 export default {
   id: 'entries',
@@ -348,25 +349,29 @@ export default {
       summary: '列原始资料里的命令条目（id / 状态 / 命令原文 / 上次结果）；默认全部状态，--status pending 只看待领取',
       args: ['ref'],
       flags: {
-        status: { type: 'string', hint: 'pending / done / failed / all（缺省 all）' },
+        status: { type: 'string', hint: 'draft / pending / done / failed / deleted / all（缺省 all）' },
       },
       run: (ctx: { ref?: string; status?: string } = {}) => sourceCommands.listSourceCommands(ctx),
       render: (d: Parameters<typeof sourceCommands.renderSourceCommands>[0]) => sourceCommands.renderSourceCommands(d),
     },
     {
       id: 'entry.source-mark',
-      cli: ['entry', 'source-mark'],
+      cli: [['entry', 'source-mark'], ['task', 'mark']],
       http: ['POST', '/api/entries/:ref/source-commands/:item/mark'],
-      summary: '把某条命令条目的执行状态写回（原文不改；结果单独记）',
+      summary: '把某条命令条目的执行状态写回（原文不改；结果单独记）。别名 task mark',
       args: ['ref', 'item'],
       flags: {
-        status: { type: 'string', required: true, hint: 'pending / done / failed' },
+        status: { type: 'string', required: true, hint: 'draft / pending / done / failed / deleted' },
         result: { type: 'string', hint: '执行结果（可写错误原因）' },
         'dry-run': { type: 'boolean' },
       },
-      run: (ctx: { ref?: string; item?: string; status?: string; result?: string } = {}) => sourceCommands.markSourceCommand(ctx),
+      run: (ctx: { ref?: string; item?: string; status?: string; result?: string; 'dry-run'?: boolean } = {}) => sourceCommands.markSourceCommand(ctx),
       render: (d: Parameters<typeof sourceCommands.renderSourceMark>[0]) => sourceCommands.renderSourceMark(d),
     },
+
+    // —— 命令任务队列（任务 #117）——
+    // 输入有 ack、全局可查（--prompt 给提示词）、历史带完成进度。
+    ...taskActions,
 
     // —— 密钥直通命令 ——
     // 作用在普通模板的 `keys` 结构清单字段上（密钥模板自带：名称 + 密文值）。

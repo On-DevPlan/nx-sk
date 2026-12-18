@@ -1,7 +1,7 @@
 import { badInput } from '../../errors.ts';
 import { mdImageIds } from '../md/images.ts';
 import { isCommandText, normalizeSourceItems, sourceItemSummary } from './normalize.ts';
-import { commandResult, commandStatus, commandText } from '../../../shared/fields/source/command.ts';
+import { commandResult, commandStatus, commandText, COMMAND_STATUS_LABEL } from '../../../shared/fields/source/command.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import { identityRemap, identityReveal, isSensitiveDef, noSubFields } from '../common.ts';
 
@@ -57,12 +57,14 @@ export const behavior: FieldBehavior = {
     const kindLabel: Record<string, string> = { text: '文字', file: '附件', url: '网址' };
     return value.map((item: any) => {
       // 任务 #114：命令条目单独标出状态——外部 AI 用 `entry get` 就能看出哪条还没领。
+      // 任务 #117：状态扩到 草稿 / 待领取 / 已执行 / 执行失败 / 已删除。
       if (item?.kind === 'text' && isCommandText(item.text)) {
         const st = commandStatus(item);
-        const stLabel = st === 'done' ? '已执行' : st === 'failed' ? '执行失败' : '待领取';
+        const stLabel = COMMAND_STATUS_LABEL[st];
         const res = commandResult(item);
         const at = item.executedAt ? `　执行于 ${String(item.executedAt).slice(0, 19).replace('T', ' ')}` : '';
-        return `[命令·${stLabel}] ${commandText(item)}${at}${res ? `　→ ${res.split('\n')[0].slice(0, 120)}` : ''}`;
+        const ack = item.ackAt ? `　入袋 ${String(item.ackAt).slice(0, 19).replace('T', ' ')}` : '';
+        return `[命令·${stLabel}] ${commandText(item)}${ack}${at}${res ? `　→ ${res.split('\n')[0].slice(0, 120)}` : ''}`;
       }
       const tag = kindLabel[item.kind] || item.kind || '资料';
       const rec = item.kind === 'file' && item.fileId ? ctx.files?.[item.fileId] : null;
