@@ -2,6 +2,26 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-19 source 字段悬浮控制 chip 归位（任务 #120）
+
+> 用户口径（附图）：「这个 source 的 field 这个通用字段控制按钮的悬浮 出现错位 修复」。
+> 截图里鼠标悬浮在 source 输入框上时，通用字段控制 chip（把手 + ⋯ 菜单）骑在圆角边框上，
+> 并压住工具栏右端的发送键。
+
+### Fixed
+
+- **source 的通用字段控制 chip 不再错位**：`.blk-head--float` 从「块中线居中」
+  （`top: 50%`）改为贴在输入区右上角内侧（`top: 11px; right: 17px`）——右缘与发送键对齐、
+  顶缘与输入区对齐，完整落在输入框内部，不骑边框也不压发送键。就地清单展开后
+  chip 仍钉在同一处，原先 `.blk:has(.source-field.expanded)` 的特例随之删除。
+- **输入区右侧给 chip 留位**：`.src-composer-input` 的 `padding-right: 56px`，
+  长命令文本换行时不会钻到 chip 下面。
+
+### Tests
+
+- `tests/web-tree.mjs` 新增断言：悬浮时 chip 可见、四边都在输入框内侧、右缘与发送键对齐、
+  顶缘与输入区对齐、不与发送键相交，且输入区右侧留出 chip 宽度。
+
 ## [Unreleased] - 2026-12-18 source 命令任务：ack、队列、状态机与历史（任务 #117）
 
 > 用户口径：「source 字段对于命令的输入需要进行 ack 回调」「支持快速通过 CLI 查询出需要

@@ -230,6 +230,42 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       await page.locator('.source-field').waitFor({ timeout: 15_000 });
     });
 
+    await step('原始资料：通用字段控制 chip 悬浮在输入区右上角，不压边框 / 发送键', async () => {
+      // 任务 #120：壳头 chip 原来用 top:50% 钉在块的中线，对这台有高度的输入框来说
+      // 正好骑在圆角边框上并压住工具栏右端的发送键（用户反馈「错位」）。
+      // 现在钉在输入区右上角内侧：右缘与发送键对齐、顶缘与输入区对齐，且完全在输入框内。
+      const blk = page.locator('.board-tree .blk:has(.source-field)').first();
+      await blk.hover();
+      await wait(250);
+      const g = await blk.evaluate((n) => {
+        const box = (el) => {
+          if (!el) return null;
+          const b = el.getBoundingClientRect();
+          return { x: b.x, y: b.y, right: b.right, bottom: b.bottom };
+        };
+        const head = n.querySelector(':scope > .blk-head--float');
+        return {
+          head: box(head),
+          opacity: head ? getComputedStyle(head).opacity : null,
+          composer: box(n.querySelector('.src-composer')),
+          input: box(n.querySelector('.src-composer-input')),
+          send: box(n.querySelector('.src-composer-send')),
+        };
+      });
+      assert.ok(g.head, 'source 块应有悬浮的通用字段控制 chip');
+      assert.equal(g.opacity, '1', 'hover 时 chip 应显现');
+      assert.ok(g.head.x >= g.composer.x && g.head.right <= g.composer.right
+        && g.head.y >= g.composer.y && g.head.bottom <= g.composer.bottom,
+      `chip 应在输入框内侧（不骑在圆角边框上）：${JSON.stringify(g)}`);
+      assert.ok(Math.abs(g.head.right - g.send.right) <= 1, `chip 右缘应与发送键对齐：${g.head.right} vs ${g.send.right}`);
+      assert.ok(Math.abs(g.head.y - g.input.y) <= 1, `chip 顶缘应与输入区对齐：${g.head.y} vs ${g.input.y}`);
+      assert.equal(g.head.x < g.send.right && g.head.right > g.send.x
+        && g.head.y < g.send.bottom && g.head.bottom > g.send.y, false, 'chip 不能压住发送键');
+      // 输入区右侧给 chip 留了空间，长文本不会钻到 chip 下面
+      const padRight = await page.locator('.src-composer-input').evaluate((el) => getComputedStyle(el).paddingRight);
+      assert.equal(padRight, '56px', `输入区右侧应留出 chip 的宽度：${padRight}`);
+    });
+
     await step('peek 侧边栏：拖分栏线实时跟手（不等松手）', async () => {
       await page.locator('.source-strip').click();
       await page.locator('.nx-flexpeek').waitFor({ timeout: 15_000 });

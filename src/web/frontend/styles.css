@@ -557,16 +557,22 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .blk-menu-btn { opacity: 0; transition: opacity .12s; }
 .blk-head:hover .blk-menu-btn,
 .blk-menu-btn:focus-visible { opacity: 1; }
-/* 控件自带标题（原始资料折叠条等）：壳头**不占一行**。
+/* 控件自带标题（原始资料等）：壳头**不占一行**。
    之前只是把壳头里的文字藏了，那条 26px 的空行还杵在控件上面，
    悬浮时又亮成第二条灰条 —— 看起来就像「套了两层」。
-   现在壳头收成一颗浮在控件右端的小 chip（与分组信息浮层同一套样式），
-   静止时不可见；悬浮 / 聚焦才出现（把手 + 更多菜单），块高 = 控件自己的高。 */
+   现在壳头收成一颗浮在控件右上角内侧的小 chip（与分组信息浮层同一套样式），
+   静止时不可见；悬浮 / 聚焦才出现（把手 + 更多菜单），块高 = 控件自己的高。
+
+   位置：钉在**右上角**，不钉在块的中线。自带头部的控件（source 命令输入框）
+   现在是一台有高度的输入框：之前 top:50% 的居中定位会让 chip 骑在圆角边框上、
+   正好压住工具栏右端的发送键（任务 #120 反馈「错位」）；改为贴输入区右上角，
+   右缘与发送键对齐（.blk 有 4px 左右内边距，控件内边距 12px，故 right = 4 + 12 + 1px 边框），
+   顶缘与输入区首行对齐（top = 10px 内边距 + 1px 边框）。
+   输入区右侧留出 chip 的宽度（.src-composer-input 的 padding-right），长文本不会钻进 chip 底下。 */
 .blk-head--float {
   position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
+  right: 17px;
+  top: 11px;
   z-index: 2;
   min-height: 0;
   height: 20px;
@@ -593,9 +599,6 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 }
 /* 壳头自己已经只在悬浮时出现，菜单钮就不用再等「悬浮到壳头上」才现身 */
 .blk-head--float .blk-menu-btn { opacity: 1; }
-/* 原始资料的就地清单展开后块变高：壳头 chip 仍钉在**入口那一行**的右端，
-   不跟着块的中线跑到清单中间去挡住条目（不支持 :has 的浏览器退回原位，只是会被挡一下）。 */
-.blk:has(.source-field.expanded) > .blk-head--float { top: 4px; transform: none; }
 /* 字段详情弹窗：定义行 + 只读值预览 */
 .fldinfo { border: var(--border); border-radius: 6px; overflow: hidden; }
 .fldinfo-row { display: flex; gap: 12px; padding: 6px 10px; font-size: 12px; border-top: var(--border); }
@@ -705,7 +708,8 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   width: 100%; min-height: 46px; max-height: 160px; resize: none;
   border: 0; outline: none; background: transparent;
   font: inherit; font-size: 13.5px; line-height: 1.75; color: var(--ink);
-    padding: 2px 2px 4px;
+  /* 右上角给通用字段控制 chip（把手 + ⋯，约 44px 宽）留位：长文本不钻到它下面 */
+  padding: 2px 56px 4px 2px;
 }
 .src-composer-input::placeholder { color: var(--mid); opacity: .8; }
 .src-composer-tools { display: flex; align-items: center; gap: 2px; }
