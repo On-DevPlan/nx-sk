@@ -411,21 +411,6 @@ function SourceDrawer({
             onDragLeave={() => { dragDepth.current -= 1; if (dragDepth.current <= 0) { dragDepth.current = 0; setDragOver(false); } }}
             onDrop={onDrop}
           >
-            <div className="source-list-tools">
-              <button type="button" className="btn small icon-btn" onClick={() => fileRef.current?.click()} title="选择文件（也可直接拖入这一栏）" aria-label="选择文件入袋"><Icon name="upload" size="sm" /></button>
-              <input
-                ref={fileRef}
-                type="file"
-                multiple
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const list = [...(e.target.files || [])];
-                  e.target.value = '';
-                  if (list.length) upload(list);
-                }}
-              />
-            </div>
-
             <div
               className={`source-paste${editorOver ? ' drag' : ''}`}
               onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); editorDepth.current += 1; setEditorOver(true); }}
@@ -433,12 +418,22 @@ function SourceDrawer({
               onDragLeave={() => { editorDepth.current -= 1; if (editorDepth.current <= 0) { editorDepth.current = 0; setEditorOver(false); } }}
               onDrop={onEditorDrop}
             >
-              <div className="rowgap" style={{ gap: 4 }}>
-                <span className="hint nowrap">
-                  {editing ? '正在编辑一条文字' : '新的一条（markdown）'}
-                </span>
+              <div className="source-paste-head">
+                {editing ? <span className="source-paste-label">正在编辑这条文字</span> : null}
                 <span className="grow" />
                 {uploading ? <span className="hint nowrap">上传中 {uploading}…</span> : null}
+                <button type="button" className="btn small ghost icon-btn" onClick={() => fileRef.current?.click()} title="选择文件入袋（也可直接拖入这一栏）" aria-label="选择文件入袋"><Icon name="upload" size="sm" /></button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  multiple
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const list = [...(e.target.files || [])];
+                    e.target.value = '';
+                    if (list.length) upload(list);
+                  }}
+                />
                 <button type="button" className="btn small ghost icon-btn" onClick={() => imgRef.current?.click()} title="选图片/文件插进正文" aria-label="插入图片"><Icon name="image" size="sm" /></button>
                 <input
                   ref={imgRef}
@@ -461,7 +456,8 @@ function SourceDrawer({
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) commitText(); }}
                 onPaste={onEditorPaste}
-                placeholder={'直接粘贴，图片 Ctrl+V / 拖入'}
+                placeholder="直接粘贴，图片 Ctrl+V / 拖入"
+                title="markdown 文本；图片 Ctrl+V / 拖入会插进正文"
                 rows={5}
               />
               {/* 实时预览：贴的是聊天记录，图文混排成什么样**打字的时候就要看得见**，
@@ -484,10 +480,10 @@ function SourceDrawer({
                 </div>
               ) : null}
               <div className="rowgap">
-                <button type="button" className="btn small" onClick={commitText} disabled={!draft.trim()}>
-                  {editing ? '保存修改' : '加入（Ctrl+Enter）'}
+                <button type="button" className="btn source-paste-add" onClick={commitText} disabled={!draft.trim()} title="加入（Ctrl+Enter）">
+                  {editing ? '保存修改' : '加入'}
                 </button>
-                <InfoDot text="图和文存在同一条里，不会分开。" />
+                <InfoDot text="图和文存在同一条里，不会分开；Ctrl+Enter 也能加入。" />
               </div>
             </div>
 
@@ -557,14 +553,9 @@ function SourceDrawer({
               <>
                 <div className="source-view-head">
                   <span className={`tag ${KIND_TAG[selected.kind] || ''}`}>{KIND_LABEL[selected.kind] || selected.kind}</span>
-                  <strong className="grow">{titleOf(selected)}</strong>
-                  {isCommandItem(selected) ? (
-                    <span className={`tag cmd-status ${commandStatus(selected)}`}>
-                      {commandStatus(selected) === 'done' ? '已执行' : commandStatus(selected) === 'failed' ? '执行失败' : '待领取'}
-                    </span>
-                  ) : null}
+                  <strong className="grow source-view-title" title={titleOf(selected)}>{titleOf(selected)}</strong>
                   {selected.superseded ? <span className="tag bad">已被取代</span> : null}
-                  {selected.addedAt ? <span className="muted nowrap">{fmtTime(selected.at || selected.addedAt)}</span> : null}
+                  {/* 时间只在左侧清单里出现一次（任务 #121）：右侧标题优先，不再被时间挤掉。 */}
                   {selected.kind === 'text' ? (
                     <>
                       <Copyable className="tag" text={selected.text || ''} title="点击复制 markdown 原文"><Icon name="copy" size="sm" /></Copyable>
@@ -582,7 +573,9 @@ function SourceDrawer({
                       onPatch={(patch) => patchCommandItem(String(selected.id || ''), patch)}
                     />
                   ) : null}
-                  {selected.kind === 'text' ? (
+                  {/* 任务 #121：命令条目的原文只由 CommandPanel 显示一次（原来下面又按
+                      markdown 渲染了一遍，等于同一行字在右侧出现两次）。 */}
+                  {selected.kind === 'text' && !isCommandItem(selected) ? (
                     <div className="md-preview reading">
                       <MdView
                         text={selected.text || ''}

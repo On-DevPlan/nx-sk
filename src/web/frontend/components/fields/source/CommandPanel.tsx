@@ -13,12 +13,12 @@ import { api } from '../../../api/client.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { useStore } from '../../../store.tsx';
 import {
-  COMMAND_STATUS_LABEL, canTransition, commandAckAt, commandResult, commandStatus,
+  COMMAND_STATUS_LABEL, canTransition, commandResult, commandStatus,
   commandText, parseCommand,
 } from '../../../../../shared/fields/source/command.ts';
 import type { SourceCommandStatus } from '../../../../../shared/fields/source/command.ts';
 import type { SourceItem } from '../../../../../shared/fields/types.ts';
-import { fmtTime } from './meta.ts';
+import { InfoDot } from '../../ui/index.tsx';
 
 /** 执行成功后给一句人话（不同 action 的返回形状不同，只取最能确认「真做了」的那句）。 */
 function successSummary(actionId: string, data: any): string {
@@ -61,7 +61,6 @@ export default function CommandPanel({
   const [busy, setBusy] = useState(false);
   const status = commandStatus(item);
   const result = commandResult(item);
-  const ackAt = commandAckAt(item);
   const now = () => new Date().toISOString();
 
   const exec = async () => {
@@ -101,40 +100,48 @@ export default function CommandPanel({
   };
 
   const canExec = status === 'pending' || status === 'failed';
+  // 任务 #121：状态只在这一处（右侧正文头部）出现；小字说明收进 InfoDot，
+  // 主操作「领取并执行」用常规按钮（其余标记按钮退成一排图标）。
   return (
     <div className="cmd-panel">
       <div className="cmd-panel-head">
         <span className={`tag cmd-status ${status}`}>{COMMAND_STATUS_LABEL[status]}</span>
-        {ackAt ? <span className="nowrap muted">入袋 {fmtTime(ackAt)}</span> : null}
+        <InfoDot
+          label="命令任务说明"
+          text={(
+            <>
+              原文不改；状态与结果单独记。外部 AI 也可以直接 <code>nx-sk task list</code> 领取、
+              用 <code>task mark</code> 回写状态。
+            </>
+          )}
+        />
         <span className="grow" />
         <button
           type="button"
-          className="btn small"
+          className="btn cmd-panel-run"
           onClick={() => void exec()}
           disabled={busy || !canExec}
           title={canExec ? '按白名单执行这条命令（结果写回这一条，原文不改）' : '只有待领取 / 执行失败的命令才能领取执行'}
         >
           {busy ? '执行中…' : '领取并执行'}
         </button>
-        {MARK_BUTTONS.filter((b) => b.to !== status && canTransition(status, b.to)).map((b) => (
-          <button
-            key={b.to}
-            type="button"
-            className="btn small ghost icon-btn"
-            onClick={() => void mark(b.to)}
-            title={b.label}
-            aria-label={b.label}
-          >
-            <Icon name={b.icon} size="sm" />
-          </button>
-        ))}
+        <span className="cmd-panel-marks">
+          {MARK_BUTTONS.filter((b) => b.to !== status && canTransition(status, b.to)).map((b) => (
+            <button
+              key={b.to}
+              type="button"
+              className="btn small ghost icon-btn"
+              onClick={() => void mark(b.to)}
+              title={b.label}
+              aria-label={b.label}
+            >
+              <Icon name={b.icon} size="sm" />
+            </button>
+          ))}
+        </span>
       </div>
       <pre className="cmd-panel-text">{commandText(item)}</pre>
       {result ? <div className="cmd-panel-result">结果：{result}</div> : null}
-      <div className="cmd-panel-note">
-        原文不改；状态与结果单独记。外部 AI 也可以直接 `nx-sk task list` 领取、用
-        `task mark` 回写状态。
-      </div>
     </div>
   );
 }

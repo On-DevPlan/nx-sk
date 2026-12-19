@@ -110,6 +110,16 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     await page.locator('.source-strip').click();
     await page.locator('.cmd-panel').waitFor({ timeout: 10_000 });
 
+    // ②-0 任务 #121：右侧正文有主次——状态只在命令面板出现一次、原文只渲染一次、
+    //      说明句收进 InfoDot，命令原文用主信息字号（≥13px）。
+    assert.equal(await page.locator('.source-view-head .cmd-status').count(), 0, '右侧标题行不该重复状态标');
+    assert.equal(await page.locator('.cmd-panel .cmd-status').count(), 1, '状态标在命令面板里只出现一次');
+    assert.equal(await page.locator('.source-view-body .md-preview').count(), 0, '命令原文不该再按 markdown 重复渲染一遍');
+    assert.equal(await page.locator('.cmd-panel .info-dot').count(), 1, '说明句收进 InfoDot');
+    assert.equal(await page.locator('.cmd-panel-note').count(), 0, '常驻的 10.5px 说明小字应退场');
+    const cmdFont = await page.locator('.cmd-panel-text').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    assert.ok(cmdFont >= 13, `命令原文应是主信息（≥13px），实际 ${cmdFont}`);
+
     // ②a Peek 的「历史」：任务数 / 完成进度 / 入袋事件都能看见。
     await page.getByRole('button', { name: '命令任务历史' }).click();
     await page.locator('.task-history').waitFor({ timeout: 10_000 });

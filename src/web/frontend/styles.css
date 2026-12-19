@@ -746,24 +746,30 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .src-composer-send:hover:not(:disabled) { box-shadow: var(--shadow-hover); }
 .src-composer-send:disabled { border-color: var(--line); color: var(--mid); cursor: not-allowed; }
 /* 命令条目的状态标（袋里清单 / 抽屉共用）。 */
-.cmd-status { font-size: 10px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--mid); }
-.cmd-status.done { color: var(--ink-2); border-color: var(--line-strong); }
+.cmd-status { font-size: 11px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--mid); }
+.cmd-status.done { color: var(--mid); border-color: var(--line-strong); }
 .cmd-status.failed { color: var(--danger); border-color: rgba(179, 38, 30, .45); }
 .cmd-status.pending { color: var(--accent); border-color: var(--accent); }
-/* 命令条目的执行面板（资料袋右侧）：线条框 + 等宽原文 + 结果；不铺色块。 */
+/* 命令条目的执行面板（资料袋右侧）：线条框 + 等宽原文 + 结果；不铺色块。
+   任务 #121：命令原文是这块的主信息（13.5px 墨色）；说明句收进 InfoDot，
+   主操作「领取并执行」用常规按钮，其余人工标记按钮退成一排图标。 */
 .cmd-panel {
-  display: flex; flex-direction: column; gap: 6px;
+  display: flex; flex-direction: column; gap: 8px;
   border: 1px solid var(--line); border-radius: var(--radius-sm);
-  padding: 8px 10px; margin-bottom: 10px;
+  padding: 10px 12px; margin-bottom: 12px;
 }
 .cmd-panel-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cmd-panel-run { height: 28px; padding: 0 10px; }
+.cmd-panel-marks {
+  display: inline-flex; align-items: center; gap: 2px;
+  margin-left: 2px; padding-left: 6px; border-left: 1px solid var(--line);
+}
 .cmd-panel-text {
-  margin: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
-  font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--ink);
+  margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
+  font-family: var(--mono); font-size: 13.5px; line-height: 1.65; color: var(--ink);
   white-space: pre-wrap; word-break: break-word;
 }
-.cmd-panel-result { font-size: 11.5px; line-height: 1.6; color: var(--ink-2); }
-.cmd-panel-note { font-size: 10.5px; line-height: 1.6; color: var(--mid); }
+.cmd-panel-result { font-size: 12.5px; line-height: 1.65; color: var(--ink); }
 /* 任务 #20：已脱离模板字段管理条——弱字 chips（沿用 .tag 样式族），每个带「恢复」小按钮 */
 .detached-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 14px 8px; }
 .detached-chip { gap: 6px; color: var(--mid); }
@@ -1834,25 +1840,39 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .source-splitter:hover, .source-splitter.active { background: var(--hover); }
 .source-list-pane.drag { outline: 2px dashed var(--mid); outline-offset: -4px; background: var(--hover); }
-.source-list-tools { display: flex; align-items: center; gap: 6px; padding: 8px; border-bottom: var(--border); flex-wrap: wrap; }
-.source-paste { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-bottom: var(--border); }
-.source-paste textarea { font: inherit; resize: vertical; }
+.source-paste {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px; border-bottom: var(--border);
+}
+/* 任务 #121：左栏写作区不再顶一行「新的一条（markdown）」小字；
+   只有进入编辑态才出现一个字色更实的「正在编辑这条文字」，文件入口收进同一行。 */
+.source-paste-head { display: flex; align-items: center; gap: 2px; min-height: 24px; }
+.source-paste-label { font-size: 12px; color: var(--ink); }
+.source-paste textarea { font: inherit; font-size: 13px; line-height: 1.6; resize: vertical; }
+.source-paste-add { height: 28px; padding: 0 12px; }
 /* 编辑器上的落点高亮：拖到这里 = 插进正文（拖到左栏 = 入袋成附件条目），两条路要一眼分得开 */
 .source-paste.drag { outline: 2px dashed var(--mid); outline-offset: -3px; background: var(--hover); }
 .source-items { flex: 1; overflow: auto; min-height: 0; }
 .source-item {
   display: flex; align-items: center; gap: 6px; width: 100%;
-  padding: 4px 8px; border: 0; border-bottom: var(--border);
+  padding: 6px 10px; border: 0; border-bottom: var(--border);
   background: transparent; cursor: pointer; text-align: left; font: inherit; color: inherit;
   transition: background .15s ease;
 }
 .source-item:hover { background: var(--hover); }
 .source-item.sel { background: var(--hover); }
-.source-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-item-name { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source-item.sel .source-item-name { font-weight: 500; }
 
 .source-view-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.source-view-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: var(--border); }
-.source-view-body { flex: 1; overflow: auto; padding: 12px; min-height: 0; }
+.source-view-head { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: var(--border); }
+/* 右侧正文的标题：主信息（13.5px / 600），窄抽屉里省略掉尾而不是逐字竖排。 */
+.source-view-title {
+  font-size: 13.5px; font-weight: 600; line-height: 1.4;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.source-view-body { flex: 1; overflow: auto; padding: 14px; min-height: 0; }
+.source-view-pane .md-preview { font-size: 13px; line-height: 1.65; }
 .source-preview-img { max-width: 100%; border: var(--border); border-radius: 4px; }
 
 /* 模态内的焦点指示器：WCAG 2.2 要求可见且至少 2px（3:1 对比）。
@@ -1877,7 +1897,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* 被取代的旧条：留痕但退居其次（灰掉 + 可展开） */
 .source-item.old { opacity: .72; }
 .source-item.old:hover { opacity: 1; }
-.source-item-time { margin-left: auto; color: var(--mid); font-size: 10px; white-space: nowrap; }
+.source-item-time { margin-left: auto; color: var(--mid); font-size: 11px; white-space: nowrap; }
 .source-old-toggle {
   display: block; width: 100%; text-align: left;
   padding: 4px 8px; border: 0; border-bottom: var(--border);
