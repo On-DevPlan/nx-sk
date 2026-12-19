@@ -2,6 +2,21 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-19 页面不再展示条目 id（任务 #122）
+
+> 用户口径（附图）：箭头指向条目页正文顶栏的 `e_mwp44evp06ee82a5`，「不需要在页面里面显示这个」。
+
+### Changed
+
+- **条目 id 退出页面展示**：`EntryDetailColumn` 顶栏不再渲染 `draft.id`（卡片 / 文档视图都不显示），
+  右栏 `EntryOutlineRail` 属性区也删除 `id` 行（原 `.rail-id` 样式一并移除）。
+  内部 id 是系统哈希，对阅读是噪音；需要定位 / 贴给 agent 时仍走「更多 → 复制条目定位」。
+- 连带清掉只服务于顶栏 id 的 CSS（`.entry-doc .colhead .mono`）与 `docs/ide-shell.md` 的属性清单描述。
+
+### Tests
+
+- `tests/web-ide-shell.mjs` 新增断言：正文顶栏与右栏属性都不包含当前条目 id，且右栏无 `.rail-id`。
+
 ## [Unreleased] - 2026-12-19 资料袋 Peek 收小字、立主次（任务 #121）
 
 > 用户口径（附图）：「这个页面小字太多 没有注册 fix一下」（按「没有主次 / 层次」理解）。

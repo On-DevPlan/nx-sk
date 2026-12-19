@@ -70,6 +70,11 @@ test('web IDE 外壳：右栏大纲跳转 / 筛选 / 折叠，「更多」菜单
     const rail = page.locator('.entry-rail');
     await rail.waitFor({ timeout: 10_000 });
 
+    // ⓪ #122：条目 id（e_…）不在页面里展示——正文顶栏与右栏属性都不出现
+    assert.equal((await page.locator('.colhead').innerText()).includes(entry.id), false, '正文顶栏不该显示条目 id');
+    assert.equal((await rail.innerText()).includes(entry.id), false, '右栏属性不该显示条目 id');
+    assert.equal(await page.locator('.rail-id').count(), 0, '右栏不该有 id 属性行');
+
     // ① 大纲按结构树列出字段与分组（分组是容器行）
     const labels = await page.locator('.rail-outline-row .rail-outline-label').allInnerTexts();
     for (const want of ['姓名', '备注', '空字段', '教育经历', '学校']) {

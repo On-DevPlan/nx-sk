@@ -186,7 +186,6 @@ export default function EntryOutlineRail({
   const filled = current?.completeness.filled ?? 0;
   const ratio = current?.completeness.ratio ?? 0;
   const tags = current?.tags || [];
-  const id = current?.id || draft?.id || '';
 
   return (
     <aside ref={asideRef} className="entry-rail" style={{ width: w }} aria-label="条目大纲与属性">
@@ -252,12 +251,6 @@ export default function EntryOutlineRail({
                     </button>
                   </span>
                 </div>
-                {id ? (
-                  <div className="rail-prop">
-                    <span className="rail-prop-k">id</span>
-                    <span className="rail-prop-v mono rail-id nowrap" title={id}>{id}</span>
-                  </div>
-                ) : null}
               </div>
             </section>
 

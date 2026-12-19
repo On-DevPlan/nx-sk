@@ -127,8 +127,9 @@ export default function EntryDetailColumn({
               否则改完一个字段要翻到表单最底点保存，翻页越多越容易漏保存。 */}
           {/* 任务 #29：面包屑只留窗口顶栏那一条，这里不再重复「条目模板 › 条目」；
               原来挂在这条面包屑上的「点击复制定位」挪成一个常显的 ⧉ 按钮，功能不丢。 */}
+          {/* 任务 #122：顶栏不再展示条目 id（e_…）——草稿 / 系统哈希对阅读是噪音；
+              需要定位时用「更多 → 复制条目定位」。 */}
           <div className="colhead sticky-head">
-            <span className="muted mono nowrap">{draft.id}</span>
             <span className="grow" />
             {dirtyCount ? (
               <>

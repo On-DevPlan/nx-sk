@@ -2447,8 +2447,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .entry-doc .entry-title-input { font-size: 26px; font-weight: 650; letter-spacing: -.2px; }
 .entry-doc .entry-title > .tag,
-.entry-doc .tag-row,
-.entry-doc .colhead .mono { display: none; }
+.entry-doc .tag-row { display: none; }
 .entry-doc .entry-desc-input {
   border: 0; background: transparent; padding: 2px 0; color: var(--mid);
 }
@@ -2465,7 +2464,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
    而不是靠一层层线框把同一个东西包起来（外层那条 1px 边框最误导层级）。 */
 .card.entry-card,
 .cols > .col > .card.entry-card { border: 0; box-shadow: none; background: transparent; border-radius: 0; }
-/* 顶栏那条分隔线同理：条目 id + 更多菜单本来就不需要一道线把自己和正文隔开 */
+/* 顶栏那条分隔线同理：更多菜单本来就不需要一道线把自己和正文隔开 */
 .entry-card > .colhead.sticky-head { box-shadow: none; }
 @media (max-width: 720px) {
   .board-doc .blk-head,
