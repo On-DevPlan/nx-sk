@@ -8,7 +8,7 @@ import { SOURCE_FIELD, isSensitiveField } from '../../core/fields.ts';
 import { serializeEntry } from '../../core/render.ts';
 import { sensitiveViewer } from '../../core/vault.ts';
 import { computeTable, renderTableText } from '../../shared/fields/table/index.ts';
-import { FIELD_TYPES, type FieldDef } from '../../shared/fields/types.ts';
+import { FIELD_TYPES, canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
 import { flattenTree, rowsToTree } from '../../shared/structureTree.ts';
 import { getEntry, renderEntryGet, updateEntry } from './crud.ts';
 import { defsForEntry, resolveEntry, resolveEntryOr } from './shared.ts';
@@ -62,7 +62,8 @@ export async function addEntryField(ref: unknown, ctx: {
 } = {}) {
   const name = String(ctx.name ?? ctx.label ?? '').trim();
   if (!name) throw badInput('用法: nx-sk entry add-field <条目> --name <字段名称>');
-  const type = String(ctx.type || 'text');
+  // 旧名 debug 归一为 reference（#124）
+  const type = canonicalFieldType(ctx.type || 'text');
   if (!(FIELD_TYPES as readonly string[]).includes(type)) {
     throw badInput(`未知字段类型 "${type}"（可用: ${FIELD_TYPES.join(', ')}）`);
   }

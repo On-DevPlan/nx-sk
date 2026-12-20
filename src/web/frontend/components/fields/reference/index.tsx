@@ -1,4 +1,8 @@
-// debug（资源引用）字段控件：值 = locator 数组的文档 `{v, refs}`。
+// reference（资源引用）字段控件：值 = 资源定位符数组的文档 `{v, refs}`。
+//
+// 两类定位符（#124）：内部 `nx-sk://…`（条目/字段/附件，可解析实时值）与外部
+// `http(s)://` / `file://` URL（只引用位置，不持有文件）。CSS 类名沿用 dbg-* 前缀，
+// 与类型名解耦——改名不改选择器，已有样式/测试不用跟着动。
 //
 // 三块职责（任务 #18 用户裁决 + #21 验收反馈「内联数据板、实时响应绑定的位置的结果」）：
 //   1. **格子（chip）= 内联数据板**：每个引用一格，显示被引用资源的标题 +
@@ -27,6 +31,7 @@ import { copyText, ENTRY_VIEW_ID, entryHash } from '../../../util/entryRef.ts';
 import { requestNavigate } from '../../../util/navigateGuard.ts';
 import { controlOf } from '../index.ts';
 import { parseLocator } from '../../../../../shared/locator.ts';
+import { parseRefUrl, type RefUrl } from '../../../../../shared/ref.ts';
 import type { ControlProps } from '../types.ts';
 
 /** resolve 出口返回的摘要（面板只读这些键）。 */
@@ -47,13 +52,13 @@ interface SearchHit {
   entryId?: string;
 }
 
-const KIND_LABEL: Record<string, string> = { entry: '条目', field: '字段', file: '附件' };
+const KIND_LABEL: Record<string, string> = { entry: '条目', field: '字段', file: '附件', url: '链接' };
 
 /**
  * 悬浮预览里**直接渲染整块**的类型（任务 #25 验收反馈：悬浮要「加载对应的块的整体 field 进行显示」）。
  *
- * 只收轻量控件：它们挂载即渲染、无外部拉取、无监听器。md / table / file / source / debug
- * 要么会拉附件或起编辑器，要么会递归（debug 里再渲染 debug），所以退回文本预览——
+ * 只收轻量控件：它们挂载即渲染、无外部拉取、无监听器。md / table / file / source / reference
+ * 要么会拉附件或起编辑器，要么会递归（reference 里再渲染 reference），所以退回文本预览——
  * 那几类本来也不是「一个输入框」的形态，文本反而更清楚。
  */
 const PREVIEW_CONTROL_TYPES = new Set([
@@ -73,6 +78,11 @@ function valueText(v: unknown): string {
  *   field → 字段值（空值给「（空）」）；entry → 条目名（空标题给「（无标题）」）；file → 文件名。
  * 次文本 = 只有「内容之外还需要一句量词」时才给（条目完整度 / 附件字节 / 条目数）。
  */
+/** URL 引用的本地 ResolveInfo（不查库，字段只有摘要键）。 */
+function urlInfo(url: RefUrl): ResolveInfo {
+  return { locator: url.href, kind: 'url', exists: true, title: url.href, href: url.href, scheme: url.scheme };
+}
+
 function chipMain(r: ResolveInfo): string {
   if (r.kind === 'field') {
     const v = r.value;
@@ -123,11 +133,14 @@ function previewLines(r: ResolveInfo): ReactNode[] {
   } else if (r.kind === 'file') {
     lines.push(<span key="1">{String(r.bytes ?? 0)} 字节 · {String(r.path ?? '')}</span>);
     lines.push(<span key="2" className={r.physicalExists ? 'muted' : 'bad'}>{r.physicalExists ? '物理文件在' : '物理文件已丢失'}</span>);
+  } else if (r.kind === 'url') {
+    lines.push(<span key="1" className="mono">{String(r.href ?? '')}</span>);
+    lines.push(<span key="2" className="muted">外部资源（不持有文件；点击{r.scheme === 'file' ? '复制路径' : '新标签打开'}）</span>);
   }
   return lines;
 }
 
-export function DebugControl({ value, onChange, ctx }: ControlProps) {
+export function ReferenceControl({ value, onChange, ctx }: ControlProps) {
   const { toast, boot, patchUi } = useStore() as any;
   const refs = useMemo(() => readRefs(value), [value]);
   const refsKey = refs.join('\n');
@@ -148,14 +161,24 @@ export function DebugControl({ value, onChange, ctx }: ControlProps) {
   // 坏链照常标灰（resolve-batch 不抛）；网络失败保留上一轮值（不误导成「全失效」）。
   const refreshAll = useCallback(() => {
     if (!refs.length) { setResolved({}); return; }
+    const next: Record<string, ResolveState> = {};
+    // URL 引用不需要查库：本地直接给摘要，chip 立即显示（#124）。
+    for (const r of refs) {
+      const url = parseRefUrl(r);
+      if (url) next[r] = urlInfo(url);
+    }
+    const internal = refs.filter((r) => !parseRefUrl(r));
+    if (!internal.length) { setResolved(next); return; }
     void api<{ items: Array<{ locator: string; ok: boolean; info?: ResolveInfo }> }>(
-      '/api/resources/resolve-batch', { method: 'POST', body: { refs } },
+      '/api/resources/resolve-batch', { method: 'POST', body: { refs: internal } },
     ).then((d) => {
-      const next: Record<string, ResolveState> = {};
       for (const x of d.items) next[x.locator] = x.ok && x.info ? x.info : false;
-      for (const r of refs) if (next[r] === undefined) next[r] = false;
+      for (const r of internal) if (next[r] === undefined) next[r] = false;
       setResolved(next);
-    }).catch(() => { /* 保留上一轮 */ });
+    }).catch(() => {
+      // 合并已知结果：URL 摘要是本地算出的，不能因为内部 resolve 请求失败就丢掉（#124）。
+      setResolved((prev) => ({ ...prev, ...next }));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refsKey]);
 
@@ -164,6 +187,12 @@ export function DebugControl({ value, onChange, ctx }: ControlProps) {
   // #23：单查一个引用——悬浮/点击都问一遍「现在那是什么值」，不求元素级推送，
   // 但鼠标一停、格子与浮层必须是实时值。返回值供点击导航判断存在性。
   const resolveOne = useCallback(async (loc: string): Promise<ResolveState> => {
+    const url = parseRefUrl(loc);
+    if (url) {
+      const info = urlInfo(url);
+      setResolved((prev) => ({ ...prev, [loc]: info }));
+      return info;
+    }
     try {
       // 走 batch 而不是 GET resolve：坏链在 batch 里是 `ok:false`（HTTP 200），
       // 不会在浏览器控制台留下一条 404 —— 引用失效是正常业务态，不是网络错误。
@@ -241,6 +270,14 @@ export function DebugControl({ value, onChange, ctx }: ControlProps) {
   /** 点定位符 = 在面板里直接打开它指向的数据位置（不再只是复制）。
    *  点击时**重新 resolve 一次**：失效链、还在加载中的链都不会被导航到空白页。 */
   const openLoc = async (loc: string) => {
+    const url = parseRefUrl(loc);
+    if (url) {
+      // http(s)：新标签打开（rel=noopener）；file:// 浏览器禁止从 http 页面跳转，
+      // 退回复制路径（与 #18 坏链复制同一通路，但文案区分）。
+      if (url.scheme === 'file') { await copyLoc(url.href); return; }
+      window.open(url.href, '_blank', 'noopener,noreferrer');
+      return;
+    }
     const p = parseLocator(loc);
     if (!p) { await copyLoc(loc); return; }
     const info = await resolveOne(loc);
@@ -275,6 +312,18 @@ export function DebugControl({ value, onChange, ctx }: ControlProps) {
     toast('已追加引用（记得点「保存」）');
   };
 
+  // #124：粘贴 URL 直接追加（检索面板搜不到外部资源，必须给一个入口）。
+  const [urlDraft, setUrlDraft] = useState('');
+  const addUrl = () => {
+    const url = parseRefUrl(urlDraft);
+    if (!url) {
+      toast('只支持 http:// / https:// / file:// 开头的链接', 'bad');
+      return;
+    }
+    addRef(url.href);
+    setUrlDraft('');
+  };
+
   // 检索面板：与侧栏同一后端；300ms 防抖。
   useEffect(() => {
     if (!pickerOpen) return undefined;
@@ -283,10 +332,10 @@ export function DebugControl({ value, onChange, ctx }: ControlProps) {
     let dead = false;
     const timer = setTimeout(async () => {
       try {
-        // #21：scope=debug——后端只出**数据位置**（条目/条目-字段/附件），
+        // #21：scope=reference——后端只出**数据位置**（条目/条目-字段/附件），
         // 字段命中直接是条目上的位置（模板行/扩展行都算），条目模板与模板字段不出现。
         const d = await api<{ items: SearchHit[] }>(
-          `/api/resources/search?q=${encodeURIComponent(term)}&scope=debug`,
+          `/api/resources/search?q=${encodeURIComponent(term)}&scope=reference`,
         );
         if (!dead) setPickHits(d.items || []);
       } catch {
@@ -317,8 +366,12 @@ export function DebugControl({ value, onChange, ctx }: ControlProps) {
             const main = data ? chipMain(data) : loc;
             const sub = data ? chipSub(data) : '';
             const parts = parseLocator(loc);
-            const openable = !parts?.templateId
-              && (parts?.kind === 'entry' || parts?.kind === 'field' || parts?.kind === 'file');
+            const url = parseRefUrl(loc);
+            const openable = !!url || (!parts?.templateId
+              && (parts?.kind === 'entry' || parts?.kind === 'field' || parts?.kind === 'file'));
+            const openHint = url
+              ? (url.scheme === 'file' ? '点击复制文件路径' : '点击在新标签打开')
+              : (openable ? '点击打开；悬停预览' : '模板定位符已退役，点击复制');
             return (
               <span
                 key={loc}
@@ -334,7 +387,7 @@ export function DebugControl({ value, onChange, ctx }: ControlProps) {
                   title={dead
                     ? `引用已失效：${loc}\n（点击退回复制）`
                     : errored ? `${loc}\n（解析失败，点击复制定位符）`
-                      : openable ? `${loc}\n（点击打开；悬停预览）` : `${loc}\n（模板定位符已退役，点击复制）`}
+                      : openable ? `${loc}\n（${openHint}）` : `${loc}\n（模板定位符已退役，点击复制）`}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (dead || errored) void copyLoc(loc); else void openLoc(loc);
@@ -374,6 +427,16 @@ export function DebugControl({ value, onChange, ctx }: ControlProps) {
             />
             <span className="hint nowrap">{pickHits.length}</span>
             <button type="button" className="btn small ghost" onClick={() => setPickerOpen(false)}>关闭</button>
+          </div>
+          {/* #124：URL 定位入口——外部资源搜不到，给一条粘贴即引的路。 */}
+          <div className="dbg-pick-url">
+            <input
+              value={urlDraft}
+              placeholder="或粘贴 URL：https://… / file://…"
+              onChange={(e) => setUrlDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addUrl(); } }}
+            />
+            <button type="button" className="btn small ghost" onClick={addUrl}>引用链接</button>
           </div>
           <div className="dbg-pick-list">
             {pickHits.map((h) => (

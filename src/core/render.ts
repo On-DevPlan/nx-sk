@@ -64,7 +64,7 @@ export function formatValue(value: unknown): string {
     const brief = grillBrief(value);
     if (brief) return brief;
   }
-  // 引用文档（debug）：计数 + locator 列表，**不展开被引用内容**（台账不刷屏）
+  // 引用文档（reference）：计数 + locator 列表，**不展开被引用内容**（台账不刷屏）
   const refDoc = value as { refs?: unknown };
   if (typeof value === 'object' && Array.isArray(refDoc.refs)) {
     const refs = refDoc.refs as unknown[];

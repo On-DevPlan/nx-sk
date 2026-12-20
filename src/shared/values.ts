@@ -16,12 +16,12 @@ export function isBlank(v: unknown): boolean {
     const rows = (v as { rows?: unknown }).rows;
     if (Array.isArray(rows)) return rows.length === 0;
   }
-  // 引用文档（debug）：一个引用都没有 = 没填（与空表同一判据）。
+  // 引用文档（reference）：一个引用都没有 = 没填（与空表同一判据）。
   if (isRefDoc(v)) return (v as { refs: unknown[] }).refs.length === 0;
   return String(v).trim() === '';
 }
 
-/** 文档型引用值（debug 字段）的形状判据：{ v, refs: [] }。 */
+/** 文档型引用值（reference 字段）的形状判据：{ v, refs: [] }。 */
 function isRefDoc(v: unknown): v is { refs: unknown[] } {
   return !!v && typeof v === 'object' && Array.isArray((v as { refs?: unknown }).refs);
 }

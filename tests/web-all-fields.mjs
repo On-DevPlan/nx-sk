@@ -55,7 +55,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await waitUp(base);
     const created = await api('/api/entries', 'POST', { title: '全字段用例', 'view-mode': 'doc' });
     const id = created.id;
-    // #90：debug 引用点击 = 在 UI 里打开目标（不再只是复制定位符）
+    // #90：reference 引用点击 = 在 UI 里打开目标（不再只是复制定位符）
     const target = await api('/api/entries', 'POST', { title: '被引用目标', 'view-mode': 'doc' });
 
     // v16：块的 key 由系统生成（哈希），测试给每块一个**名称**（= 旧的 key 字符串），
@@ -82,7 +82,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
         columns: [{ key: 'a', label: 'A', type: 'text' }, { key: 'n', label: 'N', type: 'number' }],
       },
       { name: 'shortcut', type: 'shortcut' },
-      { name: 'debug', type: 'debug' },
+      { name: 'reference', type: 'reference' },
       { name: 'grill', type: 'grill' },
     ];
     for (const b of blocks) await api(`/api/entries/${id}/blocks`, 'POST', b);
@@ -102,7 +102,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
       entrylist: [{ name: 'n1', value: 'v1' }],
       table: { columns: [{ key: 'a', label: 'A', type: 'text' }, { key: 'n', label: 'N', type: 'number' }], rows: [{ a: 'x', n: 2 }] },
       shortcut: [{ name: '常用', shortcuts: [{ keys: 'Ctrl+K', desc: '命令' }] }],
-      debug: { v: 1, refs: [`nx-sk://entry/${target.id}`, `nx-sk://field/${id}/${K.text}`] },
+      reference: { v: 1, refs: [`nx-sk://entry/${target.id}`, `nx-sk://field/${id}/${K.text}`] },
       grill: { questions: [{ id: 'q1', text: 'Q?' }] },
       原始资料: [{ kind: 'text', text: '原始一段' }],
     };
@@ -167,7 +167,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
 
     // #90：doc 模式下引用 / 确认单 chip 也遵守无边框（与字段文档一致）
     const borderOf = (sel) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).borderTopColor);
-    assert.match(await borderOf('[data-name="debug"] .dbg-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'debug doc chip 不该有外框');
+    assert.match(await borderOf('[data-name="reference"] .dbg-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'reference doc chip 不该有外框');
     assert.match(await borderOf('[data-name="grill"] .grill-chip'), /rgba\(0, 0, 0, 0\)|transparent/, 'grill doc chip 不该有外框');
     // inline 控件不被拉成一整行；grill 的 chip 标题不得是系统哈希 key
     const dateWidth = await page.locator('[data-name="date"] input').evaluate((el) => el.getBoundingClientRect().width);
@@ -175,8 +175,8 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     const grillTitle = await page.locator('[data-name="grill"] .grill-chip-title').innerText();
     assert.equal(/^f_[0-9a-f]{16}$/.test(grillTitle.trim()), false, `grill 在 doc 下露出了字段哈希 key：${grillTitle}`);
 
-    // #90：点 debug 格子的定位符 = 直接在面板里打开被引用条目（不是只复制）
-    const chip = page.locator('[data-name="debug"] .dbg-chip').first();
+    // #90：点 reference 格子的定位符 = 直接在面板里打开被引用条目（不是只复制）
+    const chip = page.locator('[data-name="reference"] .dbg-chip').first();
     await chip.waitFor({ timeout: 15_000 });
     assert.equal(await chip.getAttribute('data-locator'), `nx-sk://entry/${target.id}`);
     await chip.click();
@@ -196,11 +196,11 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
       '字段定位符没有把焦点放到对应块',
     );
     // 悬浮寄存框里的 locator 文本本身也可点开（hover 偶发受重渲染影响，允许重试）
-    const debugChip = page.locator('[data-name="debug"] .dbg-chip').first();
+    const refChip = page.locator('[data-name="reference"] .dbg-chip').first();
     const dockLoc = page.locator('.dbg-dock-loc');
     await waitUntil(async () => {
       if (await dockLoc.isVisible().catch(() => false)) return true;
-      await debugChip.hover();
+      await refChip.hover();
       await page.waitForTimeout(200);
       return dockLoc.isVisible().catch(() => false);
     }, 10_000);
@@ -228,7 +228,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await waitUntil(() => !page.url().includes('file='));
     assert.equal(page.url().includes('file='), false, '当前附件 tab 没有清掉 ?file 深链');
     await api(`/api/entries/${id}`, 'PATCH', {
-      set: { debug: { v: 1, refs: [
+      set: { reference: { v: 1, refs: [
         `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/${K.text}`, `nx-sk://file/${attachment.id}`,
       ] } },
     });
@@ -268,7 +268,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
     await api(`/api/entries/${id}`, 'PATCH', {
-      set: { debug: { v: 1, refs: [
+      set: { reference: { v: 1, refs: [
         `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/${K.text}`, `nx-sk://entry/e_missing_dead`,
       ] } },
     });
@@ -353,7 +353,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     mark('空标题');
     // 空标题目标：chip 主体不能是空白（退回「（无标题）」）
     const untitled = await api('/api/entries', 'POST', { title: '', draft: true, 'view-mode': 'doc' });
-    await api(`/api/entries/${id}`, 'PATCH', { set: { debug: { v: 1, refs: [
+    await api(`/api/entries/${id}`, 'PATCH', { set: { reference: { v: 1, refs: [
       `nx-sk://entry/${target.id}`, `nx-sk://field/${id}/${K.text}`, `nx-sk://entry/${untitled.id}`,
     ] } } });
     await page.reload({ waitUntil: 'networkidle' });
@@ -362,7 +362,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await waitUntil(async () => (await untitledChip.innerText()).includes('（无标题）'));
     assert.ok((await untitledChip.innerText()).includes('（无标题）'), '空标题引用渲染成了空白 chip');
 
-    // 侧栏换条目也走同一守卫（不是只保护 debug 入口）
+    // 侧栏换条目也走同一守卫（不是只保护 reference 入口）
     mark('侧栏守卫');
     await page.locator('[data-name="text"] textarea').fill('sidebar-dirty');
     await waitDirty();

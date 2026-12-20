@@ -124,7 +124,7 @@ test('core 层的类型目录导出的 behavior 都带齐八个钩子', async ()
 
 test('seal：有 seal.ts 的类型 ⇒ FIELD_SEAL 非空；secret 用通用标量封装（无自有 seal.ts）', () => {
   const withSealFile = FIELD_TYPES.filter((t) => existsSync(join(ROOT, 'src/core/fields', t, 'seal.ts')));
-  assert.deepEqual(withSealFile.sort(), ['debug', 'entrylist', 'table'], 'seal.ts 的清单变了，请同步这条断言');
+  assert.deepEqual(withSealFile.sort(), ['entrylist', 'reference', 'table'], 'seal.ts 的清单变了，请同步这条断言');
   for (const t of withSealFile) assert.ok(FIELD_SEAL[t], `${t} 有 seal.ts，注册表里不能是 null`);
   // secret：封装就是通用的 sealScalar，不需要自己的 seal.ts；但它必须非 null。
   assert.equal(existsSync(join(ROOT, 'src/core/fields/secret/seal.ts')), false);

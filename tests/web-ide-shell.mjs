@@ -55,7 +55,7 @@ test('web IDE 外壳：右栏大纲跳转 / 筛选 / 折叠，「更多」菜单
     await api(`/api/entries/${entry.id}/blocks`, 'POST', { key: 'grp', kind: 'container', layout: 'stack', title: '教育经历' });
     const school = await api(`/api/entries/${entry.id}/blocks`, 'POST', { name: '学校', type: 'text', value: '某某大学' });
     await api(`/api/entries/${entry.id}/blocks/move`, 'POST', { key: school.added.key, to: 'grp' });
-    // 一条空引用文档（debug 的 {refs: []}）：服务端判它没填，大纲也得这么判。
+    // 一条空引用文档（旧名 debug，验证 #124 别名仍可用）：服务端判它没填，大纲也得这么判。
     await api(`/api/entries/${entry.id}/blocks`, 'POST', { name: '引用', type: 'debug' });
     await api(`/api/entries/${entry.id}`, 'PATCH', { set: { 引用: { v: 1, refs: [] } } });
 

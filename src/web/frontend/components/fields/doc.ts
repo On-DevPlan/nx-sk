@@ -4,6 +4,7 @@
 // 新增字段类型时 Record<FieldType, Control> 与 tests/unit/doc-adapters.test.mjs 都会报红。
 import { createElement } from 'react';
 import type { FieldType } from '../../../../shared/fields/types.ts';
+import { canonicalFieldType } from '../../../../shared/fields/types.ts';
 import type { Control, ControlProps } from './types.ts';
 import { TextDoc } from './text/doc.ts';
 import { TextareaDoc } from './textarea/doc.ts';
@@ -21,7 +22,7 @@ import { FileDoc } from './file/doc.ts';
 import { SourceDoc } from './source/doc.ts';
 import { ShortcutDoc } from './shortcut/doc.ts';
 import { GrillDoc } from './grill/doc.ts';
-import { DebugDoc } from './debug/doc.ts';
+import { ReferenceDoc } from './reference/doc.ts';
 import { ArtifactDoc } from './artifact/doc.ts';
 import { QuickDoc } from './quick/doc.ts';
 
@@ -37,7 +38,7 @@ export const DOC_BODY_TYPES: ReadonlySet<string> = new Set(['text', 'textarea', 
 /** 文档里按「属性名 + 行内值」排版的字段：名字在左，值在右（Notion 页面属性）。 */
 export const DOC_INLINE_TYPES: ReadonlySet<string> = new Set([
   'number', 'date', 'month', 'bool', 'select', 'tags', 'secret',
-  'source', 'shortcut', 'debug', 'grill',
+  'source', 'shortcut', 'reference', 'grill',
 ]);
 
 /** 文档里按「小节标题 + 整宽控件」排版的字段（表格/清单/附件等重控件）。 */
@@ -64,14 +65,14 @@ export const DOC_CONTROLS: Record<FieldType, Control> = {
   source: SourceDoc,
   shortcut: ShortcutDoc,
   grill: GrillDoc,
-  debug: DebugDoc,
+  reference: ReferenceDoc,
   artifact: ArtifactDoc,
   quick: QuickDoc,
 };
 
 /** 文档模式字段控件：按类型分发；脏类型回退到 text（与 controlOf 同一口径）。 */
 export function docComponentFor(type: string): Control {
-  return DOC_CONTROLS[type as FieldType] || DOC_CONTROLS.text;
+  return DOC_CONTROLS[canonicalFieldType(type)] || DOC_CONTROLS.text;
 }
 
 export function DocFieldControl(props: ControlProps) {

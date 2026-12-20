@@ -8,7 +8,7 @@
 // 以前散在 entries / render / vault / attachments / transfer / templates 六个文件里，
 // 加一种类型要改六处、漏一处不会报错。收成一张表之后，加类型只需要「加行为文件 + 加一行」，
 // 漏了由类型系统当场拦住。
-import { FIELD_TYPES } from '../../shared/fields/types.ts';
+import { FIELD_TYPES, canonicalFieldType } from '../../shared/fields/types.ts';
 import type { FieldBehavior, FieldType } from '../../shared/fields/types.ts';
 // 一个字段类型一个目录（src/core/fields/<type>/index.ts），每个目录导出的面都是 `behavior`。
 // 这里用别名 import 保持下面那张表可读——表是「类型 → 行为」的对照，不该被同名符号淹没。
@@ -27,7 +27,7 @@ import { behavior as shortcutBehavior } from './shortcut/index.ts';
 import { behavior as secretBehavior } from './secret/index.ts';
 import { behavior as fileBehavior } from './file/index.ts';
 import { behavior as mdBehavior } from './md/index.ts';
-import { behavior as debugBehavior } from './debug/index.ts';
+import { behavior as referenceBehavior } from './reference/index.ts';
 import { behavior as grillBehavior } from './grill/index.ts';
 import { behavior as artifactBehavior } from './artifact/index.ts';
 import { behavior as quickBehavior } from './quick/index.ts';
@@ -48,7 +48,7 @@ export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   secret: secretBehavior,
   file: fileBehavior,
   md: mdBehavior,
-  debug: debugBehavior,
+  reference: referenceBehavior,
   grill: grillBehavior,
   artifact: artifactBehavior,
   quick: quickBehavior,
@@ -62,9 +62,11 @@ export const FIELD_BEHAVIOR_HOOKS = [
 /**
  * 取某类型的行为。类型不在清单里（历史脏数据）时退到 text ——
  * 与 P2 之前「未知类型走通用文本分支」的可见行为一致。
+ * 旧名 `debug` 经 canonicalFieldType 收口到 `reference`（#124），老 store 照常工作。
  */
 export function behaviorOf(type: string): FieldBehavior {
-  return (FIELD_BEHAVIOR as Record<string, FieldBehavior>)[type] ?? FIELD_BEHAVIOR.text;
+  const key = canonicalFieldType(type);
+  return (FIELD_BEHAVIOR as Record<string, FieldBehavior>)[key] ?? FIELD_BEHAVIOR.text;
 }
 
 /**

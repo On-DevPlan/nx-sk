@@ -14,7 +14,7 @@
 /** 字段类型清单。**顺序是可见行为的一部分**（bootstrap 原样下发，面板下拉框照此排序）。 */
 export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
-  'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'debug',
+  'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'reference',
   'grill', 'artifact', 'quick',
 ] as const;
 
@@ -22,6 +22,22 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 
 /** 新建空块 / 未知类型兜底用的类型。**不要**在别处再写一次字面量 `'text'`。 */
 export const DEFAULT_FIELD_TYPE: FieldType = 'text';
+
+/**
+ * 字段类型的旧名 → 现名（零依赖，前后端共用）。
+ *
+ * `debug` 是「资源引用」字段的历史 id（任务 #18/#21）：语义是**引用资源定位**，
+ * 并不持有原始文件，名字却容易被当成调试工具。#124 起改名 `reference`。
+ * 老 store / 老脚本 / 老文档里仍会有 `type: 'debug'`，读边界一律经这里收口，
+ * 不落库、不改磁盘数据：老字段照常渲染、照常读写，只是下发/新建一律用新名。
+ */
+export function canonicalFieldType(type: unknown): FieldType {
+  const s = String(type ?? '').trim();
+  if (s === 'debug') return 'reference';
+  // 未知类型原样返回：behaviorOf / controlOf 等查表处统一兜底到 text，
+  // 在这里提前改写成 text 只会让「脏类型」与真 text 在台账里无法区分。
+  return s as FieldType;
+}
 
 /**
  * 类型的人读标签 —— 只用于**面板下拉框**。
@@ -45,7 +61,8 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   secret: '密文',
   file: '附件',
   md: '图文（可贴图）',
-  debug: '资源引用（可检索）',
+  // 引用资源定位（不持有原始文件；老名 debug 仍兼容读取）。可检索条目/字段/附件，也可引用 http(s)/file URL。
+  reference: '资源引用（可检索）',
   grill: 'Grill & Ack（对齐确认单）',
   artifact: 'AI Artifact（字段化回答）',
   quick: '快速响应（左贴右答）',
@@ -210,12 +227,13 @@ export interface TableFieldDef extends FieldDefBase {
 }
 
 /**
- * debug（资源引用）：值 = 内部资源定位符（locator）数组，见 shared/locator.ts。
- * 引用型字段——格子指向条目模板/条目/字段/附件，悬浮可预览被引用内容。
+ * reference（资源引用）：值 = 资源定位符数组，见 shared/locator.ts 与 shared/ref.ts。
+ * 定位符两类：内部 `nx-sk://entry|field|file/…`（可解析到条目/字段/附件），
+ * 外部 `http://` / `https://` / `file://` URL（不持有原始文件，只引用其位置）。
  * 引用本身不敏感（sensitive=false），被引用的内容才可能敏感。
  */
-export interface DebugFieldDef extends FieldDefBase {
-  type: 'debug';
+export interface ReferenceFieldDef extends FieldDefBase {
+  type: 'reference';
 }
 
 /** 引用字段的存储形状（自描述文档，与 table 的 TableDoc 同一条纪律）。 */
@@ -395,7 +413,7 @@ export interface ContainerDef extends Omit<FieldDefBase, 'type'> {
 }
 
 /** 模板字典的一项：字段定义，或一个容器行。 */
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | DebugFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | ContainerDef;
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | ContainerDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =

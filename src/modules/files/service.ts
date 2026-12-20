@@ -40,7 +40,7 @@ export async function listFiles({ category, q, entry, file, limit = 0, offset = 
   assertCategory(category);
   const withRefs = store.files.map((rec) => ({ rec, usedBy: fileReferences(store, rec, structures) }));
   let list = withRefs;
-  // 深链定位（debug 的 nx-sk://file/<id>）：只出这一条，避免用户到了附件中心还要翻页找。
+  // 深链定位（reference 的 nx-sk://file/<id>）：只出这一条，避免用户到了附件中心还要翻页找。
   if (file) list = list.filter((x) => x.rec.id === file);
   if (category) list = list.filter((x) => x.rec.category === category);
   if (entry === 'none' || entry === 'unlinked') {

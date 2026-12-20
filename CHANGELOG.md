@@ -2,6 +2,34 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-20 资源引用字段改名 reference + 支持 URL 定位（任务 #124）
+
+> 用户口径（第 2 轮反馈原文）：「增强一下 这个类型支持url的相关定位 比如file / http资源定位」
+> 「不要叫debug了 叫做reference，表示对资源定位的引用 而不是自己持有原始文件」。
+
+### Changed
+
+- **`debug` 字段类型改名 `reference`**：语义是「对资源定位的引用，而非自己持有原始文件」。
+  清单 / 标签 / 后端行为与 seal / 前端控件与 doc 适配 / 检索 `scope` 全部切到新名；
+  旧名 `debug` 经 `canonicalFieldType()` 在读边界收口——老 store 的 `type:'debug'`、老脚本
+  `--type debug`、`scope=debug` 一律照常工作，不改磁盘数据。CSS 类名 `dbg-*` 与
+  `.doc-field-debug` 刻意保留（改名不改选择器，样式与既有测试不受影响）。
+- **引用字段支持外部 URL**：值 `{v, refs}` 的 `refs[]` 除内部 `nx-sk://entry|field|file/…` 外，
+  新增 `http://` / `https://` / `file://` URL；只引用位置、不下载/持有文件。新增零依赖
+  `src/shared/ref.ts` 的 `parseRefUrl`（白名单 scheme、4096 上限、脏输入返回 null 不抛），
+  与 `locator.ts` 分治（段规则与长度上限不同）。非法项按既有纪律丢弃进 `warnings` 不炸。
+- **`resource resolve` / `resolve-batch` 支持 URL**：`kind:'url'`、`exists:true`、原样 `href`，
+  不查库、不抛；`refs()` 仍只把 `nx-sk://file/<id>` 算附件引用，附件中心/导出口径不变。
+- **面板**：URL chip 内联显示链接摘要（不走 resolve-batch 往返）；点 http(s) 新标签打开
+  （`noopener,noreferrer`），file 协议复制路径（浏览器禁止从 http 页面跳转）；检索面板加
+  「粘贴 URL 即引」入口（外部资源搜不到，只能贴）。悬浮预览给 URL 摘要。
+
+### Tests
+
+- 新增 `tests/unit/reference.test.mjs`（10 条）：URL scheme 白名单/丢弃、与 locator 混写、
+  `refs()` 不算附件、`resolve` 不查库、旧名 `debug` 的 behavior/seal/coerce 全部归一到
+  `reference`；同步更新字段结构 / doc 适配测试断言。单测 389/389 绿。
+
 ## [Unreleased] - 2026-12-19 页面不再展示条目 id（任务 #122）
 
 > 用户口径（附图）：箭头指向条目页正文顶栏的 `e_mwp44evp06ee82a5`，「不需要在页面里面显示这个」。

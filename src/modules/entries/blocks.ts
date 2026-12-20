@@ -7,7 +7,7 @@ import { entryStructures, isDetachedField, loadStore, writeEntryStructure } from
 import { newFieldKey } from '../../core/db/identity.ts';
 import { badInput, notFound } from '../../core/errors.ts';
 import { SOURCE_FIELD } from '../../core/fields.ts';
-import { FIELD_TYPES, type FieldDef } from '../../shared/fields/types.ts';
+import { FIELD_TYPES, canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
 import {
   addBlock, buildTreeFromDefs, dissolveContainers, moveBlock, newContainerKey, removeBlock,
   restoreBlock, rowsToTree, setBlock, type ContainerLayout, type TreeRow,
@@ -139,9 +139,10 @@ export async function addEntryBlock(ref: unknown, ctx: {
   const key = kind === 'container'
     ? (String(ctx.key ?? '').trim() || newContainerKey(tree))
     : newFieldKey(rest.entryId);
+  // 旧名 debug 归一为 reference（#124）：老脚本 --type debug 照常建出引用字段。
+  const type = canonicalFieldType(ctx.type || 'text');
   if (kind === 'field' && !name) throw badInput('缺少 --name（字段需要一个名称）');
   if (kind === 'field') {
-    const type = String(ctx.type || 'text');
     if (!(FIELD_TYPES as readonly string[]).includes(type)) {
       throw badInput(`未知字段类型 "${type}"（可用: ${FIELD_TYPES.join(', ')}）`);
     }
@@ -153,7 +154,7 @@ export async function addEntryBlock(ref: unknown, ctx: {
   const res = addBlock(tree, {
     key,
     kind,
-    type: String(ctx.type || 'text'),
+    type,
     label,
     parent: parentRaw === null ? null : resolveBlockKey(tree, parentRaw),
     before: ctx.before === undefined || ctx.before === null ? null : resolveBlockKey(tree, String(ctx.before)),
@@ -168,7 +169,7 @@ export async function addEntryBlock(ref: unknown, ctx: {
   for (const k of ['options', 'columns', 'fields', 'maxRows'] as const) {
     if (ctx[k] !== undefined && ctx[k] !== null && ctx[k] !== '') extra[k] = ctx[k];
   }
-  if (Object.keys(extra).length) row.spec = { ...(row.spec || {}), key, label, type: String(ctx.type || 'text'), ...extra };
+  if (Object.keys(extra).length) row.spec = { ...(row.spec || {}), key, label, type, ...extra };
   if (ctx['dry-run']) {
     return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldAdd: { key, kind, label } };
   }
@@ -191,7 +192,7 @@ export async function setEntryBlock(ref: unknown, ctx: {
   if (!rawKey) throw badInput('缺少 --key <块 key>');
   const { tree, values, ...rest } = await loadEntryTree(ref);
   const key = resolveBlockKey(tree, rawKey);
-  const nextType = ctx.type === undefined || ctx.type === '' ? undefined : String(ctx.type);
+  const nextType = ctx.type === undefined || ctx.type === '' ? undefined : canonicalFieldType(ctx.type);
   if (nextType !== undefined) {
     if (!(FIELD_TYPES as readonly string[]).includes(nextType)) {
       throw badInput(`未知字段类型 "${nextType}"（可用: ${FIELD_TYPES.join(', ')}）`);

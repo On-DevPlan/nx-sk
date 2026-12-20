@@ -1,6 +1,6 @@
 // 内部资源检索与定位解析（任务 #18）。
 //
-// 两个只读出口，是 debug 引用字段与前端搜索面板的**共用后端**：
+// 两个只读出口，是 reference 引用字段与前端搜索面板的**共用后端**：
 //   · searchResources：跨全部内部资源（条目/字段/附件）搜关键字；
 //   · resolveLocator：给一个 locator 返回它指向资源的存在性与摘要。
 //     找不到就 NOT_FOUND，不静默——「链接性」的前提是坏链能被看见。
@@ -12,6 +12,7 @@ import { existsSync } from 'node:fs';
 import { loadStore, entryStructures, isDetachedField, type EntryFieldView } from '../../core/store.ts';
 import { isSensitiveField } from '../../core/fields.ts';
 import { parseLocator, formatLocator, locatorAliases, type LocatorParts } from '../../shared/locator.ts';
+import { parseRefUrl } from '../../shared/ref.ts';
 import { badInput, notFound } from '../../core/errors.ts';
 import { displaySensitive } from '../../core/sensitive.ts';
 import { sensitiveViewer } from '../../core/vault.ts';
@@ -38,7 +39,8 @@ export async function searchResources({ q, kind, scope }: { q?: unknown; kind?: 
   const structures = entryStructures(store);
   const needle = String(q ?? '').trim().toLowerCase();
   const want = (k: string) => !kind || kind === k;
-  const debugScope = scope === 'debug';
+  // 旧名 scope=debug 仍收（老面板/脚本），新名 reference 与之一致（#124）。
+  const referenceScope = scope === 'reference' || scope === 'debug';
 
   const items: ResourceHit[] = [];
   if (want('entry')) {
@@ -69,7 +71,7 @@ export async function searchResources({ q, kind, scope }: { q?: unknown; kind?: 
       }
     }
   }
-  if (!debugScope && want('file')) {
+  if (!referenceScope && want('file')) {
     for (const f of store.files) {
       if (!needle || match(needle, f.name, f.note, (f.tags || []).join(' '))) {
         items.push({
@@ -93,11 +95,20 @@ export interface ResolveResult {
 
 export async function resolveLocator(loc: unknown, { reveal = false }: { reveal?: boolean } = {}): Promise<ResolveResult> {
   const text = String(loc ?? '').trim();
+  // #124：外部 URL（http/https/file）直接返回，不查库、不抛——引用的是资源位置，
+  // 不是本库记录；面板 chip 据此渲染「链接」摘要，点击或复制由前端处理。
+  const url = parseRefUrl(text);
+  if (url) {
+    return {
+      locator: url.href, kind: 'url', exists: true, aliases: [],
+      href: url.href, scheme: url.scheme,
+    };
+  }
   const parts = parseLocator(text);
   if (!parts) {
     throw badInput(
       `无法解析定位符: ${JSON.stringify(text)}。`
-      + '写法: nx-sk://entry/<id> | nx-sk://field/<条目id>/<key> | nx-sk://file/<id>',
+      + '写法: nx-sk://entry/<id> | nx-sk://field/<条目id>/<key> | nx-sk://file/<id> | http(s)://… | file://…',
     );
   }
   const locator = formatLocator(parts);
@@ -182,7 +193,7 @@ export async function resolveBatch({ refs }: { refs?: unknown } = {}) {
 }
 
 // —— CLI 人读渲染 ——
-const KIND_LABEL: Record<string, string> = { entry: '条目', field: '字段', file: '附件' };
+const KIND_LABEL: Record<string, string> = { entry: '条目', field: '字段', file: '附件', url: '链接' };
 
 export function renderResourceSearch(d: Awaited<ReturnType<typeof searchResources>>) {
   if (!d.count) return `没有命中「${d.q}」的内部资源（条目/字段/附件都搜过了）`;
@@ -206,6 +217,10 @@ export function renderResourceResolve(d: ResolveResult) {
     if (d.value !== null && d.value !== undefined) {
       lines.push(`  值${d.masked ? '（打码；--reveal 看原文）' : ''}: ${typeof d.value === 'object' ? JSON.stringify(d.value) : String(d.value)}`);
     }
+  }
+  if (d.kind === 'url') {
+    lines.push(`  外部链接 ${String(d.scheme || '')} · ${String(d.href || '')}`);
+    lines.push('  仅引用资源位置，不持有原始文件（不查库）');
   }
   return lines.join('\n');
 }

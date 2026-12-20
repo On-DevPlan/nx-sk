@@ -8,7 +8,7 @@
 // 加一种类型要顺着读到底、漏一个只会静默退化成文本框，没有任何断言会红。
 // 收成一张表之后，加类型只需要「加控件文件 + 加一行」。
 import type { FieldType } from '../../../../shared/fields/types.ts';
-import { FIELD_TYPES } from '../../../../shared/fields/types.ts';
+import { FIELD_TYPES, canonicalFieldType } from '../../../../shared/fields/types.ts';
 import type { Control } from './types.ts';
 import { TextControl } from './text/index.tsx';
 import { TextareaControl } from './textarea/index.tsx';
@@ -25,7 +25,7 @@ import { ShortcutControl, shortcutCount } from './shortcut/index.tsx';
 import { SecretControl } from './secret/index.tsx';
 import { FileControl } from './file/index.tsx';
 import { MdControl } from './md/index.tsx';
-import { DebugControl } from './debug/index.tsx';
+import { ReferenceControl } from './reference/index.tsx';
 import { GrillControl } from './grill/index.tsx';
 import { ArtifactControl } from './artifact/index.tsx';
 import { QuickControl } from './quick/index.tsx';
@@ -46,7 +46,7 @@ export const FIELD_CONTROLS: Record<FieldType, Control> = {
   secret: SecretControl,
   file: FileControl,
   md: MdControl,
-  debug: DebugControl,
+  reference: ReferenceControl,
   grill: GrillControl,
   artifact: ArtifactControl,
   quick: QuickControl,
@@ -100,7 +100,7 @@ export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
   file: CAP({ convertible: false }),
   md: CAP({ plain: true }),
   shortcut: CAP({ convertible: false, listCount: true }),
-  debug: CAP({ convertible: false }),
+  reference: CAP({ convertible: false }),
   grill: CAP({ convertible: false }),
   artifact: CAP({ convertible: false }),
   // 工作台自带标题与两栏版式；空块转过来也能用（提示词与输入都在值里），但先建块更清楚
@@ -109,7 +109,7 @@ export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
 
 /** 未知类型（历史脏数据）按 text 的能力处理，与 `controlOf` 的兜底同一口径。 */
 export function capsOf(type: string): FieldCapability {
-  return (FIELD_CAPS as Record<string, FieldCapability>)[type] ?? FIELD_CAPS.text;
+  return (FIELD_CAPS as Record<string, FieldCapability>)[canonicalFieldType(type)] ?? FIELD_CAPS.text;
 }
 
 /**
@@ -156,8 +156,9 @@ export const SELF_HEAD_TYPES: ReadonlySet<string> = new Set(
 /**
  * 取某类型的控件。类型不在清单里（历史脏数据）时退到单行文本 ——
  * 与重构前 `fieldEditor` 最后一支 `return <input type="text">` 的可见行为一致。
+ * 旧名 `debug` 经 canonicalFieldType 收口到 `reference`（#124）。
  */
 export function controlOf(type: string): Control {
-  return (FIELD_CONTROLS as Record<string, Control>)[type] ?? TextControl;
+  return (FIELD_CONTROLS as Record<string, Control>)[canonicalFieldType(type)] ?? TextControl;
 }
 

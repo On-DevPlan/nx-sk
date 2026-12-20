@@ -2069,6 +2069,9 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 .dbg-pick-search { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
 .dbg-pick-search input { flex: 1; min-width: 0; }
+/* #124：外部 URL 引用入口（与检索同面板，粘贴即引） */
+.dbg-pick-url { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.dbg-pick-url input { flex: 1; min-width: 0; }
 .dbg-pick-list { display: flex; flex-direction: column; }
 .dbg-pick-item {
   display: flex; align-items: center; gap: 8px; width: 100%;

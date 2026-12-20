@@ -66,7 +66,7 @@ const refText = (u: FileRefRow) => `${u.entryTitle || '（无名）'} / ${u.fiel
 // 面板每页 24 个；CLI 不传 limit，仍是全量。
 const PAGE_SIZE = 24;
 
-/** 深链 `#/files?file=<id>`：debug 的附件定位符直接定位到某一条附件。 */
+/** 深链 `#/files?file=<id>`：reference 的附件定位符直接定位到某一条附件。 */
 function readFocusFile(): string {
   const m = /[?&]file=([^&]+)/.exec(window.location.hash);
   if (!m) return '';

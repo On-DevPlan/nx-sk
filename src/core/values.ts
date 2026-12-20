@@ -19,7 +19,7 @@ export function isStoredEmpty(v: unknown): boolean {
   if (v === null || v === undefined) return true;
   if (Array.isArray(v)) return v.length === 0;
   if (typeof v === 'object') {
-    // 引用文档（debug）：refs 空**且没有 warnings** 才是真没东西可带。
+    // 引用文档（reference）：refs 空**且没有 warnings** 才是真没东西可带。
     // 带 warnings 的空引用文档要留档（#21：结构引用在写入点被拒，
     // 「为什么我的引用没了」的台账不能跟着值一起被清空）。
     const refs = (v as { refs?: unknown }).refs;
