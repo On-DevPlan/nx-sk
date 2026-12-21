@@ -18,11 +18,12 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const read = (p) => readFileSync(new URL(p, `file://${ROOT}/`), 'utf8');
 
-const A16 = 'assets/nx-sk/references/A11-按需求定位条目.md';
+// 2026-12-21 起 A 序列收敛为「存 / 读 / 存」三篇：Jev 定位与 key 口径写在 A02-定位条目。
+const ROUTE_DOC = 'assets/nx-sk/references/A02-定位条目.md';
 const SKILL = 'assets/nx-sk/SKILL.md';
 
 test('手册不再出现过时说法（「只从环境变量读 / 不进仓库 / 不进设置」）', () => {
-  for (const p of [A16, SKILL]) {
+  for (const p of [ROUTE_DOC, SKILL]) {
     const text = read(p);
     for (const stale of ['只从环境变量读', '不进仓库', '不进 settings', '不进 /api/bootstrap', '不进设置']) {
       assert.ok(!text.includes(stale), `${p} 仍有过时说法「${stale}」`);
@@ -31,7 +32,7 @@ test('手册不再出现过时说法（「只从环境变量读 / 不进仓库 /
 });
 
 test('手册讲清 key 在设置表里、值是明文、看值用 setting get / route key get', () => {
-  const text = read(A16);
+  const text = read(ROUTE_DOC);
   assert.match(text, /route key set/, '手册要给出 `route key set` 的存 key 命令');
   assert.match(text, /route key get/, '手册要给出「看值」的命令（route key get）');
   assert.match(text, /设置表/, '手册要点明 key 存在设置表里（用户要求「setting 表里看得见」）');
@@ -41,7 +42,7 @@ test('手册讲清 key 在设置表里、值是明文、看值用 setting get / 
 });
 
 test('手册讲清凭据分工：密钥条目是给别的系统用的，Jev key 不是', () => {
-  const text = read(A16);
+  const text = read(ROUTE_DOC);
   assert.match(text, /给别的系统/, '手册要说明「密钥」条目是给别的系统取用的');
   assert.match(text, /自己/, '手册要说明 nx-sk 自己的凭据（Jev key）不走密钥条目');
 });

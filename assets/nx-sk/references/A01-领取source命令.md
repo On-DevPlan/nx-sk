@@ -1,0 +1,131 @@
+# A01 · 领取 source 命令（存）
+
+> 用户说「某个条目的 source 里有个任务」「把排队的命令处理一下」「领活」时读这篇。
+> 一条**命令任务** = 条目自带「原始资料」袋里 `kind: text`、正文以 `nx-sk ` 开头的 item。
+> 一句话：**从 source 队列领取 → 默认就作用在它所在的那个条目 → 回写状态与结果。**
+
+## 三条规矩
+
+1. **默认作用域 = source 所在的条目（目录）**。这条命令作用在哪个条目，看它躺在哪条条目的
+   source 袋里——不是别的条目，也不是根。领到后先把工作位置切过去：
+   `nx-sk setting set --set defaultEntry=<该条目id>`；之后省略 `<ref>` 的命令都落在它上，
+   **后续会话也从这条条目开始**（`nx-sk status` 第一行就是它）。
+2. **原文不改**。`text` 一个字都不改；状态、结果、执行时间写在 `status` / `result` / `executedAt` 上。
+3. **回写结果**。成功 `done`，失败 `failed` 并把原因写进 `--result`。
+
+## 一、找到待领取的命令
+
+```bash
+nx-sk task list                          # 跨条目列出全部待领取（默认只列 pending）
+nx-sk task list --entry 代理              # 只看某个条目（id 或标题）
+nx-sk task list --status pending,draft,failed   # 组合状态；all = 全部；--limit 调条数
+nx-sk task list --prompt                 # 可直接粘给 AI 的提示词（带条目 / 字段 / item id / 回写命令）
+nx-sk task list --json                   # 结构化：entryId / item id / locate / mark / open
+
+# 单条目视角：列 source 袋里的命令（缺省全部状态，--status pending 只看待领取）
+nx-sk entry source <条目> --status pending
+```
+
+每条任务都带定位信息：**条目 id + 标题、原始资料字段 key、资料 item id**；
+`--json` 里的 `locate` 形如 `entry:e_xxx/source:f_xxx/item:s_xxx`，`mark` 是现成的回写命令。
+面板同源：source 字段第一层输入框回车即入袋（显示 `[命令·待领取]`），资料袋里点「领取并执行」。
+
+## 二、切默认条目（命令的默认作用域）
+
+```bash
+nx-sk setting set --set defaultEntry=e_xxx    # source 所在条目的 id（标题也行）
+nx-sk status                                   # 复核：默认条目 + 它这一支 + 该怎么动
+```
+
+- 之后 `entry get` / `entry update` / `entry add-field` / `source get/add/update` 等**省略 `<ref>`**
+  的命令都落在这个条目上。
+- 破坏性动作（`entry remove` / `entry move` / 改标题）**不回落**，必须显式给 id。
+- 没设默认条目时 `status` 会给候选；换条目 / 换话题就重设 `defaultEntry`。
+
+## 三、执行命令
+
+```bash
+# 命令原文去掉 `nx-sk ` 前缀，就是一条 nx-sk CLI：
+nx-sk entry add-field 代理 --name 订阅链接 --type secret
+```
+
+- **白名单**（面板「领取并执行」只认这三类结构化命令）：`entry add` / `entry add-field` / `entry update`。
+- **白名单外**（自由文本任务，如「把这个订阅存起来」）：按原文的意思**在 source 所在条目上执行**——
+  该建字段就 `entry add-field`，该写值就 `entry update --data`；**默认不新建条目**，除非原文明确要求。
+- 参数不全 / 有歧义 → **不执行**，把原因写进 `--result` 并标 `failed`，不要猜。
+- 写之前先 `--dry-run`；敏感值走 `secret` 字段（见 `B06-密文`），别回写进 source 袋（袋是明文）。
+- 不同结构的写命令模板见 `A03-命令案例模板`。
+
+## 四、回写状态与结果
+
+```bash
+nx-sk task mark <条目id> <资料id> --status done --result "已把订阅存入本条目：订阅链接（密文）+ 配置文件附件"
+nx-sk task mark <条目id> <资料id> --status failed --result "缺少 --name"
+```
+
+`entry source-mark` 是同一个动作的旧名，`task mark` 是别名，两个都能用（`--dry-run` 可先试）。
+`--result` 写人话：做了什么、落在哪些字段 / 附件——下一个人读回这条就知道现状。
+
+### 状态机
+
+| 状态 | 含义 |
+| --- | --- |
+| `draft` 草稿 | 已入袋、还没提交领取 |
+| `pending` 待领取 | 等待人或 AI 执行（默认队列） |
+| `done` 已执行 | 已跑完并回写结果 |
+| `failed` 执行失败 | 跑过但失败，原因在 `result` |
+| `deleted` 已删除 | 软删：命令与结果仍留在袋里，历史可查 |
+
+```
+draft   → pending, deleted
+pending → draft, done, failed, deleted
+failed  → draft, pending, done, deleted
+done    → pending, failed, deleted
+deleted → draft, pending        （已删除不能直接变已执行，必须先重新领取）
+```
+
+```bash
+nx-sk task mark <条目id> <资料id> --status pending     # 重做 / 从软删找回
+nx-sk task mark <条目id> <资料id> --status deleted     # 软删
+nx-sk task history <条目>                               # 任务历史 + 完成进度
+```
+
+进度分母 = 待领取 + 已执行 + 执行失败；草稿、已删除、硬移除不计入。
+
+## 五、留痕：这条 source 整理到了哪里
+
+```bash
+nx-sk source update <条目> --id <资料id> --mapped <字段key1>,<字段key2>
+nx-sk source update <条目> --id <资料id> --note "已整理：订阅链接 / 订阅信息 / 订阅配置文件"
+```
+
+`mapped` 记在 source 这一侧（哪些字段是从这条整理出来的），与字段值互相指认；
+想查「还有哪些没整理」就 `nx-sk source get <条目> --json` 看每个 item 有没有 `mapped`。
+
+字段 → source 的回写（字段值来自别处时留出处）：
+
+```bash
+nx-sk source add <条目> --text "14611" --name "VPN 账号（邮件）" --mapped <字段key> --note "整理自该字段"
+```
+
+敏感值不要回写进袋（袋是明文）：密码 / token 留在密文字段，袋里只记「见〈某字段〉」。
+
+## 六、投递一条命令（入袋）
+
+```bash
+nx-sk task add <条目> --command "entry add-field <条目> --name 到期日 --type date"
+nx-sk task add <条目> --command "entry update <条目> --desc 新说明" --status draft
+```
+
+`task add` 自动补 `nx-sk ` 前缀，返回 ack（条目 / 字段 / 资料 id / `locate` / `mark`）。
+面板 source 第一层输入框回车即入袋，下方短暂显示「已入袋 · 待领取 · 资料 id」。
+
+## 七、常见错
+
+| 现象 | 原因 | 改法 |
+| --- | --- | --- |
+| `task list` 是空的 | 默认只列 `pending` | `--status draft,failed` 或 `--status all` |
+| 省略 `<ref>` 的命令改错条目 | `defaultEntry` 还停在别的条目 | `setting set --set defaultEntry=<本条目>`，`status` 复核 |
+| 面板「领取并执行」标失败 | 命令不在白名单 / 参数不全 / 有歧义 | 按 `result` 的原因补命令；或人工做完后 `task mark --status done` |
+| 原文被改了 | 改了 `text` | 原文不改；结果写 `--result`，要改内容就删掉重加 |
+| 进度分母对不上 | 把草稿 / 软删算进来了 | 分母只算 待领取 + 已执行 + 执行失败 |

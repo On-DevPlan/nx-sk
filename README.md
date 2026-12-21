@@ -482,32 +482,23 @@ export NX_SK_PASSPHRASE='你的长口令'      # 之后所有密文都用它派�
 
 ## 给 agent 用
 
-**随包只有一个 skill**：`assets/nx-sk/`（A 序列 = 动作，B 序列 = 知识：`A07-把PDF转成图文SOP` 是「做这件事」，`B01-表格` 是「查这条知识」），
+**随包只有一个 skill**：`assets/nx-sk/`（A 序列 = 存 / 读 / 存 三篇动作：`A01-领取source命令` 领命令、`A02-定位条目` 找条目、`A03-命令案例模板` 给写入模板；B 序列 = 字段手册：`B01-表格` 是「这个字段怎么用」），
 脚本与论文模板也在同一个目录里跟着走。
 
 ```bash
 nx-sk skill list                    # 内置 skill 清单（现在只有 nx-sk 一个）
 nx-sk skill install                 # 装到 ~/.claude/skills/nx-sk（三态，不静默覆盖）
 nx-sk skill get nx-sk --json        # {skillName, ref, content, contentBytes, install}
-nx-sk skill get nx-sk A01-填一条信息   # 裸名 → references/A01-….md
+nx-sk skill get nx-sk A01-领取source命令   # 裸名 → references/A01-….md
 ```
 
-### A 序列：动作（do something，照着做）
+### A 序列：三种动作（存 / 读 / 存）
 
 | ref | 场景 |
 | --- | --- |
-| `A01-填一条信息` | 记录/更新信息、填求职档案、扩字段；先看台账再写值 |
-| `A02-整理一堆乱资料` | 一团输入（话/链接/表格/截图清单）→ 先查后建条目模板 → 定字段 → 填值 |
-| `A03-把原件回写进条目` | 原件先入 `source` 袋 → 映射字段 → 标 `mapped` 留痕 → 冲突留旧的 |
-| `A04-存密钥和凭据` | 安全 list&lt;kv&gt; 字段 + 场景凭据归属 + 把真值渲染成 compose/k8s/.env |
-| `A05-收一份附件` | 简历头像成绩单：导入（默认移动）、挂 `file` 字段、清理与还原 |
-| `A06-存一份部署配置` | 存/取 Dockerfile、compose、k8s 清单：一份配置一个条目 |
-| `A07-把PDF转成图文SOP` | 手册 PDF → 图文 SOP 条目模板（抽取脚本 + 挑图 + 条目模板结构） |
-| `A08-排一篇论文格式` | 信息工程学院 2022 版格式、模板生成、交稿自检 |
-| `A09-备份与搬库` | 停服复制整库 / 从旧库迁移；没有 ZIP 导出命令 |
-| `A10-标签与搜索` | 按 tag / 关键字把东西找回来 |
-| `A11-按需求定位条目` | 用 desc + Jev 决策模型定位条目 |
-| `A12-搭一个项目` | 从一条需求搭出可执行的条目结构 |
+| `A01-领取source命令` | 从 source 队列领命令任务 → 默认作用在 source 所在条目（并设为默认条目）→ 回写状态与结果 |
+| `A02-定位条目` | 用户指路或 `entry route`（Jev 决策模型）定位条目 → 读条目信息 → 设为默认条目 |
+| `A03-命令案例模板` | 不同结构的写入命令模板：标量 / 密文 / 图文 / 附件 / 引用 / 表格 / 清单 / 快捷键 / 容器… |
 
 ### B 序列：字段与心智的知识（查，不是动作）
 
@@ -529,9 +520,8 @@ python assets/nx-sk/scripts/make_thesis_template.py \
 node assets/nx-sk/scripts/render-config.js entry.json ./docker-compose.local.yml
 ```
 
-`A07` 的 ref 里还写着「为什么必须按版面坐标取图」（顺序错 = 图全配错步骤）；
-`A08` 的 ref 里是页边距/字号/标题层级/图表/参考文献的全部数值与章节骨架。
-论文写作的字段与检查清单写在 `A08-排一篇论文格式` 与随包模板文件里；v15 起条目自己带着字段结构，不再有条目模板命令。
+`scripts/` 里是 PDF 探查 / 抽取与论文模板生成脚本，`templates/` 里是随包的毕业论文模板 docx；
+论文写作的字段与检查清单写在随包模板文件里；v15 起条目自己带着字段结构，不再有条目模板命令。
 
 ## 开发
 

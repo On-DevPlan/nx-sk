@@ -16,6 +16,26 @@
 
 - `tests/unit/retired-ext-field.test.mjs`：退役 ext 行隐藏、全量重写保真、克隆不复制、extGroup 带正常子块时不藏。
 
+## [Unreleased] - 2026-12-21 随包 skill 重构：A 序列收敛为「存 / 读 / 存」三篇
+
+### Changed
+
+- **`assets/nx-sk/references/` 的 A 序列从 12 篇收敛为 3 篇**（B 序列 13 篇保持「一个字段一篇」不变，只同步交叉引用）：
+  - `A01-领取source命令`（存）：`task list` / `entry source` 领命令 → 默认作用在 **source 所在条目**，
+    并 `setting set --set defaultEntry=<条目>` 把它设为默认条目（后续会话也基于它）→ 执行 → `task mark` 回写状态与结果；
+  - `A02-定位条目`（读）：用户指路或 `entry route`（Jev / heuristic）定位条目 → `entry get` / `entry fields` 读信息
+    → 设为默认条目；Jev key 的设置表口径同步迁入本篇；
+  - `A03-命令案例模板`（存）：不同结构的可复制写入命令模板（标量 / 密文 / 图文 / 附件 / 引用 / 表格 / 结构清单 /
+    快捷键 / 对齐确认单 / AI 回答 / 快速响应 / 容器布局 / 子条目 / 原始资料 / 部署配置）。
+- 旧的 A04–A12 从 A 序列移除（内容按新口径吸收进 A01–A03 与 B 篇，git 历史可查）。
+- `SKILL.md` 的 A 路由表改为 3 行；README 的 skill 路由表与示例同步。
+- B01 的 `entry add-field` 示例改成当前 CLI 的 flag（`--name`，去掉不存在的 `--key` / `--label`）。
+
+### Tests
+
+- `tests/unit/skill-series.test.mjs` 改按「A 序列 = 3 篇」断言（路由表去重后恰好 3 条）；
+- `tests/unit/jev-key-doc.test.mjs` 的 Jev key 手册路径改到 `A02-定位条目`。
+
 ## [Unreleased] - 2026-12-21 侧栏底部删除重复的「条目」工具入口（任务 #127）
 
 > 用户口径（附图，箭头指向侧栏底部高亮的「条目」）：「这个条目入口 直接删了吧 左侧已经有树了」。
