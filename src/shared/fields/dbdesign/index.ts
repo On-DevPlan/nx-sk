@@ -87,12 +87,20 @@ function parseTable(raw: unknown, index: number): DbDesignTable | null {
     .map((c, i) => parseColumn(c, id, i))
     .filter((c): c is DbDesignColumn => c !== null);
   const pos = defaultTablePos(index);
+  // 复合唯一约束（任务 #138）：列名列表，2 列以上才有意义；单列唯一已经由列的 unique 表达。
+  const uniqueRaw = Array.isArray(o.uniqueKeys) ? o.uniqueKeys : [];
+  const uniqueKeys = uniqueRaw
+    .map((k) => (Array.isArray(k) ? k : [])
+      .map((n) => str(n, 200).trim())
+      .filter(Boolean))
+    .filter((cols) => cols.length > 1);
   return {
     id,
     name,
     x: num(o.x, pos.x),
     y: num(o.y, pos.y),
     columns,
+    ...(uniqueKeys.length ? { uniqueKeys } : {}),
     ...(str(o.comment, 2000) ? { comment: str(o.comment, 2000) } : {}),
     ...(str(o.color, 40) ? { color: str(o.color, 40) } : {}),
   };
@@ -232,7 +240,6 @@ export interface DbDesignProblem {
   columnId?: string;
   message: string;
 }
-
 /** 设计的问题清单：DDL 能不能生成得对，先看这里。导出时同一条判据给出 warnings。 */
 export function dbDesignProblems(doc: DbDesignDoc): DbDesignProblem[] {
   const out: DbDesignProblem[] = [];
@@ -266,6 +273,13 @@ export function dbDesignProblems(doc: DbDesignDoc): DbDesignProblem[] {
             message: `${t.name}.${c.name} 引用的 ${refTargetName(doc, c.ref)} 不存在`,
           });
         }
+      }
+    }
+    // 复合唯一里引用了不存在的列（改过列名就会这样）：DDL 里会被静默跳过，所以这里报出来。
+    for (const cols of t.uniqueKeys ?? []) {
+      const missing = cols.filter((n) => !t.columns.some((c) => c.name === n));
+      if (missing.length) {
+        out.push({ kind: 'bad-name', tableId: t.id, message: `${t.name} 的复合唯一约束引用了不存在的列：${missing.join('、')}` });
       }
     }
   }
@@ -381,6 +395,13 @@ export function exportDdl(doc: DbDesignDoc, options: DdlOptions = {}): DdlResult
     }
     if (compositePk) {
       parts.push(`  PRIMARY KEY (${pkColumns.map((c) => quoteIdent(c.name, dialect)).join(', ')})`);
+    }
+    // 复合唯一（任务 #138）：列名在值里存的是名字，导出时跳过已经不存在的列（问题清单会报）。
+    for (const cols of t.uniqueKeys ?? []) {
+      const names = cols.filter((n) => t.columns.some((c) => c.name === n));
+      if (names.length < 2) continue;
+      const keyName = `uq_${t.name}_${names.join('_')}`.slice(0, 60);
+      parts.push(`  CONSTRAINT ${quoteIdent(keyName, dialect)} UNIQUE (${names.map((n) => quoteIdent(n, dialect)).join(', ')})`);
     }
     for (const c of t.columns) {
       if (!c.ref) continue;

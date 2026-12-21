@@ -2,6 +2,32 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-21 完整 RAG 服务表结构 + 复合唯一 + pgvector 识别（任务 #138）
+
+### Added
+
+- **`docs/fixtures/rag-schema.sql`**：一份可以直接导入画布的 **RAG 服务完整表结构**（15 表 / 134 列 /
+  20 外键 / 47 条注释），覆盖 文档 → 版本 → 切片 → 向量、知识库（collections）、文档入馆关系、
+  入库任务与任务日志、会话与消息、检索与召回明细、API 密钥，以及一张**枚举字典 `status_types`**。
+  `nx-sk dbdesign import --field <字段> --sql @docs/fixtures/rag-schema.sql` 一条命令搬进画布。
+- **`status_types` 枚举字典**：所有 status / type / kind 的取值不硬编码在代码里，统一登记为
+  `(scope=表名.列名, code, label, is_terminal, sort_order)`；新增一个状态 = 插一行。
+  这是「支持各种 status type 的表字段用于适配」的落点：前端筛选、后台流程、AI 读图取同一份枚举。
+- **复合唯一约束 `table.uniqueKeys`**：`UNIQUE (doc_id, chunk_id)` / `UNIQUE (version_id, chunk_index)`
+  这类联合唯一终于能表达（上一版只能写进评论让人手工补 DDL）。检查器选中表 →「复合唯一」勾两列即可加；
+  DDL 导出成一条表级 `CONSTRAINT uq_… UNIQUE (…)`；SQL 识别把多列 `UNIQUE` / `UNIQUE KEY` 直接收进值；
+  引用了不存在的列会进问题清单。
+- **扩展类型识别**：pgvector 的 `vector(1536)` / `halfvec(2000)`、`tsvector`、PostGIS 的
+  `geometry(Point, 4326)` 等方言外类型现在能解析（解析前临时加引号，值里存原文）。
+  之前 `chunks` 表因为有 `vector(1536)` 列整张被跳过、退化成「列更少」的简易识别。
+
+### Tests
+
+- `tests/unit/dbdesign.test.mjs` 拆出 `dbdesign-sql.test.mjs`（SQL 识别 + 布局）与
+  `dbdesign-fixtures.mjs`（共用的 RBAC 用例数据）——单文件行数预算（800 行）触发，职责没变。
+- 新增：pgvector / 扩展类型识别与往返、复合唯一的解析 / 规整去重 / 坏列提示、
+  `docs/fixtures/rag-schema.sql` 的端到端断言（15 表、关键形状、status 注释写明枚举、导出再识别一致）。
+
 ## [Unreleased] - 2026-12-21 dbdesign 换成真画布库 + AST 识别 SQL（任务 #137 反馈）
 
 ### Changed

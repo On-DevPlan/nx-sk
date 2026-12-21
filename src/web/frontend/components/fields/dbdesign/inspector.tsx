@@ -137,6 +137,65 @@ function TableSection({ doc, table, onChange, onSelect }: {
           </button>
         ))}
       </div>
+      <UniqueKeysSection doc={doc} table={table} onChange={onChange} />
+    </div>
+  );
+}
+
+/**
+ * 复合唯一约束（任务 #138）：`UNIQUE (doc_id, chunk_id)` 这类联合唯一在关联表 / RAG 切片表上很常见。
+ *
+ * 单列唯一用列的「唯一」勾选框；这里只管**多列**。选列 → 加一条；每条的列名点一下可切换。
+ * 值里存列名（不是 id），改列名会让约束失配——问题清单会报「引用了不存在的列」。
+ */
+function UniqueKeysSection({ doc, table, onChange }: {
+  doc: DbDesignDoc; table: DbDesignTable; onChange: (d: DbDesignDoc) => void;
+}) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const keys = table.uniqueKeys ?? [];
+  const toggle = (name: string) => setPicked((p) => (p.includes(name) ? p.filter((x) => x !== name) : [...p, name]));
+
+  return (
+    <div className="dbd-insp-sec">
+      <div className="dbd-insp-head">
+        <strong>复合唯一</strong>
+        <span className="dbd-muted">{keys.length} 组</span>
+      </div>
+      {keys.length === 0 ? (
+        <div className="dbd-muted">没有。单列唯一用下面「列」里的勾选框；多列联合唯一在这里加。</div>
+      ) : null}
+      {keys.map((cols, i) => (
+        <div key={`${cols.join('+')}-${i}`} className="dbd-uk">
+          <span className="dbd-uk-cols">UNIQUE ({cols.join(', ')})</span>
+          <button
+            type="button"
+            className="btn small ghost"
+            onClick={() => onChange(patchTable(doc, table.id, { uniqueKeys: keys.filter((_, j) => j !== i) }))}
+            title="删掉这组复合唯一"
+          >×</button>
+        </div>
+      ))}
+      <div className="dbd-uk-pick">
+        {table.columns.map((c) => (
+          <label key={c.id} className={`dbd-uk-opt${picked.includes(c.name) ? ' on' : ''}`}>
+            <input type="checkbox" checked={picked.includes(c.name)} onChange={() => toggle(c.name)} />
+            {c.name}
+          </label>
+        ))}
+      </div>
+      <div className="dbd-insp-actions">
+        <button
+          type="button"
+          className="btn small"
+          disabled={picked.length < 2}
+          onClick={() => {
+            // 按表里列的顺序存（DDL 里写出来的顺序稳定，也便于比对去重）。
+            const ordered = table.columns.map((c) => c.name).filter((n) => picked.includes(n));
+            onChange(patchTable(doc, table.id, { uniqueKeys: [...keys, ordered] }));
+            setPicked([]);
+          }}
+        >加一组（选 2 列以上）</button>
+      </div>
     </div>
   );
 }

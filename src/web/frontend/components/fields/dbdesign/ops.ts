@@ -99,13 +99,28 @@ export function moveTable(doc: DbDesignDoc, tableId: string, x: number, y: numbe
   return next;
 }
 
-export function patchTable(doc: DbDesignDoc, tableId: string, patch: Partial<Pick<DbDesignTable, 'name' | 'comment' | 'color'>>): DbDesignDoc {
+export function patchTable(doc: DbDesignDoc, tableId: string, patch: Partial<Pick<DbDesignTable, 'name' | 'comment' | 'color' | 'uniqueKeys'>>): DbDesignDoc {
   const next = clone(doc);
   const table = next.tables.find((t) => t.id === tableId);
   if (!table) return doc;
   if (patch.name !== undefined) table.name = String(patch.name).trim() || table.name;
   if (patch.comment !== undefined) { if (patch.comment) table.comment = patch.comment; else delete table.comment; }
   if (patch.color !== undefined) { if (patch.color) table.color = patch.color; else delete table.color; }
+  if (patch.uniqueKeys !== undefined) {
+    // 只留 2 列以上的组，按列顺序规整、去掉重复组（同一组换个勾选顺序不该变成两条）。
+    const order = new Map(table.columns.map((c, i) => [c.name, i]));
+    const seen = new Set<string>();
+    const keys: string[][] = [];
+    for (const cols of patch.uniqueKeys) {
+      const norm = [...new Set(cols)].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+      if (norm.length < 2) continue;
+      const sig = norm.join('\u0000');
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      keys.push(norm);
+    }
+    if (keys.length) table.uniqueKeys = keys; else delete table.uniqueKeys;
+  }
   next.updatedAt = nowIso();
   return next;
 }

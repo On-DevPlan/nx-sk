@@ -385,6 +385,13 @@ export interface DbDesignTable {
   x: number;
   y: number;
   columns: DbDesignColumn[];
+  /**
+   * 复合唯一约束（任务 #138）：每项是一组列名（2 列以上）。
+   *
+   * 单列唯一用列的 `unique` 表达；这里只放**多列**联合唯一——关联表常见的
+   * `UNIQUE (doc_id, chunk_id)` 用列上的标记写不出来，而上一版只能在评论里写「手工补」。
+   */
+  uniqueKeys?: string[][];
   /** 表注释（导出成 COMMENT ON TABLE / MySQL 表选项）。 */
   comment?: string;
   /** 表头配色（可选；只影响画布观感）。 */

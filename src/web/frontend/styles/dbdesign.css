@@ -151,6 +151,13 @@
 }
 .dbd-col-chip:hover { background: var(--hover); }
 .dbd-col-chip small { color: var(--mid); font-size: 9.5px; }
+
+/* 复合唯一（任务 #138）：已加的组一行一条，下面是可选列。 */
+.dbd-uk { display: flex; align-items: center; gap: 8px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--soft); }
+.dbd-uk-cols { flex: 1; min-width: 0; color: var(--ink); font-size: 10.5px; font-family: ui-monospace, Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbd-uk-pick { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.dbd-uk-opt { display: inline-flex; align-items: center; gap: 4px; color: var(--mid); font-size: 10.5px; cursor: pointer; }
+.dbd-uk-opt.on { color: var(--ink); }
 .dbd-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; align-self: flex-start; }
 .dbd-seg button { padding: 3px 10px; border: 0; background: transparent; color: var(--mid); font: inherit; font-size: 11px; cursor: pointer; }
 .dbd-seg button.on { background: var(--accent-soft); color: var(--accent-strong); }

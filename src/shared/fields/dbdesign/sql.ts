@@ -182,6 +182,10 @@ function typeText(def: unknown): string {
   const o = def as Ast;
   const base = String(o.dataType ?? '').trim().toLowerCase();
   if (!base) return 'text';
+  // 双引号包住的类型（`"vector(1536)"`）是方言外扩展类型的写法，去掉引号原样保留。
+  if (base.startsWith('"') && base.endsWith('"')) {
+    return `${base.slice(1, -1)}${o.array && Number(o.array.dimension) > 0 ? '[]'.repeat(Number(o.array.dimension) || 1) : ''}`;
+  }
   let text = base;
   if (Array.isArray(o.expr?.value)) text += `(${o.expr.value.map(renderValue).join(', ')})`;
   else if (o.length !== undefined && o.length !== null) {
@@ -227,7 +231,7 @@ interface PendingComment {
 
 /** 新表（含列）。表级约束（PK / UNIQUE / FK）留给第二遍——外键目标可能还没建出来。 */
 function buildTable(st: Ast, index: number, warnings: string[], pending: {
-  refs: PendingRef[]; pkCols: Map<string, Set<string>>; uniques: Map<string, Set<string>>;
+  refs: PendingRef[]; pkCols: Map<string, Set<string>>; uniques: Map<string, string[][]>;
 }): DbDesignTable | null {
   const name = tableName(st.table);
   if (!name) return null;
@@ -282,7 +286,7 @@ function buildTable(st: Ast, index: number, warnings: string[], pending: {
       if (kind === 'primary key') {
         pending.pkCols.set(id, new Set([...(pending.pkCols.get(id) ?? []), ...cols]));
       } else if (kind === 'unique' || kind === 'unique key' || kind === 'unique index') {
-        pending.uniques.set(id, new Set([...(pending.uniques.get(id) ?? []), ...cols]));
+        pending.uniques.set(id, [...(pending.uniques.get(id) ?? []), cols]);
       } else if (kind.includes('foreign key')) {
         const refDef = def.reference_definition;
         const targetCols = (Array.isArray(refDef?.definition) ? refDef.definition : []).map(columnName).filter(Boolean);
@@ -384,6 +388,31 @@ function adoptRegexTables(doc: DbDesignDoc, statement: string, dialect: DbDesign
 const INTERESTING = /^\s*(CREATE\s+(TABLE|UNIQUE\s+INDEX|INDEX)|ALTER\s+TABLE|COMMENT\s+ON)/i;
 
 /**
+ * 把**方言外扩展类型**写成双引号形式，让解析器能过。
+ *
+ * pgvector 的 `vector(1536)`、`halfvec(2000)`、PostGIS 的部分写法都不在 node-sql-parser
+ * 的类型表里，直接解析会报语法错——而 RAG 的表里 vector 列恰恰是核心列，不能整张表丢掉。
+ * PostgreSQL 允许 `"vector(1536)"` 这种带引号的类型名（解析器把它当字符串原样给出），
+ * 所以只在解析前把这类「已知扩展类型」包上引号；`typeText` 再把引号去掉。
+ *
+ * 只改写**列定义位置**（行首的 `名字 类型(...)` 或 `, 名字 类型(...)`），不碰表达式。
+ */
+const EXTENSION_TYPES = [
+  'vector', 'halfvec', 'sparsevec', 'bit', 'varbit', 'geometry', 'geography',
+  'tsvector', 'tsquery', 'int4range', 'int8range', 'numrange', 'daterange', 'ltree', 'citext',
+];
+
+function quoteExtensionTypes(statement: string): string {
+  if (!EXTENSION_TYPES.some((t) => new RegExp(`\\b${t}\\s*\\(`, 'i').test(statement))) return statement;
+  const names = EXTENSION_TYPES.join('|');
+  // 已经带引号的跳过；只处理「行首 / 逗号 / 括号后」的列定义位置。
+  return statement.replace(
+    new RegExp(`(^|[(,]\\s*)(["\`\\w]+\\s+)(${names})(\\s*\\([^()]*\\))`, 'gi'),
+    (_m, lead: string, name: string, type: string, args: string) => `${lead}${name}"${type}${args.replace(/\s+/g, '')}"`,
+  );
+}
+
+/**
  * 识别一份 SQL（建表 + 改表 + 注释 + 唯一索引），返回画布值。
  *
  * `dialect` 同时决定用哪个方言的解析器与生成的 doc 方言。空输入 / 全是噪声语句
@@ -402,7 +431,7 @@ export function parseSqlDesign(raw: string, dialect: DbDesignDialect = 'postgres
     alters: 0, regexFallback: 0, crossDialect: 0, ignored: 0,
   };
   const pending: {
-    refs: PendingRef[]; pkCols: Map<string, Set<string>>; uniques: Map<string, Set<string>>;
+    refs: PendingRef[]; pkCols: Map<string, Set<string>>; uniques: Map<string, string[][]>;
   } = { refs: [], pkCols: new Map(), uniques: new Map() };
   const comments: PendingComment[] = [];
   const alterStatements: Ast[] = [];
@@ -411,8 +440,10 @@ export function parseSqlDesign(raw: string, dialect: DbDesignDialect = 'postgres
   const otherDialect: DbDesignDialect = dialect === 'mysql' ? 'postgresql' : 'mysql';
   const otherParser = parserFor(otherDialect);
 
-  for (const statement of splitStatements(text, dialect)) {
-    if (!INTERESTING.test(statement)) { stats.ignored += 1; continue; }
+  for (const rawStatement of splitStatements(text, dialect)) {
+    if (!INTERESTING.test(rawStatement)) { stats.ignored += 1; continue; }
+    // 扩展类型（pgvector 的 vector(1536) 等）先包上引号，否则解析器直接语法错、整张表丢掉。
+    const statement = quoteExtensionTypes(rawStatement);
     // 先按声明的方言解析；失败再用另一方言试一次（脚本里混写方言很常见）。
     let ast: Ast | Ast[] | null = null;
     let primaryError: unknown = null;
@@ -429,7 +460,8 @@ export function parseSqlDesign(raw: string, dialect: DbDesignDialect = 'postgres
     }
     if (ast === null) {
       if (/^\s*CREATE\s+TABLE/i.test(statement)) {
-        const adopted = adoptRegexTables(doc, statement, dialect, warnings);
+        // 兜底走**原文**：正则版自己认识 vector(1536) 这类类型文本。
+        const adopted = adoptRegexTables(doc, rawStatement, dialect, warnings);
         if (adopted) { stats.regexFallback += 1; stats.tables += adopted; continue; }
       }
       const reason = primaryError instanceof Error ? primaryError.message.slice(0, 80) : '无法识别';
@@ -493,7 +525,7 @@ export function parseSqlDesign(raw: string, dialect: DbDesignDialect = 'postgres
       if (kind === 'primary key') {
         pending.pkCols.set(table.id, new Set([...(pending.pkCols.get(table.id) ?? []), ...cols]));
       } else if (kind === 'unique' || kind === 'unique key') {
-        pending.uniques.set(table.id, new Set([...(pending.uniques.get(table.id) ?? []), ...cols]));
+        pending.uniques.set(table.id, [...(pending.uniques.get(table.id) ?? []), cols]);
       } else if (kind.includes('foreign key')) {
         const refDef = constraint.reference_definition;
         const targetCols = (Array.isArray(refDef?.definition) ? refDef.definition : []).map(columnName).filter(Boolean);
@@ -533,14 +565,21 @@ export function parseSqlDesign(raw: string, dialect: DbDesignDialect = 'postgres
     if (!table) continue;
     for (const c of table.columns) if (cols.has(c.name)) c.pk = true;
   }
-  for (const [tableId, cols] of pending.uniques) {
+  // 单列唯一落到列的 unique；多列唯一进 table.uniqueKeys（任务 #138：`UNIQUE (doc_id, chunk_id)` 这种
+  // 联合唯一在关联表 / RAG 切片表上很常见，上一版只能写进评论让人手工补 DDL）。
+  for (const [tableId, groups] of pending.uniques) {
     const table = doc.tables.find((t) => t.id === tableId);
     if (!table) continue;
-    if (cols.size > 1) {
-      warnings.push(`${table.name}：多列唯一约束（${[...cols].join(', ')}）未建模（画布只保留单列唯一）`);
-      continue;
+    for (const cols of groups) {
+      if (cols.length === 1) {
+        for (const c of table.columns) if (c.name === cols[0]) c.unique = true;
+        continue;
+      }
+      if (cols.length < 2) continue;
+      const exists = (table.uniqueKeys ?? []).some((k) => k.length === cols.length && k.every((n, i) => n === cols[i]));
+      if (exists) continue;
+      table.uniqueKeys = [...(table.uniqueKeys ?? []), cols];
     }
-    for (const c of table.columns) if (cols.has(c.name)) c.unique = true;
   }
 
   stats.foreignKeys = applyRefs(doc, pending.refs, warnings);
