@@ -141,8 +141,10 @@
 .dbd-note-head span { flex: 1; }
 .dbd-note p { margin: 3px 0 0; color: var(--ink); font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; }
 .dbd-note small { color: var(--mid); font-size: 9.5px; }
-.dbd-note-goto { align-self: flex-start; margin-top: 3px; padding: 0; border: 0; background: transparent; color: var(--accent-strong); font: inherit; font-size: 10px; cursor: pointer; }
-.dbd-note-goto:hover { text-decoration: underline; }
+/* 每条评论的动作行（任务 #136）：复制给 AI / 定位到对象。文字按钮，不做色块。 */
+.dbd-note-acts { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+.dbd-note-act { padding: 0; border: 0; background: transparent; color: var(--accent-strong); font: inherit; font-size: 10px; cursor: pointer; }
+.dbd-note-act:hover { text-decoration: underline; }
 .dbd-note-input { min-height: 56px; font-size: 12px; resize: vertical; }
 .dbd-ddl-meta { display: flex; align-items: center; gap: 8px; color: var(--mid); font-size: 10.5px; }
 .dbd-ddl-meta > span { flex: 1; }

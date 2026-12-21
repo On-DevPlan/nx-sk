@@ -13,6 +13,7 @@ const {
   dbDesignSummary, exportDdl, formatDbDesign, importDbDesignSql, notesFor, parseDbDesign, DBDESIGN_MAX_TABLES,
 } = await import('../../src/shared/fields/dbdesign/index.ts');
 const { behavior } = await import('../../src/core/fields/dbdesign/index.ts');
+const { notePrompt, notePromptBrief } = await import('../../src/shared/fields/dbdesign/prompt.ts');
 const { inferFieldType } = await import('../../src/core/fields/policy.ts');
 const { behaviorOf } = await import('../../src/core/fields/registry.ts');
 
@@ -419,4 +420,77 @@ test('CLI：dbdesign import（--dry-run → 真导入 → get）', async () => {
   const got = await svc.getDesign({ entry: created.id, field: '设计' });
   assert.equal(got.dialect, 'mysql');
   assert.equal(got.tables[1].columns[1].ref.table, got.tables[0].id);
+});
+
+// ---------------------------------------------------------------------------
+// 任务 #136：「复制给 AI」的提示词 + dbdesign get --note
+// ---------------------------------------------------------------------------
+
+test('notePrompt：定位符 / 读命令 / 评论原文 / 范围都在，能一次命中', () => {
+  const doc = parseDbDesign(rbacDesign());
+  const note = doc.notes.find((n) => n.id === 'n1');
+  const text = notePrompt(doc, note, {
+    entryId: 'e_abc', entryTitle: '功能面板', fieldKey: 'f_db', fieldLabel: '数据库',
+  });
+  // 人读的部分：条目 / 字段 / 位置 / id / 原文
+  assert.match(text, /条目：功能面板（e_abc）/);
+  assert.match(text, /字段：数据库（f_db）/);
+  assert.match(text, /位置：users\.email/);
+  assert.match(text, /评论 id：n1/);
+  assert.match(text, /> 邮箱要建唯一索引/);
+  // 机器读的部分：一条能精确命中的命令 + 规范定位符
+  assert.match(text, /nx-sk dbdesign get --entry e_abc --field f_db --note n1 --json/);
+  assert.match(text, /nx-sk:\/\/field\/e_abc\/f_db/);
+  // 两条纪律：整份写回要带 --keep-notes；读不到 = 没保存
+  assert.match(text, /dbdesign set --keep-notes/);
+  assert.match(text, /还没保存/);
+});
+
+test('notePrompt：缺 entryId 时降级成默认条目，不拼出 undefined', () => {
+  const doc = parseDbDesign({ ...rbacDesign(), notes: [{ id: 'n2', text: '整张设计：主键统一用 uuid' }] });
+  const note = doc.notes.find((n) => n.id === 'n2');
+  const text = notePrompt(doc, note, { fieldKey: 'f_db' });
+  assert.doesNotMatch(text, /undefined|null/);
+  assert.match(text, /条目：默认条目/);
+  assert.match(text, /nx-sk dbdesign get --field f_db --note n2 --json/);
+  // 没有 entryId 就不给定位符（半截定位符比没有更误导）
+  assert.doesNotMatch(text, /nx-sk:\/\/field/);
+  // 没挂表也没挂列的评论：范围写「整张设计」
+  assert.match(text, /位置：整张设计/);
+  // 字段名 = 字段 id 时不渲染成 f_db（f_db）
+  assert.match(text, /字段：f_db\n/);
+});
+
+test('notePrompt：多行评论用引用块包住；brief 是一行摘要', () => {
+  const doc = parseDbDesign(rbacDesign());
+  const note = { id: 'n9', tableId: 't1', text: '第一行\n第二行' };
+  const text = notePrompt(doc, note, { entryId: 'e_1', fieldKey: 'f_db' });
+  assert.match(text, /> 第一行\n> 第二行/);
+  assert.equal(notePromptBrief(doc, note), 'users · 第一行 第二行');
+});
+
+test('dbdesign get --note：只回这一条 + 它挂的对象；不存在的 id 报错', async () => {
+  const { addEntry, getEntry } = await import('../../src/modules/entries/service.ts');
+  const { addEntryBlock } = await import('../../src/modules/entries/blocks.ts');
+  const svc = await import('../../src/modules/dbdesign/service.ts');
+  const created = await addEntry({ title: '评论定位', desc: 'dbdesign get --note' });
+  await addEntryBlock(created.id, { name: '设计', type: 'dbdesign' });
+  await svc.setDesign({ entry: created.id, field: '设计', data: rbacDesign() });
+
+  const one = await svc.getDesign({ entry: created.id, field: '设计', note: 'n1' });
+  assert.equal(one.notes.length, 1);
+  assert.equal(one.notes[0].id, 'n1');
+  assert.equal(one.noteScope, 'users.email');
+  // 整张图仍然完整（AI 改图要看全貌）
+  assert.equal(one.tables.length, 5);
+
+  await assert.rejects(
+    () => svc.getDesign({ entry: created.id, field: '设计', note: 'nope' }),
+    /没有评论 id「nope」/,
+  );
+  // 不给 note 时行为不变（全部评论）
+  const all = await svc.getDesign({ entry: created.id, field: '设计' });
+  assert.equal(all.notes.length, 2);
+  assert.equal(all.noteScope, undefined);
+  void getEntry;
 });

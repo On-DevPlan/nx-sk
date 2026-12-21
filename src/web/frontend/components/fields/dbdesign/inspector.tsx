@@ -2,11 +2,17 @@
 //
 // 评论是这块的核心（任务 #131 的原话：「支持我对表添加评论，然后 AI 支持查看这个字段的方式
 // 查看我的评论，然后进行相关的修复」）：人在这里写，AI 用 `dbdesign get` 读同一份 notes。
+// 任务 #136 补上「复制给 AI」：每条评论一个按钮，复制的是**能一次命中的提示词**
+// （定位符 + `dbdesign get --note <id>` + 评论原文），措辞只在 shared/fields/dbdesign/prompt.ts 里有一份。
 import { useMemo, useState } from 'react';
 import {
   DBDESIGN_DIALECTS, DIALECT_LABELS, exportDdl, importDbDesignSql, noteScopeLabel, notesFor,
 } from '../../../../../shared/fields/dbdesign/index.ts';
-import type { DbDesignColumn, DbDesignDoc, DbDesignTable } from '../../../../../shared/fields/types.ts';
+import { notePrompt, notePromptBrief } from '../../../../../shared/fields/dbdesign/prompt.ts';
+import type { NotePromptContext } from '../../../../../shared/fields/dbdesign/prompt.ts';
+import type { DbDesignColumn, DbDesignDoc, DbDesignNote, DbDesignTable } from '../../../../../shared/fields/types.ts';
+import { useStore } from '../../../store.tsx';
+import { copyText } from '../../ui/index.tsx';
 import type { Selection } from './canvas.tsx';
 import {
   addColumn, addNote, patchColumn, patchTable, removeColumn, removeNote, removeTable, setDialect, setTitle,
@@ -19,9 +25,11 @@ interface InspectorProps {
   onSelect: (sel: Selection) => void;
   /** 进入连线模式（选中列 → 点「加外键」→ 画布上点目标列）。 */
   onStartLink: (columnId: string) => void;
+  /** 拼「复制给 AI」提示词用的定位上下文（条目 / 字段）。 */
+  promptCtx: NotePromptContext;
 }
 
-export function DbInspector({ doc, selection, onChange, onSelect, onStartLink }: InspectorProps) {
+export function DbInspector({ doc, selection, onChange, onSelect, onStartLink, promptCtx }: InspectorProps) {
   const table = selection ? doc.tables.find((t) => t.id === selection.tableId) || null : null;
   const column = table && selection?.kind === 'column'
     ? table.columns.find((c) => c.id === selection.columnId) || null
@@ -54,7 +62,7 @@ export function DbInspector({ doc, selection, onChange, onSelect, onStartLink }:
       {!table ? (
         <>
           <div className="dbd-insp-hint">点一张表或一列改属性、写评论；也可以在下面给整张设计留言。</div>
-          <GlobalNotesSection doc={doc} onChange={onChange} onSelect={onSelect} />
+          <GlobalNotesSection doc={doc} promptCtx={promptCtx} onChange={onChange} onSelect={onSelect} />
         </>
       ) : (
         <>
@@ -63,7 +71,14 @@ export function DbInspector({ doc, selection, onChange, onSelect, onStartLink }:
             <ColumnSection doc={doc} column={column} onChange={onChange} onStartLink={onStartLink} />
           ) : null}
           {/* key：换选中对象（表 ↔ 列）时重置评论区的输入与范围，默认挂在新选中的列上。 */}
-          <NotesSection key={column ? `${table.id}:${column.id}` : table.id} doc={doc} table={table} column={column} onChange={onChange} />
+          <NotesSection
+            key={column ? `${table.id}:${column.id}` : table.id}
+            doc={doc}
+            table={table}
+            column={column}
+            promptCtx={promptCtx}
+            onChange={onChange}
+          />
         </>
       )}
 
@@ -186,8 +201,9 @@ function ColumnSection({ doc, column, onChange, onStartLink }: {
   );
 }
 
-function NotesSection({ doc, table, column, onChange }: {
-  doc: DbDesignDoc; table: DbDesignTable; column: DbDesignColumn | null; onChange: (d: DbDesignDoc) => void;
+function NotesSection({ doc, table, column, promptCtx, onChange }: {
+  doc: DbDesignDoc; table: DbDesignTable; column: DbDesignColumn | null;
+  promptCtx: NotePromptContext; onChange: (d: DbDesignDoc) => void;
 }) {
   const [text, setText] = useState('');
   const [scope, setScope] = useState<'table' | 'column'>(column ? 'column' : 'table');
@@ -222,14 +238,7 @@ function NotesSection({ doc, table, column, onChange }: {
       <div className="dbd-note-list">
         {notes.length === 0 ? <div className="dbd-muted">还没有评论。写一句，AI 用 dbdesign get 就能读到。</div> : null}
         {notes.map((n) => (
-          <div className="dbd-note" key={n.id}>
-            <div className="dbd-note-head">
-              <span>{noteScopeLabel(doc, n)}</span>
-              <button type="button" className="btn small ghost" onClick={() => onChange(removeNote(doc, n.id))} title="删除这条评论">×</button>
-            </div>
-            <p>{n.text}</p>
-            {n.at ? <small>{n.at.replace('T', ' ').slice(0, 19)}</small> : null}
-          </div>
+          <NoteCard key={n.id} doc={doc} note={n} promptCtx={promptCtx} onRemove={() => onChange(removeNote(doc, n.id))} />
         ))}
       </div>
       <textarea
@@ -247,8 +256,55 @@ function NotesSection({ doc, table, column, onChange }: {
   );
 }
 
-function GlobalNotesSection({ doc, onChange, onSelect }: {
-  doc: DbDesignDoc; onChange: (d: DbDesignDoc) => void; onSelect: (s: Selection) => void;
+/**
+ * 一条评论（任务 #136）：正文 + 「复制给 AI」+ 可选的「定位到对象」+ 删除。
+ *
+ * 复制的是**能一次命中的提示词**（见 shared/fields/dbdesign/prompt.ts）：条目 / 字段 / 位置 /
+ * 评论 id / 原文，外加一条 `dbdesign get --note <id>` 读命令。只复制一句「看我的评论」，
+ * AI 还得自己翻十条评论猜是哪条。
+ */
+function NoteCard({ doc, note, promptCtx, onRemove, onGoto }: {
+  doc: DbDesignDoc;
+  note: DbDesignNote;
+  promptCtx: NotePromptContext;
+  onRemove: () => void;
+  onGoto?: () => void;
+}) {
+  const { toast } = useStore();
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    const ok = await copyText(notePrompt(doc, note, promptCtx));
+    if (!ok) { toast('复制失败：浏览器拒绝了剪贴板访问', 'bad'); return; }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+    toast('已复制给 AI 的提示词（含定位与读命令；面板里没保存的改动 AI 读不到）');
+  };
+
+  return (
+    <div className="dbd-note">
+      <div className="dbd-note-head">
+        <span>{noteScopeLabel(doc, note)}</span>
+        <button type="button" className="btn small ghost" onClick={onRemove} title="删除这条评论">×</button>
+      </div>
+      <p>{note.text}</p>
+      {note.at ? <small>{note.at.replace('T', ' ').slice(0, 19)}</small> : null}
+      <div className="dbd-note-acts">
+        <button
+          type="button"
+          className="dbd-note-act"
+          onClick={() => void copy()}
+          title={`复制一段可直接发给 AI 的提示词：${notePromptBrief(doc, note)}`}
+        >{copied ? '已复制' : '复制给 AI'}</button>
+        {onGoto ? <button type="button" className="dbd-note-act" onClick={onGoto}>定位到对象</button> : null}
+      </div>
+    </div>
+  );
+}
+
+function GlobalNotesSection({ doc, promptCtx, onChange, onSelect }: {
+  doc: DbDesignDoc; promptCtx: NotePromptContext;
+  onChange: (d: DbDesignDoc) => void; onSelect: (s: Selection) => void;
 }) {
   const [text, setText] = useState('');
   const notes = [...doc.notes].reverse();
@@ -264,23 +320,18 @@ function GlobalNotesSection({ doc, onChange, onSelect }: {
       {notes.length === 0 ? <div className="dbd-muted">还没有评论。给整张设计写一句，或在画布上选中表/列写批注。</div> : null}
       <div className="dbd-note-list">
         {notes.map((n) => (
-          <div className="dbd-note" key={n.id}>
-            <div className="dbd-note-head">
-              <span>{noteScopeLabel(doc, n)}</span>
-              <button type="button" className="btn small ghost" onClick={() => onChange(removeNote(doc, n.id))} title="删除这条评论">×</button>
-            </div>
-            <p>{n.text}</p>
-            {n.at ? <small>{n.at.replace('T', ' ').slice(0, 19)}</small> : null}
-            {n.tableId ? (
-              <button
-                type="button"
-                className="dbd-note-goto"
-                onClick={() => onSelect(n.columnId
-                  ? { kind: 'column', tableId: n.tableId!, columnId: n.columnId }
-                  : { kind: 'table', tableId: n.tableId! })}
-              >定位到对象</button>
-            ) : null}
-          </div>
+          <NoteCard
+            key={n.id}
+            doc={doc}
+            note={n}
+            promptCtx={promptCtx}
+            onRemove={() => onChange(removeNote(doc, n.id))}
+            {...(n.tableId ? {
+              onGoto: () => onSelect(n.columnId
+                ? { kind: 'column', tableId: n.tableId!, columnId: n.columnId }
+                : { kind: 'table', tableId: n.tableId! }),
+            } : {})}
+          />
         ))}
       </div>
       <textarea

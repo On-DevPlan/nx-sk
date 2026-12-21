@@ -51,7 +51,11 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.ok(K, 'dbdesign 字段没有建出来');
 
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+    // 「复制给 AI」（任务 #136）要真读剪贴板验证：没有这两个权限，writeText 会被拒，
+    // 只断言「点了按钮」会把「其实没复制成功」放过去。
+    const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+    const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -68,10 +72,34 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.ok(await page.getByRole('button', { name: '＋ 新建表' }).isVisible(), '画布工具栏应有「新建表」');
     assert.ok(await page.getByRole('button', { name: '载入 RBAC 示例' }).isVisible(), '画布工具栏应有「载入 RBAC 示例」');
 
+    // 任务 #136：未选表时「全部评论」里的每条评论也能「复制给 AI」。
+    // 这里点的是 RBAC 的表级评论（n2）；整张设计级评论（没有 tableId）走同一条 NoteCard。
+    const globalNote = page.locator('.dbd-note').filter({ hasText: '联合主键顺序按 user_id 在前' }).first();
+    await globalNote.getByRole('button', { name: '复制给 AI' }).click();
+    await page.waitForTimeout(120);
+    const globalPrompt = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(globalPrompt, /位置：user_roles/, '全局列表里的提示词缺评论位置');
+    assert.match(globalPrompt, /--note n2\b/, '全局列表里的提示词缺评论 id');
+
     // 点一张表：右侧检查器显示它，评论列表里有 demo 的那条。
     await page.locator('.dbd-table[style*="left: 40px"] .dbd-table-head').first().click();
     await page.locator('.dbd-note').first().waitFor({ timeout: 5000 });
     assert.match(await page.locator('.dbd-note').first().innerText(), /邮箱要建唯一索引/);
+
+    // 任务 #136「复制给 AI」：点一条评论的按钮，剪贴板里应是一段能定位到这条评论的提示词。
+    const emailNote = page.locator('.dbd-note').filter({ hasText: '邮箱要建唯一索引' }).first();
+    await emailNote.getByRole('button', { name: '复制给 AI' }).click();
+    await page.waitForTimeout(120);
+    const prompt = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(prompt, /我在 nx-sk 的数据库设计里留了一条评论/, '提示词没有开头说明');
+    assert.match(prompt, new RegExp(`--entry ${created.id}`), '提示词缺条目定位');
+    assert.match(prompt, /--note n1\b/, '提示词缺评论 id（AI 无法一次命中）');
+    assert.match(prompt, /--json/, '提示词缺 --json（人读输出不带评论 id）');
+    assert.match(prompt, /位置：users\.email/, '提示词缺评论位置');
+    assert.match(prompt, /> 邮箱要建唯一索引/, '提示词缺评论原文');
+    assert.match(prompt, new RegExp(`nx-sk://field/${created.id}/`), '提示词缺规范定位符');
+    // 按钮点过之后给「已复制」反馈。
+    assert.match(await emailNote.getByRole('button', { name: '已复制' }).innerText(), /已复制/);
 
     // 拖动 users 表（t1）→ 位置改变。
     const before = (await api(`/api/entries/${created.id}`));

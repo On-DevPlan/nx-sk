@@ -8,6 +8,7 @@ import {
   DIALECT_LABELS, dbDesignProblems, dbDesignSummary, parseDbDesign,
 } from '../../../../../shared/fields/dbdesign/index.ts';
 import type { DbDesignDoc } from '../../../../../shared/fields/types.ts';
+import type { NotePromptContext } from '../../../../../shared/fields/dbdesign/prompt.ts';
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import { Peek } from '../../peek/index.tsx';
@@ -45,6 +46,15 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
   const columns = doc.tables.reduce((n, t) => n + t.columns.length, 0);
   const empty = doc.tables.length === 0 && doc.notes.length === 0;
   const label = def.label && def.label !== def.key ? def.label : (doc.title || '数据库设计');
+
+  // 「复制给 AI」的定位上下文（任务 #136）：条目 id 来自 blockBoard 的 ctx，
+  // 字段优先用 key（字段名可能重名，`dbdesign get --field` 遇到重名会报错）。
+  const promptCtx = useMemo<NotePromptContext>(() => ({
+    entryId: typeof ctx?.entryId === 'string' ? ctx.entryId : '',
+    entryTitle: typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : '',
+    fieldKey: String(def.key ?? ''),
+    fieldLabel: String(def.label ?? ''),
+  }), [ctx?.entryId, ctx?.entryTitle, def.key, def.label]);
 
   const start = () => {
     const next = empty ? seedDoc(doc.dialect) : doc;
@@ -125,6 +135,7 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
               onChange={emit}
               onSelect={setSelection}
               onStartLink={(columnId) => setLinking({ columnId })}
+              promptCtx={promptCtx}
             />
           </div>
           <div className="dbd-peek-foot">

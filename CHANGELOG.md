@@ -2,6 +2,36 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-21 dbdesign 评论「复制给 AI」+ `dbdesign get --note`（任务 #136）
+
+### Added
+
+- 每条评论新增 **「复制给 AI」** 按钮（检查器的表 / 列评论区与「全部评论」列表都有）：
+  复制的是**能一次命中的提示词**——条目 / 字段 / 评论位置 / 评论 id / 评论原文，加一条
+  `nx-sk dbdesign get --entry … --field … --note <id> --json` 读命令与规范定位符
+  `nx-sk://field/<entryId>/<fieldKey>`，并写明「改完 `dbdesign set --keep-notes` 整份写回、
+  只动这条评论指向的对象、读不到就是面板还没保存」。措辞只在
+  `src/shared/fields/dbdesign/prompt.ts` 里有一份（纯函数，无 IO）。
+- `dbdesign get --note <评论 id>`：只回这一条评论 + 它挂的对象（`noteScope`，如 `users.email`），
+  整张图仍然完整。人读输出只列最近 10 条评论且不带 id，AI 靠 `--note` 才不用猜是哪条。
+  不存在的 id 直接报错并列出已有 id。
+
+### Tests
+
+- `tests/unit/dbdesign.test.mjs` 新增 4 项：提示词含定位符 / 读命令 / 原文 / 范围；缺 entryId 时
+  降级成默认条目（不拼 `undefined`，也不给半截定位符）；多行评论用引用块 + brief 一行摘要；
+  `dbdesign get --note` 只回一条、带 `noteScope`、坏 id 报错、不给 note 时行为不变。
+- `tests/web-dbdesign.mjs` 扩展：授予 `clipboard-read` / `clipboard-write` 后真点按钮、
+  真读剪贴板，断言提示词里有 `--entry <id>` / `--note n1` / `--json` / 位置 / 原文 / 定位符，
+  且按钮回显「已复制」。
+
+### Changed
+
+- 按任务 #136 的第一条（「完成我的评价」）把「功能面板」条目里「向量数据库」字段的评论落实成设计：
+  一张 `rag_chunks` 联合表（`doc_id` + `chunk_id` + `slice_method` + `content` + pgvector `embedding`
+  + `token_count`），评论原文保留；另加一条评论记下「`doc_id` + `chunk_id` 要联合唯一，
+  画布只有单列 UNIQUE，DDL 需手工补」。
+
 ## [Unreleased] - 2026-12-21 dbdesign 画布补齐功能与可见评论（任务 #135 反馈）
 
 ### Fixed

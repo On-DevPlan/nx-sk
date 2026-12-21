@@ -16,7 +16,7 @@ import { isContainerDef } from '../../shared/defTree.ts';
 import { behaviorOf } from '../../core/fields/registry.ts';
 import {
   DBDESIGN_DIALECTS, DBDESIGN_SCHEMA, DIALECT_LABELS, dbDesignProblems, dbDesignSummary,
-  exportDdl, formatDbDesign, importDbDesignSql, notesFor, parseDbDesign,
+  exportDdl, formatDbDesign, importDbDesignSql, noteScopeLabel, notesFor, parseDbDesign,
 } from '../../shared/fields/dbdesign/index.ts';
 import type {
   DbDesignDialect, DbDesignDoc, DbDesignNote, FieldDef,
@@ -76,10 +76,24 @@ async function locate(entry: unknown, field: unknown): Promise<Located> {
   };
 }
 
-/** 读：设计 + 问题 + 评论（可按表/列过滤）。 */
-export async function getDesign(ctx: { entry?: string; field?: string; table?: string; column?: string } = {}) {
+/**
+ * 读：设计 + 问题 + 评论（可按表/列/单条评论过滤）。
+ *
+ * `--note <id>`（任务 #136）是「面板上复制给 AI」那条链的落点：人读输出只列最近 10 条评论、
+ * 且不带 id，评论一多 AI 就没法确定要改哪条。给了 note 时 `notes` 只留这一条，
+ * 并回填它挂的对象（表 / 列），agent 不必再自己从 id 里猜。
+ */
+export async function getDesign(ctx: {
+  entry?: string; field?: string; table?: string; column?: string; note?: string;
+} = {}) {
   const loc = await locate(ctx.entry, ctx.field);
-  const notes = notesFor(loc.doc, ctx.table || null, ctx.column || null);
+  const noteId = String(ctx.note ?? '').trim();
+  if (noteId && !loc.doc.notes.some((n) => n.id === noteId)) {
+    throw notFound(`设计里没有评论 id「${noteId}」——现有：${loc.doc.notes.map((n) => n.id).join('、') || '（没有评论）'}`);
+  }
+  const notes = noteId
+    ? loc.doc.notes.filter((n) => n.id === noteId)
+    : notesFor(loc.doc, ctx.table || null, ctx.column || null);
   return {
     entry: loc.entryId,
     entryTitle: loc.entryTitle,
@@ -90,6 +104,8 @@ export async function getDesign(ctx: { entry?: string; field?: string; table?: s
     title: loc.doc.title || '',
     tables: loc.doc.tables,
     notes,
+    // 指定单条评论时，把「它挂在哪」直接给出来（表名 / 列名，不是 id）。
+    ...(noteId ? { noteScope: notes.length ? noteScopeLabel(loc.doc, notes[0]) : '' } : {}),
     problems: dbDesignProblems(loc.doc),
   };
 }
