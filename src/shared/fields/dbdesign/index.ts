@@ -399,3 +399,126 @@ export function exportDdl(doc: DbDesignDoc, options: DdlOptions = {}): DdlResult
     columns: doc.tables.reduce((n, t) => n + t.columns.length, 0),
   };
 }
+
+// ---------------------------------------------------------------------------
+// SQL → 设计（DB 结构生成）
+// ---------------------------------------------------------------------------
+
+/**
+ * 从建表语句里读出一个草图（只解析 `CREATE TABLE`：列定义、主键、NOT NULL、UNIQUE、
+ * DEFAULT、COMMENT、FOREIGN KEY）。它是**草图**而非完整 SQL AST：
+ *   · 不执行 SQL、不连库，纯字符串解析——本地工具不该有机会跑到用户的数据库；
+ *   · 不认识的约束跳过并给出 warnings，宁可漏也不猜错；
+ *   · 生成的 doc 走 `parseDbDesign` 收口，和手画的图是同一种值。
+ *
+ * 与导出互为逆操作的一部分：`dbdesign export` 出来的 SQL 再 `importSql` 回来，
+ * 表/列/外键都能对上，方便 agent 把现有库搬进画布。
+ */
+export interface SqlImportResult {
+  doc: DbDesignDoc;
+  warnings: string[];
+}
+
+function stripQuote(name: string): string {
+  const s = name.trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith('`') && s.endsWith('`'))) return s.slice(1, -1);
+  return s;
+}
+
+/** 按顶层逗号切列定义（括号内的逗号属于类型，如 varchar(255) / decimal(10,2)）。 */
+function splitDefs(body: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let cur = '';
+  for (let i = 0; i < body.length; i += 1) {
+    const ch = body[i];
+    if (quote) {
+      cur += ch;
+      // MySQL 反引号标识符用 `` 转义；SQL 字符串用 '' 转义。
+      if (ch === quote && body[i + 1] === quote) { cur += body[i + 1]; i += 1; continue; }
+      if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') { quote = ch; cur += ch; continue; }
+    if (ch === '(') { depth += 1; cur += ch; continue; }
+    if (ch === ')') { depth -= 1; cur += ch; continue; }
+    if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+/** 从可能的限定名里取最后一段：`public.users` / `dbo.users` → users。 */
+function shortName(name: string): string {
+  return stripQuote(name).split('.').pop() || name;
+}
+
+export function importDbDesignSql(raw: string, dialect: DbDesignDialect = 'postgresql'): SqlImportResult {
+  const text = String(raw ?? '');
+  const warnings: string[] = [];
+  const doc = blankDesign(dialect);
+  // 用 [\s\S]*?  + 最后的 `);` 收尾：列里的 now() / decimal(10,2) / COMMENT \'…\' 都不会提前结束。
+  const pattern = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(["`\w.]+)\s*\(([\s\S]*?)\)\s*(?:ENGINE\s*=[^;]*)?;/gi;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    const name = shortName(match[1]);
+    if (!/^[A-Za-z_][A-Za-z0-9_$]*$/.test(name)) { warnings.push(`跳过非法表名「${name}」`); continue; }
+    const index = doc.tables.length;
+    const id = `t${index + 1}`;
+    const table: DbDesignTable = { id, name, ...defaultTablePos(index), columns: [] };
+    const fks: Array<{ column: string; targetTable: string; targetColumn: string }> = [];
+    const pks = new Set<string>();
+
+    for (const def of splitDefs(match[2])) {
+      const head = def.trim();
+      const upper = head.toUpperCase();
+      if (/^(PRIMARY\s+KEY\s*\()/i.test(head)) {
+        const inner = /PRIMARY\s+KEY\s*\(([^)]*)\)/i.exec(head)?.[1] || '';
+        for (const k of inner.split(',')) pks.add(stripQuote(k));
+        continue;
+      }
+      if (upper.startsWith('CONSTRAINT') || upper.startsWith('FOREIGN KEY') || upper.startsWith('UNIQUE') || upper.startsWith('KEY') || upper.startsWith('INDEX')) {
+        const fk = /FOREIGN\s+KEY\s*\(([^)]*)\)\s*REFERENCES\s+(["`\w.]+)\s*\(([^)]*)\)/i.exec(head);
+        if (fk) {
+          fks.push({ column: stripQuote(fk[1].split(',')[0]), targetTable: shortName(fk[2]), targetColumn: stripQuote(fk[3].split(',')[0]) });
+        } else if (upper.startsWith('FOREIGN KEY') || upper.startsWith('CONSTRAINT')) {
+          warnings.push(`${name}：跳过未识别的约束「${head.slice(0, 60)}」`);
+        }
+        continue;
+      }
+      const col = /^(["`\w]+)\s+([\s\S]+)$/.exec(head);
+      if (!col) { warnings.push(`${name}：跳过无法解析的列「${head.slice(0, 60)}」`); continue; }
+      const colName = stripQuote(col[1]);
+      const rest = col[2].trim();
+      const type = (/^[\w]+(?:\([^)]*\))?(?:\s+(?:UNSIGNED|ZEROFILL))?/i.exec(rest)?.[0] || rest.split(/\s/)[0]).trim();
+      const column: DbDesignColumn = { id: `${id}.c${table.columns.length + 1}`, name: colName, type };
+      if (/PRIMARY\s+KEY/i.test(rest)) column.pk = true;
+      if (/NOT\s+NULL/i.test(rest)) column.nullable = false;
+      if (/\bUNIQUE\b/i.test(rest)) column.unique = true;
+      const defVal = /\bDEFAULT\s+('[^']*'|"[^"]*"|[\w.()+-\/]+)/i.exec(rest)?.[1];
+      if (defVal) column.default = defVal;
+      const comment = /\bCOMMENT\s+'([^']*)'/i.exec(rest)?.[1];
+      if (comment) column.comment = comment;
+      table.columns.push(column);
+    }
+
+    for (const c of table.columns) if (pks.has(c.name)) c.pk = true;
+    // 第二遍：外键只能指向已经建出来的表；ORDER BY 建表顺序自然处理依赖。
+    for (const fk of fks) {
+      const source = table.columns.find((c) => c.name === fk.column);
+      const targetTable = doc.tables.find((t) => t.name.toLowerCase() === fk.targetTable.toLowerCase());
+      const targetCol = targetTable?.columns.find((c) => c.name.toLowerCase() === fk.targetColumn.toLowerCase());
+      if (source && targetTable && targetCol) source.ref = { table: targetTable.id, column: targetCol.id };
+      else warnings.push(`${name}.${fk.column}：外键目标 ${fk.targetTable}.${fk.targetColumn} 不在已解析的表里`);
+    }
+
+    if (!table.columns.length) { warnings.push(`表「${name}」没有解析出任何列，已跳过`); continue; }
+    doc.tables.push(table);
+  }
+
+  doc.title = doc.tables.length ? `${doc.tables.length} 张表（SQL 导入）` : 'SQL 导入';
+  const parsed = parseDbDesign(doc);
+  return { doc: parsed, warnings };
+}

@@ -26,6 +26,14 @@
 /* Peek：整页版式（画布 + 右侧检查器）。side 时 sideWeight 给到 72%。 */
 .dbd-peek .peek-body { padding: 0; }
 .dbd-work { flex: 1; min-height: 0; display: flex; }
+.dbd-toolbar {
+  position: absolute; top: 10px; left: 10px; z-index: 2;
+  display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--paper);
+  box-shadow: var(--shadow-hover);
+}
+.dbd-toolbar-hint { color: var(--mid); font-size: 10.5px; }
+.dbd-work { position: relative; }
 .dbd-peek-foot {
   flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 12px;
   border-top: 1px solid var(--line); background: var(--paper); color: var(--mid); font-size: 10.5px;
@@ -63,6 +71,7 @@
 .dbd-table-head:active { cursor: grabbing; }
 .dbd-table-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 12.5px; font-weight: 650; }
 .dbd-table-count { color: var(--mid); font-size: 10px; font-variant-numeric: tabular-nums; }
+.dbd-table-note { color: var(--accent-strong); font-size: 9.5px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); white-space: nowrap; }
 .dbd-table-body { display: flex; flex-direction: column; }
 .dbd-empty-cols { padding: 8px 10px; color: var(--mid); font-size: 11px; }
 
@@ -82,6 +91,7 @@
 .dbd-col-type { flex: 0 0 auto; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mid); font-size: 10px; font-family: ui-monospace, Consolas, monospace; }
 .dbd-col-flag { color: var(--mid); font-size: 10px; }
 .dbd-col-dot { flex: 0 0 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.dbd-col-comment { flex: 0 0 auto; color: var(--accent-strong); font-size: 9px; background: var(--accent-soft); border-radius: 999px; padding: 0 5px; }
 
 .dbd-zoom {
   position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 2px;
@@ -131,10 +141,15 @@
 .dbd-note-head span { flex: 1; }
 .dbd-note p { margin: 3px 0 0; color: var(--ink); font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; }
 .dbd-note small { color: var(--mid); font-size: 9.5px; }
+.dbd-note-goto { align-self: flex-start; margin-top: 3px; padding: 0; border: 0; background: transparent; color: var(--accent-strong); font: inherit; font-size: 10px; cursor: pointer; }
+.dbd-note-goto:hover { text-decoration: underline; }
 .dbd-note-input { min-height: 56px; font-size: 12px; resize: vertical; }
 .dbd-ddl-meta { display: flex; align-items: center; gap: 8px; color: var(--mid); font-size: 10.5px; }
 .dbd-ddl-meta > span { flex: 1; }
 .dbd-ddl-warn { margin: 0; padding-left: 16px; color: var(--danger); font-size: 10.5px; line-height: 1.5; }
+.dbd-import-sql { min-height: 92px; font-size: 10.5px; line-height: 1.55; font-family: ui-monospace, Consolas, monospace; resize: vertical; }
+.dbd-import-preview { padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--soft); color: var(--ink); font-size: 11px; }
+.dbd-import-preview ul { margin: 4px 0 0; padding-left: 16px; color: var(--danger); font-size: 10px; }
 .dbd-ddl {
   margin: 0; padding: 10px; max-height: 260px; overflow: auto;
   border: 1px solid var(--line); border-radius: 7px; background: var(--soft);

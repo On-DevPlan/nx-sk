@@ -265,6 +265,9 @@ export function DbCanvas({ doc, selection, onSelect, onChange, linking, onLink, 
                   title="拖动这张表；点一下选中后在右侧改表名 / 加列 / 写评论"
                 >
                   <span className="dbd-table-name">{t.name}</span>
+                  {doc.notes.some((n) => n.tableId === t.id) ? (
+                    <span className="dbd-table-note" title={`${doc.notes.filter((n) => n.tableId === t.id).length} 条评论`}>{doc.notes.filter((n) => n.tableId === t.id).length} 条评论</span>
+                  ) : null}
                   <span className="dbd-table-count">{t.columns.length}</span>
                 </div>
                 <div className="dbd-table-body">
@@ -323,6 +326,7 @@ function ColumnRow({ column, doc, selected, linking, onPick }: {
       <span className={`dbd-col-key${column.pk ? ' pk' : ''}`} aria-hidden>{column.pk ? 'PK' : column.ref ? 'FK' : ''}</span>
       <span className="dbd-col-name">{column.name}</span>
       <span className="dbd-col-type">{column.type}</span>
+      {doc.notes.some((n) => n.columnId === column.id) ? <span className="dbd-col-comment" title={`${doc.notes.filter((n) => n.columnId === column.id).length} 条评论`}>评论</span> : null}
       {column.nullable === false ? <span className="dbd-col-flag" title="NOT NULL">*</span> : null}
       {column.comment ? <span className="dbd-col-dot" title={column.comment} /> : null}
     </button>

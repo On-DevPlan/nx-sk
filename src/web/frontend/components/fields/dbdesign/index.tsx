@@ -15,7 +15,7 @@ import type { ControlProps } from '../types.ts';
 import { DbCanvas, type Selection } from './canvas.tsx';
 import { DEMO_RBAC } from './demo.ts';
 import { DbInspector } from './inspector.tsx';
-import { linkColumns, seedDoc } from './ops.ts';
+import { addTable, linkColumns, seedDoc } from './ops.ts';
 
 function safeDoc(value: unknown): DbDesignDoc {
   try { return parseDbDesign(value); } catch { return parseDbDesign(null); }
@@ -105,6 +105,11 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
           defaultMode="fullpage"
         >
           <div className="dbd-work">
+            <div className="dbd-toolbar">
+              <button type="button" className="btn small" onClick={() => { const res = addTable(doc); emit(res.doc); setSelection({ kind: 'table', tableId: res.table.id }); }}>＋ 新建表</button>
+              <button type="button" className="btn small ghost" onClick={() => emit(DEMO_RBAC)}>载入 RBAC 示例</button>
+              <span className="dbd-toolbar-hint">先建表，再点表头在右侧改字段、写评论</span>
+            </div>
             <DbCanvas
               doc={doc}
               selection={selection}

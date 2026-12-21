@@ -2,6 +2,28 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-21 dbdesign 画布补齐功能与可见评论（任务 #135 反馈）
+
+### Fixed
+
+- 用户反馈「好多功能没实现、也没有评论功能」——截图里是一个孤零零的 `new_table`：
+  评论实际藏在「先选中一张表」之后，画布上没有任何「加表 / 载入示例」入口，看起来像空壳。
+- 画布左上角新增常驻工具栏：**＋ 新建表**（点了直接建表并选中，右侧就能改字段 / 写评论）与
+  **载入 RBAC 示例**（任何时刻可载入），不再需要先回主页面删字段重建。
+- 评论不再藏起来：**未选表时右侧显示「全部评论」列表**（可定位到对应表 / 列、可删、可给整张设计留言）；
+  表卡片显示「N 条评论」徽标，列行显示「评论」徽标——一眼看到哪里有人写过批注。
+- 补上原 SOP 提到的「DB 结构生成」：新增 `dbdesign import`（SQL → 画布草图，解析 CREATE TABLE 的
+  列 / 主键 / 非空 / 唯一 / 默认 / 注释 / 外键；`--dry-run` 先预览；HTTP `POST /api/dbdesign/import`），
+  面板右侧「从 SQL 生成」可粘贴 SQL、预览表/列数后替换画布。`export` 出的 SQL 再 `import` 回来，
+  表 / 列 / 外键都能对上（往返单测）。
+
+### Tests
+
+- `tests/unit/dbdesign.test.mjs` 新增 5 项：SQL 导入解析 / 反引号与 decimal(10,2) / 空输入 /
+  export→import 往返 / `dbdesign import` CLI 往返。
+- `tests/web-dbdesign.mjs` 扩展：验证工具栏两个入口、全局评论列表、卡片评论徽标、
+  面板里粘贴 SQL → 预览 → 替换画布 → 画出 2 表 1 外键，再恢复 RBAC 示例继续保存回读。
+
 ## [Unreleased] - 2026-12-21 收录两个开源 DB 画布参考项目（任务 #134）
 
 ### Added

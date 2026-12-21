@@ -10,7 +10,7 @@ await useTempHome('nx-sk-dbdesign-');
 
 const {
   DBDESIGN_SCHEMA, DIALECT_LABELS, blankDesign, dbDesignHasContent, dbDesignProblems,
-  dbDesignSummary, exportDdl, formatDbDesign, notesFor, parseDbDesign, DBDESIGN_MAX_TABLES,
+  dbDesignSummary, exportDdl, formatDbDesign, importDbDesignSql, notesFor, parseDbDesign, DBDESIGN_MAX_TABLES,
 } = await import('../../src/shared/fields/dbdesign/index.ts');
 const { behavior } = await import('../../src/core/fields/dbdesign/index.ts');
 const { inferFieldType } = await import('../../src/core/fields/policy.ts');
@@ -332,4 +332,91 @@ test('CLI 往返：block-add dbdesign → dbdesign set → get → note → expo
   const my = await svc.exportDesign({ entry: created.id, field: '设计', dialect: 'mysql' });
   assert.match(my.sql, /CREATE TABLE `users`/);
   assert.equal(DIALECT_LABELS.mysql, 'MySQL');
+});
+
+
+test('importDbDesignSql：CREATE TABLE → 设计草图（列/主键/非空/唯一/默认/注释/外键）', () => {
+  const sql = `
+    CREATE TABLE users (
+      id bigserial PRIMARY KEY,
+      email varchar(255) NOT NULL UNIQUE,
+      created_at timestamp DEFAULT now(),
+      name varchar(50) COMMENT '姓名'
+    );
+    CREATE TABLE posts (
+      id bigserial PRIMARY KEY,
+      user_id bigint NOT NULL,
+      title varchar(100),
+      CONSTRAINT fk_user FOREIGN KEY (user_id) REFERENCES users (id)
+    );
+  `;
+  const r = importDbDesignSql(sql, 'postgresql');
+  assert.deepEqual(r.warnings, []);
+  assert.equal(r.doc.tables.length, 2);
+  assert.equal(r.doc.tables[0].name, 'users');
+  const users = r.doc.tables[0];
+  assert.equal(users.columns[0].pk, true);
+  assert.equal(users.columns[1].nullable, false);
+  assert.equal(users.columns[1].unique, true);
+  assert.equal(users.columns[2].default, 'now()');
+  assert.equal(users.columns[3].comment, '姓名');
+  const posts = r.doc.tables[1];
+  assert.deepEqual(posts.columns[1].ref, { table: users.id, column: users.columns[0].id });
+  // 草图走的是同一份值契约：round-trip 能原样读回。
+  assert.equal(parseDbDesign(r.doc).tables.length, 2);
+});
+
+test('importDbDesignSql：反引号 / decimal(10,2) 里的逗号 / 表级主键 / 坏目标都处理', () => {
+  const sql = `
+    CREATE TABLE \`orders\` (
+      \`id\` bigint NOT NULL,
+      amount decimal(10,2) DEFAULT 0.00,
+      user_id bigint,
+      PRIMARY KEY (id),
+      FOREIGN KEY (user_id) REFERENCES \`missing\` (id)
+    );
+  `;
+  const r = importDbDesignSql(sql, 'mysql');
+  assert.equal(r.doc.dialect, 'mysql');
+  assert.equal(r.doc.tables.length, 1);
+  assert.equal(r.doc.tables[0].name, 'orders');
+  assert.equal(r.doc.tables[0].columns.length, 3, 'decimal(10,2) 不能把列切碎');
+  assert.equal(r.doc.tables[0].columns[0].pk, true);
+  assert.deepEqual(r.warnings, ['orders.user_id：外键目标 missing.id 不在已解析的表里']);
+});
+
+test('importDbDesignSql：空输入给空草图，不抛', () => {
+  const r = importDbDesignSql('not sql', 'postgresql');
+  assert.deepEqual(r.doc.tables, []);
+  assert.deepEqual(r.warnings, []);
+});
+
+test('importDbDesignSql → exportDdl 往返：导出的 SQL 再导入表/列/外键都在', () => {
+  const exported = exportDdl(parseDbDesign(rbacDesign())).sql;
+  const back = importDbDesignSql(exported, 'postgresql');
+  assert.equal(back.doc.tables.length, 5);
+  assert.equal(back.doc.tables.reduce((n, t) => n + t.columns.length, 0), 12);
+  const ur = back.doc.tables.find((t) => t.name === 'user_roles');
+  assert.deepEqual(ur.columns[0].ref, { table: 't1', column: 't1.c1' });
+  assert.deepEqual(back.warnings, []);
+});
+
+test('CLI：dbdesign import（--dry-run → 真导入 → get）', async () => {
+  const { addEntry, getEntry } = await import('../../src/modules/entries/service.ts');
+  const { addEntryBlock } = await import('../../src/modules/entries/blocks.ts');
+  const svc = await import('../../src/modules/dbdesign/service.ts');
+  const created = await addEntry({ title: 'SQL 导入往返', desc: 'dbdesign import' });
+  await addEntryBlock(created.id, { name: '设计', type: 'dbdesign' });
+  const sql = 'CREATE TABLE a (id bigint PRIMARY KEY); CREATE TABLE b (id bigint PRIMARY KEY, a_id bigint, FOREIGN KEY (a_id) REFERENCES a (id));';
+  const dry = await svc.importDesign({ entry: created.id, field: '设计', sql, 'dry-run': true });
+  assert.equal(dry.status, 'skipped');
+  assert.equal(dry.wouldImport.tables, 2);
+  assert.equal((await getEntry(created.id)).structure.length >= 2, true);
+  const ok = await svc.importDesign({ entry: created.id, field: '设计', sql, dialect: 'mysql' });
+  assert.equal(ok.status, 'ok');
+  assert.equal(ok.tables, 2);
+  assert.deepEqual(ok.warnings, []);
+  const got = await svc.getDesign({ entry: created.id, field: '设计' });
+  assert.equal(got.dialect, 'mysql');
+  assert.equal(got.tables[1].columns[1].ref.table, got.tables[0].id);
 });

@@ -16,7 +16,7 @@ import { isContainerDef } from '../../shared/defTree.ts';
 import { behaviorOf } from '../../core/fields/registry.ts';
 import {
   DBDESIGN_DIALECTS, DBDESIGN_SCHEMA, DIALECT_LABELS, dbDesignProblems, dbDesignSummary,
-  exportDdl, formatDbDesign, notesFor, parseDbDesign,
+  exportDdl, formatDbDesign, importDbDesignSql, notesFor, parseDbDesign,
 } from '../../shared/fields/dbdesign/index.ts';
 import type {
   DbDesignDialect, DbDesignDoc, DbDesignNote, FieldDef,
@@ -241,4 +241,49 @@ export function renderExport(d: Awaited<ReturnType<typeof exportDesign>>) {
   const head = `-- ${d.entryTitle} · ${d.fieldLabel} · ${d.dialectLabel} · ${d.tables} 表 / ${d.columns} 列`;
   const warns = d.warnings.length ? `\n-- 警告：${d.warnings.join('；')}` : '';
   return `${head}${warns}\n${d.sql}`;
+}
+
+/** 从 SQL 建表语句生成设计（DB 结构生成）：解析成草图后写回字段，替换现有画布。 */
+export async function importDesign(ctx: {
+  entry?: string; field?: string; sql?: string; dialect?: string; 'dry-run'?: boolean;
+} = {}) {
+  const loc = await locate(ctx.entry, ctx.field);
+  if (ctx.sql === undefined || ctx.sql === null || String(ctx.sql).trim() === '') {
+    throw badInput('缺少 --sql（CREATE TABLE 语句，或 @file.sql 的内容）');
+  }
+  const dialect = ctx.dialect === undefined || ctx.dialect === '' ? loc.doc.dialect : String(ctx.dialect).trim() as DbDesignDialect;
+  if (!(DBDESIGN_DIALECTS as readonly string[]).includes(dialect)) {
+    throw badInput(`--dialect 只能是 ${DBDESIGN_DIALECTS.join(' / ')}，收到「${ctx.dialect}」`);
+  }
+  const { doc, warnings } = importDbDesignSql(String(ctx.sql), dialect);
+  if (ctx['dry-run']) {
+    return {
+      status: 'skipped', dryRun: true, entry: loc.entryId, field: loc.fieldKey,
+      wouldImport: { tables: doc.tables.length, columns: doc.tables.reduce((n, t) => n + t.columns.length, 0) },
+      warnings,
+    };
+  }
+  const def = { key: loc.fieldKey, label: loc.fieldLabel, type: 'dbdesign' } as FieldDef;
+  const value = behaviorOf('dbdesign').coerce(def, doc);
+  await mutateStore((s) => {
+    const e = s.entries.find((x) => x.id === loc.entryId);
+    if (!e) throw notFound(`条目已不存在: ${loc.entryId}`);
+    e.values[loc.fieldKey] = value;
+  });
+  const after = await getDesign({ entry: loc.entryId, field: loc.fieldKey });
+  return {
+    status: 'ok', entry: loc.entryId, field: loc.fieldKey,
+    tables: after.tables.length, columns: after.tables.reduce((n, t) => n + t.columns.length, 0),
+    warnings, problems: after.problems.length,
+  };
+}
+
+export function renderImport(d: Awaited<ReturnType<typeof importDesign>>) {
+  if ((d as { dryRun?: boolean }).dryRun) {
+    const w = (d as unknown as { wouldImport: { tables: number; columns: number } }).wouldImport;
+    return `试运行（未落盘）：将导入 ${w.tables} 表 / ${w.columns} 列`;
+  }
+  const ok = d as { tables: number; columns: number; warnings: string[]; problems: number };
+  const warn = ok.warnings.length ? `\n解析提示：${ok.warnings.join('；')}` : '';
+  return `已导入 ${ok.tables} 表 / ${ok.columns} 列${warn}\n问题 ${ok.problems}：dbdesign get 看明细`;
 }

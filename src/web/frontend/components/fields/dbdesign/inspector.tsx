@@ -4,7 +4,7 @@
 // 查看我的评论，然后进行相关的修复」）：人在这里写，AI 用 `dbdesign get` 读同一份 notes。
 import { useMemo, useState } from 'react';
 import {
-  DBDESIGN_DIALECTS, DIALECT_LABELS, exportDdl, noteScopeLabel, notesFor,
+  DBDESIGN_DIALECTS, DIALECT_LABELS, exportDdl, importDbDesignSql, noteScopeLabel, notesFor,
 } from '../../../../../shared/fields/dbdesign/index.ts';
 import type { DbDesignColumn, DbDesignDoc, DbDesignTable } from '../../../../../shared/fields/types.ts';
 import type { Selection } from './canvas.tsx';
@@ -52,7 +52,10 @@ export function DbInspector({ doc, selection, onChange, onSelect, onStartLink }:
       </div>
 
       {!table ? (
-        <div className="dbd-insp-hint">点一张表或一列，在这里改属性、看评论。</div>
+        <>
+          <div className="dbd-insp-hint">点一张表或一列改属性、写评论；也可以在下面给整张设计留言。</div>
+          <GlobalNotesSection doc={doc} onChange={onChange} onSelect={onSelect} />
+        </>
       ) : (
         <>
           <TableSection doc={doc} table={table} onChange={onChange} onSelect={onSelect} />
@@ -64,6 +67,7 @@ export function DbInspector({ doc, selection, onChange, onSelect, onStartLink }:
         </>
       )}
 
+      <ImportSection doc={doc} onChange={onChange} />
       <DdlSection doc={doc} />
     </div>
   );
@@ -239,6 +243,108 @@ function NotesSection({ doc, table, column, onChange }: {
         <button type="button" className="btn small" onClick={submit} disabled={!text.trim()}>添加评论</button>
         <span className="dbd-muted">Ctrl/⌘ + Enter</span>
       </div>
+    </div>
+  );
+}
+
+function GlobalNotesSection({ doc, onChange, onSelect }: {
+  doc: DbDesignDoc; onChange: (d: DbDesignDoc) => void; onSelect: (s: Selection) => void;
+}) {
+  const [text, setText] = useState('');
+  const notes = [...doc.notes].reverse();
+  const submit = () => {
+    const body = text.trim();
+    if (!body) return;
+    onChange(addNote(doc, body));
+    setText('');
+  };
+  return (
+    <div className="dbd-insp-sec">
+      <div className="dbd-insp-head"><strong>全部评论</strong><span className="dbd-muted">{notes.length} 条</span></div>
+      {notes.length === 0 ? <div className="dbd-muted">还没有评论。给整张设计写一句，或在画布上选中表/列写批注。</div> : null}
+      <div className="dbd-note-list">
+        {notes.map((n) => (
+          <div className="dbd-note" key={n.id}>
+            <div className="dbd-note-head">
+              <span>{noteScopeLabel(doc, n)}</span>
+              <button type="button" className="btn small ghost" onClick={() => onChange(removeNote(doc, n.id))} title="删除这条评论">×</button>
+            </div>
+            <p>{n.text}</p>
+            {n.at ? <small>{n.at.replace('T', ' ').slice(0, 19)}</small> : null}
+            {n.tableId ? (
+              <button
+                type="button"
+                className="dbd-note-goto"
+                onClick={() => onSelect(n.columnId
+                  ? { kind: 'column', tableId: n.tableId!, columnId: n.columnId }
+                  : { kind: 'table', tableId: n.tableId! })}
+              >定位到对象</button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      <textarea
+        className="input dbd-note-input"
+        value={text}
+        placeholder="对整张设计写一条评论（AI 用 dbdesign get 就能读到）"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(); }}
+      />
+      <div className="dbd-insp-actions">
+        <button type="button" className="btn small" onClick={submit} disabled={!text.trim()}>添加评论</button>
+        <span className="dbd-muted">Ctrl/⌘ + Enter</span>
+      </div>
+    </div>
+  );
+}
+
+function ImportSection({ doc, onChange }: { doc: DbDesignDoc; onChange: (d: DbDesignDoc) => void }) {
+  const [open, setOpen] = useState(false);
+  const [sql, setSql] = useState('');
+  const [preview, setPreview] = useState<{ tables: number; columns: number; warnings: string[] } | null>(null);
+
+  const parse = () => {
+    const r = importDbDesignSql(sql, doc.dialect);
+    setPreview({
+      tables: r.doc.tables.length,
+      columns: r.doc.tables.reduce((n, t) => n + t.columns.length, 0),
+      warnings: r.warnings,
+    });
+  };
+
+  return (
+    <div className="dbd-insp-sec">
+      <div className="dbd-insp-head">
+        <strong>从 SQL 生成</strong>
+        <button type="button" className="btn small ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          {open ? '收起' : '展开'}
+        </button>
+      </div>
+      {open ? (
+        <>
+          <textarea
+            className="input dbd-import-sql"
+            value={sql}
+            placeholder={'粘贴 CREATE TABLE 语句：\nCREATE TABLE users (id bigserial PRIMARY KEY, email varchar(255) NOT NULL UNIQUE);'}
+            onChange={(e) => { setSql(e.target.value); setPreview(null); }}
+          />
+          <div className="dbd-insp-actions">
+            <button type="button" className="btn small" onClick={parse} disabled={!sql.trim()}>预览</button>
+            <button
+              type="button"
+              className="btn small"
+              disabled={!sql.trim()}
+              onClick={() => { const r = importDbDesignSql(sql, doc.dialect); if (r.doc.tables.length) { onChange(r.doc); setOpen(false); setSql(''); setPreview(null); } }}
+            >替换当前画布</button>
+          </div>
+          {preview ? (
+            <div className="dbd-import-preview">
+              {preview.tables} 表 / {preview.columns} 列
+              {preview.warnings.length ? <ul>{preview.warnings.map((w) => <li key={w}>{w}</li>)}</ul> : null}
+            </div>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 }

@@ -44,6 +44,21 @@ export default {
       render: (d: Parameters<typeof service.renderSet>[0]) => service.renderSet(d),
     },
     {
+      id: 'dbdesign.import',
+      cli: ['dbdesign', 'import'],
+      http: ['POST', '/api/dbdesign/import'],
+      summary: '从 CREATE TABLE 语句生成设计（SQL → 画布草图；替换当前画布，先 --dry-run 看形状）',
+      flags: {
+        entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+        field: { type: 'string', required: true, hint: 'dbdesign 字段的 id 或名称' },
+        sql: { type: 'string', required: true, hint: 'CREATE TABLE 语句（可 @file.sql）' },
+        dialect: { type: 'string', enum: ['postgresql', 'mysql'], hint: '方言（不给则沿用值里的）' },
+        'dry-run': { type: 'boolean' },
+      },
+      run: (ctx: Parameters<typeof service.importDesign>[0] = {}) => service.importDesign(ctx),
+      render: (d: Parameters<typeof service.renderImport>[0]) => service.renderImport(d),
+    },
+    {
       id: 'dbdesign.note',
       cli: ['dbdesign', 'note'],
       http: ['POST', '/api/dbdesign/notes'],

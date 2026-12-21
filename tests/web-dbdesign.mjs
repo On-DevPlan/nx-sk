@@ -63,7 +63,10 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     await page.locator('.dbd-peek').waitFor({ timeout: 15_000 });
     assert.equal(await page.locator('.dbd-table').count(), 5, 'RBAC 应有 5 张表');
     assert.equal(await page.locator('.dbd-edge').count(), 4, 'RBAC 应有 4 条外键连线');
-    assert.equal(await page.locator('.dbd-note').count(), 0, '未选表时不显示评论（评论挂在表/列上）');
+    // 改进：未选表时也能在「全部评论」看到 RBAC 的两条批注（人不用先猜该点哪张表）。
+    assert.equal(await page.locator('.dbd-note').count(), 2, '全局评论列表应显示 RBAC 的两条评论');
+    assert.ok(await page.getByRole('button', { name: '＋ 新建表' }).isVisible(), '画布工具栏应有「新建表」');
+    assert.ok(await page.getByRole('button', { name: '载入 RBAC 示例' }).isVisible(), '画布工具栏应有「载入 RBAC 示例」');
 
     // 点一张表：右侧检查器显示它，评论列表里有 demo 的那条。
     await page.locator('.dbd-table[style*="left: 40px"] .dbd-table-head').first().click();
@@ -96,7 +99,7 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.equal(await page.locator('.dbd-linking').count(), 0, '连线后应退出连线模式');
 
     // 导出 DDL：PostgreSQL 默认方言。
-    await page.getByRole('button', { name: '展开', exact: true }).click();
+    await page.locator('.dbd-insp-sec').filter({ hasText: '导出建表语句' }).getByRole('button', { name: '展开', exact: true }).click();
     await page.locator('.dbd-ddl').waitFor({ timeout: 5000 });
     const pgSql = await page.locator('.dbd-ddl').innerText();
     assert.match(pgSql, /CREATE TABLE "users" \(/);
@@ -109,6 +112,9 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.match(mySql, /CREATE TABLE `users` \(/);
     assert.match(mySql, /ENGINE=InnoDB/);
     assert.match(mySql, /COMMENT '登录名'/);
+
+    // 表卡片上有评论徽标（users.email 那条）。
+    assert.ok(await page.locator('.dbd-table').first().locator('.dbd-table-note').isVisible(), '表卡片缺评论徽标');
 
     // 关 Peek → 保存 → 回读服务端值。
     await page.keyboard.press('Escape');
@@ -135,6 +141,24 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     await page.locator('.dbd-chip').click();
     await page.locator('.dbd-peek').waitFor({ timeout: 5000 });
     assert.equal(await page.locator('.dbd-edge').count(), 5, '刷新后应多出一条外键连线');
+
+    // SQL → 画布：用「从 SQL 生成」把两张表导入（替换当前画布后再载入示例继续后续断言）。
+    await page.locator('.dbd-insp-sec').filter({ hasText: '从 SQL 生成' }).getByRole('button', { name: '展开', exact: true }).click();
+    const importBox = page.locator('.dbd-import-sql');
+    await importBox.waitFor({ timeout: 5000 });
+    await importBox.fill('CREATE TABLE a (id bigint PRIMARY KEY); CREATE TABLE b (id bigint PRIMARY KEY, a_id bigint, FOREIGN KEY (a_id) REFERENCES a (id));');
+    await page.getByRole('button', { name: '预览' }).click();
+    assert.match(await page.locator('.dbd-import-preview').innerText(), /2 表 \/ 3 列/);
+    await page.getByRole('button', { name: '替换当前画布' }).click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.dbd-table').count(), 2, 'SQL 导入应画出两张表');
+    assert.equal(await page.locator('.dbd-edge').count(), 1, 'SQL 导入应画出一条外键');
+    await page.getByRole('button', { name: '载入 RBAC 示例' }).click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.dbd-table').count(), 5, '恢复 RBAC 示例应回到 5 张表');
+    // 示例是 PostgreSQL，后面要验证 MySQL 方言落盘，这里再切一次。
+    await page.locator('.dbd-inspector select').first().selectOption('mysql');
+    await page.waitForTimeout(120);
 
     // 删字段块 → 结构归档，不再渲染。
     await api(`/api/entries/${created.id}/blocks/${K}`, 'DELETE');
