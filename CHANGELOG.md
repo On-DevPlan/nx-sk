@@ -2,7 +2,50 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
-## [Unreleased] - 2026-12-21 dbdesign 评论「复制给 AI」+ `dbdesign get --note`（任务 #136）
+## [Unreleased] - 2026-12-21 dbdesign 换成真画布库 + AST 识别 SQL（任务 #137 反馈）
+
+### Changed
+
+- **画布换成 `@xyflow/react`（React Flow，MIT）**：上一版手写拖动 / 缩放 / 连线，效果浅。
+  现在节点拖动、视口平移缩放、按列的连接点、连线路由、框选都由库兜住；
+  表卡片只写「长什么样」，外键仍由列上的 `ref` 派生（边 id = `源列 → 目标列`）。
+  - 每列**左右两侧各有 source / target 连接点**，边按两张表的相对位置挑出口侧——
+    只放「右出发 / 左落点」时，指向左边表的外键会绕整张画布一圈（实测截图发现的）。
+  - **从列缘圆点直接拖到另一列**即可建外键（`onConnect` → `linkColumns`）。
+  - 拖动结束（`onNodeDragStop`）才写回 `table.x / table.y`，拖的过程不写值。
+- **自动布局**（`@dagrejs/dagre`，MIT）：新增工具栏「自动布局」与 `dbdesign layout` action
+  （`POST /api/dbdesign/layout`，`--direction lr|tb`，`--dry-run`）。按外键方向分层，
+  被引用的表在左/上；坐标写回值，和手动拖表是同一份数据。
+- **SQL 识别从正则换成 AST**（`node-sql-parser`，Apache-2.0，只在服务端）：
+  `CREATE TABLE` / `ALTER TABLE … ADD CONSTRAINT` / `COMMENT ON TABLE|COLUMN` / `CREATE [UNIQUE] INDEX`
+  都认；类型文本保留 `varchar(64)` / `decimal(10,2)` / `enum('a','b')` / `text[]` / `unsigned`；
+  MySQL 的 `AUTO_INCREMENT` 记成 `bigserial`、表选项 `COMMENT='…'` 记成表注释；
+  方言混写时先用另一方言重试。正则版**保留为兜底**（两个方言都不认时用，并给 warnings）。
+- **新增 `dbdesign parse`**（只读、不落盘，`POST /api/dbdesign/parse`）：返回整份草图 + 识别统计。
+  面板「从 SQL 生成」的预览走它——前端不打包 300KB 的方言解析器，预览与真正导入必然同源。
+- `dbdesign import` 支持 `--layout auto|lr|tb|none`（默认导入后自动布局），`--sql @dump.sql` / `--sql -`
+  （CLI 层新增 `file: true` 的 flag 能力，长脚本不再受命令行长度限制）。
+- **外键级联动作**：`ref` 新增 `onDelete` / `onUpdate`（大写关键字），检查器给了两个下拉；
+  DDL 导出拼 `ON DELETE … ON UPDATE …`，`dbdesign get` 的人读行也会带出来。
+- **复合主键**：两列以上都标 `pk` 时导出收成一条表级 `PRIMARY KEY (a, b)`
+  （上一版会逐列写 `PRIMARY KEY`，那是非法 SQL）；复合唯一约束识别时给 warnings，不静默吞掉。
+
+### Not done（有意）
+
+- **没有复制 drawDB / ChartDB 的源码**：两者都是 AGPL-3.0，而 nx-sk 是 MIT，复制会改变本仓库许可证。
+  改为用它们同一层的库（React Flow / dagre / node-sql-parser）自己写薄适配，
+  理由与对照表写进 `docs/dbdesign-references.md`。
+
+### Tests
+
+- `tests/unit/dbdesign.test.mjs` 新增 11 项：语句切分（引号 / 注释 / 美元引号 / 括号里的分号）、
+  pg_dump 形状（ALTER 外键 + COMMENT ON + 数组类型）、MySQL 自增 / enum / 内联 COMMENT / 表注释、
+  复合主键与复合唯一提示、正则兜底、方言混写重试、ON DELETE 往返、自动布局（LR / TB）、
+  `dbdesign parse`（不落盘）与 `dbdesign layout`（写回坐标）。
+- `tests/web-dbdesign.mjs` 换成 React Flow 后的选择器，并新增：拖连接点建外键后的边数、
+  ON DELETE 落值、带 ALTER/COMMENT 的 SQL 预览与导入、自动布局按钮重排节点。
+
+
 
 ### Added
 

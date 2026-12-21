@@ -54,6 +54,8 @@ function parseColumn(raw: unknown, tableId: string, index: number): DbDesignColu
   const refRaw = o.ref && typeof o.ref === 'object' && !Array.isArray(o.ref) ? o.ref as Record<string, unknown> : null;
   const refTable = refRaw ? str(refRaw.table, 200).trim() : '';
   const refColumn = refRaw ? str(refRaw.column, 200).trim() : '';
+  const onDelete = refRaw ? str(refRaw.onDelete, 40).trim().toUpperCase() : '';
+  const onUpdate = refRaw ? str(refRaw.onUpdate, 40).trim().toUpperCase() : '';
   return {
     id: str(o.id, 64).trim() || `${tableId}.c${index + 1}`,
     name,
@@ -63,7 +65,14 @@ function parseColumn(raw: unknown, tableId: string, index: number): DbDesignColu
     ...(o.unique === true ? { unique: true } : {}),
     ...(str(o.default, 500) ? { default: str(o.default, 500) } : {}),
     ...(str(o.comment, 2000) ? { comment: str(o.comment, 2000) } : {}),
-    ...(refTable && refColumn ? { ref: { table: refTable, column: refColumn } } : {}),
+    ...(refTable && refColumn ? {
+      ref: {
+        table: refTable,
+        column: refColumn,
+        ...(onDelete ? { onDelete } : {}),
+        ...(onUpdate ? { onUpdate } : {}),
+      },
+    } : {}),
   };
 }
 
@@ -156,7 +165,10 @@ export function formatDbDesign(doc: DbDesignDoc): string[] {
     for (const c of t.columns) {
       const flags = [c.pk ? 'PK' : '', c.nullable === false ? 'NOT NULL' : '', c.unique ? 'UNIQUE' : '']
         .filter(Boolean).join(' ');
-      const fk = c.ref ? ` → ${refTargetName(doc, c.ref)}` : '';
+      // 外键目标 + 级联动作（任务 #137）：`→ users.id ON DELETE CASCADE`。
+      const fk = c.ref
+        ? ` → ${refTargetName(doc, c.ref)}${c.ref.onDelete ? ` ON DELETE ${c.ref.onDelete}` : ''}${c.ref.onUpdate ? ` ON UPDATE ${c.ref.onUpdate}` : ''}`
+        : '';
       lines.push(`    ${c.name} ${c.type}${flags ? ` ${flags}` : ''}${fk}`);
     }
   }
@@ -354,14 +366,21 @@ export function exportDdl(doc: DbDesignDoc, options: DdlOptions = {}): DdlResult
 
   for (const t of doc.tables) {
     const parts: string[] = [];
+    // 复合主键：两列以上都标 pk 时收成一条表级 PRIMARY KEY（任务 #137）。
+    // 每列各写一个 PRIMARY KEY 在两种方言里都是非法 SQL，而「联合主键」恰恰是关联表最常见的形状。
+    const pkColumns = t.columns.filter((c) => c.pk);
+    const compositePk = pkColumns.length > 1;
     for (const c of t.columns) {
       let line = `  ${quoteIdent(c.name, dialect)} ${mapType(c.type, dialect)}`;
-      if (c.pk) line += ' PRIMARY KEY';
+      if (c.pk && !compositePk) line += ' PRIMARY KEY';
       if (c.nullable === false) line += ' NOT NULL';
       if (c.unique && !c.pk) line += ' UNIQUE';
       if (c.default) line += ` DEFAULT ${mapDefault(c.default, dialect)}`;
       if (dialect === 'mysql' && c.comment) line += ` COMMENT ${quoteLiteral(c.comment)}`;
       parts.push(line);
+    }
+    if (compositePk) {
+      parts.push(`  PRIMARY KEY (${pkColumns.map((c) => quoteIdent(c.name, dialect)).join(', ')})`);
     }
     for (const c of t.columns) {
       if (!c.ref) continue;
@@ -369,9 +388,10 @@ export function exportDdl(doc: DbDesignDoc, options: DdlOptions = {}): DdlResult
       const targetCol = target?.columns.find((x) => x.id === c.ref!.column);
       if (!target || !targetCol) continue; // 已在 warnings 里报过
       const fkName = `fk_${t.name}_${c.name}`.slice(0, 60);
+      const actions = `${c.ref.onDelete ? ` ON DELETE ${c.ref.onDelete}` : ''}${c.ref.onUpdate ? ` ON UPDATE ${c.ref.onUpdate}` : ''}`;
       parts.push(
         `  CONSTRAINT ${quoteIdent(fkName, dialect)} FOREIGN KEY (${quoteIdent(c.name, dialect)})`
-        + ` REFERENCES ${quoteIdent(target.name, dialect)} (${quoteIdent(targetCol.name, dialect)})`,
+        + ` REFERENCES ${quoteIdent(target.name, dialect)} (${quoteIdent(targetCol.name, dialect)})${actions}`,
       );
     }
     const tail = dialect === 'mysql'

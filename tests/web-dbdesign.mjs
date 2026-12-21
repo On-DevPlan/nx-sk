@@ -82,7 +82,9 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.match(globalPrompt, /--note n2\b/, '全局列表里的提示词缺评论 id');
 
     // 点一张表：右侧检查器显示它，评论列表里有 demo 的那条。
-    await page.locator('.dbd-table[style*="left: 40px"] .dbd-table-head').first().click();
+    // （任务 #137 起画布是 React Flow，节点位置在 transform 里，不能再用 left/top 选表。）
+    const usersCard = page.locator('.dbd-table').filter({ has: page.locator('.dbd-table-name', { hasText: /^users$/ }) }).first();
+    await usersCard.locator('.dbd-table-head').click();
     await page.locator('.dbd-note').first().waitFor({ timeout: 5000 });
     assert.match(await page.locator('.dbd-note').first().innerText(), /邮箱要建唯一索引/);
 
@@ -104,13 +106,13 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     // 拖动 users 表（t1）→ 位置改变。
     const before = (await api(`/api/entries/${created.id}`));
     void before;
-    const head = page.locator('.dbd-table').first().locator('.dbd-table-head');
+    const head = usersCard.locator('.dbd-table-head');
     const box = await head.boundingBox();
     await page.mouse.move(box.x + 40, box.y + 16);
     await page.mouse.down();
-    await page.mouse.move(box.x + 140, box.y + 76, { steps: 6 });
+    await page.mouse.move(box.x + 140, box.y + 76, { steps: 8 });
     await page.mouse.up();
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(200);
 
     // 选一列，写评论。
     await page.locator('.dbd-col').filter({ hasText: 'username' }).first().click();
@@ -118,13 +120,22 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     await page.getByRole('button', { name: '添加评论' }).click();
     await page.waitForTimeout(120);
 
-    // 选另一列 → 加外键 → 点目标列。
+    // 选另一列 → 加外键 → 点目标列（任务 #137 起连线也支持从列的圆点直接拖，这条走检查器入口）。
     await page.locator('.dbd-col').filter({ hasText: 'created_at' }).first().click();
     await page.getByRole('button', { name: '加外键' }).click();
     await page.locator('.dbd-linking').waitFor({ timeout: 3000 });
     await page.locator('.dbd-col').filter({ hasText: 'code' }).first().click();
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(150);
     assert.equal(await page.locator('.dbd-linking').count(), 0, '连线后应退出连线模式');
+    // 外键连上了：列上出现 FK 标记，画布多一条边。
+    assert.ok(await page.locator('.dbd-col.fk').count() >= 5, '新建的外键列应带 FK 标记');
+    assert.equal(await page.locator('.dbd-edge').count(), 5, '新建外键应多画一条连线');
+
+    // 任务 #137：ON DELETE / ON UPDATE 可改，并落到值里（导出时拼回 SQL）。
+    const delSelect = page.locator('.dbd-fk-actions select').first();
+    await delSelect.waitFor({ timeout: 3000 });
+    await delSelect.selectOption('CASCADE');
+    await page.waitForTimeout(120);
 
     // 导出 DDL：PostgreSQL 默认方言。
     await page.locator('.dbd-insp-sec').filter({ hasText: '导出建表语句' }).getByRole('button', { name: '展开', exact: true }).click();
@@ -159,6 +170,7 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.ok(doc.notes.some((n) => n.text === '用户名要兼容大小写不敏感' && n.tableId === users.id && n.columnId === usernameCol.id), '评论没挂到对应列');
     const createdCol = users.columns.find((c) => c.name === 'created_at');
     assert.ok(createdCol.ref, '加外键没写进去');
+    assert.equal(createdCol.ref.onDelete, 'CASCADE', 'ON DELETE 没写进值');
     const target = doc.tables.find((t) => t.id === createdCol.ref.table);
     assert.equal(target.columns.find((c) => c.id === createdCol.ref.column).name, 'code');
 
@@ -170,20 +182,37 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     await page.locator('.dbd-peek').waitFor({ timeout: 5000 });
     assert.equal(await page.locator('.dbd-edge').count(), 5, '刷新后应多出一条外键连线');
 
-    // SQL → 画布：用「从 SQL 生成」把两张表导入（替换当前画布后再载入示例继续后续断言）。
+    // SQL → 画布：用「从 SQL 生成」把两张表导入（识别走服务端 AST；预览与导入同源）。
     await page.locator('.dbd-insp-sec').filter({ hasText: '从 SQL 生成' }).getByRole('button', { name: '展开', exact: true }).click();
     const importBox = page.locator('.dbd-import-sql');
     await importBox.waitFor({ timeout: 5000 });
-    await importBox.fill('CREATE TABLE a (id bigint PRIMARY KEY); CREATE TABLE b (id bigint PRIMARY KEY, a_id bigint, FOREIGN KEY (a_id) REFERENCES a (id));');
+    // 这条 SQL 带 ALTER 外键 + COMMENT ON（pg_dump 形状）：正则版只认 CREATE TABLE，AST 版都认。
+    await importBox.fill([
+      'CREATE TABLE a (id bigserial PRIMARY KEY, code varchar(32) NOT NULL UNIQUE);',
+      'CREATE TABLE b (id bigserial PRIMARY KEY, a_id bigint NOT NULL);',
+      'ALTER TABLE b ADD CONSTRAINT fk_b_a FOREIGN KEY (a_id) REFERENCES a (id) ON DELETE CASCADE;',
+      "COMMENT ON TABLE a IS '甲';",
+    ].join('\n'));
     await page.getByRole('button', { name: '预览' }).click();
-    assert.match(await page.locator('.dbd-import-preview').innerText(), /2 表 \/ 3 列/);
+    await page.locator('.dbd-import-preview').waitFor({ timeout: 10_000 });
+    assert.match(await page.locator('.dbd-import-preview').innerText(), /2 表 \/ 4 列 \/ 1 外键 \/ 1 注释/);
     await page.getByRole('button', { name: '替换当前画布' }).click();
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(200);
     assert.equal(await page.locator('.dbd-table').count(), 2, 'SQL 导入应画出两张表');
     assert.equal(await page.locator('.dbd-edge').count(), 1, 'SQL 导入应画出一条外键');
+    // 自动布局把父表排在左边：a 的 x 应小于 b 的 x。
+    const ax = await page.locator('.dbd-table').filter({ hasText: /^a/ }).first().boundingBox();
+    const bx = await page.locator('.dbd-table').filter({ hasText: /^b/ }).first().boundingBox();
+    assert.ok(ax.x < bx.x, `自动布局应把被引用的表排在左侧（a.x=${ax.x} b.x=${bx.x}）`);
     await page.getByRole('button', { name: '载入 RBAC 示例' }).click();
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(200);
     assert.equal(await page.locator('.dbd-table').count(), 5, '恢复 RBAC 示例应回到 5 张表');
+    // 任务 #137「自动布局」按钮：坐标被重排（RBAC 原本是一行两列，布局后按外键分层）。
+    const posBefore = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => el.style.transform));
+    await page.getByRole('button', { name: '自动布局' }).click();
+    await page.waitForTimeout(250);
+    const posAfter = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => el.style.transform));
+    assert.notDeepEqual(posAfter, posBefore, '「自动布局」应重排表位置');
     // 示例是 PostgreSQL，后面要验证 MySQL 方言落盘，这里再切一次。
     await page.locator('.dbd-inspector select').first().selectOption('mysql');
     await page.waitForTimeout(120);

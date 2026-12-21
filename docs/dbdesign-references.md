@@ -44,3 +44,29 @@ nx-kv repo ref note drawdb --repo nx-sk       # 读/改绑定描述
 nx-kv repo ref note chartdb --repo nx-sk
 nx-kv repo ref check                           # 完整性检查
 ```
+
+## 任务 #137：为什么没有把它们的源码复制进来
+
+第 3 轮反馈的原话是「找现成的 sql 图可视化的仓库，然后代码复制进来，然后识别即可」。
+**代码不能复制**，原因是许可证：
+
+| 项目 | 许可证 | 能不能把源码搬进 nx-sk（MIT） |
+| --- | --- | --- |
+| drawDB | **AGPL-3.0** | 不能。AGPL 有传染性：把它的代码并进本仓库，本仓库整体就得按 AGPL 分发 |
+| ChartDB | **AGPL-3.0** | 同上 |
+
+所以第 137 轮做的是「**用它们用的同一层库，自己写那一层薄适配**」：
+
+| 能力 | 上一版（#131–#136） | 现在（#137） | 依赖 / 许可证 |
+| --- | --- | --- | --- |
+| 画布（拖动 / 缩放 / 平移 / 连线） | 手写 pointer 事件 + 自绘 SVG | `@xyflow/react`（ChartDB 也用 React Flow） | MIT |
+| 外键连线 | 自写贝塞尔 + 手算锚点 | React Flow 的 Handle + `getBezierPath`，出口侧按目标表左右自动挑 | MIT |
+| 自动布局 | 无 | `@dagrejs/dagre`（drawDB 也用它） | MIT |
+| SQL 识别 | 手写正则切 `CREATE TABLE` | `node-sql-parser` 的 AST（`build/postgresql.js` / `build/mysql.js`） | Apache-2.0 |
+
+正则版**保留为兜底**：AST 两个方言都认不出时才用它，并在 warnings 里说明「列更少，建议检查」。
+这样「用户贴什么都能尽量认出来」与「识别得深」两件事同时成立。
+
+`node-sql-parser` 只在**服务端**用（`src/shared/fields/dbdesign/sql.ts`）：每个方言构建约 300KB，
+面板首屏不该为「偶尔导入一次」付这份体积；面板的「从 SQL 生成」走 `POST /api/dbdesign/parse`
+拿预览，与真正导入是**同一个解析器**（不会出现「预览 5 张表、导入 3 张表」）。

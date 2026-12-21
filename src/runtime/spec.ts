@@ -20,6 +20,12 @@ export interface FlagDecl {
   default?: unknown;
   enum?: unknown[];
   hint?: string;
+  /**
+   * 这个 string flag 的值可以从文件读：CLI 里写 `--sql @dump.sql` 或 `--sql -`（stdin）。
+   * 只在 CLI 适配层展开（见 cli.ts 的 expandSafeArgs）——HTTP body 不做文件读取，
+   * 否则本机任意页面都能借服务端读盘。
+   */
+  file?: boolean;
 }
 
 export interface ResolvedFlag {
@@ -29,6 +35,8 @@ export interface ResolvedFlag {
   default?: unknown;
   enum?: unknown[];
   hint?: string;
+  /** 见 FlagDecl.file：CLI 层把 `@文件` / `-` 展开成文件内容。 */
+  file?: boolean;
 }
 
 export interface ArgDecl {

@@ -7,19 +7,14 @@
 import {
   DBDESIGN_SCHEMA, defaultTablePos,
 } from '../../../../../shared/fields/dbdesign/index.ts';
+import { COL_ROW_H, TABLE_FOOT_H, TABLE_HEAD_H, TABLE_W, tableHeight } from '../../../../../shared/fields/dbdesign/layout.ts';
 import type {
   DbDesignColumn, DbDesignDoc, DbDesignNote, DbDesignTable,
 } from '../../../../../shared/fields/types.ts';
 
-/** 画布上的表卡片尺寸（布局常量：边线锚点也要用，所以放在这里而不是 CSS 里量）。 */
-export const TABLE_W = 250;
-export const TABLE_HEAD_H = 34;
-export const COL_ROW_H = 26;
-export const TABLE_FOOT_H = 10;
-
-export function tableHeight(table: DbDesignTable): number {
-  return TABLE_HEAD_H + Math.max(1, table.columns.length) * COL_ROW_H + TABLE_FOOT_H;
-}
+// 版式常量与自动布局住在 shared（服务端的 `dbdesign import` 也要摆位置），
+// 这里只**转出**：画布、连线锚点、命中区域都从同一个来源读，避免两份数字漂移。
+export { COL_ROW_H, TABLE_FOOT_H, TABLE_HEAD_H, TABLE_W, tableHeight };
 
 /** 网格吸附（20px）：拖完别让表停在 137.4 这种坐标上。 */
 export function snapPos(x: number, y: number): { x: number; y: number } {
@@ -155,8 +150,15 @@ export function patchColumn(doc: DbDesignDoc, columnId: string, patch: Partial<D
     if (patch.default !== undefined) { if (patch.default) c.default = patch.default; else delete c.default; }
     if (patch.comment !== undefined) { if (patch.comment) c.comment = patch.comment; else delete c.comment; }
     if (patch.ref !== undefined) {
-      if (patch.ref && patch.ref.table && patch.ref.column) c.ref = { table: patch.ref.table, column: patch.ref.column };
-      else delete c.ref;
+      // 级联动作（onDelete / onUpdate）跟着 ref 一起走：检查器只改动作时也要原样保留。
+      if (patch.ref && patch.ref.table && patch.ref.column) {
+        c.ref = {
+          table: patch.ref.table,
+          column: patch.ref.column,
+          ...(patch.ref.onDelete ? { onDelete: String(patch.ref.onDelete).toUpperCase() } : {}),
+          ...(patch.ref.onUpdate ? { onUpdate: String(patch.ref.onUpdate).toUpperCase() } : {}),
+        };
+      } else delete c.ref;
     }
     break;
   }

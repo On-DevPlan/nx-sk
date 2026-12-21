@@ -6,17 +6,21 @@
 // （定位符 + `dbdesign get --note <id>` + 评论原文），措辞只在 shared/fields/dbdesign/prompt.ts 里有一份。
 import { useMemo, useState } from 'react';
 import {
-  DBDESIGN_DIALECTS, DIALECT_LABELS, exportDdl, importDbDesignSql, noteScopeLabel, notesFor,
+  DBDESIGN_DIALECTS, DIALECT_LABELS, exportDdl, noteScopeLabel, notesFor,
 } from '../../../../../shared/fields/dbdesign/index.ts';
 import { notePrompt, notePromptBrief } from '../../../../../shared/fields/dbdesign/prompt.ts';
 import type { NotePromptContext } from '../../../../../shared/fields/dbdesign/prompt.ts';
 import type { DbDesignColumn, DbDesignDoc, DbDesignNote, DbDesignTable } from '../../../../../shared/fields/types.ts';
+import { api } from '../../../api/client.ts';
 import { useStore } from '../../../store.tsx';
 import { copyText } from '../../ui/index.tsx';
 import type { Selection } from './canvas.tsx';
 import {
   addColumn, addNote, patchColumn, patchTable, removeColumn, removeNote, removeTable, setDialect, setTitle,
 } from './ops.ts';
+
+/** 外键级联动作的可选值（存大写关键字，导出原样拼回 `ON DELETE …`）。 */
+const FK_ACTIONS = ['CASCADE', 'SET NULL', 'SET DEFAULT', 'RESTRICT', 'NO ACTION'];
 
 interface InspectorProps {
   doc: DbDesignDoc;
@@ -82,7 +86,7 @@ export function DbInspector({ doc, selection, onChange, onSelect, onStartLink, p
         </>
       )}
 
-      <ImportSection doc={doc} onChange={onChange} />
+      <ImportSection dialect={doc.dialect} onChange={onChange} />
       <DdlSection doc={doc} />
     </div>
   );
@@ -197,6 +201,36 @@ function ColumnSection({ doc, column, onChange, onStartLink }: {
           <button type="button" className="btn small" onClick={() => onStartLink(column.id)}>加外键</button>
         )}
       </div>
+      {column.ref ? (
+        <div className="dbd-fk-actions">
+          <label className="dbd-field">
+            <span>ON DELETE</span>
+            <select
+              className="input"
+              value={column.ref.onDelete || ''}
+              onChange={(e) => onChange(patchColumn(doc, column.id, {
+                ref: { ...column.ref!, ...(e.target.value ? { onDelete: e.target.value } : { onDelete: undefined }) },
+              }))}
+            >
+              <option value="">（默认）</option>
+              {FK_ACTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </label>
+          <label className="dbd-field">
+            <span>ON UPDATE</span>
+            <select
+              className="input"
+              value={column.ref.onUpdate || ''}
+              onChange={(e) => onChange(patchColumn(doc, column.id, {
+                ref: { ...column.ref!, ...(e.target.value ? { onUpdate: e.target.value } : { onUpdate: undefined }) },
+              }))}
+            >
+              <option value="">（默认）</option>
+              {FK_ACTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
+            </select>
+          </label>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -349,18 +383,54 @@ function GlobalNotesSection({ doc, promptCtx, onChange, onSelect }: {
   );
 }
 
-function ImportSection({ doc, onChange }: { doc: DbDesignDoc; onChange: (d: DbDesignDoc) => void }) {
+/**
+ * 「从 SQL 生成」（任务 #137）：预览与替换都走服务端 `dbdesign parse`（AST 识别）。
+ *
+ * 前端不打包 SQL 解析器：识别规则只有服务端一份，预览与真正导入因此不可能给出不同结果。
+ * 解析失败（不是 SQL / 语法不认识）在面板里报错，不静默替换画布。
+ */
+function ImportSection({ dialect, onChange }: {
+  dialect: DbDesignDoc['dialect']; onChange: (d: DbDesignDoc) => void;
+}) {
+  const { toast } = useStore();
   const [open, setOpen] = useState(false);
   const [sql, setSql] = useState('');
-  const [preview, setPreview] = useState<{ tables: number; columns: number; warnings: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<{
+    doc: DbDesignDoc;
+    tables: number;
+    columns: number;
+    foreignKeys: number;
+    comments: number;
+    warnings: string[];
+  } | null>(null);
 
-  const parse = () => {
-    const r = importDbDesignSql(sql, doc.dialect);
-    setPreview({
-      tables: r.doc.tables.length,
-      columns: r.doc.tables.reduce((n, t) => n + t.columns.length, 0),
-      warnings: r.warnings,
-    });
+  const parse = async (): Promise<typeof preview> => {
+    setBusy(true);
+    try {
+      const r = await api<{
+        doc: DbDesignDoc;
+        tables: number;
+        columns: number;
+        stats: { foreignKeys: number; comments: number };
+        warnings: string[];
+      }>('/api/dbdesign/parse', { method: 'POST', body: { sql, dialect } });
+      const next = {
+        doc: r.doc,
+        tables: r.tables,
+        columns: r.columns,
+        foreignKeys: r.stats.foreignKeys,
+        comments: r.stats.comments,
+        warnings: r.warnings,
+      };
+      setPreview(next);
+      return next;
+    } catch (e) {
+      toast(`识别失败：${(e as Error).message}`, 'bad');
+      return null;
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -376,21 +446,33 @@ function ImportSection({ doc, onChange }: { doc: DbDesignDoc; onChange: (d: DbDe
           <textarea
             className="input dbd-import-sql"
             value={sql}
-            placeholder={'粘贴 CREATE TABLE 语句：\nCREATE TABLE users (id bigserial PRIMARY KEY, email varchar(255) NOT NULL UNIQUE);'}
+            placeholder={'粘贴建表脚本（pg_dump / mysqldump 的整段也能认）：\nCREATE TABLE users (id bigserial PRIMARY KEY, email varchar(255) NOT NULL UNIQUE);\nALTER TABLE posts ADD CONSTRAINT fk_posts_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE;\nCOMMENT ON TABLE users IS \'账号\';'}
             onChange={(e) => { setSql(e.target.value); setPreview(null); }}
           />
           <div className="dbd-insp-actions">
-            <button type="button" className="btn small" onClick={parse} disabled={!sql.trim()}>预览</button>
+            <button type="button" className="btn small" onClick={() => void parse()} disabled={!sql.trim() || busy}>
+              {busy ? '识别中…' : '预览'}
+            </button>
             <button
               type="button"
               className="btn small"
-              disabled={!sql.trim()}
-              onClick={() => { const r = importDbDesignSql(sql, doc.dialect); if (r.doc.tables.length) { onChange(r.doc); setOpen(false); setSql(''); setPreview(null); } }}
+              disabled={!sql.trim() || busy}
+              onClick={() => {
+                void (async () => {
+                  const r = preview ?? await parse();
+                  if (!r || !r.doc.tables.length) return;
+                  onChange(r.doc);
+                  setOpen(false);
+                  setSql('');
+                  setPreview(null);
+                })();
+              }}
             >替换当前画布</button>
+            <span className="dbd-muted">建表 / ALTER / COMMENT ON / CREATE INDEX 都会认</span>
           </div>
           {preview ? (
             <div className="dbd-import-preview">
-              {preview.tables} 表 / {preview.columns} 列
+              {preview.tables} 表 / {preview.columns} 列 / {preview.foreignKeys} 外键 / {preview.comments} 注释
               {preview.warnings.length ? <ul>{preview.warnings.map((w) => <li key={w}>{w}</li>)}</ul> : null}
             </div>
           ) : null}

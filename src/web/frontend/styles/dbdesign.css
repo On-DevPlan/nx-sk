@@ -41,49 +41,63 @@
 .dbd-foot-hint { margin-left: auto; color: var(--mid); }
 .dbd-meta-count { color: var(--mid); font-size: 11px; }
 
-/* 画布：点阵网格 + 平移/缩放。stage 用 transform 变换，表卡片坐标是值里的绝对坐标。 */
+/* 画布（任务 #137 起是 React Flow）：点阵网格、平移缩放、按列的连接点都由库提供，
+   这里只做 nx-sk 的观感覆盖——卡片无投影、连线用 token 色、连接点小圆点。 */
 .dbd-canvas-wrap { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
-.dbd-canvas {
-  position: absolute; inset: 0; overflow: hidden; cursor: grab;
-  background-color: var(--soft);
-  background-image: radial-gradient(circle, rgba(55, 53, 47, .16) 1px, transparent 1px);
-  background-position: 0 0;
-}
-.dbd-canvas:active { cursor: grabbing; }
-.dbd-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 0; height: 0; }
+.dbd-flow { background: var(--soft); }
+/* React Flow 默认会给节点套一层 .react-flow__node，卡片自己在里面绝对定位会错位。 */
+.dbd-flow .react-flow__node { width: auto; border: 0; background: transparent; padding: 0; font: inherit; }
+.dbd-flow .react-flow__node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dbd-flow .react-flow__attribution { display: none; }
 
-.dbd-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.dbd-edge { fill: none; stroke: var(--accent); stroke-width: 1.4; opacity: .8; }
+.dbd-edge { stroke: var(--accent); stroke-width: 1.4; opacity: .8; }
 .dbd-edge.bad { stroke: var(--danger); stroke-dasharray: 4 3; }
-.dbd-arrow-head { fill: var(--accent); }
-.dbd-edge.bad + .dbd-arrow-head { fill: var(--danger); }
+.dbd-flow .react-flow__connection-path { stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 4 3; }
+
+/* 连接点：默认 6px 的方块太抢眼，收成贴着行缘的小圆点，悬浮行才显形。
+   left / right 由 React Flow 按 Position 写内联样式，这里只改尺寸与显隐。 */
+.dbd-flow .react-flow__handle.dbd-handle {
+  width: 7px; height: 7px; min-width: 0; min-height: 0; border-radius: 50%;
+  border: 1px solid var(--accent); background: var(--paper); opacity: 0; transition: opacity .12s;
+}
+/* 每列两侧各有连接点（共 4 个），常显会很吵：只在**悬浮这一行**或这一行被选中时显形，
+   连线模式下全部显形（这时人正要找落点）。 */
+.dbd-flow .dbd-col:hover .dbd-handle,
+.dbd-flow .dbd-col.selected .dbd-handle,
+.dbd-flow .react-flow__handle.dbd-handle:hover { opacity: 1; }
+.dbd-canvas-wrap.linking .dbd-handle { opacity: 1; }
 
 .dbd-table {
-  position: absolute; border: 1px solid var(--line-strong); border-radius: 9px;
-  background: var(--paper); overflow: hidden; user-select: none;
+  position: relative; border: 1px solid var(--line-strong); border-radius: 9px;
+  background: var(--paper); overflow: visible; user-select: none;
+  display: flex; flex-direction: column;
 }
 .dbd-table.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.dbd-table.dragging { opacity: .92; }
 .dbd-table-head {
-  display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px;
-  background: var(--soft); border-bottom: 1px solid var(--line); cursor: grab;
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px;
+  background: var(--soft); border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0;
+  cursor: grab;
 }
 .dbd-table-head:active { cursor: grabbing; }
 .dbd-table-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 12.5px; font-weight: 650; }
 .dbd-table-count { color: var(--mid); font-size: 10px; font-variant-numeric: tabular-nums; }
 .dbd-table-note { color: var(--accent-strong); font-size: 9.5px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); white-space: nowrap; }
+/* body 不裁剪：列行的连接点挂在行缘外侧（right/left: -4px），overflow:hidden 会把它们切掉。
+   圆角交给首行表头与末行自己。 */
 .dbd-table-body { display: flex; flex-direction: column; }
+.dbd-table-body > .dbd-col:last-child { border-radius: 0 0 8px 8px; }
 .dbd-empty-cols { padding: 8px 10px; color: var(--mid); font-size: 11px; }
 
 .dbd-col {
-  display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
-  border: 0; border-bottom: 1px solid var(--line); background: transparent;
+  position: relative;
+  display: flex; align-items: center; gap: 6px; padding: 0 10px;
+  border-bottom: 1px solid var(--line); background: transparent;
   font: inherit; text-align: left; cursor: pointer; color: var(--ink);
 }
 .dbd-col:last-child { border-bottom: 0; }
 .dbd-col:hover { background: var(--hover); }
 .dbd-col.selected { background: var(--accent-soft); }
-.dbd-col.linkable:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
+.dbd-col.bad .dbd-col-name { color: var(--danger); text-decoration: line-through; }
 .dbd-col-key { flex: 0 0 16px; color: var(--mid); font-size: 8.5px; font-weight: 700; letter-spacing: .3px; }
 .dbd-col-key.pk { color: var(--accent-strong); }
 .dbd-col-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
@@ -92,6 +106,9 @@
 .dbd-col-flag { color: var(--mid); font-size: 10px; }
 .dbd-col-dot { flex: 0 0 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .dbd-col-comment { flex: 0 0 auto; color: var(--accent-strong); font-size: 9px; background: var(--accent-soft); border-radius: 999px; padding: 0 5px; }
+
+/* 库自带的缩放条与我们的缩放按钮重复，只留我们的（样式统一）。 */
+.dbd-flow-controls { display: none; }
 
 .dbd-zoom {
   position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 2px;
@@ -123,6 +140,8 @@
 .dbd-flags { display: flex; gap: 12px; color: var(--ink); font-size: 11.5px; }
 .dbd-flags label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .dbd-insp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dbd-fk-actions { display: flex; gap: 8px; }
+.dbd-fk-actions .dbd-field { flex: 1; min-width: 0; }
 .dbd-fk-tag { color: var(--accent-strong); font-size: 10.5px; }
 .dbd-col-list { display: flex; flex-wrap: wrap; gap: 4px; }
 .dbd-col-chip {

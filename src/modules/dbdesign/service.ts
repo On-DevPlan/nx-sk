@@ -16,8 +16,10 @@ import { isContainerDef } from '../../shared/defTree.ts';
 import { behaviorOf } from '../../core/fields/registry.ts';
 import {
   DBDESIGN_DIALECTS, DBDESIGN_SCHEMA, DIALECT_LABELS, dbDesignProblems, dbDesignSummary,
-  exportDdl, formatDbDesign, importDbDesignSql, noteScopeLabel, notesFor, parseDbDesign,
+  exportDdl, formatDbDesign, noteScopeLabel, notesFor, parseDbDesign,
 } from '../../shared/fields/dbdesign/index.ts';
+import { layoutDesign } from '../../shared/fields/dbdesign/layout.ts';
+import { parseSqlDesign } from '../../shared/fields/dbdesign/sql.ts';
 import type {
   DbDesignDialect, DbDesignDoc, DbDesignNote, FieldDef,
 } from '../../shared/fields/types.ts';
@@ -259,9 +261,15 @@ export function renderExport(d: Awaited<ReturnType<typeof exportDesign>>) {
   return `${head}${warns}\n${d.sql}`;
 }
 
-/** 从 SQL 建表语句生成设计（DB 结构生成）：解析成草图后写回字段，替换现有画布。 */
+/**
+ * 从 SQL 建表语句生成设计（DB 结构生成）：识别成草图后写回字段，替换现有画布。
+ *
+ * 任务 #137 起识别走 **AST**（`shared/fields/dbdesign/sql.ts`，node-sql-parser）：
+ * 建表 / 改表 / 注释 / 唯一索引都认，不再只切 `CREATE TABLE`。导入后按外键方向
+ * **自动布局**（dagre），AI 打开就拿到一张能读的图；`--layout none` 可关掉。
+ */
 export async function importDesign(ctx: {
-  entry?: string; field?: string; sql?: string; dialect?: string; 'dry-run'?: boolean;
+  entry?: string; field?: string; sql?: string; dialect?: string; layout?: string; 'dry-run'?: boolean;
 } = {}) {
   const loc = await locate(ctx.entry, ctx.field);
   if (ctx.sql === undefined || ctx.sql === null || String(ctx.sql).trim() === '') {
@@ -271,12 +279,20 @@ export async function importDesign(ctx: {
   if (!(DBDESIGN_DIALECTS as readonly string[]).includes(dialect)) {
     throw badInput(`--dialect 只能是 ${DBDESIGN_DIALECTS.join(' / ')}，收到「${ctx.dialect}」`);
   }
-  const { doc, warnings } = importDbDesignSql(String(ctx.sql), dialect);
+  const layoutArg = String(ctx.layout ?? 'auto').trim().toLowerCase();
+  if (!['auto', 'none', 'lr', 'tb'].includes(layoutArg)) {
+    throw badInput('--layout 只能是 auto / lr / tb / none');
+  }
+  const { doc: parsed, warnings, stats } = parseSqlDesign(String(ctx.sql), dialect);
+  const doc = layoutArg === 'none'
+    ? parsed
+    : layoutDesign(parsed, { direction: layoutArg === 'tb' ? 'TB' : 'LR' });
+  const columnCount = doc.tables.reduce((n, t) => n + t.columns.length, 0);
   if (ctx['dry-run']) {
     return {
       status: 'skipped', dryRun: true, entry: loc.entryId, field: loc.fieldKey,
-      wouldImport: { tables: doc.tables.length, columns: doc.tables.reduce((n, t) => n + t.columns.length, 0) },
-      warnings,
+      wouldImport: { tables: doc.tables.length, columns: columnCount },
+      warnings, stats,
     };
   }
   const def = { key: loc.fieldKey, label: loc.fieldLabel, type: 'dbdesign' } as FieldDef;
@@ -289,17 +305,97 @@ export async function importDesign(ctx: {
   const after = await getDesign({ entry: loc.entryId, field: loc.fieldKey });
   return {
     status: 'ok', entry: loc.entryId, field: loc.fieldKey,
-    tables: after.tables.length, columns: after.tables.reduce((n, t) => n + t.columns.length, 0),
-    warnings, problems: after.problems.length,
+    tables: after.tables.length, columns: columnCount,
+    warnings, stats, problems: after.problems.length,
   };
 }
 
 export function renderImport(d: Awaited<ReturnType<typeof importDesign>>) {
   if ((d as { dryRun?: boolean }).dryRun) {
     const w = (d as unknown as { wouldImport: { tables: number; columns: number } }).wouldImport;
-    return `试运行（未落盘）：将导入 ${w.tables} 表 / ${w.columns} 列`;
+    const s = (d as unknown as { stats: { foreignKeys: number; comments: number } }).stats;
+    return `试运行（未落盘）：将导入 ${w.tables} 表 / ${w.columns} 列 / ${s.foreignKeys} 个外键 / ${s.comments} 条注释`;
   }
   const ok = d as { tables: number; columns: number; warnings: string[]; problems: number };
   const warn = ok.warnings.length ? `\n解析提示：${ok.warnings.join('；')}` : '';
   return `已导入 ${ok.tables} 表 / ${ok.columns} 列${warn}\n问题 ${ok.problems}：dbdesign get 看明细`;
+}
+
+/**
+ * 只读解析：SQL → 画布值（不落盘）。面板的「从 SQL 生成」先调它拿预览与完整草图。
+ *
+ * 为什么不把 AST 解析放前端：node-sql-parser 的每个方言构建约 300KB，面板首屏不该为
+ * 「偶尔导入一次」付这份体积；而预览与真正导入必须是**同一个解析器**，否则会出现
+ * 「预览 5 张表、导入 3 张表」这种最难查的分歧。
+ */
+export async function parseDesign(ctx: {
+  sql?: string; dialect?: string; layout?: string;
+} = {}) {
+  if (ctx.sql === undefined || ctx.sql === null || String(ctx.sql).trim() === '') {
+    throw badInput('缺少 --sql（SQL 文本，或 @file.sql）');
+  }
+  const dialect = String(ctx.dialect ?? 'postgresql').trim() as DbDesignDialect;
+  if (!(DBDESIGN_DIALECTS as readonly string[]).includes(dialect)) {
+    throw badInput(`--dialect 只能是 ${DBDESIGN_DIALECTS.join(' / ')}，收到「${ctx.dialect}」`);
+  }
+  const layoutArg = String(ctx.layout ?? 'auto').trim().toLowerCase();
+  if (!['auto', 'none', 'lr', 'tb'].includes(layoutArg)) {
+    throw badInput('--layout 只能是 auto / lr / tb / none');
+  }
+  const result = parseSqlDesign(String(ctx.sql), dialect);
+  const doc = layoutArg === 'none'
+    ? result.doc
+    : layoutDesign(result.doc, { direction: layoutArg === 'tb' ? 'TB' : 'LR' });
+  return {
+    dialect,
+    doc,
+    warnings: result.warnings,
+    stats: result.stats,
+    tables: doc.tables.length,
+    columns: doc.tables.reduce((n, t) => n + t.columns.length, 0),
+  };
+}
+
+export function renderParse(d: Awaited<ReturnType<typeof parseDesign>>) {
+  const head = `识别到 ${d.tables} 表 / ${d.columns} 列 / ${d.stats.foreignKeys} 个外键 / ${d.stats.comments} 条注释（${d.dialect}）`;
+  const warns = d.warnings.length ? `\n提示：${d.warnings.join('；')}` : '';
+  const tables = d.doc.tables.map((t) => `  ${t.name}（${t.columns.length} 列）`).join('\n');
+  return `${head}${warns}${tables ? `\n${tables}` : ''}`;
+}
+
+/**
+ * 按外键方向自动排布（任务 #137）：坐标写回值，和手动拖表是同一份数据。
+ *
+ * 为什么做成 action 而不是只在面板里加个按钮：AI 用 `dbdesign set` 写进来的图坐标
+ * 往往是随手给的（全 0 或一条线），agent 也需要一条命令把图摆正——
+ * 面板按钮与 CLI 走同一条 service，不各写一份布局。
+ */
+export async function layoutDesignDoc(ctx: {
+  entry?: string; field?: string; direction?: string; 'dry-run'?: boolean;
+} = {}) {
+  const loc = await locate(ctx.entry, ctx.field);
+  const direction = String(ctx.direction ?? 'lr').trim().toLowerCase();
+  if (!['lr', 'tb'].includes(direction)) throw badInput('--direction 只能是 lr / tb');
+  const next = layoutDesign(loc.doc, { direction: direction === 'tb' ? 'TB' : 'LR' });
+  const moved = next.tables.filter((t, i) => t.x !== loc.doc.tables[i]?.x || t.y !== loc.doc.tables[i]?.y).length;
+  if (ctx['dry-run']) {
+    return { status: 'skipped', dryRun: true, entry: loc.entryId, field: loc.fieldKey, wouldMove: moved, direction };
+  }
+  const def = { key: loc.fieldKey, label: loc.fieldLabel, type: 'dbdesign' } as FieldDef;
+  const value = behaviorOf('dbdesign').coerce(def, next);
+  await mutateStore((s) => {
+    const e = s.entries.find((x) => x.id === loc.entryId);
+    if (!e) throw notFound(`条目已不存在: ${loc.entryId}`);
+    e.values[loc.fieldKey] = value;
+  });
+  return { status: 'ok', entry: loc.entryId, field: loc.fieldKey, moved, direction, tables: next.tables.length };
+}
+
+export function renderLayout(d: Awaited<ReturnType<typeof layoutDesignDoc>>) {
+  if ((d as { dryRun?: boolean }).dryRun) {
+    const dry = d as unknown as { wouldMove: number; direction: string };
+    return `试运行（未落盘）：将重排 ${dry.wouldMove} 张表（${dry.direction}）`;
+  }
+  const ok = d as { moved: number; direction: string; tables: number };
+  return `已自动布局：${ok.tables} 张表（${ok.direction}），${ok.moved} 张位置有变化`;
 }

@@ -246,7 +246,15 @@ export function parseArgs(action: Action, tokens: string[]): Record<string, unkn
   // 而后者在值以 `-` 开头时会被当成 flag（那时只能走前者）。
   // 位置参数与 flag 一起交给展开函数：`key set K -` 的 `-` 是位置参数，
   // 不能因为它「看起来像 flag」就漏掉。
-  return expandSafeArgs({ ...raw, ...flags }, { hasValueArg: argSpecs.some((s) => s.name === 'value') });
+  return expandSafeArgs(
+    { ...raw, ...flags },
+    {
+      hasValueArg: argSpecs.some((s) => s.name === 'value'),
+      // `file: true` 的 string flag 可以在 CLI 里写 `@文件` / `-`（stdin）：
+      // 长 SQL / 长文本走命令行会被启动器 shim 截断（见下面的注释）。
+      fileFlags: flagSpecsOf(action).filter((s) => s.file === true).map((s) => s.name),
+    },
+  );
 }
 
 /**
@@ -258,7 +266,10 @@ export function parseArgs(action: Action, tokens: string[]): Record<string, unkn
  * 换成真正的值。放这里而不是 spec.js：那边的 coerce() 是 CLI 与 HTTP 共用的
  * 纯净解码器，而 HTTP 没有「命令行通道」这回事。
  */
-function expandSafeArgs(raw: Record<string, unknown>, { hasValueArg = false }: { hasValueArg?: boolean } = {}): Record<string, unknown> {
+function expandSafeArgs(
+  raw: Record<string, unknown>,
+  { hasValueArg = false, fileFlags = [] }: { hasValueArg?: boolean; fileFlags?: string[] } = {},
+): Record<string, unknown> {
   const out: Record<string, unknown> = { ...raw };
   let stdinUsed = false;
   // stdin 只能被消费一次：两个参数都写 `-` 的话第二个读到的是空，
@@ -296,6 +307,23 @@ function expandSafeArgs(raw: Record<string, unknown>, { hasValueArg = false }: {
   }
 
   if (typeof out.value === 'string' && parseStdinValue(out.value)) out.value = takeStdin();
+
+  // `file: true` 的 string flag：`--sql @dump.sql` 读文件、`--sql -` 读 stdin。
+  // 和 --data 同一理由（长 SQL 走命令行会被 shim 截断），但值是**原文**不是 JSON。
+  for (const name of fileFlags) {
+    const v = out[name];
+    if (typeof v !== 'string' || !v) continue;
+    if (v === '-' || v === '@-') { out[name] = takeStdin(); continue; }
+    if (v.startsWith('@')) {
+      const p = v.slice(1);
+      try {
+        out[name] = readFileSync(p, 'utf8');
+      } catch (e) {
+        // 与 --data 的报错同一口径：把 Windows 路径形式写出来，省掉一轮排查。
+        throw badInput(`--${name} 读取文件失败: ${p}（${(e as Error).message}）—— Windows 上请用 C:/Users/... 形式的路径`);
+      }
+    }
+  }
 
   // 注意：这里**没有**「值含换行就报错」的检测，因为做不到。
   // 实测（Windows 11 / Volta）：损坏后的值里 CR 是被**删掉**而不是保留，

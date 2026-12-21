@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DIALECT_LABELS, dbDesignProblems, dbDesignSummary, parseDbDesign,
 } from '../../../../../shared/fields/dbdesign/index.ts';
+import { layoutDesign } from '../../../../../shared/fields/dbdesign/layout.ts';
 import type { DbDesignDoc } from '../../../../../shared/fields/types.ts';
 import type { NotePromptContext } from '../../../../../shared/fields/dbdesign/prompt.ts';
 import { peekDefault } from '../../peek/index.tsx';
@@ -117,8 +118,9 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
           <div className="dbd-work">
             <div className="dbd-toolbar">
               <button type="button" className="btn small" onClick={() => { const res = addTable(doc); emit(res.doc); setSelection({ kind: 'table', tableId: res.table.id }); }}>＋ 新建表</button>
+              <button type="button" className="btn small ghost" onClick={() => emit(layoutDesign(doc))} title="按外键方向自动排布（dagre），坐标写回值">自动布局</button>
               <button type="button" className="btn small ghost" onClick={() => emit(DEMO_RBAC)}>载入 RBAC 示例</button>
-              <span className="dbd-toolbar-hint">先建表，再点表头在右侧改字段、写评论</span>
+              <span className="dbd-toolbar-hint">拖动表头挪位置 · 从列的圆点拖出外键 · Ctrl/⌘ + 滚轮缩放</span>
             </div>
             <DbCanvas
               doc={doc}

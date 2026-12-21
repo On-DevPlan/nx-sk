@@ -361,7 +361,20 @@ export interface DbDesignColumn {
   /** 列注释（会导出成 COMMENT ON COLUMN / MySQL 的 COMMENT）。 */
   comment?: string;
   /** 外键：引用哪张表的哪一列（都是 id）。 */
-  ref?: { table: string; column: string };
+  ref?: DbDesignRef;
+}
+
+/**
+ * 外键引用（任务 #137 起带级联动作）。
+ *
+ * `onDelete` / `onUpdate` 存**大写关键字**（`CASCADE` / `SET NULL` / `RESTRICT` / `NO ACTION`），
+ * 由 SQL 识别或检查器写入，导出时原样拼回 `ON DELETE …`。留空 = 数据库默认行为，不写。
+ */
+export interface DbDesignRef {
+  table: string;
+  column: string;
+  onDelete?: string;
+  onUpdate?: string;
 }
 
 /** 一张表（画布位置 + 列）。 */
