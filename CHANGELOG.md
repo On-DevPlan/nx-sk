@@ -2,6 +2,24 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-22 dbdesign：用户评论与 AI 评论分字段 + 分样式（任务 #143）
+
+### Changed
+
+- **dbdesign 评论拆成两个 JSON 字段**（用户原话：「dbdesign 使用 ai 生成的评论和用户的评论 采用不同的
+  json 字段，ui 显示也需要不同」）：
+  - `notes` 只放**用户评论**（「要求」，优先级最高）；新增 `aiNotes` 放 **AI 生成的评论**（改完留痕 /
+    说明），形状与 `notes` 相同、解析与上限一致，但不混放。老值没有 `aiNotes` 时解析为空数组，无需迁移。
+  - CLI：`dbdesign note` 默认写 `notes`；`--ai` 写 `aiNotes`（id 前缀 `a…` 与用户评论的 `n…` 分开）。
+    `dbdesign get` 同时返回 `notes` / `aiNotes`，`--note <id>` 两边都能命中并多给 `noteKind`；
+    `dbdesign set --keep-notes` 两类评论各自合并去重；`dbdesign note --dry-run` / 返回带 `kind`。
+  - 业务场景 SOP：AI 留痕改用 `dbdesign note --ai`（写进 `aiNotes`，不得混进用户 `notes`）；
+    优先级说明同时点明 AI 评论（aiNotes）与表 / 列备注（comment）都不是用户要求。
+  - 面板 UI：用户评论卡片带「我」标、保持「复制给 AI」；AI 评论卡片单独成组、虚线卡片 + 左侧色条 +
+    「AI」标，不提供「复制给 AI」。画布上表 / 列徽标也分开（用户评论用实心强调色，AI 评论用
+    虚线「AI」徽标）；「全部评论」按时间合并两类并按样式区分。RBAC 示例加了一条 AI 评论展示效果。
+  - 文档（B14 / A02 / field-notion-ux）与单测 / 真机回归同步更新。
+
 ## [Unreleased] - 2026-12-21 业务场景复制：字段类型的 SOP + 评论优先级（任务 #141）
 
 ### Added

@@ -3,8 +3,8 @@
 // 为什么不走「生成清单」那套：这里只有四条固定命令、没有依赖表，手写对象最直接
 // （与 quick 模块同一判断）。
 //
-// 两端同源：`dbdesign get` 是 AI 的读入口（含问题清单与人写的评论），
-// `dbdesign set` 是 AI 的写入口（整份替换），`dbdesign note` 给人写批注，
+// 两端同源：`dbdesign get` 是 AI 的读入口（含问题清单、用户评论 notes 与 AI 评论 aiNotes），
+// `dbdesign set` 是 AI 的写入口（整份替换），`dbdesign note` 给人写批注（--ai 写 AI 评论），
 // `dbdesign export` 出 PostgreSQL / MySQL 建表语句。面板上的画布调同样的四条路由。
 import * as service from './service.ts';
 
@@ -17,7 +17,7 @@ export default {
       id: 'dbdesign.get',
       cli: ['dbdesign', 'get'],
       http: ['GET', '/api/dbdesign'],
-      summary: '读一份数据库设计：表 / 列 / 外键 / 评论 + 问题清单（--table / --column 只看某个范围，--note 只看一条）',
+      summary: '读一份数据库设计：表 / 列 / 外键 / 用户评论（notes）+ AI 评论（aiNotes）+ 问题清单（--table / --column 只看某个范围，--note 只看一条）',
       flags: {
         entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
         field: { type: 'string', required: true, hint: 'dbdesign 字段的 id 或名称' },
@@ -32,7 +32,7 @@ export default {
       id: 'dbdesign.set',
       cli: ['dbdesign', 'set'],
       http: ['PUT', '/api/dbdesign'],
-      summary: '整份写入设计（表 / 列 / 外键 / 评论）。--keep-notes 保留旧评论并合并新评论',
+      summary: '整份写入设计（表 / 列 / 外键 / 用户评论 notes / AI 评论 aiNotes）。--keep-notes 保留旧评论并分别合并两类评论',
       flags: {
         entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
         field: { type: 'string', required: true, hint: 'dbdesign 字段的 id 或名称' },
@@ -94,13 +94,14 @@ export default {
       id: 'dbdesign.note',
       cli: ['dbdesign', 'note'],
       http: ['POST', '/api/dbdesign/notes'],
-      summary: '往表 / 列上追加一条评论（人写的批注；AI 用 dbdesign get 读到它再修图）',
+      summary: '往表 / 列上追加一条评论（默认写用户评论 notes；--ai 写 AI 评论 aiNotes）',
       flags: {
         entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
         field: { type: 'string', required: true, hint: 'dbdesign 字段的 id 或名称' },
         text: { type: 'string', required: true, hint: '评论内容' },
         table: { type: 'string', hint: '挂在哪张表上（表 id；不给 = 整张设计）' },
         column: { type: 'string', hint: '挂在哪一列上（列 id；需同时给 --table）' },
+        ai: { type: 'boolean', hint: '写成 AI 评论（aiNotes，单独的 JSON 字段）；不给 = 用户评论（notes）' },
         'dry-run': { type: 'boolean' },
       },
       run: (ctx: Parameters<typeof service.addNote>[0] = {}) => service.addNote(ctx),

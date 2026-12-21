@@ -67,8 +67,18 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     await page.locator('.dbd-peek').waitFor({ timeout: 15_000 });
     assert.equal(await page.locator('.dbd-table').count(), 5, 'RBAC 应有 5 张表');
     assert.equal(await page.locator('.dbd-edge').count(), 4, 'RBAC 应有 4 条外键连线');
-    // 改进：未选表时也能在「全部评论」看到 RBAC 的两条批注（人不用先猜该点哪张表）。
-    assert.equal(await page.locator('.dbd-note').count(), 2, '全局评论列表应显示 RBAC 的两条评论');
+    // 改进：未选表时也能在「全部评论」看到 RBAC 的两条用户批注 + 一条 AI 评论（人不用先猜该点哪张表）。
+    // 任务 #143：用户评论（notes）与 AI 评论（aiNotes）用不同样式渲染。
+    assert.equal(await page.locator('.dbd-note').count(), 3, '全局评论列表应显示 RBAC 的 2 条用户评论 + 1 条 AI 评论');
+    assert.equal(await page.locator('.dbd-note-user').count(), 2, '用户评论应走 dbd-note-user 样式');
+    assert.equal(await page.locator('.dbd-note-ai').count(), 1, 'AI 评论应走 dbd-note-ai 样式');
+    const aiNote = page.locator('.dbd-note-ai').filter({ hasText: '已确认联合主键顺序' }).first();
+    assert.equal(await aiNote.getAttribute('data-kind'), 'ai', 'AI 评论卡片 data-kind 应为 ai');
+    assert.match(await aiNote.locator('.dbd-note-tag').innerText(), /AI/, 'AI 评论卡片应带 AI 标');
+    assert.equal(await aiNote.getByRole('button', { name: '复制给 AI' }).count(), 0, 'AI 评论不应提供「复制给 AI」');
+    const userNoteCard = page.locator('.dbd-note-user').filter({ hasText: '邮箱要建唯一索引' }).first();
+    assert.equal(await userNoteCard.getAttribute('data-kind'), 'user');
+    assert.match(await userNoteCard.locator('.dbd-note-tag').innerText(), /我/, '用户评论卡片应带「我」标');
     assert.ok(await page.getByRole('button', { name: '＋ 新建表' }).isVisible(), '画布工具栏应有「新建表」');
     assert.ok(await page.getByRole('button', { name: '载入 RBAC 示例' }).isVisible(), '画布工具栏应有「载入 RBAC 示例」');
 
@@ -168,19 +178,40 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.ok(users.x !== 40 || users.y !== 40, `拖动没有写回位置（还是 ${users.x},${users.y}）`);
     const usernameCol = users.columns.find((c) => c.name === 'username');
     assert.ok(doc.notes.some((n) => n.text === '用户名要兼容大小写不敏感' && n.tableId === users.id && n.columnId === usernameCol.id), '评论没挂到对应列');
+    assert.equal(doc.aiNotes.length, 1, 'RBAC 示例的 AI 评论应住在独立的 aiNotes 字段');
+    assert.equal(doc.notes.some((n) => n.text.includes('已确认联合主键顺序')), false, 'AI 评论不得混进用户评论 notes');
     const createdCol = users.columns.find((c) => c.name === 'created_at');
     assert.ok(createdCol.ref, '加外键没写进去');
     assert.equal(createdCol.ref.onDelete, 'CASCADE', 'ON DELETE 没写进值');
     const target = doc.tables.find((t) => t.id === createdCol.ref.table);
     assert.equal(target.columns.find((c) => c.id === createdCol.ref.column).name, 'code');
 
-    // 刷新：摘要卡（现在多了一条外键，4+1 条连线）。
+    // 任务 #143：AI 通过 CLI 同源的 note 接口（ai: true）留痕——进 aiNotes，不混进 notes。
+    const aiNoteAdded = await api('/api/dbdesign/notes', 'POST', {
+      entry: created.id, field: K, table: users.id, column: usernameCol.id,
+      text: 'AI 留痕：已检查 username 约束', ai: true,
+    });
+    assert.equal(aiNoteAdded.kind, 'ai', 'ai: true 的评论应标为 AI 评论');
+    const afterAiNote = await api(`/api/dbdesign?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent(K)}`);
+    assert.ok(afterAiNote.aiNotes.some((n) => n.text === 'AI 留痕：已检查 username 约束'), 'AI 评论应进 aiNotes');
+    assert.equal(afterAiNote.notes.some((n) => n.text === 'AI 留痕：已检查 username 约束'), false, 'AI 评论不得进 notes');
+    assert.ok(afterAiNote.notes.some((n) => n.text === '用户名要兼容大小写不敏感'), '用户评论应留在 notes');
+
+    // 刷新：摘要卡（现在多了一条外键，4+1 条连线；两类评论分开计数）。
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.dbd-chip').waitFor({ timeout: 15_000 });
     assert.match(await page.locator('.dbd-chip').innerText(), /5 表 \/ 12 列/);
+    assert.match(await page.locator('.dbd-chip').innerText(), /3 条评论 \/ 2 条 AI 评论/, '摘要卡应分开计数用户评论与 AI 评论');
     await page.locator('.dbd-chip').click();
     await page.locator('.dbd-peek').waitFor({ timeout: 5000 });
     assert.equal(await page.locator('.dbd-edge').count(), 5, '刷新后应多出一条外键连线');
+    // 回读后 AI 评论仍以 AI 样式出现（不混进用户评论卡片）。
+    const reloadedAiNote = page.locator('.dbd-note-ai').filter({ hasText: 'AI 留痕：已检查 username 约束' }).first();
+    await reloadedAiNote.waitFor({ timeout: 5000 });
+    assert.equal(await reloadedAiNote.getByRole('button', { name: '复制给 AI' }).count(), 0);
+    // 画布上表卡片同时出现用户评论徽标与 AI 徽标。
+    const usersCard2 = page.locator('.dbd-table').filter({ has: page.locator('.dbd-table-name', { hasText: /^users$/ }) }).first();
+    assert.ok(await usersCard2.locator('.dbd-table-ai').isVisible(), '表卡片缺 AI 评论徽标');
 
     // SQL → 画布：用「从 SQL 生成」把两张表导入（识别走服务端 AST；预览与导入同源）。
     await page.locator('.dbd-insp-sec').filter({ hasText: '从 SQL 生成' }).getByRole('button', { name: '展开', exact: true }).click();

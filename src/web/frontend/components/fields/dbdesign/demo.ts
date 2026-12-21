@@ -1,4 +1,4 @@
-// dbdesign 的示例画布：RBAC 权限模型（5 表 + 4 条外键 + 1 条评论）。
+// dbdesign 的示例画布：RBAC 权限模型（5 表 + 4 条外键 + 2 条用户评论 + 1 条 AI 评论）。
 //
 // 空态「载入 RBAC 示例」与验收用例共用这一份——用户点一下就能看到「表之间的关联」长什么样，
 // 也能直接导出 PostgreSQL / MySQL 建表语句。数据形状与用户自己画的完全一致（不是特殊形态）。
@@ -52,5 +52,9 @@ export const DEMO_RBAC: DbDesignDoc = {
   notes: [
     { id: 'n1', tableId: 't1', columnId: 't1.c3', text: '邮箱要建唯一索引', at: '2026-12-21T08:00:00.000Z' },
     { id: 'n2', tableId: 't4', text: '联合主键顺序按 user_id 在前' },
+  ],
+  // AI 生成的评论单独住 aiNotes（任务 #143）：UI 上与用户评论样式不同，不混进 notes。
+  aiNotes: [
+    { id: 'a1', tableId: 't4', text: '已确认联合主键顺序：user_id 在前、role_id 在后', at: '2026-12-21T09:00:00.000Z' },
   ],
 };

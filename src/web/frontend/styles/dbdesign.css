@@ -82,6 +82,8 @@
 .dbd-table-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 12.5px; font-weight: 650; }
 .dbd-table-count { color: var(--mid); font-size: 10px; font-variant-numeric: tabular-nums; }
 .dbd-table-note { color: var(--accent-strong); font-size: 9.5px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); white-space: nowrap; }
+/* AI 评论徽标（任务 #143）：虚线圈、灰色，与用户评论的实心强调色区分。 */
+.dbd-table-ai { color: var(--mid); font-size: 9.5px; padding: 0 6px; border: 1px dashed var(--line-strong); border-radius: 999px; white-space: nowrap; }
 /* body 不裁剪：列行的连接点挂在行缘外侧（right/left: -4px），overflow:hidden 会把它们切掉。
    圆角交给首行表头与末行自己。 */
 .dbd-table-body { display: flex; flex-direction: column; }
@@ -106,6 +108,7 @@
 .dbd-col-flag { color: var(--mid); font-size: 10px; }
 .dbd-col-dot { flex: 0 0 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .dbd-col-comment { flex: 0 0 auto; color: var(--accent-strong); font-size: 9px; background: var(--accent-soft); border-radius: 999px; padding: 0 5px; }
+.dbd-col-ai { flex: 0 0 auto; color: var(--mid); font-size: 9px; border: 1px dashed var(--line-strong); border-radius: 999px; padding: 0 5px; }
 
 /* 库自带的缩放条与我们的缩放按钮重复，只留我们的（样式统一）。 */
 .dbd-flow-controls { display: none; }
@@ -163,8 +166,14 @@
 .dbd-seg button.on { background: var(--accent-soft); color: var(--accent-strong); }
 .dbd-note-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; }
 .dbd-note { padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--soft); }
+/* AI 评论（任务 #143）：虚线边 + 纸底 + 左侧色条，与用户评论的实心 soft 卡片明显不同。 */
+.dbd-note-ai { border-style: dashed; border-color: var(--line-strong); background: var(--paper); border-left: 2px solid var(--accent); }
 .dbd-note-head { display: flex; align-items: center; gap: 6px; color: var(--mid); font-size: 10px; }
-.dbd-note-head span { flex: 1; }
+.dbd-note-head .dbd-note-scope { flex: 1; min-width: 0; }
+.dbd-note-tag { flex: 0 0 auto; padding: 0 5px; border-radius: 999px; font-size: 9px; font-weight: 650; line-height: 14px; }
+.dbd-note-tag.user { color: var(--accent-strong); background: var(--accent-soft); }
+.dbd-note-tag.ai { color: var(--mid); border: 1px dashed var(--line-strong); background: var(--paper); }
+.dbd-note-sub { display: flex; align-items: center; gap: 5px; color: var(--mid); font-size: 10px; }
 .dbd-note p { margin: 3px 0 0; color: var(--ink); font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; }
 .dbd-note small { color: var(--mid); font-size: 9.5px; }
 /* 每条评论的动作行（任务 #136）：复制给 AI / 定位到对象。文字按钮，不做色块。 */

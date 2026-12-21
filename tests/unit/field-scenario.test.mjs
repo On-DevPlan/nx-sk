@@ -61,7 +61,13 @@ test('dbdesign：业务场景强调用户评论优先于 AI 生成的备注 + �
   assert.match(text, /用户评论/);
   assert.match(text, /优先级/);
   assert.match(text, /备注/);
+  // 任务 #143：AI 留痕走 --ai 写进 aiNotes（独立 JSON 字段），不混进用户评论 notes。
+  assert.match(text, /dbdesign note --entry e_abc --field f_123 --ai/);
+  assert.match(text, /aiNotes/);
   assert.match(text, /1 表 \/ 1 列 \/ 1 条评论/, '应从当前值读出画布摘要');
+  // AI 评论单独计数
+  const withAi = fieldScenarioText({ ...CTX, type: 'dbdesign' }, { value: { ...doc, aiNotes: [{ id: 'a1', text: '已改完' }] } });
+  assert.match(withAi, /1 条 AI 评论/);
   // 脏值不抛
   assert.doesNotThrow(() => fieldScenarioText({ ...CTX, type: 'dbdesign' }, { value: 'not-json' }));
   assert.doesNotThrow(() => fieldScenarioText({ ...CTX, type: 'dbdesign' }, { value: 42 }));

@@ -2,15 +2,19 @@
 //
 // 评论是这块的核心（任务 #131 的原话：「支持我对表添加评论，然后 AI 支持查看这个字段的方式
 // 查看我的评论，然后进行相关的修复」）：人在这里写，AI 用 `dbdesign get` 读同一份 notes。
-// 任务 #136 补上「复制给 AI」：每条评论一个按钮，复制的是**能一次命中的提示词**
+// 任务 #136 补上「复制给 AI」：每条用户评论一个按钮，复制的是**能一次命中的提示词**
 // （定位符 + `dbdesign get --note <id>` + 评论原文），措辞只在 shared/fields/dbdesign/prompt.ts 里有一份。
+// 任务 #143：用户评论（notes）与 AI 评论（aiNotes）是不同 JSON 字段，UI 上分开展示：
+// 用户评论带「我」标 + 可复制给 AI；AI 评论带「AI」标 + 虚线卡片，不给「复制给 AI」。
 import { useMemo, useState } from 'react';
 import {
   DBDESIGN_DIALECTS, DIALECT_LABELS, exportDdl, noteScopeLabel, notesFor,
 } from '../../../../../shared/fields/dbdesign/index.ts';
 import { notePrompt, notePromptBrief } from '../../../../../shared/fields/dbdesign/prompt.ts';
 import type { NotePromptContext } from '../../../../../shared/fields/dbdesign/prompt.ts';
-import type { DbDesignColumn, DbDesignDoc, DbDesignNote, DbDesignTable } from '../../../../../shared/fields/types.ts';
+import type {
+  DbDesignColumn, DbDesignDoc, DbDesignNote, DbDesignNoteKind, DbDesignTable,
+} from '../../../../../shared/fields/types.ts';
 import { api } from '../../../api/client.ts';
 import { useStore } from '../../../store.tsx';
 import { copyText } from '../../ui/index.tsx';
@@ -302,16 +306,22 @@ function NotesSection({ doc, table, column, promptCtx, onChange }: {
   const [scope, setScope] = useState<'table' | 'column'>(column ? 'column' : 'table');
   // 选中列时默认挂列上；切到表级随时可改。列被删后回落到表级。
   const effectiveScope = column ? scope : 'table';
+  const columnId = effectiveScope === 'column' && column ? column.id : null;
   const notes = useMemo(
-    () => notesFor(doc, table.id, effectiveScope === 'column' && column ? column.id : null),
-    [doc, table.id, column, effectiveScope],
+    () => notesFor(doc, table.id, columnId),
+    [doc, table.id, columnId],
+  );
+  const aiNotes = useMemo(
+    () => notesFor(doc, table.id, columnId, 'ai'),
+    [doc, table.id, columnId],
   );
   const tableNotes = useMemo(() => notesFor(doc, table.id, null), [doc, table.id]);
+  const tableAiNotes = useMemo(() => notesFor(doc, table.id, null, 'ai'), [doc, table.id]);
 
   const submit = () => {
     const body = text.trim();
     if (!body) return;
-    const next = addNote(doc, body, table.id, effectiveScope === 'column' && column ? column.id : null);
+    const next = addNote(doc, body, table.id, columnId);
     onChange(next);
     setText('');
   };
@@ -320,7 +330,9 @@ function NotesSection({ doc, table, column, promptCtx, onChange }: {
     <div className="dbd-insp-sec">
       <div className="dbd-insp-head">
         <strong>评论</strong>
-        <span className="dbd-muted">{tableNotes.length} 条</span>
+        <span className="dbd-muted">
+          {tableNotes.length} 条{tableAiNotes.length ? ` · AI ${tableAiNotes.length} 条` : ''}
+        </span>
       </div>
       {column ? (
         <div className="dbd-seg">
@@ -331,13 +343,23 @@ function NotesSection({ doc, table, column, promptCtx, onChange }: {
       <div className="dbd-note-list">
         {notes.length === 0 ? <div className="dbd-muted">还没有评论。写一句，AI 用 dbdesign get 就能读到。</div> : null}
         {notes.map((n) => (
-          <NoteCard key={n.id} doc={doc} note={n} promptCtx={promptCtx} onRemove={() => onChange(removeNote(doc, n.id))} />
+          <NoteCard key={n.id} kind="user" doc={doc} note={n} promptCtx={promptCtx} onRemove={() => onChange(removeNote(doc, n.id))} />
         ))}
       </div>
+      {aiNotes.length ? (
+        <>
+          <div className="dbd-note-sub"><span className="dbd-note-tag ai">AI</span> AI 评论 <span className="dbd-muted">{aiNotes.length} 条</span></div>
+          <div className="dbd-note-list">
+            {aiNotes.map((n) => (
+              <NoteCard key={n.id} kind="ai" doc={doc} note={n} promptCtx={promptCtx} onRemove={() => onChange(removeNote(doc, n.id))} />
+            ))}
+          </div>
+        </>
+      ) : null}
       <textarea
         className="input dbd-note-input"
         value={text}
-        placeholder={effectiveScope === 'column' && column ? `对 ${table.name}.${column.name} 写一条评论` : `对表 ${table.name} 写一条评论`}
+        placeholder={effectiveScope === 'column' && column ? `对 ${table.name}.${column.name} 写一条用户评论` : `对表 ${table.name} 写一条用户评论`}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(); }}
       />
@@ -356,7 +378,9 @@ function NotesSection({ doc, table, column, promptCtx, onChange }: {
  * 评论 id / 原文，外加一条 `dbdesign get --note <id>` 读命令。只复制一句「看我的评论」，
  * AI 还得自己翻十条评论猜是哪条。
  */
-function NoteCard({ doc, note, promptCtx, onRemove, onGoto }: {
+function NoteCard({ kind, doc, note, promptCtx, onRemove, onGoto }: {
+  /** 用户评论（notes）或 AI 评论（aiNotes）：结构相同但 JSON 字段与 UI 样式都不同。 */
+  kind: DbDesignNoteKind;
   doc: DbDesignDoc;
   note: DbDesignNote;
   promptCtx: NotePromptContext;
@@ -375,20 +399,25 @@ function NoteCard({ doc, note, promptCtx, onRemove, onGoto }: {
   };
 
   return (
-    <div className="dbd-note">
+    <div className={`dbd-note dbd-note-${kind}`} data-kind={kind}>
       <div className="dbd-note-head">
-        <span>{noteScopeLabel(doc, note)}</span>
+        <span className={`dbd-note-tag ${kind}`} title={kind === 'ai' ? 'AI 生成的评论（aiNotes）' : '用户评论（notes）'}>
+          {kind === 'ai' ? 'AI' : '我'}
+        </span>
+        <span className="dbd-note-scope">{noteScopeLabel(doc, note)}</span>
         <button type="button" className="btn small ghost" onClick={onRemove} title="删除这条评论">×</button>
       </div>
       <p>{note.text}</p>
       {note.at ? <small>{note.at.replace('T', ' ').slice(0, 19)}</small> : null}
       <div className="dbd-note-acts">
-        <button
-          type="button"
-          className="dbd-note-act"
-          onClick={() => void copy()}
-          title={`复制一段可直接发给 AI 的提示词：${notePromptBrief(doc, note)}`}
-        >{copied ? '已复制' : '复制给 AI'}</button>
+        {kind === 'user' ? (
+          <button
+            type="button"
+            className="dbd-note-act"
+            onClick={() => void copy()}
+            title={`复制一段可直接发给 AI 的提示词：${notePromptBrief(doc, note)}`}
+          >{copied ? '已复制' : '复制给 AI'}</button>
+        ) : null}
         {onGoto ? <button type="button" className="dbd-note-act" onClick={onGoto}>定位到对象</button> : null}
       </div>
     </div>
@@ -400,7 +429,13 @@ function GlobalNotesSection({ doc, promptCtx, onChange, onSelect }: {
   onChange: (d: DbDesignDoc) => void; onSelect: (s: Selection) => void;
 }) {
   const [text, setText] = useState('');
-  const notes = [...doc.notes].reverse();
+  // 全部评论 = 用户评论（notes）+ AI 评论（aiNotes），按时间倒序合并成一条时间线；
+  // 两类卡片用不同 kind / 样式渲染（任务 #143），不混成同一种外观。
+  const items = [...doc.notes.map((note) => ({ kind: 'user' as const, note })),
+    ...doc.aiNotes.map((note) => ({ kind: 'ai' as const, note }))]
+    .sort((a, b) => String(b.note.at || '').localeCompare(String(a.note.at || '')));
+  const userCount = doc.notes.length;
+  const aiCount = doc.aiNotes.length;
   const submit = () => {
     const body = text.trim();
     if (!body) return;
@@ -409,12 +444,18 @@ function GlobalNotesSection({ doc, promptCtx, onChange, onSelect }: {
   };
   return (
     <div className="dbd-insp-sec">
-      <div className="dbd-insp-head"><strong>全部评论</strong><span className="dbd-muted">{notes.length} 条</span></div>
-      {notes.length === 0 ? <div className="dbd-muted">还没有评论。给整张设计写一句，或在画布上选中表/列写批注。</div> : null}
+      <div className="dbd-insp-head">
+        <strong>全部评论</strong>
+        <span className="dbd-muted">
+          {items.length} 条{aiCount ? `（用户 ${userCount} · AI ${aiCount}）` : ''}
+        </span>
+      </div>
+      {items.length === 0 ? <div className="dbd-muted">还没有评论。给整张设计写一句，或在画布上选中表/列写批注。</div> : null}
       <div className="dbd-note-list">
-        {notes.map((n) => (
+        {items.map(({ kind, note: n }) => (
           <NoteCard
-            key={n.id}
+            key={`${kind}:${n.id}`}
+            kind={kind}
             doc={doc}
             note={n}
             promptCtx={promptCtx}
@@ -430,7 +471,7 @@ function GlobalNotesSection({ doc, promptCtx, onChange, onSelect }: {
       <textarea
         className="input dbd-note-input"
         value={text}
-        placeholder="对整张设计写一条评论（AI 用 dbdesign get 就能读到）"
+        placeholder="对整张设计写一条用户评论（AI 用 dbdesign get 就能读到）"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(); }}
       />

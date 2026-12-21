@@ -425,7 +425,7 @@ function quoteExtensionTypes(statement: string): string {
 export function parseSqlDesign(raw: string, dialect: DbDesignDialect = 'postgresql'): SqlDesignResult {
   const text = String(raw ?? '');
   const warnings: string[] = [];
-  const doc: DbDesignDoc = { v: 1, schema: DBDESIGN_SCHEMA, dialect, tables: [], notes: [] };
+  const doc: DbDesignDoc = { v: 1, schema: DBDESIGN_SCHEMA, dialect, tables: [], notes: [], aiNotes: [] };
   const stats = {
     tables: 0, columns: 0, foreignKeys: 0, comments: 0, uniqueIndexes: 0,
     alters: 0, regexFallback: 0, crossDialect: 0, ignored: 0,

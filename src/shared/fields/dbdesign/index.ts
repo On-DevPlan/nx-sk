@@ -6,11 +6,14 @@
 //      不依赖面板的本地状态；拖完表位置会写回值，所以人和 AI 看到的是同一张图。
 //   ② **关系由列上的 `ref` 派生**（引用哪张表的哪一列），不另存一张边表——
 //      两边各存一份必然漂移；删列时引用它的列会在 problems 里报出来。
-//   ③ **评论是追加的、带时间的**（notes），可以挂在表上（tableId）或列上
-//      （tableId + columnId）；AI 用 `dbdesign get` 就能读到人写的批注并据此修图。
+//   ③ **评论是追加的、带时间的**，可以挂在表上（tableId）或列上（tableId + columnId）。
+//      用户评论住 `notes`（要求，优先级最高），AI 生成的评论住 `aiNotes`——两个独立
+//      JSON 字段（任务 #143），互不混放；AI 用 `dbdesign get` 读人写的批注并据此修图。
 //
 // 本文件零依赖（浏览器会打包 src/shared/**）：DDL 生成是纯字符串拼接。
-import type { DbDesignColumn, DbDesignDoc, DbDesignNote, DbDesignTable, DbDesignDialect } from '../types.ts';
+import type {
+  DbDesignColumn, DbDesignDoc, DbDesignNote, DbDesignNoteKind, DbDesignTable, DbDesignDialect,
+} from '../types.ts';
 
 export const DBDESIGN_SCHEMA = 'nx-sk/dbdesign@1';
 
@@ -106,18 +109,25 @@ function parseTable(raw: unknown, index: number): DbDesignTable | null {
   };
 }
 
-function parseNote(raw: unknown, index: number): DbDesignNote | null {
+function parseNote(raw: unknown, index: number, kind: DbDesignNoteKind = 'user'): DbDesignNote | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
   const text = str(o.text, 4000).trim();
   if (!text) return null;
   return {
-    id: str(o.id, 64).trim() || `n${index + 1}`,
+    id: str(o.id, 64).trim() || `${kind === 'ai' ? 'a' : 'n'}${index + 1}`,
     text,
     ...(str(o.tableId, 64).trim() ? { tableId: str(o.tableId, 64).trim() } : {}),
     ...(str(o.columnId, 64).trim() ? { columnId: str(o.columnId, 64).trim() } : {}),
     ...(str(o.at, 40).trim() ? { at: str(o.at, 40).trim() } : {}),
   };
+}
+
+function parseNoteList(raw: unknown, kind: DbDesignNoteKind): DbDesignNote[] {
+  return (Array.isArray(raw) ? raw : [])
+    .slice(-DBDESIGN_MAX_NOTES)
+    .map((n, i) => parseNote(n, i, kind))
+    .filter((n): n is DbDesignNote => n !== null);
 }
 
 /** 任意输入 → DbDesignDoc；空 / 坏输入给空文档，不抛（读侧不能因为一条坏值把条目打挂）。 */
@@ -134,35 +144,33 @@ export function parseDbDesign(raw: unknown): DbDesignDoc {
     .slice(0, DBDESIGN_MAX_TABLES)
     .map(parseTable)
     .filter((t): t is DbDesignTable => t !== null);
-  const notes = (Array.isArray(o.notes) ? o.notes : [])
-    .slice(-DBDESIGN_MAX_NOTES)
-    .map(parseNote)
-    .filter((n): n is DbDesignNote => n !== null);
   return {
     v: 1,
     schema: DBDESIGN_SCHEMA,
     dialect: dialectOf(o.dialect),
     tables,
-    notes,
+    notes: parseNoteList(o.notes, 'user'),
+    aiNotes: parseNoteList(o.aiNotes, 'ai'),
     ...(str(o.title, 200).trim() ? { title: str(o.title, 200).trim() } : {}),
     ...(str(o.updatedAt, 40).trim() ? { updatedAt: str(o.updatedAt, 40).trim() } : {}),
   };
 }
 
 export function blankDesign(dialect: DbDesignDialect = 'postgresql'): DbDesignDoc {
-  return { v: 1, schema: DBDESIGN_SCHEMA, dialect, tables: [], notes: [] };
+  return { v: 1, schema: DBDESIGN_SCHEMA, dialect, tables: [], notes: [], aiNotes: [] };
 }
 
-/** 有没有值得落盘的内容：一张表都没有、也没有评论 = 空（coerce 成 null）。 */
+/** 有没有值得落盘的内容：一张表都没有、也没有任何评论 = 空（coerce 成 null）。 */
 export function dbDesignHasContent(doc: DbDesignDoc): boolean {
-  return doc.tables.length > 0 || doc.notes.length > 0;
+  return doc.tables.length > 0 || doc.notes.length > 0 || doc.aiNotes.length > 0;
 }
 
 /** 模板 / 列表摘要：一行讲清这是什么。 */
 export function dbDesignSummary(doc: DbDesignDoc): string {
   const title = doc.title?.trim() || '未命名设计';
   const columns = doc.tables.reduce((n, t) => n + t.columns.length, 0);
-  return `${title} · ${doc.tables.length} 表 / ${columns} 列${doc.notes.length ? ` / ${doc.notes.length} 条评论` : ''}`;
+  // 用户评论与 AI 评论分开计数（任务 #143）：不混成一个数字，读的人一眼看出各有多少。
+  return `${title} · ${doc.tables.length} 表 / ${columns} 列${doc.notes.length ? ` / ${doc.notes.length} 条评论` : ''}${doc.aiNotes.length ? ` / ${doc.aiNotes.length} 条 AI 评论` : ''}`;
 }
 
 /** CLI / 模板的人读行。 */
@@ -182,8 +190,13 @@ export function formatDbDesign(doc: DbDesignDoc): string[] {
   }
   const notes = doc.notes.slice(-10);
   if (notes.length) {
-    lines.push(`评论（最近 ${notes.length} 条）:`);
+    lines.push(`用户评论（最近 ${notes.length} 条）:`);
     for (const n of notes) lines.push(`  [${n.at || '—'}] ${noteScopeLabel(doc, n)} ${n.text}`);
+  }
+  const aiNotes = doc.aiNotes.slice(-10);
+  if (aiNotes.length) {
+    lines.push(`AI 评论（最近 ${aiNotes.length} 条）:`);
+    for (const n of aiNotes) lines.push(`  [${n.at || '—'}] ${noteScopeLabel(doc, n)} ${n.text}`);
   }
   return lines;
 }
@@ -226,8 +239,18 @@ export function noteScopeLabel(doc: DbDesignDoc, note: DbDesignNote): string {
   return '整张设计';
 }
 
-export function notesFor(doc: DbDesignDoc, tableId?: string | null, columnId?: string | null): DbDesignNote[] {
-  return doc.notes.filter((n) => {
+/**
+ * 按表 / 列过滤评论。`kind` 默认 `'user'`（`notes`，保持旧调用口径）；`'ai'` 读 `aiNotes`。
+ * 两类评论是不同 JSON 字段（任务 #143），过滤只是选数组，从不混在一起。
+ */
+export function notesFor(
+  doc: DbDesignDoc,
+  tableId?: string | null,
+  columnId?: string | null,
+  kind: DbDesignNoteKind = 'user',
+): DbDesignNote[] {
+  const list = kind === 'ai' ? doc.aiNotes : doc.notes;
+  return list.filter((n) => {
     if (tableId && n.tableId !== tableId) return false;
     if (columnId && n.columnId !== columnId) return false;
     return true;

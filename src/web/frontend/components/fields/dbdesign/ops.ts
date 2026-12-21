@@ -9,7 +9,7 @@ import {
 } from '../../../../../shared/fields/dbdesign/index.ts';
 import { COL_ROW_H, TABLE_FOOT_H, TABLE_HEAD_H, TABLE_W, tableHeight } from '../../../../../shared/fields/dbdesign/layout.ts';
 import type {
-  DbDesignColumn, DbDesignDoc, DbDesignNote, DbDesignTable,
+  DbDesignColumn, DbDesignDoc, DbDesignNote, DbDesignNoteKind, DbDesignTable,
 } from '../../../../../shared/fields/types.ts';
 
 // 版式常量与自动布局住在 shared（服务端的 `dbdesign import` 也要摆位置），
@@ -27,6 +27,7 @@ function clone(doc: DbDesignDoc): DbDesignDoc {
     ...doc,
     tables: doc.tables.map((t) => ({ ...t, columns: t.columns.map((c) => ({ ...c, ...(c.ref ? { ref: { ...c.ref } } : {}) })) })),
     notes: doc.notes.map((n) => ({ ...n })),
+    aiNotes: doc.aiNotes.map((n) => ({ ...n })),
   };
 }
 
@@ -83,7 +84,9 @@ export function removeTable(doc: DbDesignDoc, tableId: string): DbDesignDoc {
     for (const c of t.columns) if (c.ref?.table === tableId) delete c.ref;
   }
   // 挂在这张表（及它列上）的评论一并删——评论指向的对象没了，留着只会误导 AI。
+  // 用户评论与 AI 评论是两个字段，都要清（任务 #143）。
   next.notes = next.notes.filter((n) => n.tableId !== tableId);
+  next.aiNotes = next.aiNotes.filter((n) => n.tableId !== tableId);
   next.updatedAt = nowIso();
   return next;
 }
@@ -147,6 +150,7 @@ export function removeColumn(doc: DbDesignDoc, columnId: string): DbDesignDoc {
     for (const c of t.columns) if (c.ref?.column === columnId) delete c.ref;
   }
   next.notes = next.notes.filter((n) => n.columnId !== columnId);
+  next.aiNotes = next.aiNotes.filter((n) => n.columnId !== columnId);
   next.updatedAt = nowIso();
   return next;
 }
@@ -202,25 +206,37 @@ export function linkColumns(doc: DbDesignDoc, sourceColumnId: string, targetColu
   return next;
 }
 
-export function addNote(doc: DbDesignDoc, text: string, tableId?: string | null, columnId?: string | null): DbDesignDoc {
+/**
+ * 追加一条评论。默认写用户评论（notes）；`kind: 'ai'` 写 AI 评论（aiNotes）——
+ * 两个独立 JSON 字段（任务 #143），id 前缀也分开（`n…` / `a…`）。
+ */
+export function addNote(
+  doc: DbDesignDoc,
+  text: string,
+  tableId?: string | null,
+  columnId?: string | null,
+  kind: DbDesignNoteKind = 'user',
+): DbDesignDoc {
   const body = String(text).trim();
   if (!body) return doc;
   const next = clone(doc);
   const note: DbDesignNote = {
-    id: `n${Date.now().toString(36)}`,
+    id: `${kind === 'ai' ? 'a' : 'n'}${Date.now().toString(36)}`,
     text: body.slice(0, 4000),
     ...(tableId ? { tableId } : {}),
     ...(columnId ? { columnId } : {}),
     at: nowIso(),
   };
-  next.notes.push(note);
+  if (kind === 'ai') next.aiNotes.push(note); else next.notes.push(note);
   next.updatedAt = note.at;
   return next;
 }
 
 export function removeNote(doc: DbDesignDoc, noteId: string): DbDesignDoc {
   const next = clone(doc);
+  // 两类评论 id 前缀不同、不会相撞；按 id 两边都摘一遍最稳。
   next.notes = next.notes.filter((n) => n.id !== noteId);
+  next.aiNotes = next.aiNotes.filter((n) => n.id !== noteId);
   next.updatedAt = nowIso();
   return next;
 }
@@ -257,5 +273,6 @@ export function seedDoc(dialect: DbDesignDoc['dialect'] = 'postgresql'): DbDesig
       ],
     }],
     notes: [],
+    aiNotes: [],
   };
 }

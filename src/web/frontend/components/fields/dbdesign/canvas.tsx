@@ -44,6 +44,8 @@ interface TableNodeData extends Record<string, unknown> {
   table: DbDesignTable;
   notesByColumn: Map<string, number>;
   notesOnTable: number;
+  aiByColumn: Map<string, number>;
+  aiOnTable: number;
   badColumns: Set<string>;
   selectedColumnId: string | null;
   tableSelected: boolean;
@@ -56,7 +58,8 @@ type TableNode = Node<TableNodeData, 'dbTable'>;
 
 function TableCard({ data }: NodeProps<TableNode>) {
   const {
-    table, notesByColumn, notesOnTable, badColumns, selectedColumnId, tableSelected, linking, onPickColumn, onPickTable,
+    table, notesByColumn, notesOnTable, aiByColumn, aiOnTable, badColumns, selectedColumnId, tableSelected,
+    linking, onPickColumn, onPickTable,
   } = data;
   // 选中写在 **click** 而不是 pointerdown：React Flow 的 Pane 在 pointerdown 之后还会补一个
   // click（目标已是 pane），走 onClick 才能让「先选中、后被 pane 的 click 清掉」不发生。
@@ -69,7 +72,8 @@ function TableCard({ data }: NodeProps<TableNode>) {
         title="拖动这张表；点一下选中后在右侧改表名 / 加列 / 写评论"
       >
         <span className="dbd-table-name">{table.name}</span>
-        {notesOnTable ? <span className="dbd-table-note" title={`${notesOnTable} 条评论`}>{notesOnTable} 条评论</span> : null}
+        {notesOnTable ? <span className="dbd-table-note" title={`${notesOnTable} 条用户评论`}>{notesOnTable} 条评论</span> : null}
+        {aiOnTable ? <span className="dbd-table-ai" title={`${aiOnTable} 条 AI 评论`}>AI {aiOnTable}</span> : null}
         <span className="dbd-table-count">{table.columns.length}</span>
       </div>
       <div className="dbd-table-body">
@@ -89,7 +93,10 @@ function TableCard({ data }: NodeProps<TableNode>) {
             <span className="dbd-col-name">{c.name}</span>
             <span className="dbd-col-type">{c.type}</span>
             {notesByColumn.get(c.id) ? (
-              <span className="dbd-col-comment" title={`${notesByColumn.get(c.id)} 条评论`}>评论</span>
+              <span className="dbd-col-comment" title={`${notesByColumn.get(c.id)} 条用户评论`}>评论</span>
+            ) : null}
+            {aiByColumn.get(c.id) ? (
+              <span className="dbd-col-ai" title={`${aiByColumn.get(c.id)} 条 AI 评论`}>AI</span>
             ) : null}
             {c.nullable === false ? <span className="dbd-col-flag" title="NOT NULL">*</span> : null}
             {c.comment ? <span className="dbd-col-dot" title={c.comment} /> : null}
@@ -160,6 +167,9 @@ function CanvasInner({ doc, selection, onSelect, onChange, linking, onLink, onCa
       notesByColumn: new Map(doc.notes.filter((n) => n.tableId === t.id && n.columnId)
         .map((n) => [n.columnId as string, doc.notes.filter((x) => x.columnId === n.columnId).length])),
       notesOnTable: doc.notes.filter((n) => n.tableId === t.id).length,
+      aiByColumn: new Map(doc.aiNotes.filter((n) => n.tableId === t.id && n.columnId)
+        .map((n) => [n.columnId as string, doc.aiNotes.filter((x) => x.columnId === n.columnId).length])),
+      aiOnTable: doc.aiNotes.filter((n) => n.tableId === t.id).length,
       badColumns: badRefs,
       selectedColumnId: selection?.kind === 'column' && selection.tableId === t.id ? selection.columnId : null,
       tableSelected: selection?.kind === 'table' && selection.tableId === t.id,

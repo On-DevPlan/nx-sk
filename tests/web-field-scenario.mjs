@@ -99,6 +99,8 @@ test('web 业务场景复制：⋯ 菜单 + Peek 边框按钮 + 字段类型的 
     assert.match(designScene, /用户评论/, '应强调用户的评论');
     assert.match(designScene, /优先级/, '应说明用户评论优先级');
     assert.match(designScene, /备注/, '应点出与 AI 生成备注的区别');
+    assert.match(designScene, /dbdesign note --entry .* --ai/, 'AI 留痕应写 aiNotes（--ai）');
+    assert.match(designScene, /aiNotes/, '应点出 AI 评论的独立 JSON 字段');
 
     // ③ source 的 Peek 边框：定位复制 + 业务场景复制两颗按钮（不用先关面板）。
     await page.locator('.src-composer').waitFor({ timeout: 10_000 });

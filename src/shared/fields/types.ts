@@ -407,6 +407,9 @@ export interface DbDesignNote {
   at?: string;
 }
 
+/** 评论来源（任务 #143）：用户写在 `notes`，AI 生成的写在 `aiNotes`，两个 JSON 字段互不混放。 */
+export type DbDesignNoteKind = 'user' | 'ai';
+
 /** dbdesign 字段的完整值。 */
 export interface DbDesignDoc {
   v: 1;
@@ -414,7 +417,10 @@ export interface DbDesignDoc {
   dialect: DbDesignDialect;
   title?: string;
   tables: DbDesignTable[];
+  /** 用户写的评论（「要求」，AI 读它改图；优先级最高）。 */
   notes: DbDesignNote[];
+  /** AI 生成的评论（改完留痕 / 说明；单独一个 JSON 字段，不与用户评论混放）。 */
+  aiNotes: DbDesignNote[];
   updatedAt?: string;
 }
 

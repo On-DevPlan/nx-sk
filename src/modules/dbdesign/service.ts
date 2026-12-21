@@ -1,9 +1,9 @@
 // dbdesign 模块：把「可视化数据库设计」做成**两端同源**的能力。
 //
 // 四个 action 分工（都只动值，不动结构；字段本身用 entry add-field / block-add 建）：
-//   · dbdesign.get     —— 读一份设计 + 问题清单 + 评论（AI 的主入口）；
+//   · dbdesign.get     —— 读一份设计 + 问题清单 + 用户评论（notes）+ AI 评论（aiNotes）（AI 的主入口）；
 //   · dbdesign.set     —— 整份替换（AI 一次改完写回同一份值）；
-//   · dbdesign.note    —— 往表/列上追加一条评论（人写的批注，AI 读它修图）；
+//   · dbdesign.note    —— 往表/列上追加一条评论（默认用户评论 notes；--ai 写 AI 评论 aiNotes）；
 //   · dbdesign.export  —— 导出 PostgreSQL / MySQL 建表语句（CLI 直接打印或落盘）。
 //
 // 为什么放在独立模块而不是 entries：设计图有自己的一套语义（表 / 列 / 外键 / 评论 / DDL），
@@ -82,20 +82,27 @@ async function locate(entry: unknown, field: unknown): Promise<Located> {
  * 读：设计 + 问题 + 评论（可按表/列/单条评论过滤）。
  *
  * `--note <id>`（任务 #136）是「面板上复制给 AI」那条链的落点：人读输出只列最近 10 条评论、
- * 且不带 id，评论一多 AI 就没法确定要改哪条。给了 note 时 `notes` 只留这一条，
- * 并回填它挂的对象（表 / 列），agent 不必再自己从 id 里猜。
+ * 且不带 id，评论一多 AI 就没法确定要改哪条。给了 note 时两边数组各自只留命中的那一条，
+ * 并回填它挂的对象（表 / 列）与所属字段（noteKind），agent 不必再自己从 id 里猜。
  */
 export async function getDesign(ctx: {
   entry?: string; field?: string; table?: string; column?: string; note?: string;
 } = {}) {
   const loc = await locate(ctx.entry, ctx.field);
   const noteId = String(ctx.note ?? '').trim();
-  if (noteId && !loc.doc.notes.some((n) => n.id === noteId)) {
-    throw notFound(`设计里没有评论 id「${noteId}」——现有：${loc.doc.notes.map((n) => n.id).join('、') || '（没有评论）'}`);
+  const allNotes = [...loc.doc.notes, ...loc.doc.aiNotes];
+  if (noteId && !allNotes.some((n) => n.id === noteId)) {
+    throw notFound(`设计里没有评论 id「${noteId}」——现有：${allNotes.map((n) => n.id).join('、') || '（没有评论）'}`);
   }
+  // 用户评论（notes）与 AI 评论（aiNotes）是两个独立 JSON 字段（任务 #143），
+  // get 分别返回两个数组；--note 在两边都找，命中的那条落在对应数组里。
   const notes = noteId
     ? loc.doc.notes.filter((n) => n.id === noteId)
     : notesFor(loc.doc, ctx.table || null, ctx.column || null);
+  const aiNotes = noteId
+    ? loc.doc.aiNotes.filter((n) => n.id === noteId)
+    : notesFor(loc.doc, ctx.table || null, ctx.column || null, 'ai');
+  const matched = noteId ? (notes[0] || aiNotes[0]) : undefined;
   return {
     entry: loc.entryId,
     entryTitle: loc.entryTitle,
@@ -106,15 +113,22 @@ export async function getDesign(ctx: {
     title: loc.doc.title || '',
     tables: loc.doc.tables,
     notes,
-    // 指定单条评论时，把「它挂在哪」直接给出来（表名 / 列名，不是 id）。
-    ...(noteId ? { noteScope: notes.length ? noteScopeLabel(loc.doc, notes[0]) : '' } : {}),
+    aiNotes,
+    // 指定单条评论时，把「它挂在哪」和它属于哪个字段直接给出来（表名 / 列名，不是 id）。
+    ...(noteId && matched ? {
+      noteScope: noteScopeLabel(loc.doc, matched),
+      noteKind: notes.length ? 'user' : 'ai',
+    } : {}),
     problems: dbDesignProblems(loc.doc),
   };
 }
 
 export function renderGet(d: Awaited<ReturnType<typeof getDesign>>) {
   const lines = [`${d.entryTitle} · 字段「${d.fieldLabel}」`];
-  lines.push(...formatDbDesign({ v: 1, schema: DBDESIGN_SCHEMA, dialect: d.dialect, title: d.title, tables: d.tables, notes: d.notes }));
+  lines.push(...formatDbDesign({
+    v: 1, schema: DBDESIGN_SCHEMA, dialect: d.dialect, title: d.title,
+    tables: d.tables, notes: d.notes, aiNotes: d.aiNotes,
+  }));
   if (d.problems.length) {
     lines.push('', `问题（${d.problems.length}）:`);
     for (const p of d.problems) lines.push(`  - ${p.message}`);
@@ -141,17 +155,21 @@ export async function setDesign(ctx: {
     }
     incoming.dialect = dialect;
   }
-  // 评论：默认沿用新值里给的（AI 可以整份重写）；--keep-notes 时把旧评论接在后面。
+  // 评论：默认沿用新值里给的（AI 可以整份重写）；--keep-notes 时两份评论各自接在后面。
+  // 用户评论（notes）与 AI 评论（aiNotes）分开合并，绝不跨字段搬（任务 #143）。
   if (ctx['keep-notes']) {
-    const merged = [...loc.doc.notes, ...incoming.notes];
-    incoming.notes = dedupeNotes(merged);
+    incoming.notes = dedupeNotes([...loc.doc.notes, ...incoming.notes]);
+    incoming.aiNotes = dedupeNotes([...loc.doc.aiNotes, ...incoming.aiNotes]);
   }
   const def = { key: loc.fieldKey, label: loc.fieldLabel, type: 'dbdesign' } as FieldDef;
   const value = behaviorOf('dbdesign').coerce(def, incoming);
   if (ctx['dry-run']) {
     return {
       status: 'skipped', dryRun: true, entry: loc.entryId, field: loc.fieldKey,
-      wouldSet: { tables: incoming.tables.length, notes: incoming.notes.length, dialect: incoming.dialect },
+      wouldSet: {
+        tables: incoming.tables.length, notes: incoming.notes.length,
+        aiNotes: incoming.aiNotes.length, dialect: incoming.dialect,
+      },
     };
   }
   await mutateStore((s) => {
@@ -176,19 +194,26 @@ function dedupeNotes(list: DbDesignNote[]): DbDesignNote[] {
 
 export function renderSet(d: Awaited<ReturnType<typeof setDesign>>) {
   if ((d as { dryRun?: boolean }).dryRun) {
-    const w = (d as unknown as { wouldSet: { tables: number; notes: number; dialect: string } }).wouldSet;
-    return `试运行（未落盘）：将写入 ${w.tables} 表 / ${w.notes} 条评论（${w.dialect}）`;
+    const w = (d as unknown as { wouldSet: { tables: number; notes: number; aiNotes: number; dialect: string } }).wouldSet;
+    const ai = w.aiNotes ? ` / ${w.aiNotes} 条 AI 评论` : '';
+    return `试运行（未落盘）：将写入 ${w.tables} 表 / ${w.notes} 条用户评论${ai}（${w.dialect}）`;
   }
   const ok = d as { summary: string; problems: number };
   return `已写入设计：${ok.summary}${ok.problems ? ` · ${ok.problems} 个问题（dbdesign get 看明细）` : ' · 无问题'}`;
 }
 
-/** 追加一条评论（挂在表上、列上，或整张设计上）。 */
+/**
+ * 追加一条评论（挂在表上、列上，或整张设计上）。
+ *
+ * 默认写**用户评论**（`notes`）；`--ai` 写**AI 评论**（`aiNotes`）——两者是不同 JSON 字段
+ * （任务 #143），AI 留痕不得混进用户评论。id 前缀也分开（`n…` / `a…`），跨字段不会撞。
+ */
 export async function addNote(ctx: {
-  entry?: string; field?: string; text?: string; table?: string; column?: string; 'dry-run'?: boolean;
+  entry?: string; field?: string; text?: string; table?: string; column?: string; ai?: boolean; 'dry-run'?: boolean;
 } = {}) {
   const text = String(ctx.text ?? '').trim();
   if (!text) throw badInput('缺少 --text（评论内容）');
+  const kind = ctx.ai === true ? 'ai' : 'user';
   const loc = await locate(ctx.entry, ctx.field);
   const tableId = String(ctx.table ?? '').trim();
   const columnId = String(ctx.column ?? '').trim();
@@ -202,16 +227,18 @@ export async function addNote(ctx: {
     }
   }
   const note: DbDesignNote = {
-    id: `n${Date.now().toString(36)}`,
+    id: `${kind === 'ai' ? 'a' : 'n'}${Date.now().toString(36)}`,
     text: text.slice(0, 4000),
     ...(tableId ? { tableId } : {}),
     ...(columnId ? { columnId } : {}),
     at: new Date().toISOString(),
   };
   if (ctx['dry-run']) {
-    return { status: 'skipped', dryRun: true, entry: loc.entryId, field: loc.fieldKey, wouldAdd: note };
+    return { status: 'skipped', dryRun: true, entry: loc.entryId, field: loc.fieldKey, kind, wouldAdd: note };
   }
-  const next: DbDesignDoc = { ...loc.doc, notes: [...loc.doc.notes, note], updatedAt: note.at };
+  const next: DbDesignDoc = kind === 'ai'
+    ? { ...loc.doc, aiNotes: [...loc.doc.aiNotes, note], updatedAt: note.at }
+    : { ...loc.doc, notes: [...loc.doc.notes, note], updatedAt: note.at };
   const def = { key: loc.fieldKey, label: loc.fieldLabel, type: 'dbdesign' } as FieldDef;
   const value = behaviorOf('dbdesign').coerce(def, next);
   await mutateStore((s) => {
@@ -219,16 +246,20 @@ export async function addNote(ctx: {
     if (!e) throw notFound(`条目已不存在: ${loc.entryId}`);
     e.values[loc.fieldKey] = value;
   });
-  return { status: 'ok', entry: loc.entryId, field: loc.fieldKey, note, total: loc.doc.notes.length + 1 };
+  return {
+    status: 'ok', entry: loc.entryId, field: loc.fieldKey, kind, note,
+    total: next.notes.length + next.aiNotes.length,
+  };
 }
 
 export function renderAddNote(d: Awaited<ReturnType<typeof addNote>>) {
+  const label = (d as { kind?: string }).kind === 'ai' ? 'AI 评论' : '评论';
   if ((d as { dryRun?: boolean }).dryRun) {
     const n = (d as unknown as { wouldAdd: DbDesignNote }).wouldAdd;
-    return `试运行（未落盘）：将追加评论「${n.text}」`;
+    return `试运行（未落盘）：将追加${label}「${n.text}」`;
   }
   const ok = d as { note: DbDesignNote; total: number };
-  return `已追加评论（共 ${ok.total} 条）：${ok.note.text}`;
+  return `已追加${label}（共 ${ok.total} 条）：${ok.note.text}`;
 }
 
 /** 导出 DDL：CLI 打印（--json 给结构），面板把 SQL 显示在 Peek 里。 */

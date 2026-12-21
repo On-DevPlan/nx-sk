@@ -443,3 +443,121 @@ test('dbdesign get --note：只回这一条 + 它挂的对象；不存在的 id 
   assert.equal(all.noteScope, undefined);
   void getEntry;
 });
+
+// ---------------------------------------------------------------------------
+// 任务 #143：用户评论（notes）与 AI 评论（aiNotes）分属不同 JSON 字段
+// ---------------------------------------------------------------------------
+
+test('parseDbDesign：用户评论与 AI 评论解析到不同字段，互不混放', () => {
+  const bare = parseDbDesign(rbacDesign());
+  assert.deepEqual(bare.aiNotes, [], '老值没有 aiNotes 时应给空数组（无需迁移）');
+
+  const doc = parseDbDesign({
+    tables: [{ id: 't1', name: 'users', columns: [{ id: 't1.c1', name: 'id', type: 'bigserial' }] }],
+    notes: [{ id: 'n1', tableId: 't1', text: '用户要求：加索引' }, { text: '' }],
+    aiNotes: [{ id: 'a1', tableId: 't1', columnId: 't1.c1', text: '已加索引' }, { text: '  ' }],
+  });
+  assert.equal(doc.notes.length, 1);
+  assert.equal(doc.notes[0].id, 'n1');
+  assert.equal(doc.notes[0].text, '用户要求：加索引');
+  assert.equal(doc.aiNotes.length, 1);
+  assert.equal(doc.aiNotes[0].id, 'a1');
+  assert.equal(doc.aiNotes[0].columnId, 't1.c1');
+  assert.equal(doc.notes.some((n) => n.text === '已加索引'), false, 'AI 评论不得跑进 notes');
+
+  // 缺 id 的 AI 评论兜底用 a 前缀，不与用户评论的 n 前缀相撞。
+  const fallback = parseDbDesign({ aiNotes: [{ text: 'AI 兜底' }] });
+  assert.equal(fallback.aiNotes[0].id, 'a1');
+  assert.deepEqual(fallback.notes, []);
+});
+
+test('dbDesignSummary / formatDbDesign / notesFor：两类评论分开计数与展示', () => {
+  const doc = parseDbDesign({
+    ...rbacDesign(),
+    aiNotes: [
+      { id: 'a1', tableId: 't1', columnId: 't1.c3', text: '已按评论检查 email 唯一索引' },
+      { id: 'a2', tableId: 't4', text: '主键顺序已确认' },
+    ],
+  });
+  assert.equal(dbDesignHasContent(doc), true);
+  assert.equal(dbDesignSummary(doc), 'RBAC 权限模型 · 5 表 / 12 列 / 2 条评论 / 2 条 AI 评论');
+
+  const lines = formatDbDesign(doc);
+  assert.ok(lines.some((l) => l.includes('用户评论（最近 2 条）:')));
+  assert.ok(lines.some((l) => l.includes('AI 评论（最近 2 条）:')));
+  assert.ok(lines.some((l) => l.includes('邮箱要建唯一索引')));
+  assert.ok(lines.some((l) => l.includes('已按评论检查 email 唯一索引')));
+
+  // notesFor 默认仍读用户评论（旧调用不变）；kind='ai' 读 aiNotes。
+  assert.equal(notesFor(doc).length, 2);
+  assert.equal(notesFor(doc, 't1', 't1.c3').length, 1);
+  assert.equal(notesFor(doc, 't1').length, 1);
+  assert.equal(notesFor(doc, 't1', 't1.c3', 'ai').length, 1);
+  assert.equal(notesFor(doc, 't1', 't1.c3', 'ai')[0].id, 'a1');
+  assert.equal(notesFor(doc, 't4', null, 'ai').length, 1);
+
+  // 只有 AI 评论也算有内容（不被 coerce 成 null）。
+  assert.equal(dbDesignHasContent(parseDbDesign({ aiNotes: [{ text: '只有 AI 评论' }] })), true);
+});
+
+test('dbdesign note --ai / get --note / set --keep-notes：两类评论各走各的字段', async () => {
+  const { addEntry, getEntry } = await import('../../src/modules/entries/service.ts');
+  const { addEntryBlock } = await import('../../src/modules/entries/blocks.ts');
+  const svc = await import('../../src/modules/dbdesign/service.ts');
+  const created = await addEntry({ title: '评论分字段', desc: 'notes / aiNotes 分离' });
+  await addEntryBlock(created.id, { name: '设计', type: 'dbdesign' });
+  await svc.setDesign({ entry: created.id, field: '设计', data: rbacDesign() });
+
+  // 默认仍写用户评论 notes。
+  const userNote = await svc.addNote({ entry: created.id, field: '设计', table: 't2', text: '用户补的要求' });
+  assert.equal(userNote.status, 'ok');
+  assert.equal(userNote.kind, 'user');
+  assert.equal(userNote.total, 3);
+  assert.ok(userNote.note.id.startsWith('n'));
+
+  // --ai 写进单独的 aiNotes 字段，id 用 a 前缀。
+  const aiNote = await svc.addNote({ entry: created.id, field: '设计', table: 't2', text: 'AI 已按评论改完', ai: true });
+  assert.equal(aiNote.status, 'ok');
+  assert.equal(aiNote.kind, 'ai');
+  assert.equal(aiNote.total, 4);
+  assert.ok(aiNote.note.id.startsWith('a'));
+
+  const raw = (await getEntry(created.id)).values;
+  const fieldKey = (await getEntry(created.id)).structure.find((n) => n.label === '设计').key;
+  assert.equal(raw[fieldKey].notes.some((n) => n.id === aiNote.note.id), false, 'AI 评论不应出现在 notes');
+  assert.equal(raw[fieldKey].notes.some((n) => n.text === '用户补的要求'), true);
+  assert.equal(raw[fieldKey].aiNotes.length, 1);
+  assert.equal(raw[fieldKey].aiNotes[0].text, 'AI 已按评论改完');
+
+  // get 同时返回两类；--note 两边都能一次命中并带上所属字段。
+  const got = await svc.getDesign({ entry: created.id, field: '设计' });
+  assert.equal(got.notes.length, 3);
+  assert.equal(got.aiNotes.length, 1);
+  const oneAi = await svc.getDesign({ entry: created.id, field: '设计', note: aiNote.note.id });
+  assert.equal(oneAi.aiNotes.length, 1);
+  assert.equal(oneAi.notes.length, 0);
+  assert.equal(oneAi.noteScope, 'roles');
+  assert.equal(oneAi.noteKind, 'ai');
+  const oneUser = await svc.getDesign({ entry: created.id, field: '设计', note: 'n1' });
+  assert.equal(oneUser.notes.length, 1);
+  assert.equal(oneUser.aiNotes.length, 0);
+  assert.equal(oneUser.noteKind, 'user');
+
+  // --keep-notes：两类评论各自合并去重，互不跨字段。
+  const rewritten = rbacDesign();
+  rewritten.notes = [{ id: 'n1', tableId: 't1', columnId: 't1.c3', text: '邮箱要建唯一索引' }];
+  rewritten.aiNotes = [{ id: 'a9', tableId: 't1', text: 'AI 新留痕' }];
+  const merged = await svc.setDesign({ entry: created.id, field: '设计', data: rewritten, 'keep-notes': true });
+  assert.equal(merged.status, 'ok');
+  const after = (await getEntry(created.id)).values[fieldKey];
+  // 用户评论：n1 去重（仍是一条）+ n2 + 用户补的要求 = 3。
+  assert.equal(after.notes.length, 3);
+  assert.equal(after.notes.filter((n) => n.id === 'n1').length, 1);
+  assert.ok(after.notes.some((n) => n.text === '用户补的要求'));
+  // AI 评论：旧 a… 保留 + 新 a9 = 2；且不串进用户评论。
+  assert.equal(after.aiNotes.length, 2);
+  assert.ok(after.aiNotes.some((n) => n.text === 'AI 已按评论改完'));
+  assert.ok(after.aiNotes.some((n) => n.id === 'a9'));
+  assert.equal(after.notes.some((n) => n.id === 'a9'), false);
+  assert.equal(after.aiNotes.some((n) => n.id === 'n1'), false);
+});
