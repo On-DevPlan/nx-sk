@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { api } from '../../api/client.ts';
 import { useStore } from '../../store.tsx';
 import { copyText, InfoDot, Modal } from '../ui/index.tsx';
+import { fieldLocator, fieldRefText } from '../../../../shared/fieldRef.ts';
 import type { FieldComment, FieldDef } from '../../../../shared/fields/types.ts';
 
 /** 值的展示形态：对象/数组走 JSON，其余原样；空值给一句人话。 */
@@ -22,6 +23,15 @@ function valueText(v: unknown): string {
     return s.length > 2000 ? `${s.slice(0, 2000)}…` : s;
   }
   return String(v);
+}
+
+/** 定位符的展示形态：脏 id 拼不出来时给一句人话（不抛）。 */
+function fieldLocatorSafe(entryId: string, key: string): string {
+  try {
+    return fieldLocator({ entryId, key });
+  } catch {
+    return '（这个条目 / 字段的 id 不合法，拼不出定位符）';
+  }
 }
 
 export interface FieldInfoModalProps {
@@ -36,7 +46,7 @@ export interface FieldInfoModalProps {
 
 /** 「查看字段」：名称 / 类型 / 哈希 id + 评论 + 当前值，纯只读。 */
 export function FieldInfoModal({ entryId, def, value, entryTitle, comments = [], onClose }: FieldInfoModalProps) {
-  const { toast } = useStore();
+  const { boot, toast } = useStore();
   const rows: Array<[string, string]> = [
     ['名称', def.label || '（未命名）'],
     ['类型', def.type],
@@ -47,6 +57,19 @@ export function FieldInfoModal({ entryId, def, value, entryTitle, comments = [],
   const copyId = async () => {
     const ok = await copyText(def.key);
     toast(ok ? `已复制字段 id：${def.key}` : '复制失败：浏览器拒绝了剪贴板访问', ok ? 'ok' : 'bad');
+  };
+  // 任务 #139：「查看字段」是字段的详情页——定位文本（定位符 + 读条目 + 读字段命令）也在这里给一份，
+  // 与块头「⋯ → 复制字段定位」、Peek 头部的按钮拼的是同一份文本（shared/fieldRef.ts）。
+  const copyRef = async () => {
+    const text = fieldRefText(
+      {
+        entryId, entryTitle, key: def.key, label: def.label, type: def.type,
+        sensitive: def.sensitive === true || def.type === 'secret',
+      },
+      { value, includeJson: boot?.settings?.fieldCopyIncludeJson === true },
+    );
+    const ok = await copyText(text);
+    toast(ok ? `已复制「${def.label || def.key}」的定位：贴给 AI 即可` : '复制失败：浏览器拒绝了剪贴板访问', ok ? 'ok' : 'bad');
   };
 
   return (
@@ -71,6 +94,15 @@ export function FieldInfoModal({ entryId, def, value, entryTitle, comments = [],
             <span className="fldinfo-v">
               <code className="mono fldinfo-loc" title="系统生成的哈希，全局唯一；贴给 agent 可定位">{def.key}</code>
               <button type="button" className="btn small ghost" onClick={copyId}>复制</button>
+            </span>
+          </div>
+          <div className="fldinfo-row">
+            <span className="fldinfo-k">定位</span>
+            <span className="fldinfo-v">
+              <code className="mono fldinfo-loc" title="定位符 + 读条目 + 读字段命令；贴给 AI 一次命中">
+                {fieldLocatorSafe(entryId, def.key)}
+              </code>
+              <button type="button" className="btn small ghost" onClick={copyRef}>复制定位</button>
             </span>
           </div>
         </div>

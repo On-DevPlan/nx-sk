@@ -26,6 +26,7 @@ import { useEntryBoardDerived } from './useEntryBoardDerived.ts';
 import { jumpToBlock as jumpToBlockImpl } from './blockJump.ts';
 import { useFileDragMask } from './useFileDragMask.ts';
 import { removeFieldWithUndo } from './removeField.ts';
+import { fieldRefClipboard } from './copyFieldRef.ts';
 import type { Draft, EntryDetail } from './viewTypes.ts';
 
 /**
@@ -454,8 +455,29 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     });
   });
 
+  // 任务 #139：把字段的定位 + 读命令复制到剪贴板（所有字段类型同一个动作）。
+  // 文本怎么拼在 copyFieldRef.ts（页面只给上下文）；偏好决定要不要附带值的原文 JSON。
+  const copyFieldRef = guard(async (_key: string, def: FieldDef) => {
+    if (!draft) return;
+    const text = fieldRefClipboard(def, {
+      entryId: draft.id,
+      entryTitle: draft.title || current?.title || '',
+      draftValues: draft.values,
+      savedValues: current?.values,
+      settings: boot?.settings,
+    });
+    const direct = await copyText(text);
+    toast(
+      direct
+        ? `已复制「${def.label || def.key}」的定位：贴给 AI 即可`
+        : `已复制「${def.label || def.key}」的定位`,
+      direct ? 'ok' : undefined,
+    );
+  });
+
   const fieldActions = {
     view: (_key: string, def: FieldDef) => setFieldView({ def }),
+    copy: (key: string, def: FieldDef) => { void copyFieldRef(key, def); },
     history: (_key: string, def: FieldDef) => setFieldHistory({ def }),
     edit: (_key: string, def: FieldDef) => setFieldEdit({ def }),
     remove: (key: string, def: FieldDef) => { void removeField(key, def); },

@@ -101,6 +101,31 @@ export function displayTitle(node: { key: string; kind: string; label?: string; 
   return named || (node.kind === 'container' ? '未命名' : node.key);
 }
 
+/**
+ * 字段块「⋯」菜单的动作清单（卡片模式与文档模式**共用一份**）。
+ *
+ * 任务 #139 把「复制字段定位」放在查看之后：它是这里唯一一个「把字段交给面板之外」的
+ * 动作，与只读的查看/历史排在一起；删除隔着一条分隔线。
+ * 动作对**所有字段类型**都成立——读命令按类型在 shared/fieldRef.ts 里选，壳不认识类型。
+ */
+function fieldMenuItems(actions: FieldActions, def: FieldDef): MoreMenuEntry[] {
+  return [
+    { key: 'view', icon: 'eye', label: '查看字段', onClick: () => actions.view(def.key, def) },
+    {
+      key: 'copy', icon: 'copy', label: '复制字段定位（给 AI / 终端）',
+      keywords: 'copy locator cli ai', onClick: () => actions.copy(def.key, def),
+    },
+    { key: 'history', icon: 'history', label: '变化历史…', onClick: () => actions.history(def.key, def) },
+    { key: 'edit', icon: 'pencil', label: '编辑字段属性…', onClick: () => actions.edit(def.key, def) },
+    'divider',
+    {
+      key: 'remove', icon: 'x', danger: true,
+      label: def.extension === true ? '删除扩展字段' : '从本条目移除',
+      onClick: () => actions.remove(def.key, def),
+    },
+  ];
+}
+
 export default function BlockShell({
   node, def, actions, accept, onDropOn, noDrop = false, noDrag = false, onKey, onToggle, onRename, onRemove,
   empty = false, onCreateGroup, onPickFields, children, className = '',
@@ -333,17 +358,7 @@ export default function BlockShell({
               <MoreMenu
                 label={`字段操作 ${def.label}`}
                 buttonClass="doc-menu-btn"
-                items={[
-                  { key: 'view', icon: 'eye', label: '查看字段', onClick: () => actions.view(def.key, def) },
-                  { key: 'history', icon: 'history', label: '变化历史…', onClick: () => actions.history(def.key, def) },
-                  { key: 'edit', icon: 'pencil', label: '编辑字段属性…', onClick: () => actions.edit(def.key, def) },
-                  'divider',
-                  {
-                    key: 'remove', icon: 'x', danger: true,
-                    label: def.extension === true ? '删除扩展字段' : '从本条目移除',
-                    onClick: () => actions.remove(def.key, def),
-                  },
-                ]}
+                items={fieldMenuItems(actions, def)}
               />
             ) : null}
             {isContainer && onRemove ? (
@@ -412,17 +427,7 @@ export default function BlockShell({
               <MoreMenu
                 label={`字段操作 ${def.label}`}
                 buttonClass="blk-menu-btn"
-                items={[
-                  { key: 'view', icon: 'eye', label: '查看字段', onClick: () => actions.view(def.key, def) },
-                  { key: 'history', icon: 'history', label: '变化历史…', onClick: () => actions.history(def.key, def) },
-                  { key: 'edit', icon: 'pencil', label: '编辑字段属性…', onClick: () => actions.edit(def.key, def) },
-                  'divider',
-                  {
-                    key: 'remove', icon: 'x', danger: true,
-                    label: def.extension === true ? '删除扩展字段' : '从本条目移除',
-                    onClick: () => actions.remove(def.key, def),
-                  },
-                ]}
+                items={fieldMenuItems(actions, def)}
               />
             ) : null}
           </>

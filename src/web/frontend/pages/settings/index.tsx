@@ -114,6 +114,7 @@ export default function SettingsView() {
           defaultViewMode: form.defaultViewMode || 'card',
           entryScopeLimit: form.entryScopeLimit ?? 5,
           autoSaveFields: !!form.autoSaveFields,
+          fieldCopyIncludeJson: !!form.fieldCopyIncludeJson,
           historyMode: form.historyMode || 'count',
           historyCount: form.historyCount ?? 50,
           historyDays: form.historyDays ?? 90,
@@ -262,6 +263,25 @@ export default function SettingsView() {
                       onChange={(e) => setForm({ ...form, autoSaveFields: e.target.checked })}
                     />
                     <span>{form.autoSaveFields ? '已开启' : '已关闭'}</span>
+                  </label>
+                </div>
+              </div>
+
+              {/* 任务 #139：块头「⋯ → 复制字段定位」要不要把值的原文 JSON 一起带上。
+                  默认关：定位文本是给 AI / 终端的一次性消息，多数时候要的是「去哪读」；
+                  大字段（表格 / 画布）整份 JSON 贴进聊天窗口只会淹没命令。密文字段永远不附带。 */}
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">复制字段定位时附带值</span>
+                </div>
+                <div className="set-v">
+                  <label className="rowgap">
+                    <input
+                      type="checkbox"
+                      checked={!!form.fieldCopyIncludeJson}
+                      onChange={(e) => setForm({ ...form, fieldCopyIncludeJson: e.target.checked })}
+                    />
+                    <span>{form.fieldCopyIncludeJson ? '附带原文 JSON' : '只给定位符与读命令'}</span>
                   </label>
                 </div>
               </div>

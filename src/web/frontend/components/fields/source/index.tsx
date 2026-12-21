@@ -24,6 +24,7 @@ import { fileToDataUrl, listAttachments } from '../../../api/files.ts';
 import { toggleTaskAtLine } from '../../../../../shared/fields/md/source.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { Copyable, copyText, InfoDot } from '../../ui/index.tsx';
+import { CopyFieldRefButton } from '../../fieldInfo/CopyFieldRefButton.tsx';
 import { Lightbox } from '../../lightbox/index.tsx';
 import { MdView } from '../../mdView/index.tsx';
 import { Peek, peekDefault } from '../../peek/index.tsx';
@@ -64,6 +65,8 @@ interface SourceDrawerProps {
   onClose: () => void;
   title?: string;
   entryId?: string;
+  /** 任务 #139：Peek 头部的「复制字段定位」——字段定义（key / 类型 / 名称）。 */
+  fieldDef?: { key: string; label?: string; type?: string; sensitive?: boolean };
   /** 从就地清单点进来时带着的那一条 id（不给 = 默认第一条）。 */
   initialSelId?: string | null;
   /**
@@ -78,7 +81,7 @@ interface SourceDrawerProps {
  * 混在字段控件里会让两件事互相干扰。
  */
 function SourceDrawer({
-  items, onChange, onCommit, onClose, title, entryId, initialSelId, selectReq,
+  items, onChange, onCommit, onClose, title, entryId, fieldDef, initialSelId, selectReq,
 }: SourceDrawerProps) {
   const { toast, guard } = useStore() as any;
   const [selId, setSelId] = useState(() => initialSelId || items[0]?.id || null);
@@ -379,6 +382,11 @@ function SourceDrawer({
         meta={(
           <>
             <span className="tag">{items.length} 条</span>
+            {/* 任务 #139：资料袋的正文就在这个 Peek 里，块头「⋯」被面板盖住了——
+                「复制字段定位」必须在这里也能点到，否则把袋交给 AI 还得先关面板。 */}
+            {fieldDef && entryId ? (
+              <CopyFieldRefButton def={fieldDef as any} entryId={String(entryId)} entryTitle={title} value={items} />
+            ) : null}
             {entryId ? (
               <button
                 type="button"
@@ -755,6 +763,7 @@ function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldContr
           onClose={close}
           title={def.entryTitle}
           entryId={def.entryId}
+          fieldDef={{ key: def.key, label: def.label, type: def.type, sensitive: def.sensitive === true }}
           initialSelId={openSelId}
           selectReq={selectReq}
         />

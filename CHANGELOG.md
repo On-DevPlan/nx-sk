@@ -2,6 +2,29 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-21 字段定位一键复制（CLI 命令）+ 偏好附带原文（任务 #139）
+
+### Added
+
+- **「复制字段定位」通用动作**（块头「⋯」）：所有字段类型共用的同一个动作，复制一段能直接粘给
+  AI / 终端的文本——**定位符**（`nx-sk://field/<条目id>/<key>`）+ **读条目命令**
+  （`nx-sk entry get <条目id> --json`）+ **读字段命令**（按类型选：dbdesign → `dbdesign get --entry … --field …`、
+  source → `source get …`、table → `entry table … --field …`，其余走 `resource resolve <定位符> --json`）。
+  文本措辞只在 `src/shared/fieldRef.ts` 有一份。
+- **偏好「复制字段定位时附带值」**（设置页「默认行为」，默认关）：打开后把字段当前值的原文 JSON
+  一起复制（草稿未保存会注明）。**密文字段永远不附带原文**，命令也不自动加 `--reveal`——
+  剪贴板内容可能被贴进聊天窗口/日志。
+- **「查看字段」弹窗**多一行「定位」：展示定位符，并可一键复制同一段文本。
+- **source / dbdesign 的 Peek 头部**各有一颗「复制字段定位」：这两个字段的正文在 Peek 子页里，
+  块头「⋯」被面板盖住——用户原话「现在对于 source 和 dbdesign 的定位还是感觉很卡手」。
+
+### Tests
+
+- `tests/unit/field-ref.test.mjs`：每种字段类型的定位文本、专用读口、密文边界、附带 JSON
+  （含超长截断与「草稿尚未保存」）、偏好默认值与读写。
+- `tests/web-field-ref.mjs`：真机点块头「⋯ → 复制字段定位」与 source / dbdesign 的 Peek 按钮，
+  真读剪贴板断言定位符 / 读命令 / 偏好开关前后的 JSON 差异。
+
 ## [Unreleased] - 2026-12-21 完整 RAG 服务表结构 + 复合唯一 + pgvector 识别（任务 #138）
 
 ### Added
