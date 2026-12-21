@@ -258,14 +258,18 @@ export default function EntryDetailColumn({
             notice={boardNotice}
           />
 
-          <div className="rowgap pad entry-hints">
-            {current?.missing.length ? (
-              <span className="hint">还有 {current.missing.length} 项没填（不影响使用）：{current.missing.slice(0, 5).map((m) => m.label).join('、')}{current.missing.length > 5 ? '…' : ''}</span>
-            ) : null}
-            {skippedExcluded.length ? (
-              <span className="hint">另有 {skippedExcluded.length} 项已标不填、不计入完整度：{skippedExcluded.slice(0, 6).map((m) => m.label).join('、')}{skippedExcluded.length > 6 ? '…' : ''}</span>
-            ) : null}
-          </div>
+          {/* 任务 #126：底部提示条只在真有「没填 / 已标不填」可报时才渲染——
+              完整条目（3/3 · 100%）挂一个空的 .pad 会在正文底下白占 20px。 */}
+          {current?.missing.length || skippedExcluded.length ? (
+            <div className="rowgap pad entry-hints">
+              {current?.missing.length ? (
+                <span className="hint">还有 {current.missing.length} 项没填（不影响使用）：{current.missing.slice(0, 5).map((m) => m.label).join('、')}{current.missing.length > 5 ? '…' : ''}</span>
+              ) : null}
+              {skippedExcluded.length ? (
+                <span className="hint">另有 {skippedExcluded.length} 项已标不填、不计入完整度：{skippedExcluded.slice(0, 6).map((m) => m.label).join('、')}{skippedExcluded.length > 6 ? '…' : ''}</span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       )}
     </div>

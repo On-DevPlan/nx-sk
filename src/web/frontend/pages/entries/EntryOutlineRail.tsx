@@ -131,6 +131,36 @@ export default function EntryOutlineRail({
     };
   }, [dragging]);
 
+  // 任务 #126：右栏高度上限按滚动区实测，不再用 `100vh - 140px` 的固定余量。
+  // sticky 的 top:0 相对的是 main.body：顶栏（面包屑 / 置顶条）只占 ~37px，
+  // 而 140px 把右栏底边压到视口上方一大截，正文还在往下走、右栏先没了。
+  // 上限 = 滚动区可见高度 − 右栏当前在滚动区里的上偏移（滚过工具条后归零）− .cols 底部内边距，
+  // 这样无论没滚还是吸顶，右栏底边都落在正文内容底线上，不悬空。
+  useEffect(() => {
+    const el = asideRef.current;
+    const scroller = el?.closest<HTMLElement>('main.body');
+    if (!el || !scroller) return undefined;
+    let last = -1;
+    const sync = () => {
+      const offset = Math.max(0, el.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
+      const pad = Number.parseFloat(getComputedStyle(el.parentElement || el).paddingBottom) || 0;
+      const next = Math.max(0, Math.round(scroller.clientHeight - offset - pad));
+      if (next === last) return;
+      last = next;
+      el.style.setProperty('--rail-max-h', `${next}px`);
+    };
+    sync();
+    scroller.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('resize', sync);
+    const ro = new ResizeObserver(sync);
+    ro.observe(scroller);
+    return () => {
+      scroller.removeEventListener('scroll', sync);
+      window.removeEventListener('resize', sync);
+      ro.disconnect();
+    };
+  }, []);
+
   const resetW = useCallback(() => {
     wRef.current = RAIL_W_DEFAULT;
     setW(RAIL_W_DEFAULT);

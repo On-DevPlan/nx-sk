@@ -28,9 +28,12 @@
   align-self: stretch;
   position: sticky;
   top: 0;
-  /* 视口高度减去顶栏（面包屑 + 工具条 + 可能的置顶条）的余量：
-     用固定余量而不是 100vh，是因为 sticky 的高度不能把底部的「保存」推出屏幕。 */
-  max-height: calc(100vh - 140px);
+  /* 高度上限跟着滚动区实测走（--rail-max-h 由 EntryOutlineRail 写入）：
+     滚动区（main.body）可见高度 − 右栏当前在滚动区里的上偏移 − .cols 底部内边距。
+     sticky 的 top:0 相对的是 main.body 而不是窗口顶，真正被顶栏占掉的只有面包屑
+     （约 37px，再加可能的置顶条）；旧值 `100vh - 140px` 按 140px 余量估，页面一滚动
+     右栏底边就悬在视口上方一大截（任务 #126）。 */
+  max-height: var(--rail-max-h, calc(100vh - 140px));
   display: flex;
   flex-direction: column;
   min-height: 0;

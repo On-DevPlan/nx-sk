@@ -208,3 +208,97 @@ test('web IDE 外壳：右栏大纲跳转 / 筛选 / 折叠，「更多」菜单
     child.kill();
   }
 });
+
+// 任务 #126：右栏（大纲）底边要对齐底部，完整条目不留空的底部提示条。
+//   · 旧样式 `max-height: calc(100vh - 140px)` 按 140px 顶栏余量估，而 sticky 的 top:0
+//     相对的是 main.body（上面的面包屑只有 ~37px），页面一滚右栏底边就悬在视口上方一大截；
+//   · 完整条目（没有 missing / skipped）也渲染空的 `.entry-hints.pad`，白占 20px。
+test('web 条目页：右栏吸顶贴底对齐，完整条目不留空提示条（任务 #126）', { skip, timeout: 240_000 }, async () => {
+  const { chromium } = await import('playwright-core');
+  const home = await mkdtemp(join(tmpdir(), 'nx-sk-rail-'));
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const env = { ...process.env, NX_SK_HOME: home, NX_SK_STORE_DB: join(home, 'nxsk.db') };
+  delete env.NX_SK_PASSPHRASE;
+  const child = spawn(process.execPath, [BIN, 'serve', '--port', String(port), '--no-open'], { env, cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  const log = [];
+  child.stdout.on('data', (c) => log.push(String(c)));
+  child.stderr.on('data', (c) => log.push(String(c)));
+  let browser;
+  try {
+    await waitUp(base);
+    const api = (p, method = 'GET', body) => fetch(`${base}${p}`, {
+      method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
+    }).then(async (r) => { const j = await r.json(); if (!j.ok) throw new Error(`${method} ${p}: ${j.error}`); return j.data; });
+
+    // 一条够高的完整条目（全部已填）：短视口下页面可滚动，右栏会吸顶。
+    const long = await api('/api/entries', 'POST', { title: '贴底对齐用例', 'view-mode': 'card' });
+    for (let i = 1; i <= 12; i += 1) {
+      await api(`/api/entries/${long.id}/blocks`, 'POST', { name: `字段 ${i}`, type: 'text', value: `值 ${i}` });
+    }
+    // 内置「原始资料」袋不计完整度，空着会一直报「已标不填」；放一条进去才是真完整。
+    await api(`/api/entries/${long.id}`, 'PATCH', { set: { 原始资料: [{ kind: 'text', text: '一条原始资料' }] } });
+    // 一条有没填字段的条目：底部提示条照常出现（不能把有内容的也一起藏掉）。
+    const partial = await api('/api/entries', 'POST', { title: '未填提示用例', 'view-mode': 'card' });
+    await api(`/api/entries/${partial.id}/blocks`, 'POST', { name: '已填', type: 'text', value: '有值' });
+    await api(`/api/entries/${partial.id}/blocks`, 'POST', { name: '没填', type: 'text' });
+
+    browser = await chromium.launch({ executablePath: CHROME, headless: true });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.goto(`${base}/#/entries?entry=${long.id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-tree').waitFor({ timeout: 15_000 });
+    await page.locator('.entry-rail').waitFor({ timeout: 10_000 });
+    await page.waitForTimeout(300);
+
+    assert.equal(await page.locator('.entry-hints').count(), 0, '完整条目不该渲染空的底部提示条');
+
+    const geom = () => page.evaluate(() => {
+      const rect = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const b = el.getBoundingClientRect();
+        return { top: b.top, bottom: b.bottom };
+      };
+      const scroller = document.querySelector('main.body');
+      const sb = scroller.getBoundingClientRect();
+      const cols = document.querySelector('.cols');
+      return {
+        scrollTop: scroller.scrollTop,
+        scrollable: scroller.scrollHeight - scroller.clientHeight,
+        scroller: { top: sb.top, bottom: sb.bottom },
+        padBottom: Number.parseFloat(getComputedStyle(cols).paddingBottom) || 0,
+        rail: rect('.entry-rail'),
+        col: rect('.cols > .col'),
+      };
+    });
+
+    const top = await geom();
+    assert.ok(top.scrollable > 100, `用例内容不够高，页面没法滚动（可滚 ${top.scrollable}px）`);
+    // 未滚动：右栏底边落在视口底部内边距之上（不许超出视口，也不许悬空）。
+    assert.ok(top.rail.bottom <= top.scroller.bottom - top.padBottom + 2,
+      `未滚动时右栏底边超出视口：rail=${top.rail.bottom} scroller=${top.scroller.bottom} pad=${top.padBottom}`);
+    assert.ok(Math.abs(top.rail.bottom - (top.scroller.bottom - top.padBottom)) <= 2,
+      `未滚动时右栏底边没贴住底部：rail=${top.rail.bottom} 期望≈${top.scroller.bottom - top.padBottom}`);
+
+    // 滚到底：右栏吸顶，底边与正文列底边对齐（旧样式这里会短 60~100px）。
+    await page.evaluate(() => { const m = document.querySelector('main.body'); m.scrollTop = m.scrollHeight; });
+    await page.waitForTimeout(250);
+    const bottom = await geom();
+    assert.ok(bottom.scrollTop > 100, `页面没有真的滚起来（scrollTop=${bottom.scrollTop}）`);
+    assert.ok(Math.abs(bottom.rail.bottom - bottom.col.bottom) <= 2,
+      `滚到底时右栏底边没和正文对齐：rail=${bottom.rail.bottom} col=${bottom.col.bottom}`);
+    assert.ok(bottom.rail.bottom <= bottom.scroller.bottom - bottom.padBottom + 2,
+      `滚到底时右栏底边超出滚动区：rail=${bottom.rail.bottom} scroller=${bottom.scroller.bottom}`);
+
+    // 有没填字段的条目：提示条仍在。
+    await page.goto(`${base}/#/entries?entry=${partial.id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-tree').waitFor({ timeout: 15_000 });
+    await page.locator('.entry-hints').waitFor({ timeout: 5_000 });
+    assert.ok((await page.locator('.entry-hints').innerText()).includes('没填'), '有未填字段时底部提示条应照常显示');
+  } catch (e) {
+    throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);
+  } finally {
+    if (browser) await browser.close();
+    child.kill();
+  }
+});
