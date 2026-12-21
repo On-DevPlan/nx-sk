@@ -2,6 +2,18 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-21 收录两个开源 DB 画布参考项目（任务 #134）
+
+### Added
+
+- 按任务 #131 的 SOP 补做「先 clone 开源画布项目作为参考」：`nx-kv repo ref clone` 克隆
+  **drawDB**（`drawdb-io/drawdb`，React 18 + Vite 的 ERD 画布 + SQL 导入导出）与
+  **ChartDB**（`chartdb/chartdb`，React Flow 画布 + SQL 元数据导入导出）到
+  `D:\a_other\nxkvrepo\`，登记为参考仓库并绑定 `nx-sk`，写了绑定描述；`nx-kv repo ref check` 通过。
+- `docs/dbdesign-references.md`：记录两个项目地址、本地路径、HEAD、读过的关键文件
+  （drawDB 的 Canvas/Table/useCanvas、ChartDB 的 canvas-context/导入导出弹层）与借鉴边界——
+  只参考交互，不搬它们的数据模型。
+
 ## [Unreleased] - 2026-12-21 统一界面层级叫法：Peek 子页（任务 #132）
 
 ### Changed
