@@ -85,7 +85,7 @@
 
 ---
 
-## 2. 视图侧：面板、块、三视面板
+## 2. 视图侧：面板、块、Peek 子页（三形态）
 
 条目正文有两种**视图**（同一份数据，两种读法）：
 
@@ -105,22 +105,32 @@
 > 字段直接铺在上面——这才是日常布局（加字段就落这儿）。
 > 组只在「这几个字段想被一个标题括起来」时才需要。
 
-### 2.1 三视面板（peek）：特殊字段的「隔离版式」
+### 2.1 Peek 子页（peek）：特殊字段的「隔离版式」
 
 有些字段的内容量远超一格输入框——它们不在块体里就地编辑，而是**开一个自己的面板**。
-这类面板统一用 `components/peek` 的**三视外壳**（底层是 `flexPeek`，用 flexlayout 管几何）：
+这类面板统一用 `components/peek` 的 **Peek 子页外壳**（底层是 `flexPeek`，用 flexlayout 管几何）。
+**名字只有一个：「Peek 子页」**（代码名 `peek`）；它有 **三种打开形态**（mode），
+菜单项叫「打开方式」，三种形态的中文标签是「侧边预览 / 居中预览 / 整页」。
+不要把「三视面板」「三态子页面」「多模式页面」「次层」当成标准名——它们都是历史上的口语叫法：
 
-| 形态 | 名字 | 行为 |
+| 层面 | 标准名 | 别名（文档/代码里见到时按它理解，但不要再用） |
+| --- | --- | --- |
+| 条目正文（card / doc） | **主页面**（块板 / 文档视图） | 主层 |
+| 字段打开的独立页面 | **Peek 子页** | peek 页面、三视面板、三态子页面、次层、多模式子页面 |
+| 子页的打开形态 | **形态（mode）**：`side` / `center` / `fullpage` | 三态、三视 |
+| 头部菜单 | **打开方式** | 视图菜单 |
+
+| 形态 | 菜单标签 | 行为 |
 | --- | --- | --- |
 | `side` | 侧边预览 | 贴右侧，**不遮不挡**，背后列表还能读（默认，也是 `source` 的现状） |
 | `center` | 居中预览 | 带遮罩，焦点锁在面板内（Esc 关闭，Tab 不跑到背后） |
 | `fullpage` | 整页 | 铺满窗口，适合「这条内容自己就是一页」（快捷键面板默认这个） |
 
-> **主页面只负责呈现，主要操作逻辑在 peek 页面**——这是三视面板的分工：
+> **主页面（card / doc 视图）只负责呈现，主要操作逻辑在 Peek 子页**——这是两者的分工：
 > 条目正文里那个字段只是一块**入口**（一个小按钮 / 一条折叠条），
-> 真正的编辑、录入、确认都在 peek 的三视外壳里完成。
+> 真正的编辑、录入、确认都在 Peek 子页里完成。
 
-**哪些字段是「隔离三视面板」**（`Peek` 的三个使用者，改动时别漏）：
+**哪些字段使用 Peek 子页**（`Peek` 的使用者，改动时别漏）：
 
 | 字段 | 面板 | 主页面上的样子 | 位置 |
 | --- | --- | --- | --- |
@@ -128,10 +138,10 @@
 | `shortcut` | 键位库：键盘图、录入、导入导出 | 折叠条只报组数/条数 | `components/fields/shortcut/library/` |
 | `source` | 原始资料袋：左清单 / 中正文 | 底部一条入口行（箭头 = 就地展开只读清单，整条 = 打开资料袋） | `components/fields/source/`（同目录） |
 
-其余「内容多」的字段用的是**就地展开**，不是三视面板：`table`（列设置弹层 + 表格本体）、
+其余「内容多」的字段用的是**就地展开**，不是 Peek 子页：`table`（列设置弹层 + 表格本体）、
 `entrylist`（密集迷你表）、`md`（行内编辑器 + 图库）、`file`（选择/上传弹层）、`debug`（引用芯片）。
 
-> 判断一个字段要不要三视面板：**它是不是「一条独立内容」**（有内部导航、需要长时间停留）。
+> 判断一个字段要不要 Peek 子页：**它是不是「一条独立内容」**（有内部导航、需要长时间停留）。
 > 是 → `Peek`；只是「一行/一表数据」→ 就地控件。
 
 ---
@@ -203,7 +213,7 @@
 | `builtin.ts` | 内置字段常量 + 补全规则（系统字段） | `core/fields/source/builtin.ts`、`ext/builtin.ts` |
 | `normalize.ts` | 值/资料的归一（纯规则，只有一份） | `core/fields/source/normalize.ts` |
 | `images.ts` | 正文图片引用扫描 | `core/fields/md/images.ts` |
-| `panel/` | 该字段的三视面板本体 | `fields/grill/panel/index.tsx` |
+| `panel/` | 该字段的 Peek 子页本体 | `fields/grill/panel/index.tsx` |
 | `library/` | 该字段的配套组件库 | `fields/shortcut/library/*` |
 | `compute.ts` / `formula.ts` / `schema.ts` / `text.ts` | 表格内核的四块（纯函数） | `shared/fields/table/` |
 | `inline.ts` / `smart.ts` / `source.ts` | md 的三件事：只读解析 / 裸地址 / 改写正文 | `shared/fields/md/` |
@@ -237,7 +247,7 @@ shared（零依赖） ← core ← modules ← runtime
 3. `src/core/fields/<type>/seal.ts`（按需）：需要碰 vault/文件系统就写，并在 `core/fields/seal.ts` 注册；
 4. `src/web/frontend/components/fields/<type>/index.tsx`：写控件，在 `components/fields/index.ts` 注册；
 5. 需要跨端纯逻辑 → `src/shared/fields/<type>/`（零 Node 依赖）；
-6. 需要三视面板 → 用 `components/peek` 的 `Peek`，面板本体放该类型的 `panel/`；
+6. 需要 Peek 子页 → 用 `components/peek` 的 `Peek`，子页本体放该类型的 `panel/`；
 7. `src/shared/blockLayout.ts` 的 `WIDE_TYPES` / `DEFAULT_PX`（系统字段例外：`ext` 不渲染块）；
 8. 补测试：`tests/unit/fields.test.ts` 的 coerce/format 断言 + 契约测试的全类型往返。
 

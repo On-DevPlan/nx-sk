@@ -2,6 +2,24 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-21 统一界面层级叫法：Peek 子页（任务 #132）
+
+### Changed
+
+- 回答「多模式的子页面标准名叫什么」：**Peek 子页**（代码名 `peek`）。它有**三种打开形态**
+  （`side` / `center` / `fullpage`，菜单标签「侧边预览 / 居中预览 / 整页」），菜单标题叫**打开方式**；
+  不再把「三视面板 / 三态子页面 / 次层 / 多模式子页面」当作标准名。
+- `docs/field-architecture.md` 的 2.1 节改成「Peek 子页」，补了一张标准名 ↔ 历史别名对照表
+  （主页面 / Peek 子页 / 形态 / 打开方式）；`docs/ui-modular-drag.md`、`grill`、`source/Composer`
+  的旧称呼一并订正（菜单与冻结文案未动）。
+
+### Added
+
+- 随包手册 `B15-界面各层的标准叫法`：一句话回答标准名、词汇表、常见误解、字段 ↔ Peek 子页对应表；
+  在 `SKILL.md` 与 README 的 B 序列路由表登记。
+- `tests/unit/ui-naming.test.mjs`：钉住标准名在架构文档与 B15 中一致、旧口语名不作为标题、
+  Peek 菜单冻结文案不漂移。
+
 ## [Unreleased] - 2026-12-21 新增 dbdesign 字段：数据库设计画布 + 评论 + DDL 导出（任务 #131）
 
 ### Added
