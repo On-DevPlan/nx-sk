@@ -27,7 +27,9 @@ export interface ViewDef {
 //
 // 注意：必须用**字面量** lazy(() => import('...'))：变量拼路径会让 Vite 静态分析不了，失去代码分割。
 export const VIEWS: ViewDef[] = [
-  { id: 'entries', title: '条目', order: 600, component: lazy(() => import('../pages/entries/index.tsx')) },
+  // 任务 #127：条目视图仍是首页内容（order 最小 = 没选过时的默认落点），但入口只走
+  // 左侧目录树——`tab: false` 让它不进侧栏底部工具导航，不再重复摆一个「条目」入口。
+  { id: 'entries', title: '条目', order: 600, tab: false, component: lazy(() => import('../pages/entries/index.tsx')) },
   { id: 'files', title: '附件', order: 650, component: lazy(() => import('../pages/files/index.tsx')) },
   { id: 'settings', title: '设置', order: 900, component: lazy(() => import('../pages/settings/index.tsx')) },
   // 任务 #96：按需求定位条目的调试控制台。`tab: false` = 不进导航，但深链 #/route 可达。

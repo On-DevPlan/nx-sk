@@ -1,12 +1,16 @@
 // 任务 #113：删除条目页里与左侧树冲突的「条目列表」视图。
+// 任务 #127：侧栏底部的「条目」工具入口也删掉（左侧树就是条目导航）。
 //
 // 用户口径（附图）：那个页面「又是啥、连分页都没有」，「条目面板和左侧的树是冲突的，
-// 把这个条目列表的视图删除掉吧」。
+// 把这个条目列表的视图删除掉吧」；#127 又指着侧栏底部高亮的「条目」入口说
+// 「这个条目入口 直接删了吧 左侧已经有树了」。
 //
-// 钉三件事：
+// 钉四件事：
 //   1. 侧栏展开 / 轨 / 隐藏三态下，视图内都不再出现 .entry-list-col / .list-filter；
-//   2. 导航只走左侧树：点树里的条目能切换正文；
-//   3. 轨态下仍有「＋ 新建条目」兜底（列表列删掉后不能丢掉新建入口）。
+//   2. 侧栏底部工具导航只剩「附件 / 设置」，轨上也没有「条目」入口；
+//      #/entries 仍可解析（首页 / 深链照常落到条目视图）；
+//   3. 导航只走左侧树：点树里的条目能切换正文；
+//   4. 轨态下仍有「＋ 新建条目」兜底（列表列删掉后不能丢掉新建入口）。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
@@ -78,6 +82,16 @@ test('条目页没有重复列表：三态下无 .entry-list-col，导航只走�
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto(`${base}/#/entries`, { waitUntil: 'networkidle' });
+    await page.locator('.sb-tools').waitFor({ timeout: 15_000 });
+
+    // #127：深链 #/entries 仍能解析，但侧栏底部工具导航里不再有「条目」入口；
+    // 同一份 nav.tools 也喂给 collapsed 轨，轨上同样不该冒出「条目」。
+    const toolTexts = (await page.locator('.sb-tool').allTextContents()).map((s) => s.trim());
+    assert.deepEqual(toolTexts, ['附件', '设置'], `侧栏工具入口应只剩附件/设置，实际：${toolTexts.join(',')}`);
+    const railLabels = await page.locator('.sb-rail-act').evaluateAll(
+      (els) => els.map((el) => el.getAttribute('aria-label') || el.getAttribute('title') || ''),
+    );
+    assert.ok(!railLabels.includes('条目'), `轨上不该有条目入口：${railLabels.join(',')}`);
 
     // ① 展开态：正文里没有列表列 / 筛选条。
     assert.equal(await page.locator('.entry-list-col').count(), 0);
