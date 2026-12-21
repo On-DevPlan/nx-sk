@@ -23,7 +23,7 @@ import type { TreeRow } from '../shared/structureTree.ts';
 // P6：条目/设置的形状下沉到 shared，面板与后端共用同一份声明。
 export type { StoreEntry, StoreSettings } from './store-shape.ts';
 export type { Store, EntryFieldView } from './store-shape.ts';
-export { STORE_VERSION, defaultSettings, normalize, isDetachedField, isExtensionField } from './store-shape.ts';
+export { STORE_VERSION, defaultSettings, normalize, isDetachedField, isExtensionField, isRetiredFieldRow } from './store-shape.ts';
 
 // —— 进程级连接 ——
 let db: Conn | null = null;

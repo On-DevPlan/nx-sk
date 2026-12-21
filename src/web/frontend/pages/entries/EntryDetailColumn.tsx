@@ -227,7 +227,7 @@ export default function EntryDetailColumn({
             <div className="detached-bar">
               <span className="hint">已从本条目移除：</span>
               {current.detachedFields.map((f) => (
-                <span key={f.key} className="tag detached-chip" title={`字段 ${f.key}：已从本条目移除，值仍保留`}>
+                <span key={f.key} className="tag detached-chip" title="已从本条目移除，值仍保留；点「恢复」找回">
                   {f.label || f.key}
                   <button type="button" className="chip-restore" onClick={() => onRestoreField(f.key, f.label || f.key)}>恢复</button>
                 </span>

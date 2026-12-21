@@ -84,6 +84,27 @@ export function isExtensionField(row: { meta?: Record<string, unknown> } | null 
   return row?.meta?.origin === 'extension';
 }
 
+/**
+ * v11 退役的字段类型：`ext` —— 旧版「条目扩展」系统字段（存版式与字段排序）。
+ * 版式早已搬进 entries.ext 列，类型也不在 FIELD_TYPES 里；历史库里可能有残留行
+ * （v11 只删了 key='ext' 的那批，之后 v16 才按条目哈希重命名过的旧行会漏网）。
+ *
+ * 读边界一律忽略这类行（任务 #129）：不进结构树、不进 values、不进 detachedFields。
+ * **行与值仍原样留在库里**——读侧过滤，不静默删除用户数据；writeStore 捕获行时照旧带回。
+ */
+export const RETIRED_FIELD_TYPES = ['ext'] as const;
+
+export function isRetiredFieldRow(row: { type?: unknown } | null | undefined): boolean {
+  return (RETIRED_FIELD_TYPES as readonly string[]).includes(String(row?.type ?? ''));
+}
+
+/** 旧版 ext 专属的系统容器（key 固定 `extGroup`，标题「条目扩展」）。 */
+export function isLegacyExtGroupRow(
+  row: { key?: unknown; kind?: unknown; type?: unknown } | null | undefined,
+): boolean {
+  return String(row?.key ?? '') === 'extGroup' && (row?.kind === 'container' || row?.type === 'group');
+}
+
 /** 归一前的宽松输入（历史脏数据）。 */
 interface RawEntry {
   id?: unknown;

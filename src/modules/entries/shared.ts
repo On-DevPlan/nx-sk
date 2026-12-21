@@ -1,4 +1,4 @@
-import { isDetachedField, type EntryFieldView, type Store } from '../../core/store.ts';
+import { isDetachedField, isRetiredFieldRow, type EntryFieldView, type Store } from '../../core/store.ts';
 import { newFieldKey } from '../../core/db/identity.ts';
 import { conflict } from '../../core/errors.ts';
 import { resolveEntry } from '../../core/locator.ts';
@@ -133,7 +133,7 @@ export function autoTitle(values: Record<string, unknown>): string {
 /** 条目自身行里的叶子字段定义（脱离行不算——值已不进 values，定义也不该出现在任何读出口）。 */
 export function defsForEntry(ownRows: EntryFieldView[] | null | undefined): FieldDef[] {
   const defs = (ownRows || [])
-    .filter((r) => r.kind !== 'container' && !isDetachedField(r))
+    .filter((r) => r.kind !== 'container' && !isDetachedField(r) && !isRetiredFieldRow(r))
     .map((r) => r.spec as unknown as FieldDef);
   // 容器不是字段、没有值：读侧只认叶子字段。
   return defs.filter((d) => !isContainerDef(d));

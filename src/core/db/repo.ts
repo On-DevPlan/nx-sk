@@ -24,7 +24,7 @@ import { getMeta, setMeta } from './migrator.ts';
 import { tx } from './tx.ts';
 import type { Conn, Row } from './driver.ts';
 import type { Store, StoreEntry, EntryFieldView } from '../store-shape.ts';
-import { STORE_VERSION, isDetachedField } from '../store-shape.ts';
+import { STORE_VERSION, isDetachedField, isLegacyExtGroupRow, isRetiredFieldRow } from '../store-shape.ts';
 import { entryFieldId, fieldDataId, newFieldKey } from './identity.ts';
 import { cleanupOrphanHistory, recordFieldChanges, sameStoredValue, type FieldValueChange } from './history.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
@@ -97,10 +97,32 @@ export function readStore(db: Conn): LoadedRaw {
      ORDER BY ef.entry_id, ef.position, ef.key`,
   );
 
+  // 任务 #129：v11 退役的 ext 系统字段（遗留的「条目扩展」/extGroup 容器）不进读出口。
+  // 行与值仍留在库里（writeStore 捕获行时原样带回），只是任何入口都看不见它。
+  const hiddenRowIds = new Set<string>();
+  const rowSlot = (r: Row, key: unknown) => `${String(r.entry_id)}\u0000${String(key)}`;
+  for (const r of efRows) {
+    if (isRetiredFieldRow({ type: String(r.type) })) hiddenRowIds.add(String(r.id));
+  }
+  // 旧 extGroup 容器：只装退役 ext 字段时整块隐藏；若还挂着正常字段则保留，别把用户字段带没。
+  const visibleParents = new Set<string>();
+  for (const r of efRows) {
+    if (hiddenRowIds.has(String(r.id))) continue;
+    if (r.parent != null) visibleParents.add(rowSlot(r, r.parent));
+  }
+  for (const r of efRows) {
+    if (hiddenRowIds.has(String(r.id))) continue;
+    if (isLegacyExtGroupRow({ key: String(r.key), kind: String(r.kind), type: String(r.type) })
+      && !visibleParents.has(rowSlot(r, r.key))) {
+      hiddenRowIds.add(String(r.id));
+    }
+  }
+
   // 条目结构行（v3）：按 (entry_id, position, key) 排序读回，values 由数据行组装。
   const structures = new Map<string, EntryFieldView[]>();
   const valuesByEntry = new Map<string, Record<string, unknown>>();
   for (const r of efRows) {
+    if (hiddenRowIds.has(String(r.id))) continue;
     const entryId = String(r.entry_id);
     const view: EntryFieldView = {
       id: String(r.id),
@@ -305,7 +327,10 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
             created: r.data_created_at == null ? null : String(r.data_created_at),
             updated: r.data_updated_at == null ? null : String(r.data_updated_at),
           });
-          if (isDetachedField({ meta: parseJson(r.meta, {}) as Record<string, unknown> })) {
+          // 任务 #20：脱离行（meta.detached）的值不再进 values，必须由捕获行原样带回；
+          // 任务 #129：退役 ext 行读侧被隐藏，其字段值同样要从捕获行保真带回，别在重写时丢。
+          if (isDetachedField({ meta: parseJson(r.meta, {}) as Record<string, unknown> })
+            || isRetiredFieldRow({ type: String(r.type) })) {
             detachedKeys.add(String(r.key));
             if (r.data_value != null) {
               conn.run(insFieldData, {
@@ -494,6 +519,8 @@ export function cloneEntryStructure(db: Conn, fromId: string, toId: string): boo
     // v16：先给每个（未脱离的）旧 key 算一个目标条目的新 key，parent 与 mapped 才能跟着重写。
     const keyMap = new Map<string, string>();
     for (const r of rows) {
+      // 任务 #129：退役 ext 行与旧 extGroup 容器不参与克隆。
+      if (isRetiredFieldRow({ type: String(r.type) }) || isLegacyExtGroupRow({ key: String(r.key), kind: String(r.kind), type: String(r.type) })) continue;
       const meta = parseJson(r.meta, {}) as Record<string, unknown>;
       if (meta && meta.detached) continue;
       const oldKey = String(r.key);
@@ -502,6 +529,8 @@ export function cloneEntryStructure(db: Conn, fromId: string, toId: string): boo
     }
     rows.forEach((r, index) => {
       // 已脱离（meta.detached）的行不复制：它在源条目里是「已移除」，克隆不应复活。
+      // 任务 #129：退役 ext 行与旧 extGroup 容器同理。
+      if (isRetiredFieldRow({ type: String(r.type) }) || isLegacyExtGroupRow({ key: String(r.key), kind: String(r.kind), type: String(r.type) })) return;
       const meta = parseJson(r.meta, {}) as Record<string, unknown>;
       if (meta && meta.detached) return;
       const oldKey = String(r.key);

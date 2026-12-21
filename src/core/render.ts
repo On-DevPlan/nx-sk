@@ -15,7 +15,7 @@ import { SOURCE_FIELD, sourceFieldMeta } from './fields/source/builtin.ts';
 import type { FieldDef } from '../shared/fields/types.ts';
 import type { SerializedEntry } from '../shared/model.ts';
 import type { EntryFieldView } from './store-shape.ts';
-import { isDetachedField } from './store-shape.ts';
+import { isDetachedField, isRetiredFieldRow } from './store-shape.ts';
 import { isContainerDef } from '../shared/defTree.ts';
 export { isBlank, isStoredEmpty } from './values.ts';
 export { displaySensitive } from './sensitive.ts';
@@ -108,7 +108,9 @@ export function serializeEntry(
 ): SerializedEntry {
   // 任务 #20：脱离行（meta.detached）不进 defs——不序列化、不渲染、不计完整度；
   // 单独输出 detachedFields 清单给面板的「已脱离」管理条（restore 入口）。
-  const allRows = rows && rows.length ? rows : [syntheticSourceRow()];
+  // 任务 #129：v11 退役的 ext 系统字段（「条目扩展」）读侧一律忽略——无论脱离与否，
+  // 都不出现在字段定义或 detachedFields 里（历史遗留行不该在面板上常驻管理条）。
+  const allRows = (rows && rows.length ? rows : [syntheticSourceRow()]).filter((r) => !isRetiredFieldRow(r));
   const liveRows = allRows.filter((r) => !isDetachedField(r));
   const detachedRows = allRows.filter((r) => isDetachedField(r));
   // v12：容器行没有值、也没有字段类型——它不是「一行字段」，读侧从这里起就摘掉。
@@ -194,7 +196,7 @@ export function completeness(
 ) {
   const list = rows && rows.length ? rows : [syntheticSourceRow()];
   const fields: ReadField[] = list
-    .filter((r) => r.kind !== 'container' && !isDetachedField(r))
+    .filter((r) => r.kind !== 'container' && !isDetachedField(r) && !isRetiredFieldRow(r))
     .map((r) => r.spec as unknown as ReadField);
   const valued = fields;
   const counted = valued.filter((d) => !isExcludedField(d));
