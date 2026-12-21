@@ -42,6 +42,8 @@ export const FIELD_SEAL: Record<FieldType, SealHook | null> = {
   artifact: null,
   // quick 与 grill / artifact 同：提示词与回答都不是凭据；显式 sensitive 时走通用标量封装。
   quick: null,
+  // dbdesign 与 quick / artifact 同：设计图不是凭据；显式 sensitive 时走通用标量封装。
+  dbdesign: null,
 };
 
 /** 取某类型的写入封装；没有类型级逻辑时返回 null（调用方再走敏感标量分支）。

@@ -2,6 +2,33 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-21 新增 dbdesign 字段：数据库设计画布 + 评论 + DDL 导出（任务 #131）
+
+### Added
+
+- 新字段类型 `dbdesign`（标签「数据库设计（可视化画布）」）：值是一份自描述 JSON——
+  表（画布坐标 + 列 + 表注释）、列（类型 / 主键 / 非空 / 唯一 / 默认值 / 列注释 / 外键 `ref`）、
+  评论 `notes`（可挂在表、列或整张设计上）。
+- 面板：主页只露一张摘要卡（设计名 / N 表 M 列 / 问题数），点开进入 Peek 全屏画布——
+  表是可拖动的卡片（拖动结束把 `x/y` 写回值），外键连线按列的 `ref` 实时画出来；
+  右侧检查器改表名 / 列属性、加外键（选中列点「加外键」再点目标列）、写评论，
+  底部「导出建表语句」现场生成 PostgreSQL / MySQL DDL 并可一键复制；空态可一键「载入 RBAC 示例」
+  （5 表 + 4 条外键 + 2 条评论）。
+- 新模块 `dbdesign`（两端同源）：`dbdesign get`（读设计 + 问题清单 + 评论，可按表/列过滤）、
+  `dbdesign set`（整份写回，`--keep-notes` 合并旧评论）、`dbdesign note`（追加一条评论）、
+  `dbdesign export`（PostgreSQL / MySQL 建表语句，`--dialect` / `--drop`）——
+  CLI 与 HTTP 路由复用同一份 service；AI 用 `get` 读到人写的批注、改完 `set` 写回。
+- 类型推断：`--set 设计={schema:"nx-sk/dbdesign@1",…}` 或 `{tables:[…]}` 自动登记为 `dbdesign` 字段。
+- 文档：`docs/field-notion-ux.md` 第 20 节、随包手册 `B14-数据库设计`、`docs/field-architecture` 类型计数 19 → 20。
+
+### Tests
+
+- `tests/unit/dbdesign.test.mjs`：解析 / 问题清单 / 两种方言 DDL（含跨方言等价替换与引号转义）/
+  类型推断 / 行为钩子 / `dbdesign set→get→note→export` CLI 往返。
+- `tests/web-dbdesign.mjs`：浏览器里载入 RBAC 示例 → 拖动表 → 选列加外键 → 写评论 →
+  导出 PostgreSQL / MySQL DDL → 保存回读 → 刷新后连线数一致。
+- `tests/smoke.mjs`：CLI 写一条 + HTTP 读一条（`/api/dbdesign`、`/api/dbdesign/ddl`）。
+
 ## [Unreleased] - 2026-12-21 隐藏退役的「条目扩展」系统字段（任务 #129）
 
 ### Fixed

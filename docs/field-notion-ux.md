@@ -3,7 +3,7 @@
 > 任务 #90 追加要求：**每一个 field 都要考虑实际场景进行适配，并给出理由**。
 > 理由统一按这个句式写：**如果在 Notion 当中存在，应该的用户体验形态是……**
 >
-> 本文覆盖 `FIELD_TYPES` 的全部 19 种类型（`src/shared/fields/types.ts`）。
+> 本文覆盖 `FIELD_TYPES` 的全部 20 种类型（`src/shared/fields/types.ts`）。
 > 「卡片模式」= 结构化表单；「文档模式」= 一个条目当一篇页面写。两种模式共用同一份
 > `entry_fields` 结构与 `field_data` 值，只换组织方式，不换数据。
 
@@ -11,7 +11,7 @@
 
 1. **文档模式是一篇 Notion page，不是一个换皮表单**：正文类字段（text / textarea / md）
    直接按正文排版，不显示字段名；标量属性（number / date / month / bool / select / tags /
-   secret / source / shortcut / debug / grill）用「属性名 + 行内值」两列，像 Notion 页面属性；
+   secret / source / shortcut / reference / grill / dbdesign）用「属性名 + 行内值」两列，像 Notion 页面属性；
    表格 / 清单 / 附件 / Artifact 用「小节标题 + 整宽」。card 模式仍保留标签与控件外壳，
    方便逐项核对。
 2. **控件用平台原生能力，不为了像 Notion 而重造轮子**：日期、月份、下拉、复选优先 `<input>` /
@@ -242,14 +242,21 @@
 - **两种模式**：card 是一张「最近一次问答」的摘要卡，doc 是正文里的一段问答引用；点开都是同一个 Peek 工作台，历史都住在字段值本身。
 - **适配理由**：这类回答的价值在**成对的历史**而不在单条结果，所以值本身必须内嵌 `turns`（输入 + 输出 + 状态），而不是只存最后一段文本；流式输出需要长连接，放主页面会把整页拖住，放 Peek 才能边出边读、随时中止。提示词完全由用户定义（模板语法 `{{input}}`），平台/模型/key 走设置表，和 Jev 的 key 同一条明文纪律，不在字段里塞连接信息。
 
----
+## 20. `dbdesign` 数据库设计（可视化画布）
 
+- **实际场景**：设计一个库的表结构——几张表、每张表有哪些列、谁引用谁；想把图画出来给人看，也想让 AI 读同一张图（包括自己写在表/列上的批注）并据此改。
+- **如果在 Notion 当中存在，应该的用户体验形态是**：一张可以拖动表卡片的白板，卡片里列着字段名与类型，外键用连线连起来；点一张表能在旁边写批注，AI 能读到这些批注并照着改图，最后一键导出成建表语句。
+- **nx-sk 的形态**：主页面只露一张摘要卡（设计名 / N 表 M 列 / 问题数），点开进入 Peek 全屏画布：表是可拖动的卡片（坐标写在值里，AI 写进来的图打开就在原处），列上点「加外键」再点目标列就连出外键线；右侧检查器改表名 / 列名 / 类型 / 主键非空唯一默认值 / 注释，并可以给**表或列**写评论；底部「导出建表语句」现场生成 PostgreSQL / MySQL 的 DDL。AI 侧用 `dbdesign get` 读整张图 + 问题清单 + 评论，用 `dbdesign set` 整份写回，用 `dbdesign note` 追加评论，用 `dbdesign export` 拿 DDL。
+- **两种模式**：card 是一张「设计摘要卡」，doc 是正文里的一条设计引用（无边框）；点开都是同一个画布。
+- **适配理由**：表结构天然是**图**而不是一张表，用二维表格存会丢掉位置与连线语义；但关系又不该另存一张边表（两边各存一份必然漂移），所以关系由列上的 `ref` 派生，删表/删列时悬空引用会被摘掉并在问题清单里报出来。评论放在值里（而不是另起一个评论系统）是因为**AI 要读它**：同一份值里既有图又有批注，agent 一次 `dbdesign get` 就拿到全部上下文。DDL 生成是纯函数、按需现算，不落盘——否则方言一改就要迁移存量数据。
+
+---
 
 ## 与实现位置的对应
 
 | 类型 | doc 适配 | 控件 |
 | --- | --- | --- |
-| 全部 19 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
+| 全部 20 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
 | 注册表 / 兜底 | `src/web/frontend/components/fields/doc.ts` | `.../fields/index.ts` |
 | 文档模式样式 | `src/web/frontend/styles.css`（`.doc-field[...]` / `.entry-doc`） | — |
 

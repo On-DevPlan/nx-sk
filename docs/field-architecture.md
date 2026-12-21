@@ -56,7 +56,7 @@
 | 概念 | 代码里的名字 | 一句话 | 住在哪 |
 | --- | --- | --- | --- |
 | 栏目 / 条目模板 | `Template`（旧称 section） | **结构**：持有字段台账与默认版式；只负责新建条目时的初始化，不拥有条目 | `store.templates` |
-| 字段类型 | `FieldType` / `FIELD_TYPES` | **词汇表**：19 种类型，顺序是可见行为（下拉框按它排） | `src/shared/fields/types.ts` |
+| 字段类型 | `FieldType` / `FIELD_TYPES` | **词汇表**：20 种类型，顺序是可见行为（下拉框按它排） | `src/shared/fields/types.ts` |
 | 字段定义 | `FieldDef` | 台账里的一条：key / label / type / hint / 敏感 / 填写策略 + 类型特有键 | 条目模板的 `fields[]`、条目的结构行 `spec` |
 | 字段台账 | 「字典」/ `entry fields` | 已知字段清单（模板建议 + 你实际写过什么）；**不拦写入**，没见过的键会自动登记 | 模板 + 各条目扩展行 |
 | 条目 | `Entry` | **值 + 身份**：id / 标题 / 一句话说明 desc / 标签 / 父子 / 值 | `store.entries` |

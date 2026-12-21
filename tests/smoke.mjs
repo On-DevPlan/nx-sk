@@ -119,6 +119,29 @@ step('status 带默认条目上下文', status.defaultEntry?.id === created.id &
 const tableErr = await jsonError(['entry', 'table', created.id]);
 step('没有表格字段时 entry table 明确报错', tableErr.code === 'NOT_FOUND');
 
+// dbdesign（数据库设计）：建字段 → 整份写入（2 表 + 1 外键 + 评论）→ 追加评论 → 导出 DDL。
+const ddField = await json(['entry', 'block-add', created.id, '--type', 'dbdesign', '--name', '设计']);
+step('block-add 建出 dbdesign 字段', ddField.structure.some((n) => n.label === '设计'));
+const ddDoc = {
+  dialect: 'postgresql', title: '冒烟设计',
+  tables: [
+    { id: 't1', name: 'users', x: 0, y: 0, columns: [{ id: 't1.c1', name: 'id', type: 'bigserial', pk: true }] },
+    { id: 't2', name: 'posts', x: 320, y: 0, columns: [
+      { id: 't2.c1', name: 'id', type: 'bigserial', pk: true },
+      { id: 't2.c2', name: 'user_id', type: 'bigint', ref: { table: 't1', column: 't1.c1' } },
+    ] },
+  ],
+  notes: [{ id: 'n1', tableId: 't2', columnId: 't2.c2', text: '要加索引' }],
+};
+const ddSet = await json(['dbdesign', 'set', '--entry', created.id, '--field', '设计', '--data', JSON.stringify(ddDoc)]);
+step('dbdesign set 写入设计', ddSet.status === 'ok' && ddSet.problems === 0);
+const ddNote = await json(['dbdesign', 'note', '--entry', created.id, '--field', '设计', '--table', 't2', '--text', '外键要有索引']);
+step('dbdesign note 追加评论', ddNote.status === 'ok' && ddNote.total === 2);
+const ddGet = await json(['dbdesign', 'get', '--entry', created.id, '--field', '设计']);
+step('dbdesign get 读回图与评论', ddGet.tables.length === 2 && ddGet.notes.length === 2);
+const ddSql = await json(['dbdesign', 'export', '--entry', created.id, '--field', '设计', '--dialect', 'mysql']);
+step('dbdesign export 出 MySQL DDL', /CREATE TABLE `users`/.test(ddSql.sql) && /FOREIGN KEY/.test(ddSql.sql));
+
 const ver = await run(['version']);
 step('version 裸输出', /^\d+\.\d+\.\d+$/.test(ver.out), ver.out);
 
@@ -162,6 +185,11 @@ try {
 
   const bad = await rawRequest(base, `/api/templates/demo/dump`);
   step('模板路由已消失', bad.status === 404);
+
+  const apiDd = JSON.parse((await rawRequest(base, `/api/dbdesign?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent('设计')}`)).body);
+  step('GET /api/dbdesign 读设计', apiDd.ok && apiDd.data.tables.length === 2 && apiDd.data.notes.length === 2);
+  const apiDdl = JSON.parse((await rawRequest(base, `/api/dbdesign/ddl?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent('设计')}`)).body);
+  step('GET /api/dbdesign/ddl 导出 DDL', apiDdl.ok && /CREATE TABLE "users"/.test(apiDdl.data.sql));
 } finally {
   server.kill();
   await new Promise((r) => setTimeout(r, 200));

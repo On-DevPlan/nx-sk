@@ -1,0 +1,135 @@
+// dbdesign 字段：主页只露一张摘要卡，画布全在 Peek 里（默认整页）。
+//
+// 与 artifact / quick 同一条产品纪律：条目页是一眼扫过的台账，设计图属于「临时深读」；
+// 卡片报「N 表 / M 列 / 评论」，点开进入画布。画布与检查器都在 Peek 内，
+// 数据流只有一条：本地 ops 改 doc → onChange 写回草稿（与其它字段同一条保存链）。
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  DIALECT_LABELS, dbDesignProblems, dbDesignSummary, parseDbDesign,
+} from '../../../../../shared/fields/dbdesign/index.ts';
+import type { DbDesignDoc } from '../../../../../shared/fields/types.ts';
+import { peekDefault } from '../../peek/index.tsx';
+import type { PeekMode } from '../../peek/index.tsx';
+import { Peek } from '../../peek/index.tsx';
+import type { ControlProps } from '../types.ts';
+import { DbCanvas, type Selection } from './canvas.tsx';
+import { DEMO_RBAC } from './demo.ts';
+import { DbInspector } from './inspector.tsx';
+import { linkColumns, seedDoc } from './ops.ts';
+
+function safeDoc(value: unknown): DbDesignDoc {
+  try { return parseDbDesign(value); } catch { return parseDbDesign(null); }
+}
+
+export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<PeekMode>(() => peekDefault('dbdesign', 'fullpage'));
+  const [doc, setDoc] = useState<DbDesignDoc>(() => safeDoc(value));
+  const [selection, setSelection] = useState<Selection>(null);
+  const [linking, setLinking] = useState<{ columnId: string } | null>(null);
+  const lastValue = useRef<unknown>(value);
+
+  useEffect(() => {
+    if (value === lastValue.current) return;
+    lastValue.current = value;
+    setDoc(safeDoc(value));
+  }, [value]);
+
+  const emit = (next: DbDesignDoc) => {
+    lastValue.current = next;
+    setDoc(next);
+    onChange(next);
+  };
+
+  const problems = useMemo(() => dbDesignProblems(doc), [doc]);
+  const columns = doc.tables.reduce((n, t) => n + t.columns.length, 0);
+  const empty = doc.tables.length === 0 && doc.notes.length === 0;
+  const label = def.label && def.label !== def.key ? def.label : (doc.title || '数据库设计');
+
+  const start = () => {
+    const next = empty ? seedDoc(doc.dialect) : doc;
+    if (empty) emit(next);
+    setOpen(true);
+  };
+
+  const loadDemo = () => {
+    emit(DEMO_RBAC);
+    setOpen(true);
+  };
+
+  if (empty) {
+    return (
+      <div className="dbd-empty">
+        <span className="dbd-empty-icon" aria-hidden>▦</span>
+        <span>还没有数据库设计。可以新建空画布，或载入 RBAC 示例（5 表 + 4 条外键 + 评论）。</span>
+        <button type="button" className="btn small" onClick={loadDemo}>载入 RBAC 示例</button>
+        <button type="button" className="btn small ghost" onClick={start}>新建空白画布</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="dbd-field">
+      <button
+        type="button"
+        className="dbd-chip"
+        onClick={start}
+        aria-expanded={open}
+        title={empty ? '打开画布（会先给一张 new_table）' : `打开「${label}」`}
+      >
+        <span className="dbd-chip-icon" aria-hidden>▦</span>
+        <span className="dbd-chip-text">
+          <strong className="nowrap">{empty ? label : (doc.title || label)}</strong>
+          <small className="nowrap">{empty ? '还没有设计' : dbDesignSummary(doc)}</small>
+          <em>
+            {DIALECT_LABELS[doc.dialect]}
+            {problems.length ? ` · ${problems.length} 个问题` : ''}
+            {ctx?.doc ? '' : ' · 点击打开画布'}
+          </em>
+        </span>
+        <span className="dbd-chip-go" aria-hidden>→</span>
+      </button>
+
+      {open ? (
+        <Peek
+          ariaLabel={label}
+          title={doc.title || label}
+          subtitle={`数据库设计 · ${DIALECT_LABELS[doc.dialect]}`}
+          meta={<span className="dbd-meta-count">{doc.tables.length} 表 / {columns} 列</span>}
+          mode={mode}
+          onMode={setMode}
+          onClose={() => { setOpen(false); setLinking(null); }}
+          className="dbd-peek"
+          persistKey="dbdesign"
+          sideWeight={72}
+          defaultMode="fullpage"
+        >
+          <div className="dbd-work">
+            <DbCanvas
+              doc={doc}
+              selection={selection}
+              onSelect={setSelection}
+              onChange={emit}
+              linking={linking}
+              onLink={(from, to) => { emit(linkColumns(doc, from, to)); setLinking(null); }}
+              onCancelLink={() => setLinking(null)}
+            />
+            <DbInspector
+              doc={doc}
+              selection={selection}
+              onChange={emit}
+              onSelect={setSelection}
+              onStartLink={(columnId) => setLinking({ columnId })}
+            />
+          </div>
+          <div className="dbd-peek-foot">
+            <span className="dbd-foot-info">
+              {problems.length ? `问题 ${problems.length}：${problems.slice(0, 2).map((p) => p.message).join('；')}` : '设计无问题'}
+            </span>
+            <span className="dbd-foot-hint">拖动表头挪位置 · Ctrl/⌘ + 滚轮缩放 · 点空白平移</span>
+          </div>
+        </Peek>
+      ) : null}
+    </div>
+  );
+}

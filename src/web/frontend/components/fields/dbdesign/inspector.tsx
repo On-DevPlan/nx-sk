@@ -1,0 +1,282 @@
+// dbdesign 的右侧检查器：选中表 / 列后改属性、看评论、写评论、导出 SQL。
+//
+// 评论是这块的核心（任务 #131 的原话：「支持我对表添加评论，然后 AI 支持查看这个字段的方式
+// 查看我的评论，然后进行相关的修复」）：人在这里写，AI 用 `dbdesign get` 读同一份 notes。
+import { useMemo, useState } from 'react';
+import {
+  DBDESIGN_DIALECTS, DIALECT_LABELS, exportDdl, noteScopeLabel, notesFor,
+} from '../../../../../shared/fields/dbdesign/index.ts';
+import type { DbDesignColumn, DbDesignDoc, DbDesignTable } from '../../../../../shared/fields/types.ts';
+import type { Selection } from './canvas.tsx';
+import {
+  addColumn, addNote, patchColumn, patchTable, removeColumn, removeNote, removeTable, setDialect, setTitle,
+} from './ops.ts';
+
+interface InspectorProps {
+  doc: DbDesignDoc;
+  selection: Selection;
+  onChange: (doc: DbDesignDoc) => void;
+  onSelect: (sel: Selection) => void;
+  /** 进入连线模式（选中列 → 点「加外键」→ 画布上点目标列）。 */
+  onStartLink: (columnId: string) => void;
+}
+
+export function DbInspector({ doc, selection, onChange, onSelect, onStartLink }: InspectorProps) {
+  const table = selection ? doc.tables.find((t) => t.id === selection.tableId) || null : null;
+  const column = table && selection?.kind === 'column'
+    ? table.columns.find((c) => c.id === selection.columnId) || null
+    : null;
+
+  return (
+    <div className="dbd-inspector">
+      <div className="dbd-insp-sec">
+        <label className="dbd-field">
+          <span>设计名</span>
+          <input
+            className="input"
+            value={doc.title || ''}
+            placeholder="未命名设计"
+            onChange={(e) => onChange(setTitle(doc, e.target.value))}
+          />
+        </label>
+        <label className="dbd-field">
+          <span>导出方言</span>
+          <select
+            className="input"
+            value={doc.dialect}
+            onChange={(e) => onChange(setDialect(doc, e.target.value as DbDesignDoc['dialect']))}
+          >
+            {DBDESIGN_DIALECTS.map((d) => <option key={d} value={d}>{DIALECT_LABELS[d]}</option>)}
+          </select>
+        </label>
+      </div>
+
+      {!table ? (
+        <div className="dbd-insp-hint">点一张表或一列，在这里改属性、看评论。</div>
+      ) : (
+        <>
+          <TableSection doc={doc} table={table} onChange={onChange} onSelect={onSelect} />
+          {column ? (
+            <ColumnSection doc={doc} column={column} onChange={onChange} onStartLink={onStartLink} />
+          ) : null}
+          {/* key：换选中对象（表 ↔ 列）时重置评论区的输入与范围，默认挂在新选中的列上。 */}
+          <NotesSection key={column ? `${table.id}:${column.id}` : table.id} doc={doc} table={table} column={column} onChange={onChange} />
+        </>
+      )}
+
+      <DdlSection doc={doc} />
+    </div>
+  );
+}
+
+function TableSection({ doc, table, onChange, onSelect }: {
+  doc: DbDesignDoc; table: DbDesignTable; onChange: (d: DbDesignDoc) => void; onSelect: (s: Selection) => void;
+}) {
+  return (
+    <div className="dbd-insp-sec">
+      <div className="dbd-insp-head">
+        <strong>表</strong>
+        <button
+          type="button"
+          className="btn small ghost"
+          onClick={() => { onChange(removeTable(doc, table.id)); onSelect(null); }}
+          title="删掉这张表（引用它的外键一并摘掉）"
+        >
+          删除表
+        </button>
+      </div>
+      <label className="dbd-field">
+        <span>表名</span>
+        <input className="input" value={table.name} onChange={(e) => onChange(patchTable(doc, table.id, { name: e.target.value }))} />
+      </label>
+      <label className="dbd-field">
+        <span>表注释</span>
+        <input
+          className="input"
+          value={table.comment || ''}
+          placeholder="这张表是干什么的（会导出成表注释）"
+          onChange={(e) => onChange(patchTable(doc, table.id, { comment: e.target.value }))}
+        />
+      </label>
+      <div className="dbd-insp-actions">
+        <button type="button" className="btn small" onClick={() => { const res = addColumn(doc, table.id); if (res) onChange(res.doc); }}>加一列</button>
+      </div>
+      <div className="dbd-col-list">
+        {table.columns.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            className="dbd-col-chip"
+            onClick={() => onSelect({ kind: 'column', tableId: table.id, columnId: c.id })}
+          >
+            <span>{c.name}</span>
+            <small>{c.type}</small>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ColumnSection({ doc, column, onChange, onStartLink }: {
+  doc: DbDesignDoc; column: DbDesignColumn;
+  onChange: (d: DbDesignDoc) => void; onStartLink: (columnId: string) => void;
+}) {
+  const target = column.ref ? doc.tables.find((t) => t.id === column.ref!.table) : null;
+  const targetCol = target?.columns.find((c) => c.id === column.ref!.column);
+  return (
+    <div className="dbd-insp-sec">
+      <div className="dbd-insp-head">
+        <strong>列</strong>
+        <button
+          type="button"
+          className="btn small ghost"
+          onClick={() => onChange(removeColumn(doc, column.id))}
+          title="删掉这一列（引用它的外键一并摘掉）"
+        >
+          删除列
+        </button>
+      </div>
+      <label className="dbd-field">
+        <span>列名</span>
+        <input className="input" value={column.name} onChange={(e) => onChange(patchColumn(doc, column.id, { name: e.target.value }))} />
+      </label>
+      <label className="dbd-field">
+        <span>类型</span>
+        <input className="input" value={column.type} onChange={(e) => onChange(patchColumn(doc, column.id, { type: e.target.value }))} />
+      </label>
+      <label className="dbd-field">
+        <span>默认值</span>
+        <input
+          className="input"
+          value={column.default || ''}
+          placeholder="如 now() / 0"
+          onChange={(e) => onChange(patchColumn(doc, column.id, { default: e.target.value }))}
+        />
+      </label>
+      <label className="dbd-field">
+        <span>列注释</span>
+        <input
+          className="input"
+          value={column.comment || ''}
+          placeholder="这一列是什么（会导出成列注释）"
+          onChange={(e) => onChange(patchColumn(doc, column.id, { comment: e.target.value }))}
+        />
+      </label>
+      <div className="dbd-flags">
+        <label><input type="checkbox" checked={!!column.pk} onChange={(e) => onChange(patchColumn(doc, column.id, { pk: e.target.checked }))} /> 主键</label>
+        <label><input type="checkbox" checked={column.nullable === false} onChange={(e) => onChange(patchColumn(doc, column.id, { nullable: !e.target.checked }))} /> 非空</label>
+        <label><input type="checkbox" checked={!!column.unique} onChange={(e) => onChange(patchColumn(doc, column.id, { unique: e.target.checked }))} /> 唯一</label>
+      </div>
+      <div className="dbd-insp-actions">
+        {column.ref ? (
+          <>
+            <span className="dbd-fk-tag">外键 → {target?.name || column.ref.table}.{targetCol?.name || column.ref.column}</span>
+            <button type="button" className="btn small ghost" onClick={() => onChange(patchColumn(doc, column.id, { ref: undefined }))}>解除</button>
+          </>
+        ) : (
+          <button type="button" className="btn small" onClick={() => onStartLink(column.id)}>加外键</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NotesSection({ doc, table, column, onChange }: {
+  doc: DbDesignDoc; table: DbDesignTable; column: DbDesignColumn | null; onChange: (d: DbDesignDoc) => void;
+}) {
+  const [text, setText] = useState('');
+  const [scope, setScope] = useState<'table' | 'column'>(column ? 'column' : 'table');
+  // 选中列时默认挂列上；切到表级随时可改。列被删后回落到表级。
+  const effectiveScope = column ? scope : 'table';
+  const notes = useMemo(
+    () => notesFor(doc, table.id, effectiveScope === 'column' && column ? column.id : null),
+    [doc, table.id, column, effectiveScope],
+  );
+  const tableNotes = useMemo(() => notesFor(doc, table.id, null), [doc, table.id]);
+
+  const submit = () => {
+    const body = text.trim();
+    if (!body) return;
+    const next = addNote(doc, body, table.id, effectiveScope === 'column' && column ? column.id : null);
+    onChange(next);
+    setText('');
+  };
+
+  return (
+    <div className="dbd-insp-sec">
+      <div className="dbd-insp-head">
+        <strong>评论</strong>
+        <span className="dbd-muted">{tableNotes.length} 条</span>
+      </div>
+      {column ? (
+        <div className="dbd-seg">
+          <button type="button" className={effectiveScope === 'table' ? 'on' : ''} onClick={() => setScope('table')}>整张表</button>
+          <button type="button" className={effectiveScope === 'column' ? 'on' : ''} onClick={() => setScope('column')}>这一列</button>
+        </div>
+      ) : null}
+      <div className="dbd-note-list">
+        {notes.length === 0 ? <div className="dbd-muted">还没有评论。写一句，AI 用 dbdesign get 就能读到。</div> : null}
+        {notes.map((n) => (
+          <div className="dbd-note" key={n.id}>
+            <div className="dbd-note-head">
+              <span>{noteScopeLabel(doc, n)}</span>
+              <button type="button" className="btn small ghost" onClick={() => onChange(removeNote(doc, n.id))} title="删除这条评论">×</button>
+            </div>
+            <p>{n.text}</p>
+            {n.at ? <small>{n.at.replace('T', ' ').slice(0, 19)}</small> : null}
+          </div>
+        ))}
+      </div>
+      <textarea
+        className="input dbd-note-input"
+        value={text}
+        placeholder={effectiveScope === 'column' && column ? `对 ${table.name}.${column.name} 写一条评论` : `对表 ${table.name} 写一条评论`}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit(); }}
+      />
+      <div className="dbd-insp-actions">
+        <button type="button" className="btn small" onClick={submit} disabled={!text.trim()}>添加评论</button>
+        <span className="dbd-muted">Ctrl/⌘ + Enter</span>
+      </div>
+    </div>
+  );
+}
+
+function DdlSection({ doc }: { doc: DbDesignDoc }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const ddl = useMemo(() => (open ? exportDdl(doc) : null), [open, doc]);
+
+  const copy = async () => {
+    if (!ddl) return;
+    try {
+      await navigator.clipboard.writeText(ddl.sql);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch { setCopied(false); }
+  };
+
+  return (
+    <div className="dbd-insp-sec">
+      <div className="dbd-insp-head">
+        <strong>导出建表语句</strong>
+        <button type="button" className="btn small ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          {open ? '收起' : '展开'}
+        </button>
+      </div>
+      {open && ddl ? (
+        <>
+          <div className="dbd-ddl-meta">
+            <span>{DIALECT_LABELS[ddl.dialect]} · {ddl.tables} 表 / {ddl.columns} 列</span>
+            <button type="button" className="btn small ghost" onClick={() => void copy()}>{copied ? '已复制' : '复制 SQL'}</button>
+          </div>
+          {ddl.warnings.length ? (
+            <ul className="dbd-ddl-warn">{ddl.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+          ) : null}
+          <pre className="dbd-ddl">{ddl.sql}</pre>
+        </>
+      ) : null}
+    </div>
+  );
+}

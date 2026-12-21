@@ -15,7 +15,7 @@
 export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
   'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'reference',
-  'grill', 'artifact', 'quick',
+  'grill', 'artifact', 'quick', 'dbdesign',
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -34,6 +34,8 @@ export const DEFAULT_FIELD_TYPE: FieldType = 'text';
 export function canonicalFieldType(type: unknown): FieldType {
   const s = String(type ?? '').trim();
   if (s === 'debug') return 'reference';
+  // dbdesign 的等价写法（任务原文叫它 db-design）：写成 --type db-design 也能建出来。
+  if (s === 'db-design' || s === 'db_design' || s === 'dbDesign') return 'dbdesign';
   // 未知类型原样返回：behaviorOf / controlOf 等查表处统一兜底到 text，
   // 在这里提前改写成 text 只会让「脏类型」与真 text 在台账里无法区分。
   return s as FieldType;
@@ -66,6 +68,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   grill: 'Grill & Ack（对齐确认单）',
   artifact: 'AI Artifact（字段化回答）',
   quick: '快速响应（左贴右答）',
+  dbdesign: '数据库设计（可视化画布）',
 };
 
 export type FillPolicy = 'normal' | 'optional' | 'avoid';
@@ -334,6 +337,74 @@ export interface ArtifactDoc {
 }
 
 // ---------------------------------------------------------------------------
+// dbdesign（数据库设计画布）
+//
+// 值 = 一张设计图：表（画布坐标 + 列）、列上的外键引用、挂在表/列上的评论。
+// 关系由列的 `ref` 派生（不另存边表），评论是追加的（AI 读它来修图）。
+// 纯函数与 DDL 导出在 shared/fields/dbdesign/index.ts。
+// ---------------------------------------------------------------------------
+
+/** 支持导出的建表语句方言。 */
+export type DbDesignDialect = 'postgresql' | 'mysql';
+
+/** 一列（含主键 / 非空 / 唯一 / 默认值 / 外键引用 / 列注释）。 */
+export interface DbDesignColumn {
+  /** 图内稳定 id（外键与评论都指向它；改列名不动 id）。 */
+  id: string;
+  name: string;
+  /** 类型文本原样存（`bigint` / `varchar(100)` / `jsonb`）；不做类型映射。 */
+  type: string;
+  pk?: boolean;
+  nullable?: boolean;
+  unique?: boolean;
+  default?: string;
+  /** 列注释（会导出成 COMMENT ON COLUMN / MySQL 的 COMMENT）。 */
+  comment?: string;
+  /** 外键：引用哪张表的哪一列（都是 id）。 */
+  ref?: { table: string; column: string };
+}
+
+/** 一张表（画布位置 + 列）。 */
+export interface DbDesignTable {
+  id: string;
+  name: string;
+  /** 画布坐标（左上角）；拖动会写回值，AI 写进来的图打开就在原处。 */
+  x: number;
+  y: number;
+  columns: DbDesignColumn[];
+  /** 表注释（导出成 COMMENT ON TABLE / MySQL 表选项）。 */
+  comment?: string;
+  /** 表头配色（可选；只影响画布观感）。 */
+  color?: string;
+}
+
+/** 一条评论：挂在表上（只给 tableId）或列上（tableId + columnId）。 */
+export interface DbDesignNote {
+  id: string;
+  text: string;
+  tableId?: string;
+  columnId?: string;
+  at?: string;
+}
+
+/** dbdesign 字段的完整值。 */
+export interface DbDesignDoc {
+  v: 1;
+  schema: 'nx-sk/dbdesign@1';
+  dialect: DbDesignDialect;
+  title?: string;
+  tables: DbDesignTable[];
+  notes: DbDesignNote[];
+  updatedAt?: string;
+}
+
+export interface DbDesignFieldDef extends FieldDefBase {
+  type: 'dbdesign';
+  /** 新建这个字段时的默认方言（之后值里的 dialect 才是真相）。 */
+  dialect?: DbDesignDialect;
+}
+
+// ---------------------------------------------------------------------------
 // grill（Grill & Ack）
 //
 // AI 写问题、用户逐条回答，再把 ack 写回同一份 JSON。字段值不是另一张表，
@@ -413,7 +484,7 @@ export interface ContainerDef extends Omit<FieldDefBase, 'type'> {
 }
 
 /** 模板字典的一项：字段定义，或一个容器行。 */
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | ContainerDef;
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | DbDesignFieldDef | ContainerDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =
@@ -429,6 +500,7 @@ export type FieldValue =
   | GrillDoc
   | ArtifactDoc
   | QuickDoc
+  | DbDesignDoc
   | ShortcutGroup[]
   | SourceItem[];
 

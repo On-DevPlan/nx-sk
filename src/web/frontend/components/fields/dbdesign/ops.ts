@@ -1,0 +1,244 @@
+// dbdesign 画布的**纯操作**：加表 / 加列 / 改属性 / 删 / 移动 / 评论。
+//
+// 全部是「旧 doc → 新 doc」的纯函数，不碰 React、不碰 HTTP：
+//   · 画布交互（拖表、改列名）与 AI 的 `dbdesign set` 走同一份数据形状；
+//   · 每个操作都返回新对象（不改入参），这样 React 的脏值比较与撤销都靠得住。
+// 位置用画布坐标（左上角），网格吸附在拖动结束时做（见 snapPos），不在每次移动时做。
+import {
+  DBDESIGN_SCHEMA, defaultTablePos,
+} from '../../../../../shared/fields/dbdesign/index.ts';
+import type {
+  DbDesignColumn, DbDesignDoc, DbDesignNote, DbDesignTable,
+} from '../../../../../shared/fields/types.ts';
+
+/** 画布上的表卡片尺寸（布局常量：边线锚点也要用，所以放在这里而不是 CSS 里量）。 */
+export const TABLE_W = 250;
+export const TABLE_HEAD_H = 34;
+export const COL_ROW_H = 26;
+export const TABLE_FOOT_H = 10;
+
+export function tableHeight(table: DbDesignTable): number {
+  return TABLE_HEAD_H + Math.max(1, table.columns.length) * COL_ROW_H + TABLE_FOOT_H;
+}
+
+/** 网格吸附（20px）：拖完别让表停在 137.4 这种坐标上。 */
+export function snapPos(x: number, y: number): { x: number; y: number } {
+  const g = 20;
+  return { x: Math.max(0, Math.round(x / g) * g), y: Math.max(0, Math.round(y / g) * g) };
+}
+
+function clone(doc: DbDesignDoc): DbDesignDoc {
+  return {
+    ...doc,
+    tables: doc.tables.map((t) => ({ ...t, columns: t.columns.map((c) => ({ ...c, ...(c.ref ? { ref: { ...c.ref } } : {}) })) })),
+    notes: doc.notes.map((n) => ({ ...n })),
+  };
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+/** 新表 / 新列的 id：在文档内唯一，改名字不会换 id（外键与评论都挂在 id 上）。 */
+function newTableId(doc: DbDesignDoc): string {
+  let n = doc.tables.length + 1;
+  const taken = new Set(doc.tables.map((t) => t.id));
+  while (taken.has(`t${n}`)) n += 1;
+  return `t${n}`;
+}
+
+function newColumnId(table: DbDesignTable): string {
+  let n = table.columns.length + 1;
+  const taken = new Set(table.columns.map((c) => c.id));
+  while (taken.has(`${table.id}.c${n}`)) n += 1;
+  return `${table.id}.c${n}`;
+}
+
+/** 新表名：`table_1` 起步，撞名就加序号（DDL 里表名不能重复）。 */
+function newTableName(doc: DbDesignDoc): string {
+  const taken = new Set(doc.tables.map((t) => t.name.toLowerCase()));
+  let n = doc.tables.length + 1;
+  while (taken.has(`table_${n}`)) n += 1;
+  return `table_${n}`;
+}
+
+export function addTable(doc: DbDesignDoc): { doc: DbDesignDoc; table: DbDesignTable } {
+  const next = clone(doc);
+  const id = newTableId(next);
+  const pos = defaultTablePos(next.tables.length);
+  const table: DbDesignTable = {
+    id,
+    name: newTableName(next),
+    x: pos.x,
+    y: pos.y,
+    columns: [
+      { id: `${id}.c1`, name: 'id', type: next.dialect === 'mysql' ? 'bigint' : 'bigserial', pk: true },
+    ],
+  };
+  next.tables.push(table);
+  next.updatedAt = nowIso();
+  return { doc: next, table };
+}
+
+export function removeTable(doc: DbDesignDoc, tableId: string): DbDesignDoc {
+  const next = clone(doc);
+  next.tables = next.tables.filter((t) => t.id !== tableId);
+  // 引用被删表的列：外键一并摘掉（否则设计里会留下一堆指向不存在表的引用）。
+  for (const t of next.tables) {
+    for (const c of t.columns) if (c.ref?.table === tableId) delete c.ref;
+  }
+  // 挂在这张表（及它列上）的评论一并删——评论指向的对象没了，留着只会误导 AI。
+  next.notes = next.notes.filter((n) => n.tableId !== tableId);
+  next.updatedAt = nowIso();
+  return next;
+}
+
+export function moveTable(doc: DbDesignDoc, tableId: string, x: number, y: number): DbDesignDoc {
+  const next = clone(doc);
+  const table = next.tables.find((t) => t.id === tableId);
+  if (!table) return doc;
+  const pos = snapPos(x, y);
+  table.x = pos.x;
+  table.y = pos.y;
+  next.updatedAt = nowIso();
+  return next;
+}
+
+export function patchTable(doc: DbDesignDoc, tableId: string, patch: Partial<Pick<DbDesignTable, 'name' | 'comment' | 'color'>>): DbDesignDoc {
+  const next = clone(doc);
+  const table = next.tables.find((t) => t.id === tableId);
+  if (!table) return doc;
+  if (patch.name !== undefined) table.name = String(patch.name).trim() || table.name;
+  if (patch.comment !== undefined) { if (patch.comment) table.comment = patch.comment; else delete table.comment; }
+  if (patch.color !== undefined) { if (patch.color) table.color = patch.color; else delete table.color; }
+  next.updatedAt = nowIso();
+  return next;
+}
+
+export function addColumn(doc: DbDesignDoc, tableId: string): { doc: DbDesignDoc; column: DbDesignColumn } | null {
+  const next = clone(doc);
+  const table = next.tables.find((t) => t.id === tableId);
+  if (!table) return null;
+  const id = newColumnId(table);
+  const column: DbDesignColumn = { id, name: `column_${table.columns.length + 1}`, type: 'text' };
+  table.columns.push(column);
+  next.updatedAt = nowIso();
+  return { doc: next, column };
+}
+
+export function removeColumn(doc: DbDesignDoc, columnId: string): DbDesignDoc {
+  const next = clone(doc);
+  for (const t of next.tables) {
+    const at = t.columns.findIndex((c) => c.id === columnId);
+    if (at >= 0) { t.columns.splice(at, 1); break; }
+  }
+  // 指向这一列的外键一并摘掉。
+  for (const t of next.tables) {
+    for (const c of t.columns) if (c.ref?.column === columnId) delete c.ref;
+  }
+  next.notes = next.notes.filter((n) => n.columnId !== columnId);
+  next.updatedAt = nowIso();
+  return next;
+}
+
+/** 改一列：名称 / 类型 / 主键 / 非空 / 唯一 / 默认值 / 注释 / 外键。 */
+export function patchColumn(doc: DbDesignDoc, columnId: string, patch: Partial<DbDesignColumn>): DbDesignDoc {
+  const next = clone(doc);
+  for (const t of next.tables) {
+    const c = t.columns.find((x) => x.id === columnId);
+    if (!c) continue;
+    if (patch.name !== undefined) c.name = String(patch.name).trim() || c.name;
+    if (patch.type !== undefined) c.type = String(patch.type).trim() || c.type;
+    if (patch.pk !== undefined) { if (patch.pk) c.pk = true; else delete c.pk; }
+    if (patch.nullable !== undefined) { if (patch.nullable === false) c.nullable = false; else delete c.nullable; }
+    if (patch.unique !== undefined) { if (patch.unique) c.unique = true; else delete c.unique; }
+    if (patch.default !== undefined) { if (patch.default) c.default = patch.default; else delete c.default; }
+    if (patch.comment !== undefined) { if (patch.comment) c.comment = patch.comment; else delete c.comment; }
+    if (patch.ref !== undefined) {
+      if (patch.ref && patch.ref.table && patch.ref.column) c.ref = { table: patch.ref.table, column: patch.ref.column };
+      else delete c.ref;
+    }
+    break;
+  }
+  next.updatedAt = nowIso();
+  return next;
+}
+
+/** 把 source 列指向 target 列（外键）；两列同属一张表时不允许（自引用要另开一条列）。 */
+export function linkColumns(doc: DbDesignDoc, sourceColumnId: string, targetColumnId: string): DbDesignDoc {
+  if (sourceColumnId === targetColumnId) return doc;
+  const next = clone(doc);
+  let target: { tableId: string; columnId: string } | null = null;
+  for (const t of next.tables) {
+    const c = t.columns.find((x) => x.id === targetColumnId);
+    if (c) { target = { tableId: t.id, columnId: c.id }; break; }
+  }
+  if (!target) return doc;
+  for (const t of next.tables) {
+    const c = t.columns.find((x) => x.id === sourceColumnId);
+    if (!c) continue;
+    if (t.id === target.tableId) return doc;
+    c.ref = { table: target.tableId, column: target.columnId };
+    break;
+  }
+  next.updatedAt = nowIso();
+  return next;
+}
+
+export function addNote(doc: DbDesignDoc, text: string, tableId?: string | null, columnId?: string | null): DbDesignDoc {
+  const body = String(text).trim();
+  if (!body) return doc;
+  const next = clone(doc);
+  const note: DbDesignNote = {
+    id: `n${Date.now().toString(36)}`,
+    text: body.slice(0, 4000),
+    ...(tableId ? { tableId } : {}),
+    ...(columnId ? { columnId } : {}),
+    at: nowIso(),
+  };
+  next.notes.push(note);
+  next.updatedAt = note.at;
+  return next;
+}
+
+export function removeNote(doc: DbDesignDoc, noteId: string): DbDesignDoc {
+  const next = clone(doc);
+  next.notes = next.notes.filter((n) => n.id !== noteId);
+  next.updatedAt = nowIso();
+  return next;
+}
+
+export function setDialect(doc: DbDesignDoc, dialect: DbDesignDoc['dialect']): DbDesignDoc {
+  const next = clone(doc);
+  next.dialect = dialect;
+  next.updatedAt = nowIso();
+  return next;
+}
+
+export function setTitle(doc: DbDesignDoc, title: string): DbDesignDoc {
+  const next = clone(doc);
+  const t = String(title).trim();
+  if (t) next.title = t; else delete next.title;
+  return next;
+}
+
+/** 空文档（新字段）：一张 `new_table`，打开就有东西可加。 */
+export function seedDoc(dialect: DbDesignDoc['dialect'] = 'postgresql'): DbDesignDoc {
+  const id = 't1';
+  return {
+    v: 1,
+    schema: DBDESIGN_SCHEMA,
+    dialect,
+    tables: [{
+      id,
+      name: 'new_table',
+      x: 40,
+      y: 40,
+      columns: [
+        { id: `${id}.c1`, name: 'id', type: dialect === 'mysql' ? 'bigint' : 'bigserial', pk: true },
+        { id: `${id}.c2`, name: 'created_at', type: 'timestamp', nullable: false, default: dialect === 'mysql' ? 'CURRENT_TIMESTAMP' : 'now()' },
+      ],
+    }],
+    notes: [],
+  };
+}

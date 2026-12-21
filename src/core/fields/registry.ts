@@ -31,6 +31,7 @@ import { behavior as referenceBehavior } from './reference/index.ts';
 import { behavior as grillBehavior } from './grill/index.ts';
 import { behavior as artifactBehavior } from './artifact/index.ts';
 import { behavior as quickBehavior } from './quick/index.ts';
+import { behavior as dbDesignBehavior } from './dbdesign/index.ts';
 
 export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   text: textBehavior,
@@ -52,6 +53,7 @@ export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   grill: grillBehavior,
   artifact: artifactBehavior,
   quick: quickBehavior,
+  dbdesign: dbDesignBehavior,
 };
 
 /** 八个钩子 + `cell` —— 断言用的权威清单。 */

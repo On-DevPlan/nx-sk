@@ -1,0 +1,244 @@
+// dbdesign 模块：把「可视化数据库设计」做成**两端同源**的能力。
+//
+// 四个 action 分工（都只动值，不动结构；字段本身用 entry add-field / block-add 建）：
+//   · dbdesign.get     —— 读一份设计 + 问题清单 + 评论（AI 的主入口）；
+//   · dbdesign.set     —— 整份替换（AI 一次改完写回同一份值）；
+//   · dbdesign.note    —— 往表/列上追加一条评论（人写的批注，AI 读它修图）；
+//   · dbdesign.export  —— 导出 PostgreSQL / MySQL 建表语句（CLI 直接打印或落盘）。
+//
+// 为什么放在独立模块而不是 entries：设计图有自己的一套语义（表 / 列 / 外键 / 评论 / DDL），
+// 塞进 entries 会让那个已经很大的模块继续长；值仍然住在条目字段里，模块只做「这个字段怎么读怎么写」。
+// 模块之间不许互相 import，所以这里只用 core 的通用能力（loadStore / mutateStore / 字段行为）。
+import { badInput, notFound } from '../../core/errors.ts';
+import { loadStore, entryStructures, mutateStore } from '../../core/store.ts';
+import { resolveEntryOr } from '../../core/default-entry.ts';
+import { isContainerDef } from '../../shared/defTree.ts';
+import { behaviorOf } from '../../core/fields/registry.ts';
+import {
+  DBDESIGN_DIALECTS, DBDESIGN_SCHEMA, DIALECT_LABELS, dbDesignProblems, dbDesignSummary,
+  exportDdl, formatDbDesign, notesFor, parseDbDesign,
+} from '../../shared/fields/dbdesign/index.ts';
+import type {
+  DbDesignDialect, DbDesignDoc, DbDesignNote, FieldDef,
+} from '../../shared/fields/types.ts';
+
+/** 一份设计 + 它住在哪（条目 + 字段）。 */
+interface Located {
+  entryId: string;
+  entryTitle: string;
+  fieldKey: string;
+  fieldLabel: string;
+  doc: DbDesignDoc;
+}
+
+/**
+ * 在条目自身的结构行里找字段（key 精确优先，其次名称）。
+ * 与 quick 模块同一口径：不 import entries，只读 core 的结构行。
+ */
+function findFieldDef(rows: Array<{ key: string; label: string; kind: string; spec: unknown }>, rawKey: unknown): FieldDef | null {
+  const key = String(rawKey ?? '').trim();
+  if (!key) return null;
+  const byKey = rows.filter((r) => r.key === key);
+  const pool = byKey.length ? byKey : rows.filter((r) => String(r.label ?? '') === key);
+  if (pool.length > 1) {
+    throw badInput(`字段定位「${key}」在条目结构里有 ${pool.length} 行命中，请用字段 id 精确指定`);
+  }
+  const row = pool[0];
+  if (!row || row.kind === 'container') return null;
+  const def = row.spec as unknown as FieldDef;
+  return def && !isContainerDef(def) ? def : null;
+}
+
+async function locate(entry: unknown, field: unknown): Promise<Located> {
+  const fieldName = String(field ?? '').trim();
+  if (!fieldName) throw badInput('要指定字段：--field <字段 id 或名称>（dbdesign 值住在某个条目字段里）');
+  const store = await loadStore();
+  const target = resolveEntryOr(store, entry);
+  const rows = entryStructures(store).get(target.id) || [];
+  const def = findFieldDef(rows, fieldName);
+  if (!def) {
+    const names = rows
+      .filter((r) => r.kind !== 'container')
+      .map((r) => String((r.spec as { label?: string } | null)?.label || r.key))
+      .join('、') || '（没有字段）';
+    throw notFound(`条目「${target.title || target.id}」没有字段「${fieldName}」——现有：${names}`);
+  }
+  if (def.type !== 'dbdesign') {
+    throw badInput(`字段「${def.label}」是 ${def.type}，不是 dbdesign（数据库设计）——先用 entry block-add --type dbdesign 建一个`);
+  }
+  const raw = target.values[def.key];
+  return {
+    entryId: target.id,
+    entryTitle: target.title,
+    fieldKey: def.key,
+    fieldLabel: String(def.label || def.key),
+    doc: parseDbDesign(raw),
+  };
+}
+
+/** 读：设计 + 问题 + 评论（可按表/列过滤）。 */
+export async function getDesign(ctx: { entry?: string; field?: string; table?: string; column?: string } = {}) {
+  const loc = await locate(ctx.entry, ctx.field);
+  const notes = notesFor(loc.doc, ctx.table || null, ctx.column || null);
+  return {
+    entry: loc.entryId,
+    entryTitle: loc.entryTitle,
+    field: loc.fieldKey,
+    fieldLabel: loc.fieldLabel,
+    summary: dbDesignSummary(loc.doc),
+    dialect: loc.doc.dialect,
+    title: loc.doc.title || '',
+    tables: loc.doc.tables,
+    notes,
+    problems: dbDesignProblems(loc.doc),
+  };
+}
+
+export function renderGet(d: Awaited<ReturnType<typeof getDesign>>) {
+  const lines = [`${d.entryTitle} · 字段「${d.fieldLabel}」`];
+  lines.push(...formatDbDesign({ v: 1, schema: DBDESIGN_SCHEMA, dialect: d.dialect, title: d.title, tables: d.tables, notes: d.notes }));
+  if (d.problems.length) {
+    lines.push('', `问题（${d.problems.length}）:`);
+    for (const p of d.problems) lines.push(`  - ${p.message}`);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * 写：整份替换。值先过字段行为（与 entry update 同一条 coerce），所以 CLI / 面板 / AI
+ * 三条入口写出来的形状一致；评论合并规则由调用方决定（默认**覆盖**，`--keep-notes` 追加保留旧评论）。
+ */
+export async function setDesign(ctx: {
+  entry?: string; field?: string; data?: unknown; dialect?: string; 'keep-notes'?: boolean; 'dry-run'?: boolean;
+} = {}) {
+  const loc = await locate(ctx.entry, ctx.field);
+  if (ctx.data === undefined || ctx.data === null || ctx.data === '') {
+    throw badInput('缺少 --data（整份设计 JSON，或 @file.json）');
+  }
+  const incoming = parseDbDesign(ctx.data);
+  if (ctx.dialect !== undefined && ctx.dialect !== '') {
+    const dialect = String(ctx.dialect).trim() as DbDesignDialect;
+    if (!(DBDESIGN_DIALECTS as readonly string[]).includes(dialect)) {
+      throw badInput(`--dialect 只能是 ${DBDESIGN_DIALECTS.join(' / ')}，收到「${ctx.dialect}」`);
+    }
+    incoming.dialect = dialect;
+  }
+  // 评论：默认沿用新值里给的（AI 可以整份重写）；--keep-notes 时把旧评论接在后面。
+  if (ctx['keep-notes']) {
+    const merged = [...loc.doc.notes, ...incoming.notes];
+    incoming.notes = dedupeNotes(merged);
+  }
+  const def = { key: loc.fieldKey, label: loc.fieldLabel, type: 'dbdesign' } as FieldDef;
+  const value = behaviorOf('dbdesign').coerce(def, incoming);
+  if (ctx['dry-run']) {
+    return {
+      status: 'skipped', dryRun: true, entry: loc.entryId, field: loc.fieldKey,
+      wouldSet: { tables: incoming.tables.length, notes: incoming.notes.length, dialect: incoming.dialect },
+    };
+  }
+  await mutateStore((s) => {
+    const e = s.entries.find((x) => x.id === loc.entryId);
+    if (!e) throw notFound(`条目已不存在: ${loc.entryId}`);
+    e.values[loc.fieldKey] = value;
+  });
+  const after = await getDesign({ entry: loc.entryId, field: loc.fieldKey });
+  return { status: 'ok', entry: loc.entryId, field: loc.fieldKey, summary: after.summary, problems: after.problems.length };
+}
+
+function dedupeNotes(list: DbDesignNote[]): DbDesignNote[] {
+  const seen = new Set<string>();
+  const out: DbDesignNote[] = [];
+  for (const n of list) {
+    if (seen.has(n.id)) continue;
+    seen.add(n.id);
+    out.push(n);
+  }
+  return out;
+}
+
+export function renderSet(d: Awaited<ReturnType<typeof setDesign>>) {
+  if ((d as { dryRun?: boolean }).dryRun) {
+    const w = (d as unknown as { wouldSet: { tables: number; notes: number; dialect: string } }).wouldSet;
+    return `试运行（未落盘）：将写入 ${w.tables} 表 / ${w.notes} 条评论（${w.dialect}）`;
+  }
+  const ok = d as { summary: string; problems: number };
+  return `已写入设计：${ok.summary}${ok.problems ? ` · ${ok.problems} 个问题（dbdesign get 看明细）` : ' · 无问题'}`;
+}
+
+/** 追加一条评论（挂在表上、列上，或整张设计上）。 */
+export async function addNote(ctx: {
+  entry?: string; field?: string; text?: string; table?: string; column?: string; 'dry-run'?: boolean;
+} = {}) {
+  const text = String(ctx.text ?? '').trim();
+  if (!text) throw badInput('缺少 --text（评论内容）');
+  const loc = await locate(ctx.entry, ctx.field);
+  const tableId = String(ctx.table ?? '').trim();
+  const columnId = String(ctx.column ?? '').trim();
+  if (tableId && !loc.doc.tables.some((t) => t.id === tableId)) {
+    throw notFound(`设计里没有表 id「${tableId}」——现有：${loc.doc.tables.map((t) => t.id).join('、') || '（没有表）'}`);
+  }
+  if (columnId) {
+    const table = loc.doc.tables.find((t) => t.id === tableId);
+    if (!table || !table.columns.some((c) => c.id === columnId)) {
+      throw notFound(`表「${tableId || '（未指定）'}」里没有列 id「${columnId}」`);
+    }
+  }
+  const note: DbDesignNote = {
+    id: `n${Date.now().toString(36)}`,
+    text: text.slice(0, 4000),
+    ...(tableId ? { tableId } : {}),
+    ...(columnId ? { columnId } : {}),
+    at: new Date().toISOString(),
+  };
+  if (ctx['dry-run']) {
+    return { status: 'skipped', dryRun: true, entry: loc.entryId, field: loc.fieldKey, wouldAdd: note };
+  }
+  const next: DbDesignDoc = { ...loc.doc, notes: [...loc.doc.notes, note], updatedAt: note.at };
+  const def = { key: loc.fieldKey, label: loc.fieldLabel, type: 'dbdesign' } as FieldDef;
+  const value = behaviorOf('dbdesign').coerce(def, next);
+  await mutateStore((s) => {
+    const e = s.entries.find((x) => x.id === loc.entryId);
+    if (!e) throw notFound(`条目已不存在: ${loc.entryId}`);
+    e.values[loc.fieldKey] = value;
+  });
+  return { status: 'ok', entry: loc.entryId, field: loc.fieldKey, note, total: loc.doc.notes.length + 1 };
+}
+
+export function renderAddNote(d: Awaited<ReturnType<typeof addNote>>) {
+  if ((d as { dryRun?: boolean }).dryRun) {
+    const n = (d as unknown as { wouldAdd: DbDesignNote }).wouldAdd;
+    return `试运行（未落盘）：将追加评论「${n.text}」`;
+  }
+  const ok = d as { note: DbDesignNote; total: number };
+  return `已追加评论（共 ${ok.total} 条）：${ok.note.text}`;
+}
+
+/** 导出 DDL：CLI 打印（--json 给结构），面板把 SQL 显示在 Peek 里。 */
+export async function exportDesign(ctx: {
+  entry?: string; field?: string; dialect?: string; drop?: boolean;
+} = {}) {
+  const loc = await locate(ctx.entry, ctx.field);
+  const dialect = ctx.dialect === undefined || ctx.dialect === '' ? undefined : String(ctx.dialect).trim() as DbDesignDialect;
+  if (dialect !== undefined && !(DBDESIGN_DIALECTS as readonly string[]).includes(dialect)) {
+    throw badInput(`--dialect 只能是 ${DBDESIGN_DIALECTS.join(' / ')}，收到「${ctx.dialect}」`);
+  }
+  const result = exportDdl(loc.doc, { dialect, drop: ctx.drop === true });
+  return {
+    entry: loc.entryId,
+    entryTitle: loc.entryTitle,
+    field: loc.fieldKey,
+    fieldLabel: loc.fieldLabel,
+    dialect: result.dialect,
+    dialectLabel: DIALECT_LABELS[result.dialect],
+    sql: result.sql,
+    warnings: result.warnings,
+    tables: result.tables,
+    columns: result.columns,
+  };
+}
+
+export function renderExport(d: Awaited<ReturnType<typeof exportDesign>>) {
+  const head = `-- ${d.entryTitle} · ${d.fieldLabel} · ${d.dialectLabel} · ${d.tables} 表 / ${d.columns} 列`;
+  const warns = d.warnings.length ? `\n-- 警告：${d.warnings.join('；')}` : '';
+  return `${head}${warns}\n${d.sql}`;
+}

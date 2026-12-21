@@ -1,0 +1,152 @@
+/* dbdesign（数据库设计画布）：主页摘要卡 + Peek 里的画布与右侧检查器。
+   颜色只用 nx-sk token；画布网格是极淡的点阵，表卡片无投影（不变量：容器不投影）。 */
+
+/* 主页摘要卡 */
+.dbd-field { min-width: 0; }
+.dbd-chip {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--paper);
+  text-align: left; font: inherit; color: inherit; cursor: pointer; transition: background .12s, border-color .12s;
+}
+.dbd-chip:hover { background: var(--soft); border-color: var(--soft-2); }
+.dbd-chip-icon { flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; background: var(--soft); color: var(--mid); font-size: 14px; }
+.dbd-chip-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.dbd-chip-text strong { color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.dbd-chip-text small { color: var(--mid); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbd-chip-text em { color: var(--mid); font-style: normal; font-size: 10px; }
+.dbd-chip-go { color: var(--mid); font-size: 14px; }
+.dbd-empty {
+  display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px dashed var(--line);
+  border-radius: 8px; color: var(--mid); font-size: 11px; background: var(--soft); flex-wrap: wrap;
+}
+.dbd-empty-icon { font-size: 14px; color: var(--mid); }
+.dbd-empty .btn { flex: 0 0 auto; }
+.dbd-empty > span:nth-child(2) { flex: 1; min-width: 160px; }
+
+/* Peek：整页版式（画布 + 右侧检查器）。side 时 sideWeight 给到 72%。 */
+.dbd-peek .peek-body { padding: 0; }
+.dbd-work { flex: 1; min-height: 0; display: flex; }
+.dbd-peek-foot {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 12px;
+  border-top: 1px solid var(--line); background: var(--paper); color: var(--mid); font-size: 10.5px;
+}
+.dbd-foot-hint { margin-left: auto; color: var(--mid); }
+.dbd-meta-count { color: var(--mid); font-size: 11px; }
+
+/* 画布：点阵网格 + 平移/缩放。stage 用 transform 变换，表卡片坐标是值里的绝对坐标。 */
+.dbd-canvas-wrap { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.dbd-canvas {
+  position: absolute; inset: 0; overflow: hidden; cursor: grab;
+  background-color: var(--soft);
+  background-image: radial-gradient(circle, rgba(55, 53, 47, .16) 1px, transparent 1px);
+  background-position: 0 0;
+}
+.dbd-canvas:active { cursor: grabbing; }
+.dbd-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 0; height: 0; }
+
+.dbd-edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.dbd-edge { fill: none; stroke: var(--accent); stroke-width: 1.4; opacity: .8; }
+.dbd-edge.bad { stroke: var(--danger); stroke-dasharray: 4 3; }
+.dbd-arrow-head { fill: var(--accent); }
+.dbd-edge.bad + .dbd-arrow-head { fill: var(--danger); }
+
+.dbd-table {
+  position: absolute; border: 1px solid var(--line-strong); border-radius: 9px;
+  background: var(--paper); overflow: hidden; user-select: none;
+}
+.dbd-table.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.dbd-table.dragging { opacity: .92; }
+.dbd-table-head {
+  display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px;
+  background: var(--soft); border-bottom: 1px solid var(--line); cursor: grab;
+}
+.dbd-table-head:active { cursor: grabbing; }
+.dbd-table-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: 12.5px; font-weight: 650; }
+.dbd-table-count { color: var(--mid); font-size: 10px; font-variant-numeric: tabular-nums; }
+.dbd-table-body { display: flex; flex-direction: column; }
+.dbd-empty-cols { padding: 8px 10px; color: var(--mid); font-size: 11px; }
+
+.dbd-col {
+  display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+  border: 0; border-bottom: 1px solid var(--line); background: transparent;
+  font: inherit; text-align: left; cursor: pointer; color: var(--ink);
+}
+.dbd-col:last-child { border-bottom: 0; }
+.dbd-col:hover { background: var(--hover); }
+.dbd-col.selected { background: var(--accent-soft); }
+.dbd-col.linkable:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
+.dbd-col-key { flex: 0 0 16px; color: var(--mid); font-size: 8.5px; font-weight: 700; letter-spacing: .3px; }
+.dbd-col-key.pk { color: var(--accent-strong); }
+.dbd-col-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.dbd-col.fk .dbd-col-name { color: var(--accent-strong); }
+.dbd-col-type { flex: 0 0 auto; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mid); font-size: 10px; font-family: ui-monospace, Consolas, monospace; }
+.dbd-col-flag { color: var(--mid); font-size: 10px; }
+.dbd-col-dot { flex: 0 0 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+
+.dbd-zoom {
+  position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 2px;
+  padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper);
+}
+.dbd-zoom-val { min-width: 40px; text-align: center; color: var(--mid); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.dbd-linking {
+  position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; padding: 5px 10px;
+  border: 1px solid var(--accent); border-radius: 999px; background: var(--paper); color: var(--ink);
+  font-size: 11px; box-shadow: var(--shadow-hover);
+}
+
+/* 右侧检查器 */
+.dbd-inspector {
+  flex: 0 0 300px; width: 300px; min-height: 0; overflow: auto;
+  border-left: 1px solid var(--line); background: var(--paper); padding: 12px 14px 24px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.dbd-insp-sec { display: flex; flex-direction: column; gap: 7px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.dbd-insp-sec:last-child { border-bottom: 0; }
+.dbd-insp-head { display: flex; align-items: center; gap: 8px; }
+.dbd-insp-head strong { flex: 1; color: var(--ink); font-size: 12px; }
+.dbd-insp-hint { color: var(--mid); font-size: 11.5px; line-height: 1.6; }
+.dbd-muted { color: var(--mid); font-size: 10.5px; }
+.dbd-field { display: flex; flex-direction: column; gap: 3px; }
+.dbd-field > span { color: var(--mid); font-size: 10.5px; }
+.dbd-field .input { height: 28px; font-size: 12px; }
+.dbd-flags { display: flex; gap: 12px; color: var(--ink); font-size: 11.5px; }
+.dbd-flags label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.dbd-insp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dbd-fk-tag { color: var(--accent-strong); font-size: 10.5px; }
+.dbd-col-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.dbd-col-chip {
+  display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--soft); cursor: pointer;
+  color: var(--ink); font-size: 11px;
+}
+.dbd-col-chip:hover { background: var(--hover); }
+.dbd-col-chip small { color: var(--mid); font-size: 9.5px; }
+.dbd-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; align-self: flex-start; }
+.dbd-seg button { padding: 3px 10px; border: 0; background: transparent; color: var(--mid); font: inherit; font-size: 11px; cursor: pointer; }
+.dbd-seg button.on { background: var(--accent-soft); color: var(--accent-strong); }
+.dbd-note-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; }
+.dbd-note { padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--soft); }
+.dbd-note-head { display: flex; align-items: center; gap: 6px; color: var(--mid); font-size: 10px; }
+.dbd-note-head span { flex: 1; }
+.dbd-note p { margin: 3px 0 0; color: var(--ink); font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; }
+.dbd-note small { color: var(--mid); font-size: 9.5px; }
+.dbd-note-input { min-height: 56px; font-size: 12px; resize: vertical; }
+.dbd-ddl-meta { display: flex; align-items: center; gap: 8px; color: var(--mid); font-size: 10.5px; }
+.dbd-ddl-meta > span { flex: 1; }
+.dbd-ddl-warn { margin: 0; padding-left: 16px; color: var(--danger); font-size: 10.5px; line-height: 1.5; }
+.dbd-ddl {
+  margin: 0; padding: 10px; max-height: 260px; overflow: auto;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--soft);
+  color: var(--ink); font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; line-height: 1.55;
+  white-space: pre; tab-size: 2;
+}
+
+/* doc 模式：正文里只留一张无边框的摘要卡（与 artifact / quick 同一口径）。 */
+.board-doc .doc-field-dbdesign .dbd-chip { border-color: transparent; background: transparent; padding-left: 0; }
+.board-doc .doc-field-dbdesign .dbd-chip:hover { background: var(--hover); }
+
+@media (max-width: 900px) {
+  .dbd-work { flex-direction: column; }
+  .dbd-inspector { flex: 0 0 auto; width: auto; max-height: 44%; border-left: 0; border-top: 1px solid var(--line); }
+}
