@@ -10,11 +10,16 @@ export interface FieldActions {
   /** 查看这个字段：定义 + 当前值 + 定位符（只读）。 */
   view: (key: string, def: FieldDef) => void;
   /**
-   * 任务 #139：复制这个字段的定位（定位符 + 读条目命令 + 读字段命令）。
+   * 任务 #139：定位复制——复制这个字段的定位（定位符 + 读条目命令 + 读字段命令）。
    * 对**所有字段类型**都是同一个动作——命令按类型在 shared/fieldRef.ts 里选，
    * 壳与页面不认识任何具体类型。
    */
   copy: (key: string, def: FieldDef) => void;
+  /**
+   * 任务 #141：业务场景复制——定位 + 这个字段类型的操作 SOP / 内部处理口径
+   * （shared/fieldScenario.ts 的模板方法；字段类型自己实现「特殊含义」，没有实现的走通用写回口径）。
+   */
+  scene: (key: string, def: FieldDef) => void;
   /** 看这个字段的历史版本并恢复。 */
   history: (key: string, def: FieldDef) => void;
   /** 编辑这个字段的属性（显示名 / 描述）——只作用于本条目。 */

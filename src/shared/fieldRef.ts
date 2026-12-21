@@ -125,12 +125,13 @@ export interface FieldRefOptions {
 }
 
 /**
- * 字段 → 可直接粘给 AI 的定位文本。
+ * 骨架前半段：抬头 + 条目 + 定位符 + 读条目 / 读字段命令（+ 密文提醒）。
  *
- * 刻意写成「人读的一行头 + 两条命令」，而不是只给命令：用户可能把它发给不能跑命令的模型，
- * 那时条目 / 字段 / 定位符仍然是完整上下文。
+ * 「定位复制」（本文件）与「业务场景复制」（./fieldScenario.ts 的模板方法）共用这一份——
+ * 两份文本的定位口径只能有一处。`head` 决定抬头写「字段」还是「字段业务场景」；
+ * `getCommand` 给定时覆盖「读字段」那一行（业务场景里由字段类型自己返回的定位字符串）。
  */
-export function fieldRefText(ctx: FieldRefContext, opts: FieldRefOptions = {}): string {
+export function fieldRefHeadLines(ctx: FieldRefContext, head = '字段', getCommand?: string): string[] {
   const type = canonicalFieldType(ctx.type);
   const label = String(ctx.label ?? '').trim() || ctx.key;
   const entryTitle = String(ctx.entryTitle ?? '').trim();
@@ -138,27 +139,40 @@ export function fieldRefText(ctx: FieldRefContext, opts: FieldRefOptions = {}): 
   const typeText = FIELD_TYPE_LABELS[type] ? `${FIELD_TYPE_LABELS[type]} · ${type}` : String(ctx.type || 'text');
 
   const lines: string[] = [];
-  lines.push(`nx-sk 字段「${label}」（${typeText}）`);
+  lines.push(`nx-sk ${head}「${label}」（${typeText}）`);
   lines.push(`条目：${entryText}`);
   const locator = fieldLocator(ctx);
   if (locator) lines.push(`定位符：${locator}`);
   lines.push('');
   lines.push(`读条目：nx-sk entry get ${ctx.entryId} --json`);
-  lines.push(`读字段：${fieldGetCommand(ctx)}`);
+  lines.push(`读字段：${getCommand || fieldGetCommand(ctx)}`);
   if (ctx.sensitive) {
     lines.push('（密文字段：命令默认打码；要原文自己加 --reveal，别把明文贴进聊天窗口）');
   }
+  return lines;
+}
 
-  if (opts.includeJson) {
-    lines.push('');
-    if (ctx.sensitive) {
-      lines.push('当前值：密文字段，不附带原文 JSON（要看就自己跑上面那条命令加 --reveal）。');
-    } else {
-      lines.push(`当前值（JSON${opts.unsaved ? '，草稿尚未保存' : ''}）：`);
-      lines.push('```json');
-      lines.push(jsonBlock(opts.value));
-      lines.push('```');
-    }
+/** 骨架后半段：按偏好附带当前值的原文 JSON（密文字段永远不附带）。 */
+export function fieldRefJsonLines(ctx: FieldRefContext, opts: FieldRefOptions = {}): string[] {
+  if (!opts.includeJson) return [];
+  const lines: string[] = [''];
+  if (ctx.sensitive) {
+    lines.push('当前值：密文字段，不附带原文 JSON（要看就自己跑上面那条命令加 --reveal）。');
+  } else {
+    lines.push(`当前值（JSON${opts.unsaved ? '，草稿尚未保存' : ''}）：`);
+    lines.push('```json');
+    lines.push(jsonBlock(opts.value));
+    lines.push('```');
   }
-  return lines.join('\n');
+  return lines;
+}
+
+/**
+ * 字段 → 可直接粘给 AI 的定位文本（定位复制）。
+ *
+ * 刻意写成「人读的一行头 + 两条命令」，而不是只给命令：用户可能把它发给不能跑命令的模型，
+ * 那时条目 / 字段 / 定位符仍然是完整上下文。
+ */
+export function fieldRefText(ctx: FieldRefContext, opts: FieldRefOptions = {}): string {
+  return [...fieldRefHeadLines(ctx), ...fieldRefJsonLines(ctx, opts)].join('\n');
 }

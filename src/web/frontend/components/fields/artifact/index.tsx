@@ -31,6 +31,9 @@ export function ArtifactControl({ def, value, onChange, ctx }: ControlProps) {
 
   const hasContent = artifactHasContent(doc);
   const label = def.label && def.label !== def.key ? def.label : (doc.title || 'AI Artifact');
+  // 任务 #141：Peek 边框的「定位复制 / 业务场景复制」按钮要的条目上下文。
+  const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
+  const entryTitle = typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined;
 
   const loadDemo = () => {
     lastValue.current = DEMO_ARTIFACT;
@@ -82,6 +85,9 @@ export function ArtifactControl({ def, value, onChange, ctx }: ControlProps) {
           title={doc.title || label}
           subtitle={doc.kicker || 'AI Artifact'}
           meta={<span className="art-meta-count">{doc.fields.length} 字段</span>}
+          fieldCopy={entryId
+            ? { def: { key: String(def.key), label, type: 'artifact' } as any, entryId, entryTitle, value: doc }
+            : undefined}
           mode={mode}
           onMode={setMode}
           onClose={() => setOpen(false)}

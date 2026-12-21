@@ -1,19 +1,21 @@
-// 「复制字段定位」的共用按钮（任务 #139）。
+// 「定位复制 / 业务场景复制」的共用按钮（任务 #139 / #141）。
 //
 // 为什么不是一个只在块头菜单里出现的动作：用户的原话是「现在对于 source 和 dbdesign 的定位
-// 还是感觉很卡手」——这两个字段的正文全在 Peek 子页里，而块头的「⋯」在 Peek 打开时
-// 被盖在面板后面。所以同一个动作在两处都能点到：
-//   · 块头「⋯ → 复制字段定位」（所有类型）；
-//   · Peek 头部的小按钮（source / dbdesign 这两个「正文在子页」的类型）。
+// 还是感觉很卡手」——这两个字段的正文全在 Peek 子页里，而块头「⋯」在 Peek 打开时
+// 被盖在面板后面。所以这两个动作在两处都能点到：
+//   · 块头「⋯ → 定位复制 / 业务场景复制」（所有类型）；
+//   · Peek 头部的小按钮（字段的 Peek 子页把字段上下文交给 Peek 的 fieldCopy，边框统一画）。
 //
-// 文本怎么拼**只**在 shared/fieldRef.ts 有一份；这里只负责读偏好、拿剪贴板、给反馈。
+// 文本怎么拼**只**在两处有：
+//   · 定位复制 → shared/fieldRef.ts（fieldRefText）；
+//   · 业务场景复制 → shared/fieldScenario.ts（fieldScenarioText：定位骨架 + 字段类型的 SOP）。
+// 这里只负责读偏好、拿剪贴板、给反馈。
 import { useStore } from '../../store.tsx';
 import { copyText } from '../ui/index.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
 import { fieldRefText } from '../../../../shared/fieldRef.ts';
+import { fieldScenarioText } from '../../../../shared/fieldScenario.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
-
-/** 这些类型的正文在 Peek 里：Peek 头部给一颗「复制字段定位」。 */
 
 export interface CopyFieldRefButtonProps {
   def: FieldDef;
@@ -27,31 +29,38 @@ export interface CopyFieldRefButtonProps {
   className?: string;
 }
 
+/** 业务场景复制按钮的 props 与定位复制相同（同一个字段上下文）。 */
+export type CopyFieldScenarioButtonProps = CopyFieldRefButtonProps;
+
+type CopyKind = 'ref' | 'scene';
+
 /**
- * 一颗「复制字段定位」按钮（带图标，窄按钮）。
+ * 一颗复制按钮（带图标，窄按钮）。
  * 不给 `entryId` 时返回 null：定位符必须以条目 id 开头，拼不出来就不要摆一颗死按钮。
  */
-export function CopyFieldRefButton({
-  def, entryId, entryTitle, value, unsaved, className = '',
-}: CopyFieldRefButtonProps) {
+function FieldCopyButton({
+  kind, def, entryId, entryTitle, value, unsaved, className = '',
+}: CopyFieldRefButtonProps & { kind: CopyKind }) {
   const { boot, toast } = useStore();
   const id = String(entryId ?? '').trim();
   if (!id) return null;
+  const label = def.label || def.key;
+  const isScene = kind === 'scene';
   const run = async () => {
-    const text = fieldRefText(
-      {
-        entryId: id,
-        entryTitle,
-        key: String(def.key),
-        label: def.label,
-        type: def.type,
-        sensitive: def.sensitive === true || def.type === 'secret',
-      },
-      { value, includeJson: boot?.settings?.fieldCopyIncludeJson === true, unsaved },
-    );
+    const ctx = {
+      entryId: id,
+      entryTitle,
+      key: String(def.key),
+      label: def.label,
+      type: def.type,
+      sensitive: def.sensitive === true || def.type === 'secret',
+    };
+    const opts = { value, includeJson: boot?.settings?.fieldCopyIncludeJson === true, unsaved };
+    const text = isScene ? fieldScenarioText(ctx, opts) : fieldRefText(ctx, opts);
     const direct = await copyText(text);
+    const what = isScene ? '业务场景' : '定位';
     toast(
-      direct ? `已复制「${def.label || def.key}」的定位：贴给 AI 即可` : `已复制「${def.label || def.key}」的定位`,
+      direct ? `已复制「${label}」的${what}：贴给 AI 即可` : `已复制「${label}」的${what}`,
       direct ? 'ok' : undefined,
     );
   };
@@ -60,10 +69,22 @@ export function CopyFieldRefButton({
       type="button"
       className={`btn small ghost icon-btn${className ? ` ${className}` : ''}`}
       onClick={() => { void run(); }}
-      title="复制字段定位（定位符 + 读条目 + 读字段命令），贴给 AI 即可"
-      aria-label={`复制字段定位：${def.label || def.key}`}
+      title={isScene
+        ? '业务场景复制（定位 + 读命令 + 这个字段的操作 SOP / 内部处理口径），贴给 AI 即可'
+        : '定位复制（定位符 + 读条目 + 读字段命令），贴给 AI 即可'}
+      aria-label={`${isScene ? '业务场景复制' : '定位复制'}：${label}`}
     >
-      <Icon name="copy" size="sm" />
+      <Icon name={isScene ? 'book' : 'copy'} size="sm" />
     </button>
   );
+}
+
+/** 定位复制：定位符 + 读条目 + 读字段命令（任务 #139）。 */
+export function CopyFieldRefButton(props: CopyFieldRefButtonProps) {
+  return <FieldCopyButton kind="ref" {...props} />;
+}
+
+/** 业务场景复制：定位 + 字段类型自己的操作 SOP / 内部处理信息（任务 #141）。 */
+export function CopyFieldScenarioButton(props: CopyFieldScenarioButtonProps) {
+  return <FieldCopyButton kind="scene" {...props} />;
 }

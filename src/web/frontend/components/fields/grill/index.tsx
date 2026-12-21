@@ -70,6 +70,7 @@ export function GrillControl({ def, value, onChange, ctx }: ControlProps) {
         <GrillPanel
           label={label}
           entryTitle={typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined}
+          entryId={entryId || undefined}
           doc={doc}
           onDoc={emit}
           onCommit={commit}

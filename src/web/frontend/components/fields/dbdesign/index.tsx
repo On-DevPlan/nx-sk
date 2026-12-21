@@ -13,7 +13,6 @@ import type { NotePromptContext } from '../../../../../shared/fields/dbdesign/pr
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import { Peek } from '../../peek/index.tsx';
-import { CopyFieldRefButton } from '../../fieldInfo/CopyFieldRefButton.tsx';
 import type { ControlProps } from '../types.ts';
 import { DbCanvas, type Selection } from './canvas.tsx';
 import { DEMO_RBAC } from './demo.ts';
@@ -103,23 +102,19 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
       </button>
 
       {open ? (
+        // 任务 #139 / #141：画布就在这个 Peek 里，块头「⋯」被面板盖住——
+        // 边框（头部）统一画「定位复制 / 业务场景复制」两颗按钮（拼的是 `dbdesign get` 那条读命令）。
         <Peek
           ariaLabel={label}
           title={doc.title || label}
           subtitle={`数据库设计 · ${DIALECT_LABELS[doc.dialect]}`}
-          meta={(
-            <>
-              <span className="dbd-meta-count">{doc.tables.length} 表 / {columns} 列</span>
-              {/* 任务 #139：画布就在这个 Peek 里，块头「⋯」被面板盖住——
-                  「复制字段定位」必须在这里也能点到（拼的是 `dbdesign get` 那条读命令）。 */}
-              <CopyFieldRefButton
-                def={{ key: String(def.key), label: def.label, type: 'dbdesign', sensitive: def.sensitive === true } as any}
-                entryId={promptCtx.entryId}
-                entryTitle={promptCtx.entryTitle}
-                value={doc}
-              />
-            </>
-          )}
+          meta={<span className="dbd-meta-count">{doc.tables.length} 表 / {columns} 列</span>}
+          fieldCopy={{
+            def: { key: String(def.key), label: def.label, type: 'dbdesign', sensitive: def.sensitive === true } as any,
+            entryId: promptCtx.entryId,
+            entryTitle: promptCtx.entryTitle,
+            value: doc,
+          }}
           mode={mode}
           onMode={setMode}
           onClose={() => { setOpen(false); setLinking(null); }}

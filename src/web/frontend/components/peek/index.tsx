@@ -21,6 +21,8 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../asset/icon/index.tsx';
 import { FlexPeekShell } from '../flexPeek/index.tsx';
+import { CopyFieldRefButton, CopyFieldScenarioButton } from '../fieldInfo/CopyFieldRefButton.tsx';
+import type { FieldDef } from '../../../../shared/fields/types.ts';
 
 export type PeekMode = 'side' | 'center' | 'fullpage';
 
@@ -108,6 +110,18 @@ export interface PeekProps {
   subtitle?: ReactNode;
   /** 头部右侧的小标记（条数等），模式按钮之前。 */
   meta?: ReactNode;
+  /**
+   * 任务 #141：字段的 Peek 子页在**边框**（头部）支持「定位复制 / 业务场景复制」两颗按钮。
+   * 字段控件把自己的上下文（字段定义 / 条目 / 当前值）交给外壳，外壳统一画在 meta 之后；
+   * 不给就不画（Peek 本身不认识字段类型）。
+   */
+  fieldCopy?: {
+    def: FieldDef;
+    entryId?: string;
+    entryTitle?: string;
+    value?: unknown;
+    unsaved?: boolean;
+  };
   mode: PeekMode;
   onMode: (mode: PeekMode) => void;
   onClose: () => void;
@@ -125,7 +139,7 @@ export interface PeekProps {
 }
 
 export function Peek({
-  ariaLabel, title, subtitle, meta, mode, onMode, onClose, className,
+  ariaLabel, title, subtitle, meta, fieldCopy, mode, onMode, onClose, className,
   newTabHref, persistKey, sideWeight, defaultMode = 'side', children,
 }: PeekProps) {
   const panelRef = useRef<HTMLElement>(null);
@@ -301,6 +315,12 @@ export function Peek({
           {subtitle ? <span className="muted nowrap">{subtitle}</span> : null}
           <span className="grow" />
           {meta}
+          {fieldCopy ? (
+            <>
+              <CopyFieldRefButton {...fieldCopy} />
+              <CopyFieldScenarioButton {...fieldCopy} />
+            </>
+          ) : null}
           <div className="peek-mode-wrap" ref={wrapRef}>
             <button
               ref={triggerRef}

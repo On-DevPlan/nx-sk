@@ -55,10 +55,10 @@ const SCHEMA: Record<string, SettingSchemaItem> = {
   },
   // 任务 #26：编辑字段后防抖自动保存（默认否）。面板与 CLI 读同一份值。
   autoSaveFields: { type: 'boolean', hint: '编辑字段后自动保存（800ms 防抖；否 = 只走手动保存）' },
-  // 任务 #139：块头「复制字段定位」是否附带当前值的原文 JSON（默认否）。
-  // 定位文本是给 AI / 终端的一次性消息，多数时候要的是「去哪读」；值一长就把命令淹了。
+  // 任务 #139 / #141：块头「定位复制 / 业务场景复制」是否附带当前值的原文 JSON（默认否）。
+  // 复制文本是给 AI / 终端的一次性消息，多数时候要的是「去哪读」；值一长就把命令淹了。
   // 密文字段无论这个开关怎么设都不附带原文（那条边界在 shared/fieldRef.ts）。
-  fieldCopyIncludeJson: { type: 'boolean', hint: '复制字段定位时附带当前值的原文 JSON（否 = 只给定位符与读命令；密文字段永远不附带）' },
+  fieldCopyIncludeJson: { type: 'boolean', hint: '复制字段（定位复制 / 业务场景复制）时附带当前值的原文 JSON（否 = 只给定位符与读命令；密文字段永远不附带）' },
   // 任务 #27：字段历史的保留方式（默认每个字段最近 50 版）。改完立即裁剪存量历史。
   historyMode: { type: 'string', enum: ['count', 'time'], hint: '字段历史保留方式：count = 只留最近 N 版；time = 只留最近 N 天' },
   historyCount: { type: 'number', min: 1, max: 1000, hint: '按条数保留：每个字段最多留多少版（默认 50）' },

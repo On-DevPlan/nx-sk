@@ -267,12 +267,12 @@ export default function SettingsView() {
                 </div>
               </div>
 
-              {/* 任务 #139：块头「⋯ → 复制字段定位」要不要把值的原文 JSON 一起带上。
-                  默认关：定位文本是给 AI / 终端的一次性消息，多数时候要的是「去哪读」；
+              {/* 任务 #139 / #141：块头「定位复制 / 业务场景复制」要不要把值的原文 JSON 一起带上。
+                  默认关：复制文本是给 AI / 终端的一次性消息，多数时候要的是「去哪读」；
                   大字段（表格 / 画布）整份 JSON 贴进聊天窗口只会淹没命令。密文字段永远不附带。 */}
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">复制字段定位时附带值</span>
+                  <span className="name">复制字段时附带值</span>
                 </div>
                 <div className="set-v">
                   <label className="rowgap">

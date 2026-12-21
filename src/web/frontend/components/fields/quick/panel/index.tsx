@@ -28,6 +28,8 @@ type Frame =
 interface WorkbenchProps {
   label: string;
   entryTitle?: string;
+  /** 任务 #141：Peek 边框的「定位复制 / 业务场景复制」按钮要的条目 id。 */
+  entryId?: string;
   defKey: string;
   doc: QuickDoc;
   onDoc: (next: QuickDoc) => void;
@@ -48,7 +50,7 @@ function errText(e: unknown): string {
 }
 
 export default function QuickWorkbench({
-  label, entryTitle, defKey, doc, onDoc, onCommit, mode, onMode, onClose, newTabHref,
+  label, entryTitle, entryId, defKey, doc, onDoc, onCommit, mode, onMode, onClose, newTabHref,
 }: WorkbenchProps) {
   const [input, setInput] = useState(doc.input);
   const [output, setOutput] = useState(doc.output);
@@ -273,6 +275,9 @@ export default function QuickWorkbench({
       title={label}
       subtitle={entryTitle ? `${entryTitle} · 快速响应` : '快速响应'}
       meta={<span className="quick-meta">{doc.turns.length} 轮历史</span>}
+      fieldCopy={entryId
+        ? { def: { key: defKey, label, type: 'quick' } as any, entryId, entryTitle, value: doc }
+        : undefined}
       mode={mode}
       onMode={onMode}
       onClose={onClose}

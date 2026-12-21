@@ -1,11 +1,11 @@
-// 任务 #139：「复制字段定位」真机回归。
+// 任务 #139 / #141：「定位复制 / 业务场景复制」真机回归（本文件盯定位复制不变）。
 //
 // 覆盖：
-//   · 块头「⋯ → 复制字段定位」把所有字段共用的通用动作复制到剪贴板：
+//   · 块头「⋯ → 定位复制」把所有字段共用的通用动作复制到剪贴板：
 //     定位符 + 读条目命令 + 按类型选的读字段命令；
 //   · 偏好 fieldCopyIncludeJson 默认关（不带原文 JSON），打开后附带当前值 JSON；
-//   · source / dbdesign 这两个「正文在 Peek 里」的字段也能从 Peek 头部一键复制
-//     （用户原话：「现在对于 source 和 dbdesign 的定位还是感觉很卡手」）。
+//   · source / dbdesign / shortcut 等 Peek 字段的边框也有「定位复制」按钮
+//     （用户原话：「定位卡手」——不用先关面板再找块头）。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
@@ -72,7 +72,7 @@ test('web 复制字段定位：块头通用动作 + 偏好附带 JSON + source /
       const blk = page.locator(`[data-name="${name}"]`).first();
       await blk.hover();
       await blk.locator('.blk-menu-btn').click();
-      await page.getByRole('menuitem', { name: '复制字段定位（给 AI / 终端）' }).last().click();
+      await page.getByRole('menuitem', { name: '定位复制（给 AI / 终端）' }).last().click();
       await page.waitForTimeout(120);
     };
 
@@ -108,7 +108,7 @@ test('web 复制字段定位：块头通用动作 + 偏好附带 JSON + source /
     await page.locator('.src-composer').waitFor({ timeout: 10_000 });
     await page.getByRole('button', { name: /打开资料袋/ }).click();
     await page.locator('.source-drawer').waitFor({ timeout: 10_000 });
-    await page.getByRole('button', { name: '复制字段定位：原始资料' }).click();
+    await page.getByRole('button', { name: '定位复制：原始资料' }).click();
     await page.waitForTimeout(120);
     const sourceText = await readClipboard();
     assert.match(sourceText, new RegExp(`nx-sk source get ${created.id} --json`), 'source 应给专用读命令');
@@ -120,7 +120,7 @@ test('web 复制字段定位：块头通用动作 + 偏好附带 JSON + source /
     await page.locator('.dbd-empty').waitFor({ timeout: 10_000 });
     await page.getByRole('button', { name: '载入 RBAC 示例' }).click();
     await page.locator('.dbd-peek').waitFor({ timeout: 15_000 });
-    await page.getByRole('button', { name: '复制字段定位：数据库设计' }).click();
+    await page.getByRole('button', { name: '定位复制：数据库设计' }).click();
     await page.waitForTimeout(120);
     const designPeekText = await readClipboard();
     assert.match(designPeekText, new RegExp(`nx-sk dbdesign get --entry ${created.id} --field ${design.added.key} --json`),

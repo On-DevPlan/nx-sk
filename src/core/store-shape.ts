@@ -138,7 +138,7 @@ export function defaultSettings(): StoreSettings {
     historyMode: 'count',
     historyCount: 50,
     historyDays: 90,
-    // 任务 #139：「复制字段定位」默认只给定位符与命令，不附带值的原文 JSON——
+    // 任务 #139 / #141：「定位复制 / 业务场景复制」默认只给定位符与命令，不附带值的原文 JSON——
     // 值一长就会把要执行的命令淹掉；要看值就打开这个开关（密文字段永远不附带）。
     fieldCopyIncludeJson: false,
     // 任务 #96：按需求定位条目的决策后端。默认关——外发标题/desc 是可选能力，不是必经路径。

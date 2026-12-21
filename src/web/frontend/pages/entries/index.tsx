@@ -26,7 +26,7 @@ import { useEntryBoardDerived } from './useEntryBoardDerived.ts';
 import { jumpToBlock as jumpToBlockImpl } from './blockJump.ts';
 import { useFileDragMask } from './useFileDragMask.ts';
 import { removeFieldWithUndo } from './removeField.ts';
-import { fieldRefClipboard } from './copyFieldRef.ts';
+import { fieldRefClipboard, fieldScenarioClipboard } from './copyFieldRef.ts';
 import type { Draft, EntryDetail } from './viewTypes.ts';
 
 /**
@@ -455,7 +455,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     });
   });
 
-  // 任务 #139：把字段的定位 + 读命令复制到剪贴板（所有字段类型同一个动作）。
+  // 任务 #139：定位复制——把字段的定位 + 读命令复制到剪贴板（所有字段类型同一个动作）。
   // 文本怎么拼在 copyFieldRef.ts（页面只给上下文）；偏好决定要不要附带值的原文 JSON。
   const copyFieldRef = guard(async (_key: string, def: FieldDef) => {
     if (!draft) return;
@@ -475,9 +475,30 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     );
   });
 
+  // 任务 #141：业务场景复制——定位 + 这个字段类型的操作 SOP / 内部处理口径
+  // （source 的领取 SOP、dbdesign 的评论优先级…；没有专属实现的类型给通用写回口径）。
+  const copyFieldScene = guard(async (_key: string, def: FieldDef) => {
+    if (!draft) return;
+    const text = fieldScenarioClipboard(def, {
+      entryId: draft.id,
+      entryTitle: draft.title || current?.title || '',
+      draftValues: draft.values,
+      savedValues: current?.values,
+      settings: boot?.settings,
+    });
+    const direct = await copyText(text);
+    toast(
+      direct
+        ? `已复制「${def.label || def.key}」的业务场景：贴给 AI 即可`
+        : `已复制「${def.label || def.key}」的业务场景`,
+      direct ? 'ok' : undefined,
+    );
+  });
+
   const fieldActions = {
     view: (_key: string, def: FieldDef) => setFieldView({ def }),
     copy: (key: string, def: FieldDef) => { void copyFieldRef(key, def); },
+    scene: (key: string, def: FieldDef) => { void copyFieldScene(key, def); },
     history: (_key: string, def: FieldDef) => setFieldHistory({ def }),
     edit: (_key: string, def: FieldDef) => setFieldEdit({ def }),
     remove: (key: string, def: FieldDef) => { void removeField(key, def); },

@@ -48,6 +48,10 @@ export function shortcutCount(value: unknown): { groups: number; items: number }
 
 interface ShortcutPanelProps {
   label: string;
+  /** 任务 #141：Peek 边框的「定位复制 / 业务场景复制」按钮要的字段 key / 条目。 */
+  defKey?: string;
+  entryId?: string;
+  entryTitle?: string;
   groups: ShortcutGroup[];
   onChange: (value: ShortcutGroup[]) => void;
   mode: PeekMode;
@@ -56,7 +60,9 @@ interface ShortcutPanelProps {
   newTabHref?: string;
 }
 
-function ShortcutPanel({ label, groups, onChange, mode, onMode, onClose, newTabHref }: ShortcutPanelProps) {
+function ShortcutPanel({
+  label, defKey, entryId, entryTitle, groups, onChange, mode, onMode, onClose, newTabHref,
+}: ShortcutPanelProps) {
   const total = groups.reduce((n, g) => n + g.shortcuts.length, 0);
   return (
     <Peek
@@ -64,6 +70,9 @@ function ShortcutPanel({ label, groups, onChange, mode, onMode, onClose, newTabH
       title={label || '快捷键'}
       subtitle={`${groups.length} 组 · ${total} 条`}
       meta={<span className="tag">{total} 条</span>}
+      fieldCopy={entryId
+        ? { def: { key: defKey || label || 'shortcut', label, type: 'shortcut' } as any, entryId, entryTitle, value: groups }
+        : undefined}
       mode={mode}
       onMode={onMode}
       onClose={onClose}
@@ -125,6 +134,9 @@ export function ShortcutControl({ def, value, onChange, ctx }: ControlProps) {
       {open ? (
         <ShortcutPanel
           label={def.label}
+          defKey={String(def.key)}
+          entryId={entryId || undefined}
+          entryTitle={typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined}
           groups={groups}
           onChange={onChange}
           mode={mode}

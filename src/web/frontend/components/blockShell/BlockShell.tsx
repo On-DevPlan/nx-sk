@@ -104,16 +104,21 @@ export function displayTitle(node: { key: string; kind: string; label?: string; 
 /**
  * 字段块「⋯」菜单的动作清单（卡片模式与文档模式**共用一份**）。
  *
- * 任务 #139 把「复制字段定位」放在查看之后：它是这里唯一一个「把字段交给面板之外」的
- * 动作，与只读的查看/历史排在一起；删除隔着一条分隔线。
- * 动作对**所有字段类型**都成立——读命令按类型在 shared/fieldRef.ts 里选，壳不认识类型。
+ * 任务 #139 把「定位复制」放在查看之后；任务 #141 在它下面加了「业务场景复制」——
+ * 定位复制只说「去哪读」，业务场景复制补上「这个字段怎么干活」（字段类型自己的 SOP）。
+ * 两个动作对**所有字段类型**都成立——命令与场景按类型在 shared/ 里选，壳不认识类型。
+ * 删除隔着一条分隔线。
  */
 function fieldMenuItems(actions: FieldActions, def: FieldDef): MoreMenuEntry[] {
   return [
     { key: 'view', icon: 'eye', label: '查看字段', onClick: () => actions.view(def.key, def) },
     {
-      key: 'copy', icon: 'copy', label: '复制字段定位（给 AI / 终端）',
+      key: 'copy', icon: 'copy', label: '定位复制（给 AI / 终端）',
       keywords: 'copy locator cli ai', onClick: () => actions.copy(def.key, def),
+    },
+    {
+      key: 'scene', icon: 'book', label: '业务场景复制（给 AI / 终端）',
+      keywords: 'copy scenario sop business ai', onClick: () => actions.scene(def.key, def),
     },
     { key: 'history', icon: 'history', label: '变化历史…', onClick: () => actions.history(def.key, def) },
     { key: 'edit', icon: 'pencil', label: '编辑字段属性…', onClick: () => actions.edit(def.key, def) },

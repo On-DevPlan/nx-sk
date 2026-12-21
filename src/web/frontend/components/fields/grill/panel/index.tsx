@@ -137,6 +137,8 @@ interface GrillPanelProps {
   label: string;
   templateTitle?: string;
   entryTitle?: string;
+  /** 任务 #141：Peek 边框的「定位复制 / 业务场景复制」按钮要的条目 id。 */
+  entryId?: string;
   doc: GrillDoc;
   onDoc: (doc: GrillDoc) => void;
   onCommit: (key: string, value: unknown) => Promise<boolean | undefined>;
@@ -148,7 +150,7 @@ interface GrillPanelProps {
 }
 
 export default function GrillPanel({
-  label, templateTitle, entryTitle, doc, onDoc, onCommit, defKey, mode, onMode, onClose, newTabHref,
+  label, templateTitle, entryTitle, entryId, doc, onDoc, onCommit, defKey, mode, onMode, onClose, newTabHref,
 }: GrillPanelProps) {
   const [saving, setSaving] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
@@ -207,6 +209,9 @@ export default function GrillPanel({
           {p.optional ? <span className="tag">{p.optional} 题可选</span> : null}
         </span>
       )}
+      fieldCopy={entryId
+        ? { def: { key: defKey, label, type: 'grill' } as any, entryId, entryTitle, value: doc }
+        : undefined}
       mode={mode}
       onMode={onMode}
       onClose={onClose}

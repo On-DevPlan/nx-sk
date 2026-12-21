@@ -87,6 +87,7 @@ export function QuickControl({ def, value, onChange, ctx }: ControlProps) {
         <QuickWorkbench
           label={label}
           entryTitle={entryTitle}
+          entryId={entryId || undefined}
           defKey={String(def.key)}
           doc={doc}
           onDoc={emit}

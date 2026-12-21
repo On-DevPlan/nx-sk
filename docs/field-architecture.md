@@ -157,6 +157,7 @@
 | `FIELD_SEAL` | `FieldType` | `SealHook \| null`（显式 null = 没有类型级封装） | `tsc` 报缺属性 |
 | `FIELD_CONTROLS` | `FieldType` | 面板控件 | `tsc` 报缺属性 |
 | `FIELD_CAPS` | `FieldType` | 能力（可添加 / 可转换 / 自带标题 / 列表计数 / 纯正文） | `tsc` 报缺属性 |
+| `FIELD_SCENARIOS`（shared/fieldScenario.ts） | `FieldType` | 「业务场景复制」的字段类型实现（定位字符串 + 内部处理信息；`null` = 走通用写回口径） | `tsc` 报缺属性 |
 
 四张 `Record` 是**编译期兜底**：加一种类型，少写任何一张表都编不过。
 

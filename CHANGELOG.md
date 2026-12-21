@@ -2,6 +2,36 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-21 业务场景复制：字段类型的 SOP + 评论优先级（任务 #141）
+
+### Added
+
+- **「业务场景复制」通用动作**（块头「⋯」，紧挨着「定位复制」）：在定位骨架（定位符 + 读条目 +
+  读字段命令）之上，按字段类型追加「这个字段怎么干活」。模板方法在 `src/shared/fieldScenario.ts`
+  （骨架固定），字段类型在 `src/shared/fields/<type>/scenario.ts` 自己实现「定位字符串 + 内部处理信息」：
+  - **source**：把资料袋的简单操作 SOP 放进提示词——`task list --entry <id> --json` →
+    `setting set --set defaultEntry=<id>` → 执行命令原文（先 `--dry-run`，白名单 entry add / entry add-field /
+    entry update）→ `task mark <id> <资料id> --status done --result "…"` → `source update --mapped`；
+    纪律：原文不改、袋是明文（敏感值进密文字段）；附带当前袋摘要（条数 / 待领取）。
+  - **dbdesign**：提示词里强调**用户评论优先级最高**——用户评论（notes）是「要求」，与 AI 生成的
+    表 / 列备注（comment）不是同一回事，用户评论要求更高级；SOP：`dbdesign get --json` 读全量 →
+    `dbdesign set --keep-notes` 整份写回 → `dbdesign note` 留痕 → `dbdesign export`。
+  - 其余没有专属实现的类型：给通用写回口径（`entry update <id> --set "<key>=<新值>" --dry-run`）。
+- **Peek 边框（头部）统一支持复制按钮**：字段的 Peek 子页把字段上下文交给 `Peek` 的 `fieldCopy`，
+  边框画「定位复制 / 业务场景复制」两颗按钮——source / dbdesign 之外，grill / quick / shortcut /
+  artifact 的 Peek 头部现在也有（不用先关面板）。
+- 动作命名对齐：原「复制字段定位」改称 **定位复制**，新动作叫 **业务场景复制**；
+  设置项「复制字段时附带值」（`fieldCopyIncludeJson`，默认关）同时作用于两种复制；
+  密文字段不给业务场景（不引用专用读口、不附带原文）。
+
+### Tests
+
+- `tests/unit/field-scenario.test.mjs`：每种类型的业务场景文本、source SOP / 袋摘要、dbdesign
+  评论优先级、通用写回口径、密文边界、附带 JSON、脏值不抛。
+- `tests/web-field-scenario.mjs`：真机点「⋯ → 业务场景复制」与 source / dbdesign / shortcut 的
+  Peek 边框按钮，真读剪贴板断言 SOP 关键词与定位复制不变。
+- `tests/web-field-ref.mjs`：菜单项 / 按钮改名后的回归。
+
 ## [Unreleased] - 2026-12-21 字段定位一键复制（CLI 命令）+ 偏好附带原文（任务 #139）
 
 ### Added

@@ -44,7 +44,7 @@ export type IconName =
   | 'plus' | 'x' | 'download' | 'copy' | 'pencil' | 'check' | 'save' | 'eye'
   | 'image' | 'upload' | 'search' | 'dots' | 'history' | 'reload'
   | 'pane-side' | 'pane-center' | 'pane-full' | 'new-tab' | 'sliders'
-  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send';
+  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send' | 'book';
 
 /** 尺寸三档 → token 变量（定义在 styles/tokens/metrics.css，改那里即全站生效）。 */
 const SIZES: Record<IconSize, string> = {
@@ -176,6 +176,13 @@ const PATHS: Record<IconName, ReactNode> = {
   chevron: <path d="M4 6.5L8 10.5L12 6.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />,
   // 发送 / 入袋：向上的箭头（source 命令输入条的提交键）。
   send: <path d="M8 13V3.5M4.5 7L8 3.5 11.5 7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />,
+  // 业务场景复制（任务 #141）：一本摊开的手册（这个字段的操作 SOP）。
+  book: (
+    <>
+      <path d="M8 4.2c-1.5-1-3.4-1.2-5-.8v8.4c1.6-.4 3.5-.2 5 .8 1.5-1 3.4-1.2 5-.8V3.4c-1.6-.4-3.5-.2-5 .8z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M8 4.2v8.4" stroke="currentColor" strokeWidth="1.2" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 'md', className }: { name: IconName; size?: IconSize; className?: string }) {

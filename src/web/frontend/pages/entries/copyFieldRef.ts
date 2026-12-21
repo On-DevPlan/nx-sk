@@ -1,15 +1,18 @@
-// 块头「⋯ → 复制字段定位」（任务 #139）：把面板里的一个字段变成一段能直接粘给 AI / 终端的文本。
+// 块头「⋯ → 定位复制 / 业务场景复制」（任务 #139 / #141）：把面板里的一个字段变成一段能直接粘给 AI / 终端的文本。
 //
 // 为什么单独一个文件：条目页已经贴着行数预算，而「拼什么文本」与草稿/保存/导航无关，
-// 只依赖 shared/fieldRef.ts 的纯函数。页面只提供上下文（条目 id / 标题 / 草稿值 / 偏好）。
+// 只依赖 shared/fieldRef.ts（定位复制）与 shared/fieldScenario.ts（业务场景复制）的纯函数。
+// 页面只提供上下文（条目 id / 标题 / 草稿值 / 偏好）。
 //
 // 口径：
-//   · 文本 = 定位符 + `entry get` + 按类型选的「读字段」命令（shared/fieldRef.ts 唯一来源）；
+//   · 定位复制 = 定位符 + `entry get` + 按类型选的「读字段」命令（shared/fieldRef.ts 唯一来源）；
+//   · 业务场景复制 = 同一骨架 + 字段类型自己的操作 SOP / 内部处理口径（shared/fieldScenario.ts 模板方法）；
 //   · 偏好 `fieldCopyIncludeJson`（设置页「默认行为」）决定是否附带当前值的原文 JSON，默认关；
 //   · 密文字段无论偏好如何都不附带原文，也不给 `--reveal`——剪贴板内容可能被贴进聊天窗口；
 //   · 值可能还没保存：草稿与服务端不一样时，在附带 JSON 的分支里标一句「草稿尚未保存」，
 //     免得 AI 读到库里旧值以为复制错了。
 import { fieldRefText } from '../../../../shared/fieldRef.ts';
+import { fieldScenarioText } from '../../../../shared/fieldScenario.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { Settings } from '../../../../shared/model.ts';
 import { stableStringify } from '../../../../shared/json.ts';
@@ -27,12 +30,16 @@ export interface CopyFieldRefDeps {
   settings?: Settings | null;
 }
 
-/** 一个字段 → 复制文本（纯函数，便于单测与页面复用）。 */
+/** 草稿与服务端不一样吗（没有两边都给值时不判脏）。 */
+function draftUnsaved(def: FieldDef, deps: CopyFieldRefDeps): boolean {
+  const key = String(def.key);
+  return deps.draftValues !== undefined && deps.savedValues !== undefined
+    && norm(deps.draftValues[key]) !== norm(deps.savedValues[key]);
+}
+
+/** 一个字段 → 定位复制文本（纯函数，便于单测与页面复用）。 */
 export function fieldRefClipboard(def: FieldDef, deps: CopyFieldRefDeps): string {
   const key = String(def.key);
-  const value = deps.draftValues?.[key];
-  const unsaved = deps.draftValues !== undefined && deps.savedValues !== undefined
-    && norm(value) !== norm(deps.savedValues[key]);
   return fieldRefText(
     {
       entryId: deps.entryId,
@@ -42,6 +49,30 @@ export function fieldRefClipboard(def: FieldDef, deps: CopyFieldRefDeps): string
       type: def.type,
       sensitive: def.sensitive === true || def.type === 'secret',
     },
-    { value, includeJson: deps.settings?.fieldCopyIncludeJson === true, unsaved },
+    {
+      value: deps.draftValues?.[key],
+      includeJson: deps.settings?.fieldCopyIncludeJson === true,
+      unsaved: draftUnsaved(def, deps),
+    },
+  );
+}
+
+/** 一个字段 → 业务场景复制文本（纯函数；模板方法在 shared/fieldScenario.ts）。 */
+export function fieldScenarioClipboard(def: FieldDef, deps: CopyFieldRefDeps): string {
+  const key = String(def.key);
+  return fieldScenarioText(
+    {
+      entryId: deps.entryId,
+      entryTitle: deps.entryTitle,
+      key,
+      label: def.label,
+      type: def.type,
+      sensitive: def.sensitive === true || def.type === 'secret',
+    },
+    {
+      value: deps.draftValues?.[key],
+      includeJson: deps.settings?.fieldCopyIncludeJson === true,
+      unsaved: draftUnsaved(def, deps),
+    },
   );
 }

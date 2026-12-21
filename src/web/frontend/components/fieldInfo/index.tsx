@@ -59,7 +59,7 @@ export function FieldInfoModal({ entryId, def, value, entryTitle, comments = [],
     toast(ok ? `已复制字段 id：${def.key}` : '复制失败：浏览器拒绝了剪贴板访问', ok ? 'ok' : 'bad');
   };
   // 任务 #139：「查看字段」是字段的详情页——定位文本（定位符 + 读条目 + 读字段命令）也在这里给一份，
-  // 与块头「⋯ → 复制字段定位」、Peek 头部的按钮拼的是同一份文本（shared/fieldRef.ts）。
+  // 与块头「⋯ → 定位复制」、Peek 边框的按钮拼的是同一份文本（shared/fieldRef.ts）。
   const copyRef = async () => {
     const text = fieldRefText(
       {
@@ -102,7 +102,7 @@ export function FieldInfoModal({ entryId, def, value, entryTitle, comments = [],
               <code className="mono fldinfo-loc" title="定位符 + 读条目 + 读字段命令；贴给 AI 一次命中">
                 {fieldLocatorSafe(entryId, def.key)}
               </code>
-              <button type="button" className="btn small ghost" onClick={copyRef}>复制定位</button>
+              <button type="button" className="btn small ghost" onClick={copyRef}>定位复制</button>
             </span>
           </div>
         </div>

@@ -24,7 +24,6 @@ import { fileToDataUrl, listAttachments } from '../../../api/files.ts';
 import { toggleTaskAtLine } from '../../../../../shared/fields/md/source.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { Copyable, copyText, InfoDot } from '../../ui/index.tsx';
-import { CopyFieldRefButton } from '../../fieldInfo/CopyFieldRefButton.tsx';
 import { Lightbox } from '../../lightbox/index.tsx';
 import { MdView } from '../../mdView/index.tsx';
 import { Peek, peekDefault } from '../../peek/index.tsx';
@@ -375,6 +374,8 @@ function SourceDrawer({
 
   return (
     <>
+      {/* 任务 #139 / #141：资料袋的正文就在这个 Peek 里，块头「⋯」被面板盖住了——
+          边框（头部）统一画「定位复制 / 业务场景复制」两颗按钮，不用先关面板。 */}
       <Peek
         ariaLabel="原始资料（侧边栏）"
         title="原始资料"
@@ -382,11 +383,6 @@ function SourceDrawer({
         meta={(
           <>
             <span className="tag">{items.length} 条</span>
-            {/* 任务 #139：资料袋的正文就在这个 Peek 里，块头「⋯」被面板盖住了——
-                「复制字段定位」必须在这里也能点到，否则把袋交给 AI 还得先关面板。 */}
-            {fieldDef && entryId ? (
-              <CopyFieldRefButton def={fieldDef as any} entryId={String(entryId)} entryTitle={title} value={items} />
-            ) : null}
             {entryId ? (
               <button
                 type="button"
@@ -401,6 +397,9 @@ function SourceDrawer({
             ) : null}
           </>
         )}
+        fieldCopy={fieldDef && entryId
+          ? { def: fieldDef as any, entryId: String(entryId), entryTitle: title, value: items }
+          : undefined}
         mode={mode}
         onMode={setMode}
         onClose={onClose}
