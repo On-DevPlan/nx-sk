@@ -20,6 +20,7 @@ import {
 import type { Connection, Edge, EdgeProps, Node, NodeProps, OnConnect } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { dbDesignProblems } from '../../../../../shared/fields/dbdesign/index.ts';
+import { Icon } from '../../../asset/icon/index.tsx';
 import { COL_ROW_H, TABLE_W, tableHeight } from '../../../../../shared/fields/dbdesign/layout.ts';
 import type { DbDesignColumn, DbDesignDoc, DbDesignTable } from '../../../../../shared/fields/types.ts';
 import { moveTable } from './ops.ts';
@@ -71,6 +72,7 @@ function TableCard({ data }: NodeProps<TableNode>) {
         onClick={() => onPickTable(table)}
         title="拖动这张表；点一下选中后在右侧改表名 / 加列 / 写评论"
       >
+        <span className="dbd-table-grip" aria-hidden title="拖动表头挪位置"><Icon name="grip" size="sm" /></span>
         <span className="dbd-table-name">{table.name}</span>
         {notesOnTable ? <span className="dbd-table-note" title={`${notesOnTable} 条用户评论`}>{notesOnTable} 条评论</span> : null}
         {aiOnTable ? <span className="dbd-table-ai" title={`${aiOnTable} 条 AI 评论`}>AI {aiOnTable}</span> : null}

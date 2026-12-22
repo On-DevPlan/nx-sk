@@ -500,6 +500,38 @@ test('dbDesignSummary / formatDbDesign / notesFor：两类评论分开计数与�
   assert.equal(dbDesignHasContent(parseDbDesign({ aiNotes: [{ text: '只有 AI 评论' }] })), true);
 });
 
+test('reorderTables / reorderColumns：拖拽换序只改数组顺序，不碰 id / 外键 / 评论', async () => {
+  const { reorderColumns, reorderTables } = await import('../../src/web/frontend/components/fields/dbdesign/ops.ts');
+  const doc = parseDbDesign({
+    tables: [
+      { id: 't1', name: 'a', columns: [
+        { id: 't1.c1', name: 'id', type: 'bigint', pk: true },
+        { id: 't1.c2', name: 'email', type: 'text' },
+        { id: 't1.c3', name: 'note', type: 'text' },
+      ] },
+      { id: 't2', name: 'b', columns: [{ id: 't2.c1', name: 'id', type: 'bigint' }] },
+    ],
+    notes: [{ id: 'n1', tableId: 't1', columnId: 't1.c2', text: '加索引' }],
+  });
+
+  const moved = reorderTables(doc, 0, 1);
+  assert.deepEqual(moved.tables.map((t) => t.id), ['t2', 't1']);
+  assert.deepEqual(doc.tables.map((t) => t.id), ['t1', 't2'], '不改入参');
+  assert.equal(moved.notes[0].columnId, 't1.c2', '换序不能丢评论');
+  assert.equal(moved.tables[1].columns[0].id, 't1.c1');
+
+  const cols = reorderColumns(doc, 't1', 2, 0);
+  assert.deepEqual(cols.tables[0].columns.map((c) => c.id), ['t1.c3', 't1.c1', 't1.c2']);
+  assert.equal(cols.notes[0].text, '加索引');
+  assert.deepEqual(doc.tables[0].columns.map((c) => c.id), ['t1.c1', 't1.c2', 't1.c3']);
+
+  // 越界 / 同位置原样返回（不制造空位）。
+  assert.equal(reorderTables(doc, -1, 1), doc);
+  assert.equal(reorderTables(doc, 0, 9), doc);
+  assert.equal(reorderColumns(doc, 't1', 1, 1), doc);
+  assert.equal(reorderColumns(doc, 't9', 0, 1), doc);
+});
+
 test('dbdesign note --ai / get --note / set --keep-notes：两类评论各走各的字段', async () => {
   const { addEntry, getEntry } = await import('../../src/modules/entries/service.ts');
   const { addEntryBlock } = await import('../../src/modules/entries/blocks.ts');

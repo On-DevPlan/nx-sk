@@ -207,6 +207,31 @@ export function linkColumns(doc: DbDesignDoc, sourceColumnId: string, targetColu
 }
 
 /**
+ * 列表换序（任务 #144）：表格列表 / 列列表的拖拽手柄都落到这两个纯函数。
+ * 换的是数组顺序（DDL 导出顺序、画布层叠顺序都跟着变），不改 id / 外键 / 评论。
+ * 越界的下标原样返回，不制造空位。
+ */
+export function reorderTables(doc: DbDesignDoc, from: number, to: number): DbDesignDoc {
+  if (from === to || from < 0 || to < 0 || from >= doc.tables.length || to >= doc.tables.length) return doc;
+  const next = clone(doc);
+  const [item] = next.tables.splice(from, 1);
+  next.tables.splice(to, 0, item);
+  next.updatedAt = nowIso();
+  return next;
+}
+
+export function reorderColumns(doc: DbDesignDoc, tableId: string, from: number, to: number): DbDesignDoc {
+  if (from === to || from < 0 || to < 0) return doc;
+  const next = clone(doc);
+  const table = next.tables.find((t) => t.id === tableId);
+  if (!table || from >= table.columns.length || to >= table.columns.length) return doc;
+  const [item] = table.columns.splice(from, 1);
+  table.columns.splice(to, 0, item);
+  next.updatedAt = nowIso();
+  return next;
+}
+
+/**
  * 追加一条评论。默认写用户评论（notes）；`kind: 'ai'` 写 AI 评论（aiNotes）——
  * 两个独立 JSON 字段（任务 #143），id 前缀也分开（`n…` / `a…`）。
  */

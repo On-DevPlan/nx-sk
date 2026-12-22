@@ -16,7 +16,7 @@ import { Peek } from '../../peek/index.tsx';
 import type { ControlProps } from '../types.ts';
 import { DbCanvas, type Selection } from './canvas.tsx';
 import { DEMO_RBAC } from './demo.ts';
-import { DbInspector } from './inspector.tsx';
+import { DbInspector } from './inspector/index.tsx';
 import { addTable, linkColumns, seedDoc } from './ops.ts';
 
 function safeDoc(value: unknown): DbDesignDoc {
@@ -29,6 +29,8 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
   const [doc, setDoc] = useState<DbDesignDoc>(() => safeDoc(value));
   const [selection, setSelection] = useState<Selection>(null);
   const [linking, setLinking] = useState<{ columnId: string } | null>(null);
+  /** 任务 #144：检查器的第二层视图（设置）。Esc 先回主视图，再关 Peek。 */
+  const [view, setView] = useState<'main' | 'settings'>('main');
   const lastValue = useRef<unknown>(value);
 
   useEffect(() => {
@@ -72,7 +74,7 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
     return (
       <div className="dbd-empty">
         <span className="dbd-empty-icon" aria-hidden>▦</span>
-        <span>还没有数据库设计。可以新建空画布，或载入 RBAC 示例（5 表 + 4 条外键 + 评论）。</span>
+        <span>还没有数据库设计</span>
         <button type="button" className="btn small" onClick={loadDemo}>载入 RBAC 示例</button>
         <button type="button" className="btn small ghost" onClick={start}>新建空白画布</button>
       </div>
@@ -117,7 +119,11 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
           }}
           mode={mode}
           onMode={setMode}
-          onClose={() => { setOpen(false); setLinking(null); }}
+          onClose={() => {
+            if (view === 'settings') { setView('main'); return; }
+            setOpen(false);
+            setLinking(null);
+          }}
           className="dbd-peek"
           persistKey="dbdesign"
           sideWeight={72}
@@ -128,7 +134,6 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
               <button type="button" className="btn small" onClick={() => { const res = addTable(doc); emit(res.doc); setSelection({ kind: 'table', tableId: res.table.id }); }}>＋ 新建表</button>
               <button type="button" className="btn small ghost" onClick={() => emit(layoutDesign(doc))} title="按外键方向自动排布（dagre），坐标写回值">自动布局</button>
               <button type="button" className="btn small ghost" onClick={() => emit(DEMO_RBAC)}>载入 RBAC 示例</button>
-              <span className="dbd-toolbar-hint">拖动表头挪位置 · 从列的圆点拖出外键 · Ctrl/⌘ + 滚轮缩放</span>
             </div>
             <DbCanvas
               doc={doc}
@@ -146,13 +151,14 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
               onSelect={setSelection}
               onStartLink={(columnId) => setLinking({ columnId })}
               promptCtx={promptCtx}
+              view={view}
+              onView={setView}
             />
           </div>
           <div className="dbd-peek-foot">
             <span className="dbd-foot-info">
               {problems.length ? `问题 ${problems.length}：${problems.slice(0, 2).map((p) => p.message).join('；')}` : '设计无问题'}
             </span>
-            <span className="dbd-foot-hint">拖动表头挪位置 · Ctrl/⌘ + 滚轮缩放 · 点空白平移</span>
           </div>
         </Peek>
       ) : null}

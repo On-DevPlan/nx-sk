@@ -82,6 +82,44 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.ok(await page.getByRole('button', { name: '＋ 新建表' }).isVisible(), '画布工具栏应有「新建表」');
     assert.ok(await page.getByRole('button', { name: '载入 RBAC 示例' }).isVisible(), '画布工具栏应有「载入 RBAC 示例」');
 
+    // 任务 #144 UI 规则：无渐变、静态无投影（只在悬浮给主题色浅阴影）；每处区域靠 1px 线条。
+    const flat = await page.evaluate(() => {
+      const read = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return null;
+        const s = getComputedStyle(el);
+        return { bgImage: s.backgroundImage, shadow: s.boxShadow };
+      };
+      return { toolbar: read('.dbd-toolbar'), flow: read('.dbd-flow'), table: read('.dbd-table'), head: read('.dbd-table-head'), note: read('.dbd-note') };
+    });
+    for (const [name, v] of Object.entries(flat)) {
+      assert.ok(v, `缺 .${name} 元素`);
+      assert.equal(v.bgImage, 'none', `.${name} 不应有渐变背景`);
+      assert.equal(v.shadow, 'none', `.${name} 静态不应投影`);
+    }
+    // 悬浮按钮才出现主题色浅阴影（--shadow-hover）。
+    await page.getByRole('button', { name: '自动布局' }).hover();
+    const hoverShadow = await page.getByRole('button', { name: '自动布局' }).evaluate((el) => getComputedStyle(el).boxShadow);
+    assert.notEqual(hoverShadow, 'none', '悬浮按钮应出现主题色浅阴影');
+    // 列表规则：有 filter，且最后一个元素是「添加这个元素」。
+    const listRules = await page.evaluate(() => ({
+      hasFilter: !!document.querySelector('.dbd-filter'),
+      lastIsAdd: document.querySelector('.dbd-note-list')?.lastElementChild?.classList.contains('dbd-list-add') === true,
+    }));
+    assert.ok(listRules.hasFilter, '评论列表缺 filter');
+    assert.ok(listRules.lastIsAdd, '评论列表最后一个元素应是添加评论的输入区');
+
+    // 删除可撤回：不弹确认框，删除后给「撤回」按钮；撤回后整份设计还原。
+    const rolesCard = page.locator('.dbd-table').filter({ has: page.locator('.dbd-table-name', { hasText: /^roles$/ }) }).first();
+    await rolesCard.locator('.dbd-table-head').click();
+    await page.getByRole('button', { name: '删除表（可撤回）' }).click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.dbd-table').count(), 4, '删除表应立即生效（不弹确认框）');
+    await page.locator('.toast-undo').click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.dbd-table').count(), 5, '撤回应还原被删的表（含它的列 / 外键 / 评论）');
+    assert.equal(await page.locator('.dbd-note').count(), 3, '撤回应连评论一起还原');
+
     // 任务 #136：未选表时「全部评论」里的每条评论也能「复制给 AI」。
     // 这里点的是 RBAC 的表级评论（n2）；整张设计级评论（没有 tableId）走同一条 NoteCard。
     const globalNote = page.locator('.dbd-note').filter({ hasText: '联合主键顺序按 user_id 在前' }).first();
@@ -98,6 +136,18 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     await page.locator('.dbd-note').first().waitFor({ timeout: 5000 });
     assert.match(await page.locator('.dbd-note').first().innerText(), /邮箱要建唯一索引/);
 
+    // 任务 #144：列列表带 filter 与拖拽手柄，最后一项是「加一列」；画布表头也有手柄。
+    const colRules = await page.evaluate(() => ({
+      colFilter: !!document.querySelector('.dbd-col-list')?.closest('.dbd-insp-sec')?.querySelector('.dbd-filter'),
+      lastIsAdd: document.querySelector('.dbd-col-list')?.lastElementChild?.classList.contains('dbd-list-add') === true,
+      grip: document.querySelectorAll('.dbd-col-row .dbd-grip').length > 0,
+      canvasGrip: !!document.querySelector('.dbd-table-grip'),
+    }));
+    assert.ok(colRules.colFilter, '列列表缺 filter');
+    assert.ok(colRules.lastIsAdd, '列列表最后一个元素应是「加一列」');
+    assert.ok(colRules.grip, '列列表缺拖拽手柄');
+    assert.ok(colRules.canvasGrip, '画布表头缺拖拽手柄');
+
     // 任务 #136「复制给 AI」：点一条评论的按钮，剪贴板里应是一段能定位到这条评论的提示词。
     const emailNote = page.locator('.dbd-note').filter({ hasText: '邮箱要建唯一索引' }).first();
     await emailNote.getByRole('button', { name: '复制给 AI' }).click();
@@ -110,8 +160,8 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.match(prompt, /位置：users\.email/, '提示词缺评论位置');
     assert.match(prompt, /> 邮箱要建唯一索引/, '提示词缺评论原文');
     assert.match(prompt, new RegExp(`nx-sk://field/${created.id}/`), '提示词缺规范定位符');
-    // 按钮点过之后给「已复制」反馈。
-    assert.match(await emailNote.getByRole('button', { name: '已复制' }).innerText(), /已复制/);
+    // 按钮点过之后给「已复制」反馈（图标按钮，无障碍名切到「已复制」）。
+    assert.equal(await emailNote.getByRole('button', { name: '已复制' }).count(), 1, '复制后按钮无障碍名应变成「已复制」');
 
     // 拖动 users 表（t1）→ 位置改变。
     const before = (await api(`/api/entries/${created.id}`));
@@ -147,7 +197,9 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     await delSelect.selectOption('CASCADE');
     await page.waitForTimeout(120);
 
-    // 导出 DDL：PostgreSQL 默认方言。
+    // 导出 DDL：PostgreSQL 默认方言。低频操作收进第二层「设置」。
+    await page.getByRole('button', { name: '检查器设置' }).click();
+    await page.locator('.dbd-settings').waitFor({ timeout: 5000 });
     await page.locator('.dbd-insp-sec').filter({ hasText: '导出建表语句' }).getByRole('button', { name: '展开', exact: true }).click();
     await page.locator('.dbd-ddl').waitFor({ timeout: 5000 });
     const pgSql = await page.locator('.dbd-ddl').innerText();
@@ -165,7 +217,9 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     // 表卡片上有评论徽标（users.email 那条）。
     assert.ok(await page.locator('.dbd-table').first().locator('.dbd-table-note').isVisible(), '表卡片缺评论徽标');
 
-    // 关 Peek → 保存 → 回读服务端值。
+    // 关 Peek（Esc 先退出检查器的设置层，第二次才关面板）→ 保存 → 回读服务端值。
+    await page.keyboard.press('Escape');
+    await page.locator('.dbd-settings').waitFor({ state: 'detached', timeout: 5000 });
     await page.keyboard.press('Escape');
     await page.locator('.dbd-peek').waitFor({ state: 'detached', timeout: 5000 });
     await page.getByRole('button', { name: '保存', exact: true }).click();
@@ -214,6 +268,9 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.ok(await usersCard2.locator('.dbd-table-ai').isVisible(), '表卡片缺 AI 评论徽标');
 
     // SQL → 画布：用「从 SQL 生成」把两张表导入（识别走服务端 AST；预览与导入同源）。
+    // 低频的 SQL 入口在第二层「设置」里。
+    await page.getByRole('button', { name: '检查器设置' }).click();
+    await page.locator('.dbd-settings').waitFor({ timeout: 5000 });
     await page.locator('.dbd-insp-sec').filter({ hasText: '从 SQL 生成' }).getByRole('button', { name: '展开', exact: true }).click();
     const importBox = page.locator('.dbd-import-sql');
     await importBox.waitFor({ timeout: 5000 });
