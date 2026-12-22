@@ -8,6 +8,7 @@ import { artifactHasContent, parseArtifact } from '../../../../../shared/fields/
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import { Peek } from '../../peek/index.tsx';
+import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import { DEMO_ARTIFACT } from './demo.ts';
 import { ArtifactBlockView, blockCount } from './renderers.tsx';
 import type { ControlProps } from '../types.ts';
@@ -17,7 +18,8 @@ function safeDoc(value: unknown): ArtifactDoc {
 }
 
 export function ArtifactControl({ def, value, onChange, ctx }: ControlProps) {
-  const [open, setOpen] = useState(false);
+  // Peek 子页开关走地址栏路由（`?entry=<id>&peek=<字段 key>`）：刷新后直达同一字段的 Peek 子页。
+  const [open, setOpen] = useFieldPeek(String(def.key), ctx);
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('artifact', 'side'));
   const [doc, setDoc] = useState<ArtifactDoc>(() => safeDoc(value));
   const lastValue = useRef<unknown>(value);
@@ -57,7 +59,7 @@ export function ArtifactControl({ def, value, onChange, ctx }: ControlProps) {
     } catch { setCopied(false); }
   };
 
-  if (!hasContent) {
+  if (!hasContent && !open) {
     return (
       <div className="art-empty">
         <span className="art-empty-icon" aria-hidden>▤</span>
@@ -95,6 +97,7 @@ export function ArtifactControl({ def, value, onChange, ctx }: ControlProps) {
           persistKey="artifact"
           sideWeight={62}
           defaultMode="side"
+          newTabHref={entryId ? peekHash(entryId, String(def.key)) : undefined}
         >
           <div className="art-peek-body">
             <div className="art-peek-intro">

@@ -90,6 +90,9 @@ test('web artifact：字段化回答在主页只留摘要，详情全在 Peek', 
 
     // 未知 block type 降级，不白屏
     await api(`/api/entries/${created.id}`, 'PATCH', { set: { artifact: { v: 1, title: '未知块', fields: [{ type: 'no_such_block', id: 'x', text: '兜底文本' }] } } });
+    // Peek 子页现在有深链路由：先关掉再刷新，避免刷新后自动重开盖住入口卡。
+    await page.keyboard.press('Escape');
+    await page.locator('.art-peek').waitFor({ state: 'detached', timeout: 5000 });
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.art-chip').waitFor({ timeout: 15_000 });
     await page.locator('.art-chip').click();
@@ -98,6 +101,8 @@ test('web artifact：字段化回答在主页只留摘要，详情全在 Peek', 
 
     // card 模式同样只露摘要卡，点卡仍进 Peek
     await api(`/api/entries/${created.id}`, 'PATCH', { 'view-mode': 'card' });
+    await page.keyboard.press('Escape');
+    await page.locator('.art-peek').waitFor({ state: 'detached', timeout: 5000 });
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.art-chip').waitFor({ timeout: 15_000 });
     await page.locator('.art-chip').click();

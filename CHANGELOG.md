@@ -2,6 +2,31 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-22 字段 Peek 子页深链路由 + dbdesign 右侧不再被截断（任务 #148）
+
+### Added
+
+- **字段 Peek 子页的 URL 深链路由**：所有有 Peek 子页的字段（`source` / `shortcut` / `grill` /
+  `artifact` / `quick` / `dbdesign`）打开时把 `#/entries?entry=<id>&peek=<字段 key>` 写进地址栏，
+  关闭时清掉；刷新、新标签页或书签直接打开该 URL 会自动重开对应字段的 Peek 子页，不再「刷新就丢」。
+  - 字段抽象层登记：`FIELD_CAPS` 新增 `peek: boolean`（6 类 Peek 字段为 true），控件统一用
+    `components/peek/route.ts` 的 `useFieldPeek(def.key, ctx)` 接入；`util/entryRef.ts` 提供纯函数
+    `parseEntryRoute` / `peekHash` / `syncPeekHash`。
+  - `App` 的旧地址归一保留 `peek` 参数；条目页校验陈旧 / 非法 `peek`（字段已删或类型没有 Peek 子页）
+    并清掉；Peek 头部「新标签页」链接改为指向同一字段的 Peek 深链；空内容的 `artifact` / `dbdesign`
+    直接深链打开时也能进入 Peek 子页（dbdesign 自动给一张空白表）。
+  - 文档：`docs/field-architecture.md` §2.1 补全 6 类 Peek 字段与深链约定。
+
+### Fixed
+
+- **dbdesign Peek 右侧被截断**：`.dbd-work` / `.dbd-peek .peek-body` 补 `min-width: 0` 与横向裁切；
+  右侧检查器改为可收缩（`flex: 0 1 300px; min-width: 0; max-width: 100%`），窄分栏 / 缩放后不再被
+  挤出视口右侧；评论卡片与长文本 `overflow-wrap: anywhere` 不撑宽检查器；`Peek` 头部右侧控件
+  不参与收缩，长标题只压左侧并省略号截断，保证「关闭 / 打开方式」始终在视口内。
+- 测试：新增 `tests/unit/peek-route.test.mjs`（深链拼装/解析/清参 + `FIELD_CAPS.peek` 登记）与
+  `tests/web-peek-route.mjs`（6 类字段点击写 URL → 刷新直达 → 关闭清参 → 非法参数清理 →
+  新标签页链接 → dbdesign 右缘不溢出），并纳入 `pnpm run test:web`。
+
 ## [Unreleased] - 2026-12-22 dbdesign 画布与评论列表 UI 收口：去重复控件 · 评论不裁切 · 列表可拖拽（任务 #147）
 
 ### Fixed

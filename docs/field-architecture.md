@@ -130,16 +130,26 @@
 > 条目正文里那个字段只是一块**入口**（一个小按钮 / 一条折叠条），
 > 真正的编辑、录入、确认都在 Peek 子页里完成。
 
-**哪些字段使用 Peek 子页**（`Peek` 的使用者，改动时别漏）：
+**哪些字段使用 Peek 子页**（`Peek` 的使用者，改动时别漏；能力表 `FIELD_CAPS.peek` 登记）：
 
 | 字段 | 面板 | 主页面上的样子 | 位置 |
 | --- | --- | --- | --- |
 | `grill` | 对齐确认单：逐题回答 + 备注 + 确认回写 | 一个小状态按钮 | `components/fields/grill/panel/` |
 | `shortcut` | 键位库：键盘图、录入、导入导出 | 折叠条只报组数/条数 | `components/fields/shortcut/library/` |
 | `source` | 原始资料袋：左清单 / 中正文 | 底部一条入口行（箭头 = 就地展开只读清单，整条 = 打开资料袋） | `components/fields/source/`（同目录） |
+| `artifact` | AI 回答画廊：多 block renderer | 摘要卡 | `components/fields/artifact/` |
+| `quick` | 快速响应工作台：左贴右答 + 历史 | 状态卡 | `components/fields/quick/panel/` |
+| `dbdesign` | 数据库设计画布 + 检查器 + DDL 导出 | 摘要卡 | `components/fields/dbdesign/` |
+
+**Peek 子页的深链路由（任务 #148）**：所有有 Peek 子页的字段都要在 `FIELD_CAPS.peek: true`
+登记，并在控件里用 `components/peek/route.ts` 的 `useFieldPeek(def.key, ctx)` 管开关——
+打开时把 `#/entries?entry=<id>&peek=<字段 key>` 写回地址栏（`replaceState`），关闭时去掉 `peek`
+（保留 entry 等其它参数）。刷新 / 新标签页 / 书签直接打开该 URL 时，对应字段的 Peek 子页自动重开；
+Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`。`tests/unit/peek-route.test.mjs`
+钉住「登记了 `peek: true` 的类型都接了 `useFieldPeek`」。
 
 其余「内容多」的字段用的是**就地展开**，不是 Peek 子页：`table`（列设置弹层 + 表格本体）、
-`entrylist`（密集迷你表）、`md`（行内编辑器 + 图库）、`file`（选择/上传弹层）、`debug`（引用芯片）。
+`entrylist`（密集迷你表）、`md`（行内编辑器 + 图库）、`file`（选择/上传弹层）、`reference`（引用芯片）。
 
 > 判断一个字段要不要 Peek 子页：**它是不是「一条独立内容」**（有内部导航、需要长时间停留）。
 > 是 → `Peek`；只是「一行/一表数据」→ 就地控件。

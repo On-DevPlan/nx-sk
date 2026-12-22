@@ -78,10 +78,16 @@ export interface FieldCapability {
    * 页面据此找袋，不写 `type === 'source'` 这类分支。
    */
   builtinBag: boolean;
+  /**
+   * 字段有 **Peek 子页**（点开入口进入独立的 Peek 页面）。
+   * 所有有 Peek 子页的类型都要在这里登记，并在控件里用 `useFieldPeek`
+   * 接入 `?entry=<id>&peek=<fieldKey>` 深链（刷新后可直达同一字段的 Peek 子页）。
+   */
+  peek: boolean;
 }
 
 const CAP = (patch: Partial<FieldCapability> = {}): FieldCapability => ({
-  addable: true, convertible: true, selfHead: false, plain: false, listCount: false, builtinBag: false, ...patch,
+  addable: true, convertible: true, selfHead: false, plain: false, listCount: false, builtinBag: false, peek: false, ...patch,
 });
 
 export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
@@ -97,23 +103,28 @@ export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
   entrylist: CAP({ convertible: false }),
   table: CAP({ convertible: false }),
   // 内置资料袋：不是手动添加的类型，折叠条自带标题，且是全站唯一的「乱入袋」
-  source: CAP({ addable: false, convertible: false, selfHead: true, builtinBag: true }),
+  source: CAP({ addable: false, convertible: false, selfHead: true, builtinBag: true, peek: true }),
   secret: CAP(),
   file: CAP({ convertible: false }),
   md: CAP({ plain: true }),
-  shortcut: CAP({ convertible: false, listCount: true }),
+  shortcut: CAP({ convertible: false, listCount: true, peek: true }),
   reference: CAP({ convertible: false }),
-  grill: CAP({ convertible: false }),
-  artifact: CAP({ convertible: false }),
+  grill: CAP({ convertible: false, peek: true }),
+  artifact: CAP({ convertible: false, peek: true }),
   // 工作台自带标题与两栏版式；空块转过来也能用（提示词与输入都在值里），但先建块更清楚
-  quick: CAP({ convertible: false }),
+  quick: CAP({ convertible: false, peek: true }),
   // 画布自带标题与整页版式；空块转过来只是个空画布，先建块再打开更清楚
-  dbdesign: CAP({ convertible: false }),
+  dbdesign: CAP({ convertible: false, peek: true }),
 };
 
 /** 未知类型（历史脏数据）按 text 的能力处理，与 `controlOf` 的兜底同一口径。 */
 export function capsOf(type: string): FieldCapability {
   return (FIELD_CAPS as Record<string, FieldCapability>)[canonicalFieldType(type)] ?? FIELD_CAPS.text;
+}
+
+/** 这个字段类型有没有 Peek 子页（能力表唯一真相）。 */
+export function hasPeekOf(type: string): boolean {
+  return capsOf(type).peek;
 }
 
 /**

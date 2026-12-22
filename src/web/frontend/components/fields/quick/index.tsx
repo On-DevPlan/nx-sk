@@ -12,6 +12,7 @@ import type { QuickDoc } from '../../../../../shared/fields/types.ts';
 import { parseQuick, quickSummary, renderPromptTemplate } from '../../../../../shared/fields/quick/index.ts';
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
+import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
 import type { ControlProps } from '../types.ts';
 import QuickWorkbench from './panel/index.tsx';
@@ -25,7 +26,8 @@ export function safeDoc(value: unknown): QuickDoc {
 export const ASK_ENDPOINT = '/api/quick/ask';
 
 export function QuickControl({ def, value, onChange, ctx }: ControlProps) {
-  const [open, setOpen] = useState(false);
+  // Peek 子页开关走地址栏路由（`?entry=<id>&peek=<字段 key>`）：刷新后直达同一字段的 Peek 子页。
+  const [open, setOpen] = useFieldPeek(String(def.key), ctx);
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('quick', 'fullpage'));
   const [doc, setDoc] = useState<QuickDoc>(() => safeDoc(value));
   const lastValue = useRef<unknown>(value);
@@ -48,7 +50,7 @@ export function QuickControl({ def, value, onChange, ctx }: ControlProps) {
 
   const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
   const entryTitle = typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined;
-  const newTabHref = entryId ? `#/entries?entry=${encodeURIComponent(entryId)}` : undefined;
+  const newTabHref = entryId ? peekHash(entryId, String(def.key)) : undefined;
   const label = def.label && def.label !== def.key ? def.label : '快速响应';
 
   // 卡片上的一句话：提示词 + 历史条数；正在流式时给个明确的「生成中」。

@@ -1721,7 +1721,11 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   from { opacity: .6; }
   to { opacity: 1; }
 }
-.peek-head { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-bottom: var(--border); flex-shrink: 0; }
+.peek-head { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-bottom: var(--border); flex-shrink: 0; min-width: 0; }
+/* 右侧控件（定位复制 / 打开方式 / 关闭）不参与收缩：长标题只压左半边并省略号截断，
+   保证「关闭」与「打开方式」永远留在视口内（不被挤出右侧裁掉）。 */
+.peek-head > .peek-mode-wrap,
+.peek-head > button { flex: 0 0 auto; }
 
 /* 「打开方式」菜单（#6）。尺寸按 Notion 截图量取并换算到本项目的 12px 基准：
    截图在 125% 缩放下菜单宽 270px、行距 40px、图标 17px、字号约 16px，
@@ -1785,7 +1789,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 @media (prefers-reduced-motion: reduce) {
   .peek-menu, .peek-submenu { animation: none; }
 }
-.peek-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.peek-body { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 @media (max-width: 900px) {
   .peek-side { width: 94vw; }
   .peek-center { width: 96vw; height: 92vh; }

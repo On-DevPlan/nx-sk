@@ -7,6 +7,7 @@ import { grillProgress, parseGrill } from '../../../../../shared/fields/grill/in
 import type { GrillDoc } from '../../../../../shared/fields/types.ts';
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
+import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import type { ControlProps } from '../types.ts';
 import GrillPanel from './panel/index.tsx';
 
@@ -19,7 +20,8 @@ function safeDoc(value: unknown): GrillDoc {
 }
 
 export function GrillControl({ def, value, onChange, ctx }: ControlProps) {
-  const [open, setOpen] = useState(false);
+  // Peek 子页开关走地址栏路由（`?entry=<id>&peek=<字段 key>`）：刷新后直达同一字段的 Peek 子页。
+  const [open, setOpen] = useFieldPeek(String(def.key), ctx);
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('grill', 'fullpage'));
   const [doc, setDoc] = useState<GrillDoc>(() => safeDoc(value));
   const lastValue = useRef<unknown>(value);
@@ -45,7 +47,7 @@ export function GrillControl({ def, value, onChange, ctx }: ControlProps) {
   };
 
   const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
-  const newTabHref = entryId ? `#/entries?entry=${encodeURIComponent(entryId)}` : undefined;
+  const newTabHref = entryId ? peekHash(entryId, String(def.key)) : undefined;
   const p = grillProgress(doc);
   const acked = doc.ack.status === 'acknowledged';
   const empty = !doc.questions.length && !doc.title && !doc.intro && !doc.prompt;

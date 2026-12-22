@@ -14,32 +14,20 @@ import AppSidebar from './components/appSidebar/index.tsx';
 import type { SbState } from './components/appSidebar/index.tsx';
 import PinBar from './components/pinBar/index.tsx';
 import { installScrollbarFade } from './components/global/scrollbar/index.ts';
-import { ENTRY_VIEW_ID, entryHash } from './util/entryRef.ts';
+import { ENTRY_VIEW_ID, entryHash, parseEntryRoute, peekHash } from './util/entryRef.ts';
 import { requestNavigate } from './util/navigateGuard.ts';
 
 /**
  * 规范深链：`#/entries?entry=<id>`（或工具页 `#/settings`）。
  * 旧模板深链 `#/<template>?entry=<id>` 一律归一到 `#/entries?entry=<id>`。
  */
-function routeFromHash(): { view: string; entry: string } {
-  const raw = (window.location.hash || '').replace(/^#/, '');
-  const cut = raw.indexOf('?');
-  const path = cut >= 0 ? raw.slice(0, cut) : raw;
-  const m = /^\/?([^/]*)/.exec(path);
-  const id = m ? decodeURIComponent(m[1]) : '';
-  let entry = '';
-  if (cut >= 0) {
-    try {
-      entry = new URLSearchParams(raw.slice(cut + 1)).get('entry') || '';
-    } catch {
-      entry = '';
-    }
-  }
-  const wanted = normalizeViewId(id);
+function routeFromHash(): { view: string; entry: string; peek: string } {
+  const parsed = parseEntryRoute(window.location.hash || '');
+  const wanted = normalizeViewId(parsed.view);
   // 带 entry 的旧模板链接 / 空地址 → 条目视图；未知视图也回条目视图。
   const known = VIEWS.some((v) => v.id === wanted);
-  const view = entry || !known ? ENTRY_VIEW_ID : wanted;
-  return { view, entry };
+  const view = parsed.entry || !known ? ENTRY_VIEW_ID : wanted;
+  return { view, entry: parsed.entry, peek: parsed.entry ? parsed.peek : '' };
 }
 
 /** 侧栏三态落盘 key（#33）：expanded / collapsed / hidden。旧的二态收起键迁移成 collapsed。 */
@@ -148,8 +136,11 @@ export default function App() {
     const from = routeFromHash();
     patchUi({ view: from.view, ...(from.entry ? { entry: from.entry } : {}) });
     // 旧模板深链归一到规范地址（replaceState，不新增历史）。
-    // 工具页允许带自己的查询参数（如 `#/files?file=<id>`）：只归一 path，不吞掉 ?file=。
-    const canonical = from.entry ? entryHash(from.entry) : `#/${from.view}`;
+    // 工具页允许带自己的查询参数（如 `#/files?file=<id>`）：只归一 path，不吞掉 ?file=；
+    // 条目深链的 `?peek=<字段 key>` 同样保留（刷新后字段的 Peek 子页要能直接打开）。
+    const canonical = from.entry
+      ? (from.peek ? peekHash(from.entry, from.peek) : entryHash(from.entry))
+      : `#/${from.view}`;
     const rawPath = (window.location.hash || '').replace(/^#/, '').split('?')[0];
     const pathDrift = rawPath !== `/${from.view}`;
     if (window.location.hash && (from.entry ? window.location.hash !== canonical : pathDrift)) {

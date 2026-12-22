@@ -9,6 +9,7 @@ import { labelOfCode } from '../../../../../shared/fields/shortcut/index.ts';
 import type { ShortcutGroup, ShortcutItem, ShortcutStroke } from '../../../../../shared/fields/types.ts';
 import { Peek, peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
+import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import type { ControlProps } from '../types.ts';
 import ShortcutLibrary from './library/index.tsx';
 
@@ -88,7 +89,8 @@ function ShortcutPanel({
 
 export function ShortcutControl({ def, value, onChange, ctx }: ControlProps) {
   const groups = looseGroups(value);
-  const [open, setOpen] = useState(false);
+  // Peek 子页开关走地址栏路由（`?entry=<id>&peek=<字段 key>`）：刷新后直达同一字段的 Peek 子页。
+  const [open, setOpen] = useFieldPeek(String(def.key), ctx);
   // 「编辑默认视图」可改写默认形态；没存过就是 fullpage（#5 的原始要求）。
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('shortcut', 'fullpage'));
   const total = groups.reduce((n, g) => n + g.shortcuts.length, 0);
@@ -96,7 +98,7 @@ export function ShortcutControl({ def, value, onChange, ctx }: ControlProps) {
   // 文档模式不展示「组」这层内部结构：把所有组里的快捷键拍平，直接给「说明 + 键位」。
   const flat = groups.flatMap((g) => g.shortcuts);
   const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
-  const newTabHref = entryId ? `#/entries?entry=${encodeURIComponent(entryId)}` : undefined;
+  const newTabHref = entryId ? peekHash(entryId, String(def.key)) : undefined;
 
   return (
     <div className="shortcut-field">

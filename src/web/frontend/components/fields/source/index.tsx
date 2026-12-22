@@ -28,6 +28,7 @@ import { Lightbox } from '../../lightbox/index.tsx';
 import { MdView } from '../../mdView/index.tsx';
 import { Peek, peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
+import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import { useStore } from '../../../store.tsx';
 import type { ControlProps } from '../types.ts';
 import SourceInlineList from './InlineList.tsx';
@@ -404,9 +405,9 @@ function SourceDrawer({
         onMode={setMode}
         onClose={onClose}
         className="source-drawer"
-        newTabHref={entryId ? `#/entries?entry=${encodeURIComponent(entryId)}` : undefined}
         persistKey="source"
         defaultMode="side"
+        newTabHref={entryId ? peekHash(entryId, String(fieldDef?.key || '')) : undefined}
       >
         <div className="source-drawer-body" ref={bodyRef}>
           {/* 左：清单 + 入口 */}
@@ -661,7 +662,8 @@ function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldContr
   onCommit?: (items: any[]) => Promise<boolean | undefined> | undefined;
 }) {
   const items = Array.isArray(value) ? value : [];
-  const [open, setOpen] = useState(false);
+  // Peek 子页开关走地址栏路由（`?entry=<id>&peek=<字段 key>`）：刷新后直达同一字段的 Peek 子页。
+  const [open, setOpen] = useFieldPeek(String(def.key), def);
   // 箭头 ▸/▾ 管的是**就地展开**（袋里有什么），不是抽屉：画了折叠符就得真的能展开、收起。
   const [expanded, setExpanded] = useState(false);
   // 从就地清单点某一条进来时，资料袋打开后选中它（null = 默认第一条）。
@@ -676,7 +678,7 @@ function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldContr
   const close = useCallback(() => {
     setOpen(false);
     requestAnimationFrame(() => stripRef.current?.focus());
-  }, []);
+  }, [setOpen]);
 
   const openBag = (id?: string) => {
     if (id) {

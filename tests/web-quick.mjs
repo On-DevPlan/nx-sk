@@ -181,7 +181,10 @@ test('web quick SOP：状态卡 → 左贴右答流式 → 收进历史 → 刷�
     await page.locator('.quick-turns .quick-turn').nth(1).waitFor({ timeout: 30_000 });
     assert.match(await page.locator('.quick-turns').innerText(), /Paste auto runs/);
 
-    // ④ 刷新后历史还在（值内嵌 turns，不靠内存）
+    // ④ 刷新后历史还在（值内嵌 turns，不靠内存）。
+    // Peek 子页有深链路由（?peek=<字段 key>）：先关掉再刷新，验证的是「数据仍在」而不是深链重开。
+    await page.keyboard.press('Escape');
+    await page.locator('.quick-work').waitFor({ state: 'detached', timeout: 5000 });
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.quick-chip').waitFor();
     assert.match(await page.locator('.quick-chip').innerText(), /2 轮/);

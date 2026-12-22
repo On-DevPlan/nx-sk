@@ -4,7 +4,7 @@ import { api } from '../../api/client.ts';
 import { useStore, REFRESH_EVENT, useSaveShortcut } from '../../store.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
-import { copyText, entryRefText, ENTRY_VIEW_ID, entryHash } from '../../util/entryRef.ts';
+import { copyText, entryRefText, ENTRY_VIEW_ID, entryHash, PEEK_ROUTE_EVENT, parseEntryRoute, syncPeekHash } from '../../util/entryRef.ts';
 import { NAVIGATE_REQUEST, requestNavigate } from '../../util/navigateGuard.ts';
 import type { NavigateRequestDetail } from '../../util/navigateGuard.ts';
 import type { BlockMove } from '../../components/blockBoard/index.tsx';
@@ -163,6 +163,29 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     structure, renderStructure, fieldDefs, groupOptions,
     addTypes, addableTypes, convertTypes, skippedExcluded,
   } = useEntryBoardDerived(current, boot);
+
+  // Peek 深链校验：只让「当前条目里存在、且登记了 Peek 子页」的字段保持 ?peek=；
+  // 字段已被删 / 类型没有 Peek 子页时把陈旧参数清掉（不然刷新后地址一直挂着死参数）。
+  // 监听 hashchange / peek 路由事件：同页内改地址或切换条目时也要校验，不能只在挂载时跑一次。
+  useEffect(() => {
+    const cur = current;
+    if (!cur?.id) return undefined;
+    const validate = () => {
+      const route = parseEntryRoute(window.location.hash || '');
+      if (!route.peek || route.entry !== cur.id) return;
+      const node = (cur.structure || []).find((n) => n.key === route.peek);
+      const def = fieldDefs.find((f) => String(f.key) === route.peek);
+      const type = String(def?.type ?? node?.type ?? '');
+      if (!node || !capsOf(type).peek) syncPeekHash(cur.id, null);
+    };
+    validate();
+    window.addEventListener('hashchange', validate);
+    window.addEventListener(PEEK_ROUTE_EVENT, validate);
+    return () => {
+      window.removeEventListener('hashchange', validate);
+      window.removeEventListener(PEEK_ROUTE_EVENT, validate);
+    };
+  }, [current, fieldDefs]);
 
   /** 大纲点击：滚到对应块并聚焦（实现见 ./blockJump.ts：折叠容器里先展开再跳）。 */
   const jumpToBlock = useCallback((key: string) => {

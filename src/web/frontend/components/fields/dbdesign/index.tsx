@@ -13,6 +13,7 @@ import type { NotePromptContext } from '../../../../../shared/fields/dbdesign/pr
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import { Peek } from '../../peek/index.tsx';
+import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import type { ControlProps } from '../types.ts';
 import { DbCanvas, type Selection } from './canvas.tsx';
 import { DEMO_RBAC } from './demo.ts';
@@ -25,7 +26,8 @@ function safeDoc(value: unknown): DbDesignDoc {
 }
 
 export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
-  const [open, setOpen] = useState(false);
+  // Peek 子页开关走地址栏路由（`?entry=<id>&peek=<字段 key>`）：刷新后直达同一字段的 Peek 子页。
+  const [open, setOpen] = useFieldPeek(String(def.key), ctx);
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('dbdesign', 'fullpage'));
   const [doc, setDoc] = useState<DbDesignDoc>(() => safeDoc(value));
   const [selection, setSelection] = useState<Selection>(null);
@@ -51,6 +53,15 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
   const empty = doc.tables.length === 0 && doc.notes.length === 0;
   const label = def.label && def.label !== def.key ? def.label : (doc.title || '数据库设计');
 
+  // 通过深链直接打开一个还没有内容的 dbdesign Peek 子页：先给一张空白表，画布才立得起来。
+  useEffect(() => {
+    if (!open || !empty) return;
+    const next = seedDoc(doc.dialect);
+    lastValue.current = next;
+    setDoc(next);
+    onChange(next);
+  }, [open, empty, doc.dialect, onChange]);
+
   // 「复制给 AI」的定位上下文（任务 #136）：条目 id 来自 blockBoard 的 ctx，
   // 字段优先用 key（字段名可能重名，`dbdesign get --field` 遇到重名会报错）。
   const promptCtx = useMemo<NotePromptContext>(() => ({
@@ -71,7 +82,7 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
     setOpen(true);
   };
 
-  if (empty) {
+  if (empty && !open) {
     return (
       <div className="dbd-empty">
         <span className="dbd-empty-icon" aria-hidden>▦</span>
@@ -129,6 +140,7 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
           persistKey="dbdesign"
           sideWeight={72}
           defaultMode="fullpage"
+          newTabHref={promptCtx.entryId ? peekHash(promptCtx.entryId, String(def.key)) : undefined}
         >
           <div className="dbd-work">
             {/* 操作入口列表：统一走 SVG 图标按钮，悬浮给说明 + 主题色浅阴影，点击执行（任务 #147）。 */}

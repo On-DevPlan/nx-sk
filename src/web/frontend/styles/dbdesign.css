@@ -25,8 +25,9 @@
 .dbd-empty > span:nth-child(2) { flex: 1; min-width: 160px; }
 
 /* Peek 整页版式：画布 + 右侧检查器。 */
-.dbd-peek .peek-body { padding: 0; }
-.dbd-work { flex: 1; min-height: 0; display: flex; position: relative; }
+/* min-width:0 + 不许横向溢出：Peek 宽度小于「画布 + 300」时检查器收缩而不是被右侧裁掉。 */
+.dbd-peek .peek-body { padding: 0; min-width: 0; overflow: hidden; }
+.dbd-work { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; overflow: hidden; }
 .dbd-toolbar {
   position: absolute; top: 10px; left: 10px; z-index: 2;
   display: flex; align-items: center; gap: 2px; padding: 3px;
@@ -38,7 +39,7 @@
   flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 12px;
   border-top: 1px solid var(--line); background: var(--paper); color: var(--mid); font-size: 10.5px;
 }
-.dbd-meta-count { color: var(--mid); font-size: 11px; }
+.dbd-meta-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mid); font-size: 11px; }
 
 /* 画布：React Flow 点阵网格；表卡片无投影、连线用 token 色、连接点小圆点。 */
 .dbd-canvas-wrap { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
@@ -119,11 +120,14 @@
 
 /* ── 检查器：区域只用线条；列表统一 filter / 手柄 / 末行添加 / 图标操作 ── */
 .dbd-inspector {
-  flex: 0 0 300px; width: 300px; min-height: 0; overflow: auto;
+  /* 右侧检查器：宽度不够时允许收缩（min-width:0），绝不向视口右侧溢出被裁掉；
+     overflow-x:hidden 保证长子串只换行 / 换行后滚动，不会把整页撑出横向滚动条。 */
+  flex: 0 1 300px; width: 300px; min-width: 0; max-width: 100%; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
   border-left: 1px solid var(--line); background: var(--paper); padding: 12px 14px 24px;
   display: flex; flex-direction: column; gap: 14px;
 }
-.dbd-insp-sec { display: flex; flex-direction: column; gap: 7px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.dbd-insp-sec { display: flex; flex-direction: column; gap: 7px; padding-bottom: 12px; border-bottom: 1px solid var(--line); min-width: 0; }
 .dbd-insp-sec:last-child { border-bottom: 0; }
 .dbd-insp-head { display: flex; align-items: center; gap: 8px; min-height: 22px; }
 .dbd-insp-head strong { flex: 1; color: var(--ink); font-size: 12px; }
@@ -170,8 +174,8 @@
 
 /* 评论：用户=实线条，AI=虚线条，不用填充色块区分（AI 左侧也不加色条）。
    列表不限高、不内层滚动：整列跟随检查器一起滚动，长评论完整展开，不被裁掉。 */
-.dbd-note-list { display: flex; flex-direction: column; gap: 6px; }
-.dbd-note { padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); }
+.dbd-note-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dbd-note { padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); min-width: 0; }
 .dbd-note-ai { border-style: dashed; border-color: var(--line-strong); }
 .dbd-note:hover .dbd-grip { opacity: 1; }
 .dbd-note-head { display: flex; align-items: center; gap: 6px; color: var(--mid); font-size: 10px; }
@@ -180,7 +184,7 @@
 .dbd-note-tag.user { color: var(--accent-strong); border: 1px solid var(--line-strong); }
 .dbd-note-tag.ai { color: var(--mid); border: 1px dashed var(--line-strong); }
 .dbd-note-sub { display: flex; align-items: center; gap: 5px; color: var(--mid); font-size: 10px; }
-.dbd-note p { margin: 3px 0 0; color: var(--ink); font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; }
+.dbd-note p { margin: 3px 0 0; color: var(--ink); font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .dbd-note small { color: var(--mid); font-size: 9.5px; }
 .dbd-note-acts { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .dbd-note-input { min-height: 56px; font-size: 12px; resize: vertical; }
