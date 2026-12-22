@@ -14,6 +14,7 @@ import { Tag } from '../../components/ui/index.tsx';
 import { capsOf } from '../../components/fields/index.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
+import { MoreMenu } from '../../components/menu/index.tsx';
 import AddFieldModal from './AddFieldModal.tsx';
 import DetachedFieldsModal from './DetachedFieldsModal.tsx';
 import GroupFieldsModal, { type GroupFieldOption } from './GroupFieldsModal.tsx';
@@ -570,6 +571,24 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   // 拖入文件时不再导入 ZIP：只提示（导出导入功能已随模板一起退役）。
   const { onDragEnter, onDragOver, onDragLeave, onDrop } = useFileDragMask(setDragDepth);
 
+  // 任务 #151：条目「更多」按钮从条目头那条（干净时只剩一颗 ⋮ 的）空白顶栏收进页面工具栏，
+  // 与右栏共用同一份动作清单（entryMenu.ts）——加动作不会只加在一边。
+  const entryMenu = draft
+    ? entryMenuItems({
+        onCopyRef: () => { void copyEntryRef(current || draft); },
+        onToggleDefault: () => { void toggleDefaultEntry(); },
+        onOpenHistory: () => setEntryHistoryOpen(true),
+        onSetViewMode: () => { void setViewMode(); },
+        onCloneEntry: cloneEntry,
+        onRemoveEntry: () => { void removeEntry(); },
+        onOpenDetached: () => setDetachedOpen(true),
+      }, {
+        viewMode: current?.viewMode === 'doc' ? 'doc' : 'card',
+        isDefaultEntry: !!(current?.id || draft.id) && defaultEntryId === (current?.id || draft.id),
+        detachedCount: current?.detachedFields?.length || 0,
+      })
+    : [];
+
   if (err) {
     return (
       <div className="pad stack">
@@ -613,6 +632,14 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
         >
           {mask ? <EyeInvisibleOutlined /> : <EyeOutlined />}
         </button>
+        {draft ? (
+          <MoreMenu
+            label="更多条目操作"
+            searchable
+            searchPlaceholder="搜索操作…"
+            items={entryMenu}
+          />
+        ) : null}
         {sidebarCollapsed ? <button className="btn small" onClick={addEntry}>新建条目</button> : null}
       </div>
 
@@ -626,13 +653,11 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           fieldDefs={fieldDefs}
           fieldActions={fieldActions}
           onSave={save}
-          onCopyRef={copyEntryRef}
           onDraftTitle={(title) => setDraft((d) => (d ? { ...d, title } : d))}
           onCommitTitle={commitTitle}
           onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
           onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
           onAddField={() => setAf({ name: '', type: DEFAULT_FIELD_TYPE, group: groupOptions[0]?.id || '', value: '' })}
-          onOpenDetached={() => setDetachedOpen(true)}
           onPatchField={patchField}
           onMoveBlock={moveBlock}
           onSetBlock={setBlock}
@@ -644,18 +669,12 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
             ? '服务端没有下发结构树：面板连的是旧进程（重启 nx-sk serve 后会恢复容器与编排）'
             : undefined}
           viewMode={current?.viewMode === 'doc' ? 'doc' : 'card'}
-          onSetViewMode={setViewMode}
-          onCloneEntry={cloneEntry}
           onAddBlockAfter={addBlockAfter}
           addBlockTypes={addTypes}
           onConvertBlock={convertBlock}
           convertBlockTypes={convertTypes}
-          isDefaultEntry={!!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id)}
-          onToggleDefault={toggleDefaultEntry}
           onCommitField={commitField}
           onDiscard={discardChanges}
-          onRemoveEntry={removeEntry}
-          onOpenHistory={() => setEntryHistoryOpen(true)}
         />
 
         {/* 大纲是「正文的索引」：用 renderStructure——doc 模式里容器已被拍平，
@@ -673,19 +692,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
             onOpenHistory={() => setEntryHistoryOpen(true)}
             onCopyRef={() => { void copyEntryRef(current || draft); }}
             onClose={toggleRail}
-            menuItems={entryMenuItems({
-              onCopyRef: () => { void copyEntryRef(current || draft); },
-              onToggleDefault: () => { void toggleDefaultEntry(); },
-              onOpenHistory: () => setEntryHistoryOpen(true),
-              onSetViewMode: () => { void setViewMode(); },
-              onCloneEntry: cloneEntry,
-              onRemoveEntry: () => { void removeEntry(); },
-              onOpenDetached: () => setDetachedOpen(true),
-            }, {
-              viewMode: current?.viewMode === 'doc' ? 'doc' : 'card',
-              isDefaultEntry: !!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id),
-              detachedCount: current?.detachedFields?.length || 0,
-            })}
+            menuItems={entryMenu}
           />
         )}
       </div>

@@ -2,8 +2,6 @@ import type { KeyboardEvent } from 'react';
 import { TagsOutlined } from '@ant-design/icons';
 import { Empty, Tag } from '../../components/ui/index.tsx';
 import { AutoTextarea } from '../../components/ui/autoTextarea.tsx';
-import { MoreMenu } from '../../components/menu/index.tsx';
-import { entryMenuItems } from './entryMenu.ts';
 import BlockBoard from '../../components/blockBoard/index.tsx';
 import type { BlockMove, FieldActions } from '../../components/blockBoard/index.tsx';
 import type { BlockView } from '../../../../shared/structureTree.ts';
@@ -24,13 +22,11 @@ export default function EntryDetailColumn({
   fieldDefs,
   fieldActions,
   onSave,
-  onCopyRef,
   onDraftTitle,
   onCommitTitle,
   onDraftDesc,
   onEditTags,
   onAddField,
-  onOpenDetached,
   onPatchField,
   onMoveBlock,
   onSetBlock,
@@ -40,18 +36,12 @@ export default function EntryDetailColumn({
   onPickGroupFields,
   boardNotice,
   viewMode,
-  onSetViewMode,
-  onCloneEntry,
   onAddBlockAfter,
   addBlockTypes,
   onConvertBlock,
   convertBlockTypes,
-  isDefaultEntry,
-  onToggleDefault,
   onCommitField,
   onDiscard,
-  onRemoveEntry,
-  onOpenHistory,
 }: {
   draft: Draft | null;
   current: SerializedEntry | null;
@@ -63,7 +53,6 @@ export default function EntryDetailColumn({
   fieldDefs: FieldDef[];
   fieldActions: FieldActions;
   onSave: () => void;
-  onCopyRef: (entry: { id: string; title: string } | null) => void;
   onDraftTitle: (title: string) => void;
   /** 标题失焦时落库（新建草稿后直接输入标题即可保存）。 */
   onCommitTitle: () => void;
@@ -71,8 +60,6 @@ export default function EntryDetailColumn({
   onDraftDesc: (desc: string) => void;
   onEditTags: () => void;
   onAddField: () => void;
-  /** 任务 #150：打开「已移除字段」恢复弹窗（入口在「更多」菜单里）。 */
-  onOpenDetached: () => void;
   onPatchField: (key: string, value: unknown) => void;
   /** 结构树的一次移动（换序 / 移入 / 并排 / 回根）——服务端唯一入口。 */
   onMoveBlock: (key: string, target: BlockMove) => void;
@@ -89,10 +76,6 @@ export default function EntryDetailColumn({
   boardNotice?: string;
   /** v14：呈现方式（card / doc）。 */
   viewMode: 'card' | 'doc';
-  /** 切换呈现方式（落库，不丢值）。 */
-  onSetViewMode: () => void;
-  /** 复制本条目的结构为一条新条目（不复制值）。 */
-  onCloneEntry: () => void;
   /** doc：在某块下方加一个块（key = null 表示文档末尾）。 */
   onAddBlockAfter: (key: string | null, type?: string) => void;
   /** doc：+ 菜单 / 斜杠指令可选的字段类型。 */
@@ -100,16 +83,9 @@ export default function EntryDetailColumn({
   /** doc：把空块转成另一种字段类型。 */
   onConvertBlock: (key: string, type: string) => void;
   convertBlockTypes?: Array<{ type: string; label: string }>;
-  /** #70：当前条目是不是默认条目（决定菜单文案：设为 / 取消默认） */
-  isDefaultEntry: boolean;
-  /** #70：设为 / 取消默认条目（默认条目与其子条目会置顶到内容区头部） */
-  onToggleDefault: () => void;
   /** 字段级直接回写（grill 确认按钮用；保存整份草稿）。 */
   onCommitField: (key: string, value: unknown) => Promise<boolean | undefined>;
   onDiscard: () => void;
-  onRemoveEntry: () => void;
-  /** 任务 #27：打开本条目全字段变化时间线。 */
-  onOpenHistory: () => void;
 }) {
   return (
     <div className="col">
@@ -117,42 +93,17 @@ export default function EntryDetailColumn({
         <div className="card"><Empty>左边选一条，或新建一条</Empty></div>
       ) : (
         <div className={`card${viewMode === 'doc' ? ' entry-doc' : ' entry-card'}`}>
-          {/* 顶栏固定在窗口右上角：长条目模板滚到一半也能看见「保存」——
-              否则改完一个字段要翻到表单最底点保存，翻页越多越容易漏保存。 */}
-          {/* 任务 #29：面包屑只留窗口顶栏那一条，这里不再重复「条目模板 › 条目」；
-              原来挂在这条面包屑上的「点击复制定位」挪成一个常显的 ⧉ 按钮，功能不丢。 */}
-          {/* 任务 #122：顶栏不再展示条目 id（e_…）——草稿 / 系统哈希对阅读是噪音；
-              需要定位时用「更多 → 复制条目定位」。 */}
-          <div className="colhead sticky-head">
-            <span className="grow" />
-            {dirtyCount ? (
-              <>
-                <span className="hint nowrap">{dirtyCount} 处改动未保存</span>
-                <button type="button" className="btn small" onClick={onSave} title="保存当前条目的改动">保存</button>
-                <button type="button" className="btn small ghost" onClick={onDiscard} title="丢弃未保存的改动">放弃改动</button>
-              </>
-            ) : null}
-            {/* 低频动作收进「更多」：顶栏只留保存/放弃与一个图标按钮，长条目读数不被按钮墙打断。
-                任务 #9：更多按钮 + 下拉面板全站统一为 components/menu 的 MoreMenu。 */}
-            <MoreMenu
-              label="更多条目操作"
-              searchable
-              searchPlaceholder="搜索操作…"
-              items={entryMenuItems({
-                onCopyRef: () => onCopyRef(current || draft),
-                onToggleDefault,
-                onOpenHistory,
-                onSetViewMode,
-                onCloneEntry,
-                onRemoveEntry,
-                onOpenDetached,
-              }, {
-                viewMode,
-                isDefaultEntry,
-                detachedCount: current?.detachedFields?.length || 0,
-              })}
-            />
-          </div>
+          {/* 任务 #151：干净状态下不再常驻一条只有「更多」的空白顶栏——条目「更多」按钮收进
+              页面工具栏右上角；这一条只在有未保存改动时出现（sticky 吸顶，长条目滚到一半也能
+              看见「保存 / 放弃改动」，这正是它存在的理由）。 */}
+          {dirtyCount ? (
+            <div className="colhead sticky-head entry-dirty-bar">
+              <span className="grow" />
+              <span className="hint nowrap">{dirtyCount} 处改动未保存</span>
+              <button type="button" className="btn small" onClick={onSave} title="保存当前条目的改动">保存</button>
+              <button type="button" className="btn small ghost" onClick={onDiscard} title="丢弃未保存的改动">放弃改动</button>
+            </div>
+          ) : null}
 
           {/* 条目名是「这一页的标题」，不是第一个字段：给它一点标题的语气，
               但仍然是可编辑的输入，不让用户以为要另开弹窗改名 */}

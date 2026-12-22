@@ -70,8 +70,9 @@ test('web IDE 外壳：右栏大纲跳转 / 筛选 / 折叠，「更多」菜单
     const rail = page.locator('.entry-rail');
     await rail.waitFor({ timeout: 10_000 });
 
-    // ⓪ #122：条目 id（e_…）不在页面里展示——正文顶栏与右栏属性都不出现
-    assert.equal((await page.locator('.colhead').innerText()).includes(entry.id), false, '正文顶栏不该显示条目 id');
+    // ⓪ #122：条目 id（e_…）不在页面里展示——正文条目区与右栏属性都不出现
+    // （任务 #151 起干净状态不再渲染条目头 .colhead 空白顶栏，改查整张条目卡片。）
+    assert.equal((await page.locator('.entry-card').innerText()).includes(entry.id), false, '正文条目区不该显示条目 id');
     assert.equal((await rail.innerText()).includes(entry.id), false, '右栏属性不该显示条目 id');
     assert.equal(await page.locator('.rail-id').count(), 0, '右栏不该有 id 属性行');
 

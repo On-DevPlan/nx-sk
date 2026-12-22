@@ -91,7 +91,7 @@ export default function EntryOutlineRail({
   onOpenHistory: () => void;
   onCopyRef: () => void;
   onClose: () => void;
-  /** 右栏头部的「更多」菜单（与条目头同一份动作，任务 #94：功能列表 + 更多按钮 + filter）。 */
+  /** 右栏头部的「更多」菜单（与页面工具栏条目「更多」同一份动作，任务 #94：功能列表 + 更多按钮 + filter）。 */
   menuItems: MoreMenuEntry[];
 }) {
   // —— 左缘拖宽：与左右栏同一条纪律（拖动只改本地预览，松手才落盘） ——

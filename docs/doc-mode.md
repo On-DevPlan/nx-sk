@@ -9,7 +9,7 @@
 - `entries.view_mode`（v14）：`card`（默认）或 `doc`。
 - 两种模式**共用同一份数据**：`entry_fields` 结构树（`kind / parent / sort`）+
   `field_data` 值。切换模式不改结构、不改值、不迁移数据。
-- 新建条目读设置 `defaultViewMode`（默认 card）直接建草稿；条目头「更多」里可随时切换（PATCH `view-mode`）。
+- 新建条目读设置 `defaultViewMode`（默认 card）直接建草稿；页面工具栏右上角条目「更多」里可随时切换（PATCH `view-mode`）。
 - **结构容器（group）只在 card 视图显示**；doc 是线性阅读，渲染时把容器子块提到正文，不出现分组标题/面板。容器信息仍留在 structure（ext/结构行）里，切回 card 立即恢复。
 - 每种字段的真实场景与 Notion 对照见 [`field-notion-ux.md`](./field-notion-ux.md)。
 
@@ -76,7 +76,7 @@
 
 ## 六、代码位置
 
-- 模式开关：`pages/entries/EntryDetailColumn.tsx`（条目头菜单）+ `entries.view_mode`。
+- 模式开关：`pages/entries/index.tsx` 页面工具栏的条目「更多」菜单（`pages/entries/entryMenu.ts`）+ `entries.view_mode`。
 - 文档渲染：`components/blockBoard/index.tsx`（`variant="doc"`）+ `components/blockShell/BlockShell.tsx`（`doc`）。
 - 字段 doc 适配：`components/fields/<type>/doc.ts`（18 个类型各自一个组件）+
   `components/fields/doc.ts`（`Record<FieldType, Control>` 分发 + text 回退）。

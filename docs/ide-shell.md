@@ -33,7 +33,7 @@
    「空」用 `shared/values.ts` 的 `isBlank`（与服务端完整度同一判据）：debug 的 `{refs: []}`、
    空表 `{rows: []}` 都算空——面板自己写一份判据，就会出现「大纲说已填、完整度说缺」。
    目标在**已折叠的分组**里时，点这一行会先展开祖先再滚过去（正文没渲染它时点了不会有反应）。
-3. **操作**：复制定位、变化历史——与条目头「更多」菜单**同一份动作清单**
+3. **操作**：复制定位、变化历史——与页面工具栏右上角条目「更多」菜单**同一份动作清单**
    （`pages/entries/entryMenu.ts`），加动作不会只加在一边。
 
 宽度（200–380px，默认 248）与折叠都落 `localStorage`，键前缀 `nx-sk-rail-*`。
@@ -67,7 +67,7 @@
 | 东西 | 位置 |
 | --- | --- |
 | 右栏本体 | `pages/entries/EntryOutlineRail.tsx` |
-| 右栏动作清单 | `pages/entries/entryMenu.ts`（条目头与右栏共用） |
+| 右栏动作清单 | `pages/entries/entryMenu.ts`（页面工具栏与右栏共用） |
 | 左列表筛选条 | `pages/entries/EntryListColumn.tsx` |
 | 操作搜索菜单 | `components/menu/index.tsx`（`searchable`） |
 | 样式 | `styles/ide-shell.css`（`main.tsx` 里排在 `styles.css` / `doc-view.css` 之后） |
