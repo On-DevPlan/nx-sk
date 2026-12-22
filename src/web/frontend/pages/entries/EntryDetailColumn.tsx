@@ -2,6 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { TagsOutlined } from '@ant-design/icons';
 import { Empty, Tag } from '../../components/ui/index.tsx';
 import { AutoTextarea } from '../../components/ui/autoTextarea.tsx';
+import { capsOf } from '../../components/fields/index.ts';
 import BlockBoard from '../../components/blockBoard/index.tsx';
 import type { BlockMove, FieldActions } from '../../components/blockBoard/index.tsx';
 import type { BlockView } from '../../../../shared/structureTree.ts';
@@ -192,17 +193,27 @@ export default function EntryDetailColumn({
           />
 
           {/* 任务 #126：底部提示条只在真有「没填 / 已标不填」可报时才渲染——
-              完整条目（3/3 · 100%）挂一个空的 .pad 会在正文底下白占 20px。 */}
-          {current?.missing.length || skippedExcluded.length ? (
-            <div className="rowgap pad entry-hints">
-              {current?.missing.length ? (
-                <span className="hint">还有 {current.missing.length} 项没填（不影响使用）：{current.missing.slice(0, 5).map((m) => m.label).join('、')}{current.missing.length > 5 ? '…' : ''}</span>
-              ) : null}
-              {skippedExcluded.length ? (
-                <span className="hint">另有 {skippedExcluded.length} 项已标不填、不计入完整度：{skippedExcluded.slice(0, 6).map((m) => m.label).join('、')}{skippedExcluded.length > 6 ? '…' : ''}</span>
-              ) : null}
-            </div>
-          ) : null}
+              完整条目（3/3 · 100%）挂一个空的 .pad 会在正文底下白占 20px。
+              任务 #152：「已标不填」里只有内置「原始资料」袋时不再单起一行——它是暂存区，
+              不是用户决定回避的字段；单独挂在正文底下会白占一整块区域。 */}
+          {(() => {
+            // 「原始资料」袋是暂存区（fill: optional），不是用户决定回避的字段；按能力表
+            // builtinBag 过滤，页面不写死字段类型名（字段自封闭约束）。
+            const bagKeys = new Set(fieldDefs.filter((d) => capsOf(String(d.type)).builtinBag).map((d) => String(d.key)));
+            const skipped = skippedExcluded.filter((m) => !bagKeys.has(m.key));
+            const missing = current?.missing.length || 0;
+            if (!missing && !skipped.length) return null;
+            return (
+              <div className="rowgap pad entry-hints">
+                {missing ? (
+                  <span className="hint">还有 {missing} 项没填（不影响使用）：{current?.missing.slice(0, 5).map((m) => m.label).join('、')}{missing > 5 ? '…' : ''}</span>
+                ) : null}
+                {skipped.length ? (
+                  <span className="hint">另有 {skipped.length} 项已标不填、不计入完整度：{skipped.slice(0, 6).map((m) => m.label).join('、')}{skipped.length > 6 ? '…' : ''}</span>
+                ) : null}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

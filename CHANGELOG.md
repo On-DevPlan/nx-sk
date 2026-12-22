@@ -2,6 +2,21 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-22 条目底部「已标不填」提示不为内置原始资料袋占整块区域（任务 #152）
+
+### Fixed
+
+- **内置「原始资料」袋不再单起底部提示块**：`fill: optional` 的 source 字段是暂存区，不是用户决定
+  回避的字段。条目页底部 `.entry-hints` 原先因它单独渲染一行「另有 1 项已标不填、不计入完整度：
+  原始资料」，在正文下方白占一整块区域；现在按字段类型过滤掉 `source` 字段，只有真有普通未填
+  字段或其他「已标不填」字段时才显示提示（still 不影响 `missing` 提示与 CLI 输出）。
+- 文档同步：`docs/ide-shell.md` 补明内置原始资料袋不计入底部提示。
+
+### Tests
+
+- `tests/web-source-hints.mjs`：真机断言只有原始资料袋时无 `.entry-hints`、加普通未填字段后
+  `missing` 提示照常显示且不含「已标不填」；纳入 `pnpm run test:web`。
+
 ## [Unreleased] - 2026-12-22 移除「插入容器」预设入口（四象限 / 纵向小节）（任务 #153）
 
 ### Removed
