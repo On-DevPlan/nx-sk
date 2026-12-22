@@ -7,6 +7,7 @@ import type {
   DbDesignColumn, DbDesignDoc, DbDesignTable,
 } from '../../../../../../shared/fields/types.ts';
 import { Icon } from '../../../../asset/icon/index.tsx';
+import { AutoTextarea } from '../../../ui/autoTextarea.tsx';
 import { useStore } from '../../../../store.tsx';
 import type { Selection } from '../canvas.tsx';import {
   addColumn, patchColumn, patchTable, removeColumn, removeTable,
@@ -45,11 +46,12 @@ export function TableSection({ doc, table, onChange, onSelect, onTrash }: TableP
       </label>
       <label className="dbd-field">
         <span>表注释</span>
-        <input
-          className="input"
+        <AutoTextarea
+          className="input dbd-comment-input"
           value={table.comment || ''}
           placeholder="这张表是干什么的（会导出成表注释）"
-          onChange={(e) => onChange(patchTable(doc, table.id, { comment: e.target.value }))}
+          minRows={1}
+          onChange={(v: string) => onChange(patchTable(doc, table.id, { comment: v }))}
         />
       </label>
       <div className="dbd-list-head">列 <span className="dbd-muted">{table.columns.length} 列</span></div>
@@ -138,8 +140,13 @@ export function ColumnSection({ doc, column, onChange, onStartLink, onTrash, onC
       </label>
       <label className="dbd-field">
         <span>列注释</span>
-        <input className="input" value={column.comment || ''} placeholder="这一列是什么（会导出成列注释）"
-          onChange={(e) => onChange(patchColumn(doc, column.id, { comment: e.target.value }))} />
+        <AutoTextarea
+          className="input dbd-comment-input"
+          value={column.comment || ''}
+          placeholder="这一列是什么（会导出成列注释）"
+          minRows={1}
+          onChange={(v: string) => onChange(patchColumn(doc, column.id, { comment: v }))}
+        />
       </label>
       <div className="dbd-flags">
         <label><input type="checkbox" checked={!!column.pk} onChange={(e) => onChange(patchColumn(doc, column.id, { pk: e.target.checked }))} /> 主键</label>

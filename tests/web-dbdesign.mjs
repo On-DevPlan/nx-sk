@@ -148,6 +148,27 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.ok(colRules.grip, '列列表缺拖拽手柄');
     assert.ok(colRules.canvasGrip, '画布表头缺拖拽手柄');
 
+    // 任务 #145：表 / 列注释是长文本，用自适应高度多行框完整展示（单行 input 会把后半段遮掉）。
+    const longComment = '【go-rag 原版·对照】 knowledge_chunks — 文档切片与向量：一行是一段文本切片的原文、向量、以及它在文档/版本里的位置，供检索召回与引用回溯使用';
+    const fitComment = async (label, text) => {
+      const box = page.locator('.dbd-inspector .dbd-field').filter({ hasText: label }).locator('textarea.dbd-comment-input');
+      await box.waitFor({ timeout: 5000 });
+      await box.fill(text);
+      await page.waitForTimeout(80);
+      const fit = await box.evaluate((el) => ({
+        tag: el.tagName, value: el.value,
+        sh: el.scrollHeight, ch: el.clientHeight, sw: el.scrollWidth, cw: el.clientWidth,
+      }));
+      assert.equal(fit.tag, 'TEXTAREA', `${label}应是多行框`);
+      assert.equal(fit.value, text, `${label}的值应完整写入`);
+      assert.ok(fit.sh <= fit.ch, `${label}不应纵向截断（scrollHeight=${fit.sh}, clientHeight=${fit.ch}）`);
+      assert.ok(fit.sw <= fit.cw, `${label}不应横向截断（scrollWidth=${fit.sw}, clientWidth=${fit.cw}）`);
+      return box;
+    };
+    const tableComment = await fitComment('表注释', longComment);
+    await tableComment.fill('账号');
+    await page.waitForTimeout(60);
+
     // 任务 #136「复制给 AI」：点一条评论的按钮，剪贴板里应是一段能定位到这条评论的提示词。
     const emailNote = page.locator('.dbd-note').filter({ hasText: '邮箱要建唯一索引' }).first();
     await emailNote.getByRole('button', { name: '复制给 AI' }).click();
@@ -176,6 +197,9 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
 
     // 选一列，写评论。
     await page.locator('.dbd-col').filter({ hasText: 'username' }).first().click();
+    const colComment = await fitComment('列注释', `${longComment}（列级）`);
+    await colComment.fill('登录名');
+    await page.waitForTimeout(60);
     await page.locator('.dbd-note-input').fill('用户名要兼容大小写不敏感');
     await page.getByRole('button', { name: '添加评论' }).click();
     await page.waitForTimeout(120);

@@ -2,6 +2,18 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-22 dbdesign 注释完整可见：自适应高度多行框（任务 #145）
+
+### Fixed
+
+- **dbdesign 检查器的表注释 / 列注释不再被单行输入框遮蔽**：长注释在 300px 检查器里只剩一行可见，
+  其余内容被横向截掉。改用与 textarea / 图文字段同源的 `AutoTextarea`（`minRows=1`，随内容自动换行撑高），
+  长注释完整显示、所见即所得。
+- `AutoTextarea` 修正 `box-sizing: border-box` 下 `height = scrollHeight` 不含上下边框、导致最后一行
+  被裁 2px 的问题；并用 `ResizeObserver` 在宽度变化（切 Peek 形态 / 拖分栏 / 窗口缩放）时重新量高。
+- 测试：`tests/web-dbdesign.mjs` 增补长表注释 / 列注释断言（是多行 textarea 且 scrollHeight ≤ clientHeight、
+  scrollWidth ≤ clientWidth）。
+
 ## [Unreleased] - 2026-12-22 dbdesign Peek：UI 规范收口 · 检查器分两层（任务 #144）
 
 ### Changed
