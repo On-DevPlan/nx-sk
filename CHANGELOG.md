@@ -2,6 +2,17 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-22 Ctrl/⌘+S 拦截浏览器保存网页，改走内置保存（任务 #146）
+
+### Added
+
+- **全局 Ctrl/⌘+S 快捷键**：`App` 在 window 上统一 `preventDefault` 拦掉浏览器默认的
+  「保存网页（为 HTML）」，再广播 `SAVE_EVENT`（`nx-sk:save`）；条目页与设置页把各自已有的
+  保存链接上这个事件（与顶栏「保存」按钮同一条链：条目草稿落盘、设置 PATCH），其它页面只拦不弹窗。
+  监听挂在冒泡阶段：快捷键字段的录入弹层在捕获阶段 `stopPropagation`，录 `Ctrl+S` 不会被抢走。
+- 测试：`tests/web-save-shortcut.mjs` 真机断言条目页 / 设置页 Ctrl+S 的 PATCH 落盘、未保存提示消失、
+  keydown `defaultPrevented` 为真，并纳入 `pnpm run test:web`。
+
 ## [Unreleased] - 2026-12-22 dbdesign 注释完整可见：自适应高度多行框（任务 #145）
 
 ### Fixed

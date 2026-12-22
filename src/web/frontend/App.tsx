@@ -7,7 +7,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import { VIEWS } from './route/registry.ts';
 import type { ViewProps } from './route/registry.ts';
 import { ErrorBoundary, Toasts, DialogHost } from './components/ui/index.tsx';
-import { useStore, REFRESH_EVENT } from './store.tsx';
+import { useStore, REFRESH_EVENT, SAVE_EVENT } from './store.tsx';
 import { api } from './api/client.ts';
 import { normalizeViewId, resolveActiveView } from './route/activeView.ts';
 import AppSidebar from './components/appSidebar/index.tsx';
@@ -124,6 +124,24 @@ export default function App() {
   // 全局滚动条（任务 #48）：装一次全站覆盖——滚动那一拍渐显，停手约 0.7s 后淡出；
   // 卸载时摘掉监听并清掉所有 data-sb 标记。视觉在 components/global/scrollbar/scrollbar.css。
   useEffect(() => installScrollbarFade(), []);
+
+  // 任务 #146：Ctrl/⌘+S 归内置保存——不让浏览器弹出「保存网页（为 HTML）」，
+  // 改成广播 SAVE_EVENT，由当前页决定存什么（条目草稿 / 设置）。
+  // 冒泡阶段：快捷键录入弹层在捕获阶段 stopPropagation，录 Ctrl+S 不会被这里抢走。
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (e.key.toLowerCase() !== 's' && e.code !== 'KeyS') return;
+      // 更早的监听器（如字段自己的快捷键录入）已经消费了就让它去
+      if (e.defaultPrevented) return;
+      // 默认动作（浏览器保存网页）先统一拦掉；按住不放的重复键不再反复触发保存
+      e.preventDefault();
+      if (e.repeat) return;
+      window.dispatchEvent(new Event(SAVE_EVENT));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // hash → ui：挂载时把深链里的选择写回 ui，之后交给 hashchange。
   useEffect(() => {

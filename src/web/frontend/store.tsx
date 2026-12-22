@@ -12,6 +12,27 @@ export const LS_KEY = 'nx-sk-ui';
  */
 export const REFRESH_EVENT = 'nx-sk:refresh';
 
+/**
+ * 任务 #146：全局 Ctrl/⌘+S 的「内置保存」广播。
+ * App 统一拦掉浏览器默认的「保存网页」，再广播这个事件；当前页（条目 / 设置）
+ * 各自把已有的保存链挂上来——不在页面里各写一份 keydown，也不会重复弹浏览器对话框。
+ */
+export const SAVE_EVENT = 'nx-sk:save';
+
+/**
+ * 当前页把「内置保存」挂到全局 Ctrl/⌘+S 上（任务 #146）：事件由 App 在拦掉浏览器
+ * 保存网页后广播；handler 用 ref 兜住最新闭包，调用方不用手写监听与清理。
+ */
+export function useSaveShortcut(handler: () => unknown): void {
+  const ref = useRef(handler);
+  ref.current = handler;
+  useEffect(() => {
+    const onSave = () => { void ref.current(); };
+    window.addEventListener(SAVE_EVENT, onSave);
+    return () => window.removeEventListener(SAVE_EVENT, onSave);
+  }, []);
+}
+
 // 只持久化**选择**，不持久化**数据**——数据永远从 /api 拉，避免陈旧缓存。
 export const DEFAULT_UI: UiState = {
   // 当前 tab。空串 = **还没做过选择**，此时由 App 回落到 settings.defaultTemplate

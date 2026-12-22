@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EyeInvisibleOutlined, EyeOutlined, MenuOutlined } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
-import { useStore, REFRESH_EVENT } from '../../store.tsx';
+import { useStore, REFRESH_EVENT, useSaveShortcut } from '../../store.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
 import { copyText, entryRefText, ENTRY_VIEW_ID, entryHash } from '../../util/entryRef.ts';
@@ -133,6 +133,8 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     toast,
     guard,
   });
+  // 任务 #146：Ctrl/⌘+S 触发内置保存，与顶栏「保存」按钮同一条链（含「没有改动」提示与并发合并）。
+  useSaveShortcut(save);
   // 侧栏全局搜索 / doc 续块写入 ui.focus：滚到目标块并（doc）把光标放进去。
   // 续块后必须能直接继续打字，否则每加一块都要再点一次。
   const focusKey = String(ui.focus || '');

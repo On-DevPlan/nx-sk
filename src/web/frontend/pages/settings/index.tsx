@@ -5,7 +5,7 @@ import {
   LockOutlined, SwapOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
-import { useStore } from '../../store.tsx';
+import { useStore, useSaveShortcut } from '../../store.tsx';
 import { Copyable, Tag } from '../../components/ui/index.tsx';
 import type { Settings } from '../../../../shared/model.ts';
 
@@ -139,6 +139,9 @@ export default function SettingsView() {
     toast('设置已保存');
     await reload();
   });
+
+  // 任务 #146：Ctrl/⌘+S 触发页面已有的「保存」（与右上角保存按钮同一条链）。
+  useSaveShortcut(save);
 
   const discard = () => {
     if (!baseline) return;
