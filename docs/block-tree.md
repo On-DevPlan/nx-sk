@@ -115,11 +115,6 @@ entry
 - **纵向没有比例拽线**：块高由内容决定（Notion 也如此）。若以后要「一列里上下两块按比例分高」，
   那是 `stack` 的 `props.ratios`（行高比）——需要再加，不在第一版。
 
-### 四象限
-
-一个预设：`row(0.5, 0.5)` → 两个 `stack`（标题「象限一 / 象限二」）→ 各两块空文本块。
-拖块进某个象限的正文即归位；拖到象限的左/右侧即与它并排（成为第三列）。
-
 ---
 
 ## 四、拖拽关系（全部归一成同一个操作）
@@ -218,7 +213,7 @@ nx-sk entry block-restore --key K
 - **CLI / HTTP**：`entry block-move / block-add / block-set / block-remove / block-restore`；
   （`entry move` 已被「移动条目」占用，块移动的动词是 `block-move`）。
 - **面板**：`BlockShell` 一个壳（字段 / stack / row）+ `RowColumns` 比例拽线；四方向落点；
-  键盘 Alt+↑↓ / Tab / Shift+Tab / Alt+←→；四象限预设；拖一次 = 一次 `/blocks/move`。
+  键盘 Alt+↑↓ / Tab / Shift+Tab / Alt+←→；拖一次 = 一次 `/blocks/move`。
 - **已删除**：`src/shared/boardTree.ts`、`blockBoard/grid.tsx`、`GroupShell.tsx`、
   `dnd/context.tsx`（更早）、`react-grid-layout` 依赖、`entry field-move` 别名。
 

@@ -31,7 +31,6 @@ export default function EntryDetailColumn({
   onMoveBlock,
   onSetBlock,
   onRemoveBlock,
-  onAddPreset,
   onCreateGroup,
   onPickGroupFields,
   boardNotice,
@@ -66,8 +65,6 @@ export default function EntryDetailColumn({
   /** 容器属性：折叠 / 标题 / 并列比例。 */
   onSetBlock: (key: string, patch: { collapsed?: boolean; title?: string; ratios?: number[] }) => void;
   onRemoveBlock: (key: string) => void;
-  /** 预设结构：四象限 / 纵向小节。 */
-  onAddPreset: (kind: 'quad' | 'stack') => void;
   /** card：点字段左侧虚线 = 在它前面新建空分组并弹「选字段」窗。 */
   onCreateGroup?: (beforeKey: string | null) => void;
   /** card：悬浮分组 → 点「+ 字段」= 打开「选字段」窗往这个分组里挪。 */
@@ -189,7 +186,6 @@ export default function EntryDetailColumn({
             onMove={onMoveBlock}
             onSetBlock={onSetBlock}
             onRemoveBlock={onRemoveBlock}
-            onAddPreset={onAddPreset}
             onCreateGroup={onCreateGroup}
             onPickGroupFields={onPickGroupFields}
             notice={boardNotice}

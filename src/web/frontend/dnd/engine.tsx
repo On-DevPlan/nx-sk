@@ -114,7 +114,7 @@ export function DragProvider({ children }: { children: ReactNode }) {
 
   // 窗口级 capture 监听：一次拖拽只有这一处拥有 dragover / drop / dragend。
   useEffect(() => {
-    /** 指针在目标块上落在哪个方向（四象限手感，设计 §三）。 */
+    /** 指针落在目标块的哪个方向：上/下 → 前/后，左/右 → 并排（设计 §三）。 */
     const edgeOf = (el: Element, axis: DropTargetDef['axis'], x: number, y: number): DropEdge => {
       if (!axis) return 'after'; // 放进容器：不分缘，接尾
       const r = el.getBoundingClientRect();

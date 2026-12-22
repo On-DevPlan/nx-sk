@@ -218,7 +218,9 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
     await page.getByRole('menuitem', { name: '切换为卡片视图' }).click();
     await page.waitForTimeout(900);
     assert.equal(await page.locator('.board-doc').count(), 0, '切回卡片后仍是文档模式');
-    assert.ok(await page.locator('.board-bar').count() > 0, '卡片模式没有出现正文工具条');
+    assert.ok(await page.locator('.board:not(.board-doc)').count() > 0, '切回卡片后没有卡片正文板');
+    // 任务 #153：「插入容器」预设入口已移除，卡片正文不再挂它。
+    assert.equal(await page.getByRole('button', { name: '插入容器' }).count(), 0, '卡片模式不该再有「插入容器」入口');
     const after = await api(`/api/entries/${created.id}`);
     assert.equal(after.viewMode, 'card', 'viewMode 没有落库');
 

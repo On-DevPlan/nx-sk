@@ -299,24 +299,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     await load(id);
     patchUi({ focus: String(res?.added?.key || '') });
   });
-  const addPreset = guard(async (kind: 'quad' | 'stack') => {
-    const id = entryIdOf();
-    if (!id) return;
-    const post = (body: Record<string, unknown>) => api<{ added?: { key?: string } }>(`/api/entries/${encodeURIComponent(id)}/blocks`, { method: 'POST', body });
-    if (kind === 'stack') {
-      await post({ kind: 'container', layout: 'stack', title: '小节', name: '小节' });
-    } else {
-      const row = await post({ kind: 'container', layout: 'row', title: '', name: '' });
-      const rowKey = String(row?.added?.key || '');
-      const q1 = String((await post({ kind: 'container', parent: rowKey, title: '象限一', name: '象限一' }))?.added?.key || '');
-      const q2 = String((await post({ kind: 'container', parent: rowKey, title: '象限二', name: '象限二' }))?.added?.key || '');
-      for (const [parent, n] of [[q1, 1], [q1, 2], [q2, 3], [q2, 4]] as Array<[string, number]>) {
-        await post({ name: `文本 ${n}`, type: DEFAULT_FIELD_TYPE, parent });
-      }
-    }
-    await load(id);
-    toast(kind === 'quad' ? '已插入四象限' : '已插入纵向小节');
-  });
 
   /**
    * 点某个字段左侧的虚线：在它**前面**新建一个空分组（标题「未命名」），然后弹「选字段」窗。
@@ -368,7 +350,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     const titleOf = (key: string | null) => {
       if (!key) return null;
       const n = structure.find((x) => x.key === key);
-      // 标题不拿 key 兜底（与壳同一条纪律）：空标题的行容器别在弹窗里漏出 quad_x。
+      // 标题不拿 key 兜底（与壳同一条纪律）：空标题的行容器别在弹窗里漏出 col1。
       return n ? displayTitle(n) : null;
     };
     return structure
@@ -662,7 +644,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           onMoveBlock={moveBlock}
           onSetBlock={setBlock}
           onRemoveBlock={removeBlock}
-          onAddPreset={addPreset}
           onCreateGroup={createGroup}
           onPickGroupFields={pickGroupFields}
           boardNotice={current && !(current.structure && current.structure.length)

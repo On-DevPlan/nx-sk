@@ -2,6 +2,27 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-22 移除「插入容器」预设入口（四象限 / 纵向小节）（任务 #153）
+
+### Removed
+
+- **卡片正文顶部的「插入容器」菜单整条退役**：它下面的「插入四象限（2×2）」「插入纵向小节」两个
+  预设按钮已删除——容器不作为「从按钮插一个空壳」的起点，并排/嵌套一律靠拖拽产生（拖到块左/右缘
+  由服务端包 `row`，拖进容器接尾）。
+  - `BlockBoard` 的 `onAddPreset` 属性、`EntryDetailColumn` 的同名入参、`entries/index.tsx` 的
+    `addPreset` 动作（含逐个 POST 建树、toast）全部删除；`.board-bar` 只在服务端没下发结构树时
+    作为告警条保留（`notice`），`.board-bar .right` 的悬浮样式随之清理。
+  - 服务端与 CLI 能力不变：`entry block-add --kind container`、`block-move --side`、
+    「点虚线新建分组 + 弹窗勾选字段」都照旧。
+- 文档同步：`docs/block-tree.md` 删除「四象限」小节与实现现状里的预设字样；`docs/doc-mode.md` 的
+  `.board-bar` 一行改为「仅服务端告警时出现」。
+
+### Tests
+
+- `tests/web-tree.mjs`：删除四象限预设步骤；「移出到根」的落点不再依赖 `.board-bar`，改为在正文里
+  扫出 `into:root` 落点后再拖；新增「卡片正文没有『插入容器』按钮」断言。
+- `tests/web-doc.mjs`：切回卡片后改断言 `.board:not(.board-doc)` 存在且「插入容器」按钮不存在。
+
 ## [Unreleased] - 2026-12-22 条目头空白顶栏收口：「更多」收进工具栏，保存条只在脏时出现（任务 #151）
 
 ### Changed

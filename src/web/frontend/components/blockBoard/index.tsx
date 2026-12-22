@@ -13,7 +13,6 @@ import type { BlockView } from '../../../../shared/structureTree.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import { DragProvider, useDragState, useDroppable, type DropEdge } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
-import { MoreMenu } from '../menu/index.tsx';
 import { FieldControl } from '../fieldEditor/index.tsx';
 import { DocFieldControl, DOC_CONVERT_EXCLUDED, DOC_ENTER_TYPES, docKindFor } from '../fields/doc.ts';
 import BlockShell from '../blockShell/BlockShell.tsx';
@@ -56,8 +55,6 @@ export interface BlockBoardProps {
   onMove: (key: string, target: BlockMove) => void;
   onSetBlock: (key: string, patch: { collapsed?: boolean; title?: string; ratios?: number[] }) => void;
   onRemoveBlock: (key: string) => void;
-  /** 预设：四象限 / 纵向容器。 */
-  onAddPreset?: (kind: 'quad' | 'stack') => void;
   /** card：点根上字段左侧的虚线 = 在它前面新建一个空分组（弹窗由调用方开）。 */
   onCreateGroup?: (beforeKey: string | null) => void;
   /** card：悬浮某个分组 → 点「+ 字段」= 打开「选字段」窗往这个分组里挪。 */
@@ -85,7 +82,7 @@ export default function BlockBoard(props: BlockBoardProps) {
 
 function BlockBoardInner({
   structure, fieldDefs, draft, onPatch, entryTitle, entryId, onCommitField,
-  fieldActions, onMove, onSetBlock, onRemoveBlock, onAddPreset, notice,
+  fieldActions, onMove, onSetBlock, onRemoveBlock, notice,
   variant = 'card', onAddAfter, addTypes, onConvertBlock, convertTypes, onCreateGroup,
   onPickGroupFields,
 }: BlockBoardProps) {
@@ -303,21 +300,9 @@ function BlockBoardInner({
 
   return (
     <div className={`board${variant === 'doc' ? ' board-doc' : ''}${payload ? ' is-dragging' : ''}`} {...rootDrop.targetProps} onKeyDownCapture={variant === 'doc' ? onDocKeyDown : undefined}>
-      {variant === 'card' && (notice || onAddPreset) ? (
+      {variant === 'card' && notice ? (
         <div className="board-bar">
-          {notice ? <span className="tag bad" title={notice}>{notice}</span> : null}
-          <span className="right rowgap">
-            {onAddPreset ? (
-              <MoreMenu
-                label="插入容器"
-                title="插入预设结构（容器只是排版，不影响字段值）"
-                items={[
-                  { key: 'quad', label: '插入四象限（2×2）', onClick: () => onAddPreset('quad') },
-                  { key: 'stack', label: '插入纵向小节', onClick: () => onAddPreset('stack') },
-                ]}
-              />
-            ) : null}
-          </span>
+          <span className="tag bad" title={notice}>{notice}</span>
         </div>
       ) : null}
       <div className="board-tree">

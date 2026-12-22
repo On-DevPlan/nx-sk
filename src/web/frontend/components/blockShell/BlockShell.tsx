@@ -87,10 +87,10 @@ function HeadDesc({ node, def }: { node: BlockView; def?: FieldDef }) {
 }
 
 /**
- * 给人看的块标题。**不拿 key 兜底**：四象限预设的行容器是空标题建的，
+ * 给人看的块标题。**不拿 key 兜底**：并排拖出来的行容器是空标题建的（key 形如 `col1`），
  * 而服务端会把空标题一路兜成 key（`addBlock` 的 `label: label || key` → `title: opts.title ?? label`，
  * `buildTreeFromDefs` 的 `title: label ?? key`，写库 `row.props.title ?? row.label ?? row.key`），
- * 直接用就会在界面上漏出 `quad_x` 这种内部标识。
+ * 直接用就会在界面上漏出 `col1` 这种内部标识。
  * 所以「空」和「就是 key 自己」都认成没起名；字段块退回 key（它本来就是给人看的标识）。
  */
 export function displayTitle(node: { key: string; kind: string; label?: string; props?: { title?: string } }): string {

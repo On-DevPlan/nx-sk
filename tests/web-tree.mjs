@@ -139,6 +139,8 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       const ent = await get();
       assert.ok(ent.structure.some((n) => n.key === 'g1' && n.kind === 'container'));
       assert.equal(await page.locator('.board-tree .blk').count(), ent.structure.filter((n) => n.kind === 'field').length);
+      // 任务 #153：预设入口（四象限 / 纵向小节）已移除，卡片正文不再挂「插入容器」。
+      assert.equal(await page.getByRole('button', { name: '插入容器' }).count(), 0, '不该再有「插入容器」预设入口');
     });
 
     await step('原始资料：箭头 = 就地展开/收起只读清单，整条 = 打开资料袋', async () => {
@@ -336,7 +338,26 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
     });
 
     await step('移出到根：把甲拖到正文空白 → parent=null', async () => {
-      await head('a').dragTo(page.locator('.board-bar'), { targetPosition: { x: 10, y: 10 } });
+      // 任务 #153：正文工具条只在服务端告警时出现，不能再拿它当「空白处」。
+      // 扫一个 elementFromPoint 落在根落点（into:root）上的点——左侧 18px 槽里有分组虚线与
+      // 范围线按钮，硬编码坐标可能落进某个块，被更内层的落点接管。
+      const spot = await page.evaluate(() => {
+        const board = document.querySelector('.board');
+        if (!board) return null;
+        const r = board.getBoundingClientRect();
+        for (let y = r.top + 2; y < r.bottom; y += 4) {
+          for (let x = r.left + 2; x < r.right; x += 8) {
+            const el = document.elementFromPoint(x, y);
+            const hit = el && el.closest('[data-drop-target]');
+            if (hit && hit.getAttribute('data-drop-target') === 'into:root') {
+              return { x: x - r.left, y: y - r.top };
+            }
+          }
+        }
+        return null;
+      });
+      assert.ok(spot, '正文里找不到根落点（into:root）');
+      await head('a').dragTo(page.locator('.board'), { targetPosition: spot });
       await wait(1200);
       const ent = await get();
       assert.equal(ent.structure.find((n) => n.label === 'a')?.parent, null, '没移出到根');
@@ -400,22 +421,6 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       await wait(1200);
       const after = (await get()).structure.filter((n) => n.parent === null).map((n) => n.key);
       assert.equal(after.indexOf(last), before.indexOf(last) - 1, `键盘换序没生效：${before.join(',')} → ${after.join(',')}`);
-    });
-
-    await step('四象限预设：row(0.5,0.5) + 两个 stack + 四块文本', async () => {
-      await page.getByRole('button', { name: '插入容器' }).click();
-      await page.getByRole('menuitem', { name: '插入四象限（2×2）' }).click();
-      await wait(1600);
-      const ent = await get();
-      const row = ent.structure.find((n) => n.props?.layout === 'row' && n.parent === null);
-      assert.ok(row, '没有插入并列容器');
-      assert.deepEqual((row.props.ratios || []).map((x) => Math.round(x * 100)), [50, 50]);
-      const cols = ent.structure.filter((n) => n.parent === row.key);
-      assert.equal(cols.length, 2, '并列容器应有两列');
-      assert.ok(cols.every((c) => c.kind === 'container' && c.props?.layout === 'stack'), '两列各是一个纵向小节');
-      for (const c of cols) {
-        assert.equal(ent.structure.filter((n) => n.parent === c.key && n.kind === 'field').length, 2, '每个象限两块文本');
-      }
     });
 
     await step('浏览器零报错', async () => {

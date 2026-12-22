@@ -284,9 +284,6 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   font-size: 11px;
   color: var(--mid);
 }
-/* 工具默认退到背景里：正文优先，鼠标进来才「想起」有这些开关 */
-.board-bar .right { opacity: .35; transition: opacity .12s; }
-.board:hover .board-bar .right { opacity: 1; }
 
 .panel { margin-bottom: 10px; }
 /* 容器**不画任何外框**（静止 / hover / 拖拽中都不画）：层级靠「标题行的字重 + 子块缩进」表达，
