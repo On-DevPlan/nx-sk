@@ -532,6 +532,36 @@ test('reorderTables / reorderColumns：拖拽换序只改数组顺序，不碰 i
   assert.equal(reorderColumns(doc, 't9', 0, 1), doc);
 });
 
+test('reorderNotes：评论拖拽换序只改对应数组顺序，用户 / AI 两类不混排', async () => {
+  const { reorderNotes } = await import('../../src/web/frontend/components/fields/dbdesign/ops.ts');
+  const doc = parseDbDesign({
+    notes: [
+      { id: 'n1', tableId: 't1', text: '第一条' },
+      { id: 'n2', tableId: 't1', text: '第二条' },
+      { id: 'n3', tableId: 't1', text: '第三条' },
+    ],
+    aiNotes: [
+      { id: 'a1', tableId: 't1', text: 'AI 一' },
+      { id: 'a2', tableId: 't1', text: 'AI 二' },
+    ],
+  });
+
+  const moved = reorderNotes(doc, 'user', 2, 0);
+  assert.deepEqual(moved.notes.map((n) => n.id), ['n3', 'n1', 'n2']);
+  assert.deepEqual(moved.aiNotes.map((n) => n.id), ['a1', 'a2'], '换用户评论不能动 AI 评论顺序');
+  assert.deepEqual(doc.notes.map((n) => n.id), ['n1', 'n2', 'n3'], '不改入参');
+  assert.notEqual(moved, doc, '应返回新对象');
+
+  const aiMoved = reorderNotes(doc, 'ai', 0, 1);
+  assert.deepEqual(aiMoved.aiNotes.map((n) => n.id), ['a2', 'a1']);
+  assert.deepEqual(aiMoved.notes.map((n) => n.id), ['n1', 'n2', 'n3'], '换 AI 评论不能动用户评论顺序');
+
+  assert.equal(reorderNotes(doc, 'user', 0, 0), doc);
+  assert.equal(reorderNotes(doc, 'user', -1, 1), doc);
+  assert.equal(reorderNotes(doc, 'user', 0, 9), doc);
+  assert.equal(reorderNotes(doc, 'ai', 1, 5), doc);
+});
+
 test('dbdesign note --ai / get --note / set --keep-notes：两类评论各走各的字段', async () => {
   const { addEntry, getEntry } = await import('../../src/modules/entries/service.ts');
   const { addEntryBlock } = await import('../../src/modules/entries/blocks.ts');

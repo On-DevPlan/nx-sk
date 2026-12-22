@@ -14,7 +14,7 @@
 // 行高与表头高来自 shared/fields/dbdesign/layout.ts —— 与服务端自动布局、命中区域同一份。
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
-  Background, BackgroundVariant, BaseEdge, Controls, Handle, MarkerType, Position, ReactFlow,
+  Background, BackgroundVariant, BaseEdge, Handle, MarkerType, Position, ReactFlow,
   ReactFlowProvider, getBezierPath, useReactFlow, useViewport,
 } from '@xyflow/react';
 import type { Connection, Edge, EdgeProps, Node, NodeProps, OnConnect } from '@xyflow/react';
@@ -269,7 +269,6 @@ function CanvasInner({ doc, selection, onSelect, onChange, linking, onLink, onCa
         className="dbd-flow"
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="rgba(55, 53, 47, .18)" />
-        <Controls showInteractive={false} fitViewOptions={{ padding: 0.15 }} className="dbd-flow-controls" />
       </ReactFlow>
       <div className="dbd-zoom">
         <button type="button" className="btn small ghost" onClick={() => void flow.zoomOut({ duration: 120 })} title="缩小">−</button>

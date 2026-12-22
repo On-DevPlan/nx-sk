@@ -29,10 +29,11 @@
 .dbd-work { flex: 1; min-height: 0; display: flex; position: relative; }
 .dbd-toolbar {
   position: absolute; top: 10px; left: 10px; z-index: 2;
-  display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+  display: flex; align-items: center; gap: 2px; padding: 3px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--paper);
-  /* 静止不投影；hover 才有主题色浅光（由下面的 .btn 与自身交互给） */
+  /* 静止不投影；hover 才有主题色浅光（由下面的 .dbd-icon-act 自身交互给） */
 }
+.dbd-toolbar .dbd-icon-act { width: 28px; height: 28px; color: var(--ink); opacity: .85; }
 .dbd-peek-foot {
   flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 6px 12px;
   border-top: 1px solid var(--line); background: var(--paper); color: var(--mid); font-size: 10.5px;
@@ -102,7 +103,7 @@
 .dbd-col-comment { flex: 0 0 auto; color: var(--accent-strong); font-size: 9px; border: 1px solid var(--line-strong); border-radius: 999px; padding: 0 5px; }
 .dbd-col-ai { flex: 0 0 auto; color: var(--mid); font-size: 9px; border: 1px dashed var(--line-strong); border-radius: 999px; padding: 0 5px; }
 
-.dbd-flow-controls { display: none; }
+/* React Flow 自带控件不渲染（缩放统一走右下角 .dbd-zoom，避免两套控件重复）。 */
 
 .dbd-zoom {
   position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 2px;
@@ -167,10 +168,12 @@
 .dbd-note:hover .dbd-icon-act, .dbd-icon-act:focus-visible { opacity: 1; }
 .dbd-back svg { transform: rotate(90deg); }
 
-/* 评论：用户=实线条，AI=虚线条，不用填充色块区分 */
-.dbd-note-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; }
+/* 评论：用户=实线条，AI=虚线条，不用填充色块区分（AI 左侧也不加色条）。
+   列表不限高、不内层滚动：整列跟随检查器一起滚动，长评论完整展开，不被裁掉。 */
+.dbd-note-list { display: flex; flex-direction: column; gap: 6px; }
 .dbd-note { padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); }
-.dbd-note-ai { border-style: dashed; border-color: var(--line-strong); border-left: 2px solid var(--accent); }
+.dbd-note-ai { border-style: dashed; border-color: var(--line-strong); }
+.dbd-note:hover .dbd-grip { opacity: 1; }
 .dbd-note-head { display: flex; align-items: center; gap: 6px; color: var(--mid); font-size: 10px; }
 .dbd-note-head .dbd-note-scope { flex: 1; min-width: 0; }
 .dbd-note-tag { flex: 0 0 auto; padding: 0 5px; border-radius: 999px; font-size: 9px; font-weight: 650; line-height: 14px; }

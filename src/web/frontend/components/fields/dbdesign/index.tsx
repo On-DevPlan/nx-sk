@@ -17,6 +17,7 @@ import type { ControlProps } from '../types.ts';
 import { DbCanvas, type Selection } from './canvas.tsx';
 import { DEMO_RBAC } from './demo.ts';
 import { DbInspector } from './inspector/index.tsx';
+import { IconAct } from './inspector/shared.tsx';
 import { addTable, linkColumns, seedDoc } from './ops.ts';
 
 function safeDoc(value: unknown): DbDesignDoc {
@@ -130,10 +131,11 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
           defaultMode="fullpage"
         >
           <div className="dbd-work">
-            <div className="dbd-toolbar">
-              <button type="button" className="btn small" onClick={() => { const res = addTable(doc); emit(res.doc); setSelection({ kind: 'table', tableId: res.table.id }); }}>＋ 新建表</button>
-              <button type="button" className="btn small ghost" onClick={() => emit(layoutDesign(doc))} title="按外键方向自动排布（dagre），坐标写回值">自动布局</button>
-              <button type="button" className="btn small ghost" onClick={() => emit(DEMO_RBAC)}>载入 RBAC 示例</button>
+            {/* 操作入口列表：统一走 SVG 图标按钮，悬浮给说明 + 主题色浅阴影，点击执行（任务 #147）。 */}
+            <div className="dbd-toolbar" role="toolbar" aria-label="画布操作">
+              <IconAct name="plus" label="新建表" hint="新建表（追加一张空表）" onClick={() => { const res = addTable(doc); emit(res.doc); setSelection({ kind: 'table', tableId: res.table.id }); }} />
+              <IconAct name="layout" label="自动布局" hint="自动布局：按外键方向自动排布（dagre），坐标写回值" onClick={() => emit(layoutDesign(doc))} />
+              <IconAct name="book" label="载入 RBAC 示例" hint="载入 RBAC 示例（替换当前画布）" onClick={() => emit(DEMO_RBAC)} />
             </div>
             <DbCanvas
               doc={doc}

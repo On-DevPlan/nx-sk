@@ -79,8 +79,35 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     const userNoteCard = page.locator('.dbd-note-user').filter({ hasText: '邮箱要建唯一索引' }).first();
     assert.equal(await userNoteCard.getAttribute('data-kind'), 'user');
     assert.match(await userNoteCard.locator('.dbd-note-tag').innerText(), /我/, '用户评论卡片应带「我」标');
-    assert.ok(await page.getByRole('button', { name: '＋ 新建表' }).isVisible(), '画布工具栏应有「新建表」');
+    assert.ok(await page.getByRole('button', { name: '新建表', exact: true }).isVisible(), '画布工具栏应有「新建表」');
     assert.ok(await page.getByRole('button', { name: '载入 RBAC 示例' }).isVisible(), '画布工具栏应有「载入 RBAC 示例」');
+    // 任务 #147：画布操作入口是 SVG 图标按钮（不再是文字按钮），每个按钮有 aria-label 与悬浮说明。
+    const toolbarRules = await page.evaluate(() => {
+      const bar = document.querySelector('.dbd-toolbar');
+      const btns = [...(bar?.querySelectorAll('button') ?? [])];
+      return {
+        count: btns.length,
+        allIconOnly: btns.every((b) => b.querySelector('svg') && !(b.textContent || '').trim()),
+        allNamed: btns.every((b) => !!b.getAttribute('aria-label') && !!b.getAttribute('title')),
+      };
+    });
+    assert.equal(toolbarRules.count, 3, '画布工具栏应有 3 个操作入口');
+    assert.ok(toolbarRules.allIconOnly, '画布操作入口应是纯图标按钮（SVG，不再用文字按钮）');
+    assert.ok(toolbarRules.allNamed, '图标按钮应有 aria-label 与 title 悬浮说明');
+    // 任务 #147：React Flow 自带控件不再渲染（缩放统一走右下角 .dbd-zoom，避免两套控件重复）。
+    assert.equal(await page.locator('.react-flow__controls').count(), 0, '不应再出现 React Flow 自带控件');
+    assert.equal(await page.locator('.dbd-zoom').count(), 1, '应只保留一套缩放控件');
+    // 任务 #147：评论列表不再限高内层滚动（长列表被裁、卡片只剩半截）；整列随检查器一起滚。
+    const clip = await page.evaluate(() => {
+      const list = document.querySelector('.dbd-note-list');
+      if (!list) return null;
+      const s = getComputedStyle(list);
+      return { maxHeight: s.maxHeight, overflowY: s.overflowY, sh: list.scrollHeight, ch: list.clientHeight };
+    });
+    assert.ok(clip, '缺评论列表');
+    assert.equal(clip.maxHeight, 'none', '评论列表不应再被 max-height 截断');
+    assert.ok(!['auto', 'scroll'].includes(clip.overflowY), '评论列表不应再内层滚动');
+    assert.ok(clip.sh <= clip.ch + 1, `评论列表不应被裁切（scrollHeight=${clip.sh}, clientHeight=${clip.ch}）`);
 
     // 任务 #144 UI 规则：无渐变、静态无投影（只在悬浮给主题色浅阴影）；每处区域靠 1px 线条。
     const flat = await page.evaluate(() => {
@@ -105,9 +132,13 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     const listRules = await page.evaluate(() => ({
       hasFilter: !!document.querySelector('.dbd-filter'),
       lastIsAdd: document.querySelector('.dbd-note-list')?.lastElementChild?.classList.contains('dbd-list-add') === true,
+      noteGrips: document.querySelectorAll('.dbd-note .dbd-grip').length,
+      noteDraggable: [...document.querySelectorAll('.dbd-note')].every((el) => el.getAttribute('draggable') === 'true'),
     }));
     assert.ok(listRules.hasFilter, '评论列表缺 filter');
     assert.ok(listRules.lastIsAdd, '评论列表最后一个元素应是添加评论的输入区');
+    assert.equal(listRules.noteGrips, 3, '评论卡片应带拖拽手柄');
+    assert.ok(listRules.noteDraggable, '评论卡片应可拖拽换序');
 
     // 删除可撤回：不弹确认框，删除后给「撤回」按钮；撤回后整份设计还原。
     const rolesCard = page.locator('.dbd-table').filter({ has: page.locator('.dbd-table-name', { hasText: /^roles$/ }) }).first();

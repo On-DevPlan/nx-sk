@@ -8,11 +8,14 @@
 import { useMemo, useState } from 'react';
 import type { DragEvent as ReactDragEvent, ReactNode } from 'react';
 import { Icon } from '../../../../asset/icon/index.tsx';
+import type { IconName } from '../../../../asset/icon/index.tsx';
 
 /** 图标操作钮：内部只有一颗 Icon，无障碍名由 aria-label 给，悬浮出主题色浅阴影。 */
-export function IconAct({ name, label, onClick, kind = '', disabled = false }: {
-  name: 'trash' | 'copy' | 'undo' | 'x' | 'plus' | 'grip' | 'sliders' | 'chevron' | 'search' | 'pencil' | 'arrow-right';
+export function IconAct({ name, label, hint, onClick, kind = '', disabled = false }: {
+  name: IconName;
   label: string;
+  /** 悬浮说明（缺省用 label）。无障碍名仍由 aria-label=label 给。 */
+  hint?: string;
   onClick: () => void;
   kind?: string;
   disabled?: boolean;
@@ -22,7 +25,7 @@ export function IconAct({ name, label, onClick, kind = '', disabled = false }: {
       type="button"
       className={`dbd-icon-act${kind ? ` ${kind}` : ''}`}
       aria-label={label}
-      title={label}
+      title={hint || label}
       disabled={disabled}
       onClick={onClick}
     >

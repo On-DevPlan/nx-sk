@@ -1,6 +1,7 @@
-// dbdesign 评论列表（任务 #143 / #144）：用户评论与 AI 评论分开渲染，
-// 列表带 filter + 末行添加；每条评论的操作走 SVG 图标，删除直接做并给撤回。
+// dbdesign 评论列表（任务 #143 / #144 / #147）：用户评论与 AI 评论分开渲染，
+// 列表带 filter + 拖拽手柄 + 末行添加；每条评论的操作走 SVG 图标，删除直接做并给撤回。
 import { useMemo, useState } from 'react';
+import type { DragEvent as ReactDragEvent } from 'react';
 import {
   noteScopeLabel, notesFor,
 } from '../../../../../../shared/fields/dbdesign/index.ts';
@@ -12,8 +13,17 @@ import type {
 import { copyText } from '../../../ui/index.tsx';
 import { useStore } from '../../../../store.tsx';
 import { Icon } from '../../../../asset/icon/index.tsx';
-import { addNote, removeNote } from '../ops.ts';
-import { IconAct, useFilter } from './shared.tsx';
+import { addNote, removeNote, reorderNotes } from '../ops.ts';
+import { Grip, IconAct, useDragReorder, useFilter } from './shared.tsx';
+
+type DragProps = {
+  draggable: boolean;
+  onDragStart: (e: ReactDragEvent) => void;
+  onDragOver: (e: ReactDragEvent) => void;
+  onDragEnd: () => void;
+  onDrop: (e: ReactDragEvent) => void;
+  className: string;
+};
 
 interface NotesProps {
   doc: DbDesignDoc;
@@ -45,17 +55,24 @@ export function NotesSection({ doc, table, column, promptCtx, onChange, onTrash,
   const aiNotes = useMemo(() => (
     global ? doc.aiNotes : notesFor(doc, table?.id ?? '', columnId, 'ai')
   ), [doc, table?.id, columnId, global]);
-  // 全张设计的时间线：两类评论合并后按时间倒序（与原「全部评论」一致）；
-  // 表/列范围：用户在前、AI 在后，各自保留顺序。
-  const all = useMemo(() => {
-    const list = [
-      ...userNotes.map((note) => ({ kind: 'user' as const, note })),
-      ...aiNotes.map((note) => ({ kind: 'ai' as const, note })),
-    ];
-    if (global) list.sort((a, b) => String(b.note.at || '').localeCompare(String(a.note.at || '')));
-    return list;
-  }, [userNotes, aiNotes, global]);
+  // 顺序就是存储顺序（用户评论在前、AI 评论在后，各自数组内可拖拽换序）；
+  // 新评论追加在末尾，筛选只影响显示，不改变存储顺序。
+  const all = useMemo(() => [
+    ...userNotes.map((note) => ({ kind: 'user' as const, note })),
+    ...aiNotes.map((note) => ({ kind: 'ai' as const, note })),
+  ], [userNotes, aiNotes]);
   const { filter, filtered } = useFilter(all, ({ note }) => `${note.text} ${noteScopeLabel(doc, note)}`);
+  // 拖拽换序：只换同一种评论在各自数组里的位置（用户 / AI 两类不混排）。
+  const reorder = useDragReorder((from, to) => {
+    const a = filtered[from];
+    const b = filtered[to];
+    if (!a || !b || a.kind !== b.kind) return;
+    const source = a.kind === 'ai' ? doc.aiNotes : doc.notes;
+    const fromIdx = source.findIndex((n) => n.id === a.note.id);
+    const toIdx = source.findIndex((n) => n.id === b.note.id);
+    if (fromIdx < 0 || toIdx < 0) return;
+    onChange(reorderNotes(doc, a.kind, fromIdx, toIdx));
+  });
 
   // 删除 = 整份 doc 快照撤回 + 回收箱条目（与表 / 列删除同一条链）。
   const remove = (note: DbDesignNote) => {
@@ -96,13 +113,14 @@ export function NotesSection({ doc, table, column, promptCtx, onChange, onTrash,
       {filter}
       <div className="dbd-note-list dbd-list">
         {filtered.length === 0 ? <div className="dbd-muted">没有匹配的评论。</div> : null}
-        {filtered.map(({ kind, note }) => (
+        {filtered.map(({ kind, note }, i) => (
           <NoteCard
             key={`${kind}:${note.id}`}
             kind={kind}
             doc={doc}
             note={note}
             promptCtx={promptCtx}
+            drag={reorder.dragProps(i)}
             onRemove={() => remove(note)}
             {...(global && note.tableId && onGoto ? {
               onGoto: () => onGoto(note.tableId!, note.columnId),
@@ -131,11 +149,12 @@ export function NotesSection({ doc, table, column, promptCtx, onChange, onTrash,
   );
 }
 
-function NoteCard({ kind, doc, note, promptCtx, onRemove, onGoto }: {
+function NoteCard({ kind, doc, note, promptCtx, drag, onRemove, onGoto }: {
   kind: DbDesignNoteKind;
   doc: DbDesignDoc;
   note: DbDesignNote;
   promptCtx: NotePromptContext;
+  drag: DragProps;
   onRemove: () => void;
   onGoto?: () => void;
 }) {
@@ -149,8 +168,17 @@ function NoteCard({ kind, doc, note, promptCtx, onRemove, onGoto }: {
     toast('已复制给 AI 的提示词（含定位与读命令；面板里没保存的改动 AI 读不到）');
   };
   return (
-    <div className={`dbd-note dbd-note-${kind}`} data-kind={kind}>
+    <div
+      className={`dbd-note dbd-note-${kind}${drag.className}`}
+      data-kind={kind}
+      draggable={drag.draggable}
+      onDragStart={drag.onDragStart}
+      onDragOver={drag.onDragOver}
+      onDragEnd={drag.onDragEnd}
+      onDrop={drag.onDrop}
+    >
       <div className="dbd-note-head">
+        <Grip label="拖拽调整评论顺序" />
         <span className={`dbd-note-tag ${kind}`} title={kind === 'ai' ? 'AI 生成的评论（aiNotes）' : '用户评论（notes）'}>
           {kind === 'ai' ? 'AI' : '我'}
         </span>

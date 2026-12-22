@@ -2,6 +2,27 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-22 dbdesign 画布与评论列表 UI 收口：去重复控件 · 评论不裁切 · 列表可拖拽（任务 #147）
+
+### Fixed
+
+- **去掉画布左下角重复的 React Flow 自带控件**：`@xyflow/react` 自带的 `Controls`（+ / − / 适应）
+  与右下角 `.dbd-zoom` 同时出现——`display: none` 被 xyflow 样式覆盖。改为不渲染 `<Controls>`，
+  缩放只保留右下角一套线条风控件。
+- **评论列表不再被截断**：去掉 `.dbd-note-list` 的 `max-height: 220px; overflow: auto` 内层滚动，
+  长列表不再把卡片裁成半截或把「添加评论」推出可视区；整列跟随检查器一起滚动、高度自适应。
+- AI 评论卡片去掉左侧 2px 主题色竖条（一个页面最多一个色块；虚线边框已区分两类评论）。
+
+### Changed
+
+- **画布工具栏按钮图标化**：`新建表 / 自动布局 / 载入 RBAC 示例` 改为 SVG 图标按钮
+  （`+` / 新登记的 `layout` / `book`），无障碍名与悬浮说明保留，悬浮给主题色浅阴影。
+- **评论列表补齐拖拽手柄与换序**：每张评论卡片带 `grip` 手柄、可拖拽；`ops.ts` 新增纯函数
+  `reorderNotes(doc, kind, from, to)`，只在 `notes`（用户）或 `aiNotes`（AI）各自数组内换序，
+  两类不混排；全局「全部评论」不再按时间重排，显示顺序与存储顺序一致（用户在前、AI 在后）。
+- 测试：单测覆盖 `reorderNotes`；`tests/web-dbdesign.mjs` 断言无 `.react-flow__controls`、
+  工具栏为纯图标按钮、评论列表无 `max-height`/内层滚动且不被裁切、评论卡片带手柄且可拖拽。
+
 ## [Unreleased] - 2026-12-22 Ctrl/⌘+S 拦截浏览器保存网页，改走内置保存（任务 #146）
 
 ### Added

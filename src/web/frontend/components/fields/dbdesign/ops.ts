@@ -257,6 +257,21 @@ export function addNote(
   return next;
 }
 
+/**
+ * 评论列表换序（任务 #147）：拖拽手柄落到这个纯函数。
+ * 只换 `notes` / `aiNotes` 里对应那一个数组的顺序，两类不混排；越界原样返回。
+ */
+export function reorderNotes(doc: DbDesignDoc, kind: DbDesignNoteKind, from: number, to: number): DbDesignDoc {
+  const source = kind === 'ai' ? doc.aiNotes : doc.notes;
+  if (from === to || from < 0 || to < 0 || from >= source.length || to >= source.length) return doc;
+  const next = clone(doc);
+  const list = kind === 'ai' ? next.aiNotes : next.notes;
+  const [item] = list.splice(from, 1);
+  list.splice(to, 0, item);
+  next.updatedAt = nowIso();
+  return next;
+}
+
 export function removeNote(doc: DbDesignDoc, noteId: string): DbDesignDoc {
   const next = clone(doc);
   // 两类评论 id 前缀不同、不会相撞；按 id 两边都摘一遍最稳。

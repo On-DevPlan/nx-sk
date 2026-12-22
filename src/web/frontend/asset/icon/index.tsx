@@ -35,6 +35,7 @@
 //   前进 / 打开箭头（入口卡片的「进入」）    arrow-right
 //   展开 / 收起（折叠区、列表行展开）        chevron
 //   发送 / 入袋（source 命令输入条）         send
+//   自动布局（dbdesign 画布按外键排布）       layout
 
 import type { ReactNode } from 'react';
 
@@ -44,7 +45,7 @@ export type IconName =
   | 'plus' | 'x' | 'download' | 'copy' | 'pencil' | 'check' | 'save' | 'eye'
   | 'image' | 'upload' | 'search' | 'dots' | 'history' | 'reload'
   | 'pane-side' | 'pane-center' | 'pane-full' | 'new-tab' | 'sliders'
-  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send' | 'book';
+  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send' | 'book' | 'layout';
 
 /** 尺寸三档 → token 变量（定义在 styles/tokens/metrics.css，改那里即全站生效）。 */
 const SIZES: Record<IconSize, string> = {
@@ -181,6 +182,15 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M8 4.2c-1.5-1-3.4-1.2-5-.8v8.4c1.6-.4 3.5-.2 5 .8 1.5-1 3.4-1.2 5-.8V3.4c-1.6-.4-3.5-.2-5 .8z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
       <path d="M8 4.2v8.4" stroke="currentColor" strokeWidth="1.2" />
+    </>
+  ),
+  // 自动布局（任务 #147）：按外键方向分层排布的几块表。
+  layout: (
+    <>
+      <rect x="2.4" y="2.6" width="4.4" height="4.4" rx="1" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="9.2" y="2.6" width="4.4" height="4.4" rx="1" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="2.4" y="9" width="4.4" height="4.4" rx="1" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M6.8 4.8h2.4M4.6 7v2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
     </>
   ),
 };
