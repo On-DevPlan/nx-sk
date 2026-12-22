@@ -3,7 +3,8 @@
 // 钉住五件事：
 //   ① 所有字段类型都能拼出业务场景文本：定位符 + 读条目 + 读字段命令 + 抬头，不漏空值；
 //   ② source：业务场景段带「领取命令」的简单操作 SOP（task list / task mark / defaultEntry / 原文不改）
-//      + 当前袋摘要（条数），脏值不抛；
+//      + 当前袋摘要（条数 / 未整理条数 / 文件·文字·图片构成）+ 任务 #149 的「完成后必回写
+//      done + result、优先转换成袋外字段（md / file / reference）」口径；脏值不抛；
 //   ③ dbdesign：业务场景段强调「用户评论（notes）优先级高于 AI 生成的备注（comment）」
 //      + dbdesign get/set --keep-notes/note/export 的 SOP，脏值不抛；
 //   ④ 没有专属实现的类型走通用写回口径（entry update --set --dry-run），不写类型分支；
@@ -41,11 +42,49 @@ test('source：业务场景带「领取命令」SOP + 当前袋摘要；脏值�
   assert.match(text, /当前袋里 2 条资料/);
   assert.match(text, /命令任务 1 条/);
   assert.match(text, /待领取 1/);
+  // 任务 #149：领取执行后必须回写状态与产出，不许一直留在待领取。
+  assert.match(text, /--status done --result "产出/);
+  assert.match(text, /不要把任务一直留在「待领取」状态/);
+  assert.match(text, /收尾自检：nx-sk task list --entry e_abc --json 应无待领取任务/);
+  // 任务 #149：袋里的东西优先转换成袋外字段（file / md / text / reference），并留痕 mapped。
+  assert.match(text, /entry fields e_abc --json/);
+  assert.match(text, /entry add-field e_abc --name <字段名> --type/);
+  assert.match(text, /md 字段/);
+  assert.match(text, /file 字段/);
+  assert.match(text, /reference 字段/);
+  assert.match(text, /--mapped <字段key>/);
+  assert.match(text, /文字 1 \/ 文件 0 \/ 网址 0/);
+  assert.match(text, /未整理到字段 1 条/);
+  // 有文字 / 文件 / 图片时给出「整理优先」提示 + 条数
+  assert.match(text, /整理优先：袋里有 1 条文字——优先把它们转换成条目里的其他字段（source 袋外的字段）/);
   // 脏值不抛：非数组 / 含 null 项
   assert.doesNotThrow(() => fieldScenarioText({ ...CTX, type: 'source' }, { value: { bad: true } }));
   const dirty = fieldScenarioText({ ...CTX, type: 'source' }, { value: [null, 3, { kind: 'text' }] });
   assert.match(dirty, /当前袋里 3 条资料/, '非数组形状也应按条数摘要');
   assert.equal(dirty.includes('undefined'), false);
+});
+
+test('source：有文件 / 内嵌图片时「整理优先」带具体构成；只有网址 / 空袋不硬凑', () => {
+  const withMedia = fieldScenarioText({ ...CTX, type: 'source' }, {
+    value: [
+      { id: 's1', kind: 'file', fileId: 'f_a', name: '扫描件.pdf' },
+      { id: 's2', kind: 'text', text: '截图说明\n![现场](f_b)\n![外链](https://e.com/x.png)' },
+      { id: 's3', kind: 'text', text: 'nx-sk entry update e_abc --desc 新说明', status: 'pending' },
+    ],
+  });
+  assert.match(withMedia, /整理优先：袋里有 1 个文件、1 条文字（内含 2 张图片）/);
+  assert.match(withMedia, /文字 1 \/ 文件 1 \/ 网址 0/);
+  assert.match(withMedia, /未整理到字段 2 条/);
+
+  const urlOnly = fieldScenarioText({ ...CTX, type: 'source' }, {
+    value: [{ id: 's1', kind: 'url', url: 'https://example.com', mapped: ['f_x'] }],
+  });
+  assert.equal(urlOnly.includes('整理优先'), false, '没有文件 / 文字 / 图片时不硬凑');
+  assert.match(urlOnly, /未整理到字段 0 条/);
+
+  const empty = fieldScenarioText({ ...CTX, type: 'source' }, { value: [] });
+  assert.equal(empty.includes('整理优先'), false);
+  assert.match(empty, /当前袋里 0 条资料/);
 });
 
 test('dbdesign：业务场景强调用户评论优先于 AI 生成的备注 + 写回命令；脏值不抛', () => {

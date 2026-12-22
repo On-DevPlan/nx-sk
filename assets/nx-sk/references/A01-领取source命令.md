@@ -12,6 +12,10 @@
    **后续会话也从这条条目开始**（`nx-sk status` 第一行就是它）。
 2. **原文不改**。`text` 一个字都不改；状态、结果、执行时间写在 `status` / `result` / `executedAt` 上。
 3. **回写结果**。成功 `done`，失败 `failed` 并把原因写进 `--result`。
+4. **领取后立刻回写，不留待领取**。命令执行完马上 `task mark --status done --result "产出：做了什么 / 落到哪些字段"`
+   （失败 `--status failed --result "原因"`）；`task list` 不应还挂着待领取。
+5. **优先转换成其他字段**。袋是暂存区不是终点——文字 / 图片 / 文件 / 网址优先转换成袋外字段
+   （文字 / 图片 → `md` / `text`，文件 → `file`，网址 → `reference`），整理完 `source update --mapped` 留痕。
 
 ## 一、找到待领取的命令
 
@@ -94,6 +98,16 @@ nx-sk task history <条目>                               # 任务历史 + 完�
 
 ## 五、留痕：这条 source 整理到了哪里
 
+袋里的普通资料优先转换成**袋外字段**（条目里的其他结构化字段，没有就 `entry add-field` 新建）：
+
+| 袋里的资料 | 优先转换成 |
+| --- | --- |
+| 文字 / 图片（`kind:text`，含 `![说明](f_xxx)` 内嵌图） | `md`（图文，正文与图片引用原样搬）或 `text` / `textarea` |
+| 文件（`kind:file`） | `file`（直接写袋里已有 `fileId`，不用重新 `file add`） |
+| 网址（`kind:url`） | `reference`（或写进 `md` / `text`） |
+
+写完字段后回来记 `mapped`（袋里原件保留不删）：
+
 ```bash
 nx-sk source update <条目> --id <资料id> --mapped <字段key1>,<字段key2>
 nx-sk source update <条目> --id <资料id> --note "已整理：订阅链接 / 订阅信息 / 订阅配置文件"
@@ -129,3 +143,5 @@ nx-sk task add <条目> --command "entry update <条目> --desc 新说明" --sta
 | 面板「领取并执行」标失败 | 命令不在白名单 / 参数不全 / 有歧义 | 按 `result` 的原因补命令；或人工做完后 `task mark --status done` |
 | 原文被改了 | 改了 `text` | 原文不改；结果写 `--result`，要改内容就删掉重加 |
 | 进度分母对不上 | 把草稿 / 软删算进来了 | 分母只算 待领取 + 已执行 + 执行失败 |
+| `task list` 一直挂着待领取 | 领了没回写 / 没写 `--result` | 做完立刻 `task mark <条目id> <资料id> --status done --result "产出：…"` |
+| 袋里的资料一直没动 | 没转换成袋外字段 | 文字/图片→`md`，文件→`file`，网址→`reference`；写完 `source update --mapped` |

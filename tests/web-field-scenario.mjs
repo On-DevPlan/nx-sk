@@ -60,6 +60,8 @@ test('web 业务场景复制：⋯ 菜单 + Peek 边框按钮 + 字段类型的 
     const structure = (await api(`/api/entries/${created.id}`)).structure;
     const sourceNode = structure.find((n) => n.label === '原始资料');
     assert.ok(sourceNode, '条目应自带「原始资料」块');
+    // 任务 #149：袋里放一条带图的文字，业务场景提示词应给出「整理优先」+ 条数。
+    await api(`/api/sources/${created.id}`, 'POST', { text: '一段待整理的截图说明\n![现场](https://example.com/x.png)' });
 
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -112,6 +114,14 @@ test('web 业务场景复制：⋯ 菜单 + Peek 边框按钮 + 字段类型的 
     assert.match(sourceScene, /nx-sk 字段业务场景「原始资料」/);
     assert.match(sourceScene, new RegExp(`nx-sk source get ${created.id} --json`), 'source 应给专用定位字符串');
     assert.match(sourceScene, new RegExp(`nx-sk task mark ${created.id} <资料id> --status done --result`), '应带领取命令的 SOP');
+    assert.match(sourceScene, /不要把任务一直留在「待领取」状态/, '应强调完成后回写、别留在待领取');
+    assert.match(sourceScene, /产出：/, '回写 --result 要写明产出');
+    assert.match(sourceScene, /优先转换成其他字段（袋外字段）/, '应要求优先转换成袋外字段');
+    assert.match(sourceScene, /md 字段/, '文字 / 图片应转 md 字段');
+    assert.match(sourceScene, /file 字段/, '文件应转 file 字段');
+    assert.match(sourceScene, /reference 字段/, '网址应转 reference 字段');
+    assert.match(sourceScene, /整理优先：袋里有 1 条文字（内含 1 张图片）/, '有文字 / 图片时应给出整理优先提示');
+    assert.match(sourceScene, /未整理到字段 1 条/, '应报未整理条数');
     assert.match(sourceScene, new RegExp(`defaultEntry=${created.id}`), '应带默认条目纪律');
     assert.match(sourceScene, /原文不改/, '应带原文不改纪律');
     // 同一颗边框上的定位复制仍是原来那份文本（#139）。

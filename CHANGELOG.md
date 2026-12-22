@@ -2,6 +2,25 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-22 source 业务场景提示词：回写状态与产出 + 优先转换成袋外字段（任务 #149）
+
+### Changed
+
+- **source 字段「业务场景复制」提示词**（`src/shared/fields/source/scenario.ts`）：
+  - 领取执行后必须**立刻回写状态与产出**：`nx-sk task mark <条目id> <资料id> --status done
+    --result "产出：…"`（失败 `failed` + 原因），明确「不要把任务一直留在待领取」，并加收尾自检
+    `task list --entry <id> --json` 应无待领取。
+  - **优先转换成袋外字段**：读 `entry fields <id> --json`、缺字段就 `entry add-field`；文字 / 图片 →
+    `md` / `text`、文件 → `file`（写已有 fileId，不用重新 `file add`）、网址 → `reference`；
+    写值走 `entry update --set --dry-run`（多行用 `--data @body.json`），整理完
+    `source update --id <资料id> --mapped <字段key>` 留痕、原件保留不删。
+  - 袋摘要补构成与进度：文字 / 文件 / 网址条数、文字内嵌图张数、**未整理到字段 N 条**；
+    有文件 / 文字 / 图片时追加「整理优先」一行（带具体条数），空袋 / 只有网址时不硬凑；脏值不抛。
+- 文档同步：`A01-领取source命令`（规矩补 4/5 条、第五节的资料→字段对照表、常见错）、
+  `A02-定位条目`（source 业务场景段）、`B05-原始资料`（整理优先 + 领取后回写）。
+- 测试：`tests/unit/field-scenario.test.mjs` 补回写 / 转字段 / 构成断言 + 新用例（文件 / 内嵌图 / 纯网址 / 空袋）；
+  `tests/web-field-scenario.mjs` 预置一条带图文字并断言真机业务场景复制文本含新口径。
+
 ## [Unreleased] - 2026-12-22 字段 Peek 子页深链路由 + dbdesign 右侧不再被截断（任务 #148）
 
 ### Added
