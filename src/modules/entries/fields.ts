@@ -156,7 +156,7 @@ export async function removeEntryField(ref: unknown, ctx: {
     return { ...got, restored: true, field };
   }
   if (detached) {
-    throw conflict(`字段「${field.label}」已从本条目移除（管理条里点「恢复」可找回，值还在）`);
+    throw conflict(`字段「${field.label}」已从本条目移除（条目「更多 → 恢复已移除字段」或 entry remove-field --restore 可找回，值还在）`);
   }
   if (ctx['dry-run']) return { status: 'skipped', dryRun: true, entry: target.id, wouldRemove: field };
   if (kind === 'extension') {

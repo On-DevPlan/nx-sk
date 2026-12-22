@@ -643,26 +643,33 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 }
 .react-grid-item > .react-resizable-handle.react-resizable-handle-w::after { left: 2px; right: auto; }
 
-/* 条目名：这一页的标题，不是「第一个字段」——字号抬到标题级，但仍是就地可改的输入 */
+/* 条目名：这一页的标题，不是「第一个字段」——字号抬到标题级，但仍是就地可改的输入。
+   任务 #150：全局 textarea 的 min-height(56px)/resize 把手把这一行撑得又高又乱——
+   这里收成 32px 的单行高度（多行由 AutoTextarea 按内容撑开），并压掉 hover 时
+   由 textarea:hover 抢回的一圈边框。 */
 .entry-title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
-  padding-bottom: 6px;
+  padding-bottom: 4px;
 }
 .entry-title-label { color: var(--mid); font-size: 11px; flex-shrink: 0; }
 .entry-title-input {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   height: 32px;
-  padding: 0 6px;
+  padding: 4px 6px;
   font-size: 16px;
   font-weight: 600;
+  line-height: 1.35;
+  resize: none;
+  overflow: hidden;
   background: transparent;
   border-color: transparent;
   border-radius: 8px;
 }
-.entry-title-input:hover { background: var(--hover); }
+.entry-title-input:hover { background: var(--hover); border-color: transparent; }
 .entry-title-input:focus { background: var(--paper); border-color: var(--line-strong); }
 /* 条目 desc（任务 #63）：标题下的一行说明，弱化到不抢标题的注意力 */
 .entry-desc { padding-top: 0; padding-bottom: 4px; }
@@ -771,8 +778,8 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   white-space: pre-wrap; word-break: break-word;
 }
 .cmd-panel-result { font-size: 12.5px; line-height: 1.65; color: var(--ink); }
-/* 任务 #20：已脱离模板字段管理条——弱字 chips（沿用 .tag 样式族），每个带「恢复」小按钮 */
-.detached-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 14px 8px; }
+/* 任务 #150：已移除字段恢复弹窗里的 chips（沿用 .tag 样式族），每个带「恢复」小按钮 */
+.detached-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .detached-chip { gap: 6px; color: var(--mid); }
 .detached-chip .chip-restore {
   border: none;

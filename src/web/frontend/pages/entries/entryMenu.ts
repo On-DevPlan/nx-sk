@@ -12,11 +12,13 @@ export interface EntryMenuHandlers {
   onSetViewMode: () => void;
   onCloneEntry: () => void;
   onRemoveEntry: () => void;
+  /** 任务 #150：打开「已移除字段」恢复弹窗（主页面不再常驻管理条）。 */
+  onOpenDetached?: () => void;
 }
 
 export function entryMenuItems(
-  { onCopyRef, onToggleDefault, onOpenHistory, onSetViewMode, onCloneEntry, onRemoveEntry }: EntryMenuHandlers,
-  opts: { viewMode: 'card' | 'doc'; isDefaultEntry: boolean },
+  { onCopyRef, onToggleDefault, onOpenHistory, onSetViewMode, onCloneEntry, onRemoveEntry, onOpenDetached }: EntryMenuHandlers,
+  opts: { viewMode: 'card' | 'doc'; isDefaultEntry: boolean; detachedCount?: number },
 ): MoreMenuEntry[] {
   return [
     { key: 'copy', icon: 'copy', label: '复制条目定位', keywords: 'copy locator cli', onClick: onCopyRef },
@@ -35,6 +37,15 @@ export function entryMenuItems(
       keywords: 'card doc view mode',
       onClick: onSetViewMode,
     },
+    ...(opts.detachedCount && onOpenDetached
+      ? [{
+          key: 'detached',
+          icon: 'undo' as const,
+          label: `恢复已移除字段（${opts.detachedCount}）`,
+          keywords: 'restore detached removed field',
+          onClick: onOpenDetached,
+        }]
+      : []),
     { key: 'clone', icon: 'copy', label: '复制为新条目（只抄结构）', keywords: 'clone duplicate', onClick: onCloneEntry },
     'divider',
     { key: 'remove', icon: 'x', label: '删除条目', keywords: 'delete remove', danger: true, onClick: onRemoveEntry },

@@ -107,9 +107,9 @@ export function serializeEntry(
   { mask = false, decrypt, rows }: { mask?: boolean; decrypt?: (blob: unknown) => string; rows?: EntryFieldView[] | null } = {},
 ): SerializedEntry {
   // 任务 #20：脱离行（meta.detached）不进 defs——不序列化、不渲染、不计完整度；
-  // 单独输出 detachedFields 清单给面板的「已脱离」管理条（restore 入口）。
+  // 单独输出 detachedFields 清单给面板的恢复弹窗（restore 入口）。
   // 任务 #129：v11 退役的 ext 系统字段（「条目扩展」）读侧一律忽略——无论脱离与否，
-  // 都不出现在字段定义或 detachedFields 里（历史遗留行不该在面板上常驻管理条）。
+  // 都不出现在字段定义或 detachedFields 里（历史遗留行不该在面板上常驻恢复入口）。
   const allRows = (rows && rows.length ? rows : [syntheticSourceRow()]).filter((r) => !isRetiredFieldRow(r));
   const liveRows = allRows.filter((r) => !isDetachedField(r));
   const detachedRows = allRows.filter((r) => isDetachedField(r));

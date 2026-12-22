@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import type { KeyboardEvent } from 'react';
 import { TagsOutlined } from '@ant-design/icons';
 import { Empty, Tag } from '../../components/ui/index.tsx';
+import { AutoTextarea } from '../../components/ui/autoTextarea.tsx';
 import { MoreMenu } from '../../components/menu/index.tsx';
 import { entryMenuItems } from './entryMenu.ts';
 import BlockBoard from '../../components/blockBoard/index.tsx';
@@ -11,7 +12,7 @@ import type { SerializedEntry } from '../../../../shared/model.ts';
 import type { Draft } from './viewTypes.ts';
 
 /**
- * 右栏：选中条目的详情（面包屑 / 标题 / 添加字段 / 已脱离字段 / 块版式 / 底部动作条）。
+ * 右栏：选中条目的详情（标题 / 添加字段 / 块版式 / 底部动作条）。
  * 纯展示——草稿、脏值、版式与保存类动作全部由容器持有并用 props 传入。
  */
 export default function EntryDetailColumn({
@@ -29,7 +30,7 @@ export default function EntryDetailColumn({
   onDraftDesc,
   onEditTags,
   onAddField,
-  onRestoreField,
+  onOpenDetached,
   onPatchField,
   onMoveBlock,
   onSetBlock,
@@ -70,7 +71,8 @@ export default function EntryDetailColumn({
   onDraftDesc: (desc: string) => void;
   onEditTags: () => void;
   onAddField: () => void;
-  onRestoreField: (key: string, label: string) => void;
+  /** 任务 #150：打开「已移除字段」恢复弹窗（入口在「更多」菜单里）。 */
+  onOpenDetached: () => void;
   onPatchField: (key: string, value: unknown) => void;
   /** 结构树的一次移动（换序 / 移入 / 并排 / 回根）——服务端唯一入口。 */
   onMoveBlock: (key: string, target: BlockMove) => void;
@@ -109,14 +111,6 @@ export default function EntryDetailColumn({
   /** 任务 #27：打开本条目全字段变化时间线。 */
   onOpenHistory: () => void;
 }) {
-  const titleRef = useRef<HTMLTextAreaElement | null>(null);
-  useEffect(() => {
-    const el = titleRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }, [draft?.title]);
-
   return (
     <div className="col">
       {!draft ? (
@@ -151,7 +145,12 @@ export default function EntryDetailColumn({
                 onSetViewMode,
                 onCloneEntry,
                 onRemoveEntry,
-              }, { viewMode, isDefaultEntry })}
+                onOpenDetached,
+              }, {
+                viewMode,
+                isDefaultEntry,
+                detachedCount: current?.detachedFields?.length || 0,
+              })}
             />
           </div>
 
@@ -159,14 +158,13 @@ export default function EntryDetailColumn({
               但仍然是可编辑的输入，不让用户以为要另开弹窗改名 */}
           <div className="entry-title pad">
             <div className="entry-title-label">{'名称'}</div>
-            <textarea
-              ref={titleRef}
+            <AutoTextarea
               className="entry-title-input"
-              rows={1}
+              minRows={1}
               value={draft.title}
-              onChange={(e) => onDraftTitle(e.target.value)}
+              onChange={onDraftTitle}
               onBlur={onCommitTitle}
-              onKeyDown={(e) => {
+              onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   e.currentTarget.blur();
@@ -222,19 +220,7 @@ export default function EntryDetailColumn({
             >＋ 添加字段</button>
           </div>
 
-          {/* 任务 #20：已脱离的条目模板字段管理条——弱字 chips + 恢复按钮（值一直在，restore 即回） */}
-          {current?.detachedFields?.length ? (
-            <div className="detached-bar">
-              <span className="hint">已从本条目移除：</span>
-              {current.detachedFields.map((f) => (
-                <span key={f.key} className="tag detached-chip" title="已从本条目移除，值仍保留；点「恢复」找回">
-                  {f.label || f.key}
-                  <button type="button" className="chip-restore" onClick={() => onRestoreField(f.key, f.label || f.key)}>恢复</button>
-                </span>
-              ))}
-            </div>
-          ) : null}
-
+          {/* 任务 #150：已移除字段不再在主页面常驻管理条——恢复入口收进「更多」菜单。 */}
           <BlockBoard
             structure={structure}
             fieldDefs={fieldDefs}

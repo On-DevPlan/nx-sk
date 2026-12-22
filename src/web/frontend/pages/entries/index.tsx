@@ -15,6 +15,7 @@ import { capsOf } from '../../components/fields/index.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
 import AddFieldModal from './AddFieldModal.tsx';
+import DetachedFieldsModal from './DetachedFieldsModal.tsx';
 import GroupFieldsModal, { type GroupFieldOption } from './GroupFieldsModal.tsx';
 import TagEditorModal from './TagEditorModal.tsx';
 import FieldModals from './FieldModals.tsx';
@@ -54,6 +55,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   const [fieldEdit, setFieldEdit] = useState<{ def: FieldDef } | null>(null);
   const [fieldHistory, setFieldHistory] = useState<{ def: FieldDef } | null>(null);
   const [entryHistoryOpen, setEntryHistoryOpen] = useState(false);
+  const [detachedOpen, setDetachedOpen] = useState(false);
   const [dragDepth, setDragDepth] = useState(0);
   const mask = !!ui.mask;
   // 右栏（大纲 / 属性）是视图偏好：折叠状态落 localStorage，不进 ui 选择、不进数据。
@@ -630,7 +632,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
           onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
           onAddField={() => setAf({ name: '', type: DEFAULT_FIELD_TYPE, group: groupOptions[0]?.id || '', value: '' })}
-          onRestoreField={restoreField}
+          onOpenDetached={() => setDetachedOpen(true)}
           onPatchField={patchField}
           onMoveBlock={moveBlock}
           onSetBlock={setBlock}
@@ -678,9 +680,11 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
               onSetViewMode: () => { void setViewMode(); },
               onCloneEntry: cloneEntry,
               onRemoveEntry: () => { void removeEntry(); },
+              onOpenDetached: () => setDetachedOpen(true),
             }, {
               viewMode: current?.viewMode === 'doc' ? 'doc' : 'card',
               isDefaultEntry: !!(current?.id || draft?.id) && defaultEntryId === (current?.id || draft?.id),
+              detachedCount: current?.detachedFields?.length || 0,
             })}
           />
         )}
@@ -703,6 +707,13 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
         onCloseHistory={() => setFieldHistory(null)}
         onCloseEntryHistory={() => setEntryHistoryOpen(false)}
         onSaved={async () => { if (draft) { await load(draft.id); await reload(); } }}
+      />
+
+      <DetachedFieldsModal
+        open={detachedOpen}
+        fields={current?.detachedFields || []}
+        onClose={() => setDetachedOpen(false)}
+        onRestore={(key, label) => { void restoreField(key, label); }}
       />
 
       <AddFieldModal

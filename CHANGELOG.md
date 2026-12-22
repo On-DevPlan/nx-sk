@@ -2,6 +2,23 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-22 条目头收口：标题高度归位 + 已移除字段不再常驻（任务 #150）
+
+### Fixed
+
+- **条目名标题高度归位**：全局 `textarea` 的 `min-height: 56px` / `resize: vertical` 把条目头标题撑成
+  一大块带把手的框。`.entry-title-input` 收成 `min-height: 0` + 32px 单行高度（多行由 `AutoTextarea`
+  按内容撑开，补回 `box-sizing: border-box` 下的 2px 边框，宽变化时用 `ResizeObserver` 重排），
+  hover 时不再被 `textarea:hover` 抢回边框；doc 视图标题同样不再被 56px 下限撑高。
+- **「已从本条目移除」管理条不再常驻主页面**：已移除字段不再一直挂在标题下面；恢复入口收进
+  条目「更多」菜单的 `恢复已移除字段（N）`（仅在有脱离字段时出现），点开弹窗逐个「恢复」，
+  恢复最后一个后弹窗自动收起，值原样回来。后端冲突提示同步改指新入口。
+
+### Tests
+
+- `tests/web-detached-fields.mjs`：真机断言标题高度 / 无 resize 把手、主页面无移除条、
+  「更多」菜单弹窗恢复字段值并自动收起；纳入 `pnpm run test:web`。
+
 ## [Unreleased] - 2026-12-22 source 业务场景提示词：回写状态与产出 + 优先转换成袋外字段（任务 #149）
 
 ### Changed
