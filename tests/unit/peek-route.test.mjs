@@ -59,13 +59,13 @@ test('syncPeekHash：打开写入 / 关闭清除，保留其它查询参数，�
   }
 });
 
-test('Peek 子页登记：FIELD_CAPS.peek 只有 6 个有 Peek 子页的类型为 true，且都接了 useFieldPeek', () => {
+test('Peek 子页登记：FIELD_CAPS.peek 恰有 7 个有 Peek 子页的类型为 true，且都接了 useFieldPeek', () => {
   const registry = src('src/web/frontend/components/fields/index.ts');
   const declared = [...registry.matchAll(/^\s{2}(\w+): CAP\(\{(.*?)\}\),\s*$/gm)]
     .filter((m) => /\bpeek:\s*true\b/.test(m[2]))
     .map((m) => m[1])
     .sort();
-  assert.deepEqual(declared, ['artifact', 'dbdesign', 'grill', 'quick', 'shortcut', 'source']);
+  assert.deepEqual(declared, ['artifact', 'dbdesign', 'grill', 'mindmap', 'quick', 'shortcut', 'source']);
   for (const type of declared) {
     const control = src(`src/web/frontend/components/fields/${type}/index.tsx`);
     assert.match(control, /useFieldPeek\(/, `${type} 控件没有接入 useFieldPeek（刷新后不会重开 Peek 子页）`);

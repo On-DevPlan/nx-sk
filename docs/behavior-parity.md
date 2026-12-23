@@ -429,3 +429,10 @@ Playwright（本机 Chrome，1440×950）真实点击 / 拖动。`tests/web-dbde
 | 保存回读 | 关 Peek → 保存 → 服务端值：5 表、方言 mysql、拖动坐标、新评论挂对列、新外键指向目标列 | 0 |
 | 刷新 | 摘要卡「5 表 / 12 列」，打开后连线 5 条（4 原有 + 1 新增） | 0 |
 | 平移 / 缩放 | 拖空白平移；Ctrl/⌘ + 滚轮以指针为锚点缩放；「适应」按内容铺满 | 0 |
+
+
+### 0.48.x `mindmap` 思维导图（2026-12-23，任务 #154）
+
+- 依赖：`mind-elixir@6.0.4`（MIT），动态 `import('mind-elixir')` 只在 Peek 打开时加载，卸载即 `destroy()`；节点树形状沿用 `NodeObj`，不复制第三方源码。
+- CLI 与 HTTP 同源（`src/modules/mindmap`）：`mindmap get` / `set` / `import --markdown` / `export`（Markdown 大纲），与面板 Markdown 互转共用 `src/shared/fields/mindmap/index.ts` 的纯函数。
+- 主页入口卡报「标题 + N 个节点 · M 层」，画布 / 导入导出 / 复制定位与业务场景全在 Peek 子页；`useFieldPeek` 接 `#/entries?entry=<id>&peek=<字段 key>` 深链。

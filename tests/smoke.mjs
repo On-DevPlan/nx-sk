@@ -142,6 +142,20 @@ step('dbdesign get 读回图与评论', ddGet.tables.length === 2 && ddGet.notes
 const ddSql = await json(['dbdesign', 'export', '--entry', created.id, '--field', '设计', '--dialect', 'mysql']);
 step('dbdesign export 出 MySQL DDL', /CREATE TABLE `users`/.test(ddSql.sql) && /FOREIGN KEY/.test(ddSql.sql));
 
+// mindmap（思维导图）：建字段 → Markdown 大纲导入 → 读回节点树 → 整份 set → 导出 Markdown。
+const mmField = await json(['entry', 'block-add', created.id, '--type', 'mindmap', '--name', '导图']);
+step('block-add 建出 mindmap 字段', mmField.structure.some((n) => n.label === '导图'));
+const mmOutline = '# AI 路线\n## 基础\n- Python\n## 应用\n- RAG\n  - 检索';
+const mmImport = await json(['mindmap', 'import', '--entry', created.id, '--field', '导图', '--markdown', mmOutline]);
+step('mindmap import 从 Markdown 导入', mmImport.status === 'ok' && mmImport.nodeCount === 6 && mmImport.depth === 4, `${mmImport.nodeCount} 节点 / ${mmImport.depth} 层`);
+const mmGet = await json(['mindmap', 'get', '--entry', created.id, '--field', '导图']);
+step('mindmap get 读回节点树', mmGet.doc.nodeData.topic === 'AI 路线' && mmGet.doc.nodeData.children.length === 2);
+const mmDoc = { title: '改写后的图', direction: 2, nodeData: { id: 'root', topic: '新中心', children: [{ id: 'c1', topic: '分支一' }] } };
+const mmSet = await json(['mindmap', 'set', '--entry', created.id, '--field', '导图', '--data', JSON.stringify(mmDoc)]);
+step('mindmap set 整份写回', mmSet.status === 'ok' && mmSet.nodeCount === 2 && mmSet.depth === 2);
+const mmExport = await json(['mindmap', 'export', '--entry', created.id, '--field', '导图']);
+step('mindmap export 导出 Markdown 大纲', mmExport.markdown === '# 新中心\n- 分支一\n');
+
 const ver = await run(['version']);
 step('version 裸输出', /^\d+\.\d+\.\d+$/.test(ver.out), ver.out);
 
@@ -190,6 +204,10 @@ try {
   step('GET /api/dbdesign 读设计', apiDd.ok && apiDd.data.tables.length === 2 && apiDd.data.notes.length === 2);
   const apiDdl = JSON.parse((await rawRequest(base, `/api/dbdesign/ddl?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent('设计')}`)).body);
   step('GET /api/dbdesign/ddl 导出 DDL', apiDdl.ok && /CREATE TABLE "users"/.test(apiDdl.data.sql));
+  const apiMind = JSON.parse((await rawRequest(base, `/api/mindmap?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent('导图')}`)).body);
+  step('GET /api/mindmap 读导图', apiMind.ok && apiMind.data.nodeCount === 2 && apiMind.data.doc.nodeData.topic === '新中心');
+  const apiMindMd = JSON.parse((await rawRequest(base, `/api/mindmap/markdown?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent('导图')}`)).body);
+  step('GET /api/mindmap/markdown 导出大纲', apiMindMd.ok && apiMindMd.data.markdown.includes('- 分支一'));
 } finally {
   server.kill();
   await new Promise((r) => setTimeout(r, 200));

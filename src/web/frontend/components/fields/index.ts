@@ -10,6 +10,7 @@
 import type { FieldType } from '../../../../shared/fields/types.ts';
 import { FIELD_TYPES, canonicalFieldType } from '../../../../shared/fields/types.ts';
 import type { Control } from './types.ts';
+import { parseMindMap, mindMapNodeCount } from '../../../../shared/fields/mindmap/index.ts';
 import { TextControl } from './text/index.tsx';
 import { TextareaControl } from './textarea/index.tsx';
 import { NumberControl } from './number/index.tsx';
@@ -30,6 +31,7 @@ import { GrillControl } from './grill/index.tsx';
 import { ArtifactControl } from './artifact/index.tsx';
 import { QuickControl } from './quick/index.tsx';
 import { DbDesignControl } from './dbdesign/index.tsx';
+import { MindMapFieldControl } from './mindmap/index.tsx';
 
 export const FIELD_CONTROLS: Record<FieldType, Control> = {
   text: TextControl,
@@ -52,6 +54,7 @@ export const FIELD_CONTROLS: Record<FieldType, Control> = {
   artifact: ArtifactControl,
   quick: QuickControl,
   dbdesign: DbDesignControl,
+  mindmap: MindMapFieldControl,
 };
 
 /**
@@ -115,6 +118,7 @@ export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
   quick: CAP({ convertible: false, peek: true }),
   // 画布自带标题与整页版式；空块转过来只是个空画布，先建块再打开更清楚
   dbdesign: CAP({ convertible: false, peek: true }),
+  mindmap: CAP({ convertible: false, peek: true }),
 };
 
 /** 未知类型（历史脏数据）按 text 的能力处理，与 `controlOf` 的兜底同一口径。 */
@@ -148,6 +152,13 @@ export interface FieldListCount {
 }
 
 export const FIELD_LIST_COUNT: Partial<Record<FieldType, (value: unknown) => FieldListCount | null>> = {
+  // 思维导图的节点规模：主页入口 / 列表摘要报「N 个节点」
+  mindmap: (value) => {
+    try {
+      const n = mindMapNodeCount(parseMindMap(value));
+      return n ? { groups: 0, items: n } : null;
+    } catch { return null; }
+  },
   // 与重构前一致：0 组 0 条也照样给一枚 tag（列表行的节奏不变）。
   shortcut: (value) => shortcutCount(value),
 };

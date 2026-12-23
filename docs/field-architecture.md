@@ -140,6 +140,8 @@
 | `artifact` | AI 回答画廊：多 block renderer | 摘要卡 | `components/fields/artifact/` |
 | `quick` | 快速响应工作台：左贴右答 + 历史 | 状态卡 | `components/fields/quick/panel/` |
 | `dbdesign` | 数据库设计画布 + 检查器 + DDL 导出 | 摘要卡 | `components/fields/dbdesign/` |
+| `mindmap` | 思维导图画布 + Markdown 大纲互转 | 入口卡（节点规模） | `components/fields/mindmap/` |
+| `mindmap` | 思维导图画布 + Markdown 大纲互转 | 入口卡（节点规模） | `components/fields/mindmap/` |
 
 **Peek 子页的深链路由（任务 #148）**：所有有 Peek 子页的字段都要在 `FIELD_CAPS.peek: true`
 登记，并在控件里用 `components/peek/route.ts` 的 `useFieldPeek(def.key, ctx)` 管开关——
@@ -162,7 +164,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 
 | 表 | 键 | 值 | 漏一项的后果 |
 | --- | --- | --- | --- |
-| `FIELD_TYPES` | — | 类型清单（唯一来源） | 其它表会编译不过（`Record<FieldType, …>`） |
+| `FIELD_TYPES` | — | 类型清单（唯一来源，当前 21 种） | 其它表会编译不过（`Record<FieldType, …>`） |
 | `FIELD_BEHAVIOR` | `FieldType` | 8 个钩子的行为体 | `tsc` 报缺属性 |
 | `FIELD_SEAL` | `FieldType` | `SealHook \| null`（显式 null = 没有类型级封装） | `tsc` 报缺属性 |
 | `FIELD_CONTROLS` | `FieldType` | 面板控件 | `tsc` 报缺属性 |

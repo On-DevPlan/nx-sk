@@ -3,7 +3,7 @@
 > 任务 #90 追加要求：**每一个 field 都要考虑实际场景进行适配，并给出理由**。
 > 理由统一按这个句式写：**如果在 Notion 当中存在，应该的用户体验形态是……**
 >
-> 本文覆盖 `FIELD_TYPES` 的全部 20 种类型（`src/shared/fields/types.ts`）。
+> 本文覆盖 `FIELD_TYPES` 的全部 21 种类型（`src/shared/fields/types.ts`）。
 > 「卡片模式」= 结构化表单；「文档模式」= 一个条目当一篇页面写。两种模式共用同一份
 > `entry_fields` 结构与 `field_data` 值，只换组织方式，不换数据。
 
@@ -11,7 +11,7 @@
 
 1. **文档模式是一篇 Notion page，不是一个换皮表单**：正文类字段（text / textarea / md）
    直接按正文排版，不显示字段名；标量属性（number / date / month / bool / select / tags /
-   secret / source / shortcut / reference / grill / dbdesign）用「属性名 + 行内值」两列，像 Notion 页面属性；
+   secret / source / shortcut / reference / grill / dbdesign / mindmap）用「属性名 + 行内值」两列，像 Notion 页面属性；
    表格 / 清单 / 附件 / Artifact 用「小节标题 + 整宽」。card 模式仍保留标签与控件外壳，
    方便逐项核对。
 2. **控件用平台原生能力，不为了像 Notion 而重造轮子**：日期、月份、下拉、复选优先 `<input>` /
@@ -250,13 +250,21 @@
 - **两种模式**：card 是一张「设计摘要卡」，doc 是正文里的一条设计引用（无边框）；点开都是同一个画布。
 - **适配理由**：表结构天然是**图**而不是一张表，用二维表格存会丢掉位置与连线语义；但关系又不该另存一张边表（两边各存一份必然漂移），所以关系由列上的 `ref` 派生，删表/删列时悬空引用会被摘掉并在问题清单里报出来。评论放在值里（而不是另起一个评论系统）是因为**AI 要读它**：同一份值里既有图又有批注，agent 一次 `dbdesign get` 就拿到全部上下文。DDL 生成是纯函数、按需现算，不落盘——否则方言一改就要迁移存量数据。
 
+## 21. `mindmap` 思维导图（可拖拽画布）
+
+- **实际场景**：把一次头脑风暴、一本书的章节、B 站视频或一段 AI 输出整理成层级导图；既能自己在画布上拖节点、改主题，也能让模型直接产出一段 Markdown 大纲一次导入，或把导图导出成 Markdown 喂给下一个模型。
+- **如果在 Notion 当中存在，应该的用户体验形态是**：像一张可拖拽的白板，中心主题分出各级分支，双击改字、Tab 加子节点，旁边还能贴一段大纲文本直接生成整张图。
+- **nx-sk 的形态**：主页面只露一张入口卡（标题 + `N 个节点 · M 层`），点开进入 Peek 画布（默认整页）：底层是 Mind Elixir（MIT），支持节点增删改、拖拽、撤销/重做、缩放适应；工具栏提供「导入 Markdown / 导出 Markdown / 载入示例」。AI 侧用 `mindmap get` 读节点树与规模，`mindmap set` 整份写回，`mindmap import --markdown @outline.md` 从 `# 标题 + - 缩进列表` 生成导图，`mindmap export` 还原成 Markdown 大纲。
+- **两种模式**：card 是一张规模入口卡，doc 是正文里的一条导图引用（无边框）；点开都是同一个 Peek 画布。
+- **适配理由**：导图是「一条独立内容」，主页面只该一眼扫过规模，不该铺满节点；底层选 Mind Elixir 而不是复制某个 AGPL 应用的源码，是因为 MIT 许可与 nx-sk 兼容，而且它的 `NodeObj` 节点树本来就是 AI 友好的 JSON。Markdown 大纲互转沿用 markmap / Mind Elixir Plaintext 的思路——**纯文本是内容、图只是视图**，模型不必先学一套私有 JSON 也能生成一张能编辑的导图。
+
 ---
 
 ## 与实现位置的对应
 
 | 类型 | doc 适配 | 控件 |
 | --- | --- | --- |
-| 全部 20 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
+| 全部 21 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
 | 注册表 / 兜底 | `src/web/frontend/components/fields/doc.ts` | `.../fields/index.ts` |
 | 文档模式样式 | `src/web/frontend/styles.css`（`.doc-field[...]` / `.entry-doc`） | — |
 

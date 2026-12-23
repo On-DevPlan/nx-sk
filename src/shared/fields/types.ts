@@ -15,7 +15,7 @@
 export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
   'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'reference',
-  'grill', 'artifact', 'quick', 'dbdesign',
+  'grill', 'artifact', 'quick', 'dbdesign', 'mindmap',
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -36,6 +36,8 @@ export function canonicalFieldType(type: unknown): FieldType {
   if (s === 'debug') return 'reference';
   // dbdesign 的等价写法（任务原文叫它 db-design）：写成 --type db-design 也能建出来。
   if (s === 'db-design' || s === 'db_design' || s === 'dbDesign') return 'dbdesign';
+  // mindmap 的等价写法：--type mind-map / mind_map / mindMap 也收口到 mindmap。
+  if (s === 'mind-map' || s === 'mind_map' || s === 'mindMap') return 'mindmap';
   // 未知类型原样返回：behaviorOf / controlOf 等查表处统一兜底到 text，
   // 在这里提前改写成 text 只会让「脏类型」与真 text 在台账里无法区分。
   return s as FieldType;
@@ -69,6 +71,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   artifact: 'AI Artifact（字段化回答）',
   quick: '快速响应（左贴右答）',
   dbdesign: '数据库设计（可视化画布）',
+  mindmap: '思维导图（可拖拽画布）',
 };
 
 export type FillPolicy = 'normal' | 'optional' | 'avoid';
@@ -430,6 +433,55 @@ export interface DbDesignFieldDef extends FieldDefBase {
   dialect?: DbDesignDialect;
 }
 
+
+// ---------------------------------------------------------------------------
+// mindmap（思维导图）
+//
+// 值是一份自描述 JSON：根节点 +（可选的）箭头 / 摘要，节点树沿用 Mind Elixir 的
+// NodeObj 形状（topic / id / children / note / tags / hyperLink ...）。面板把 Mind Elixir
+// 的 getData() 原样写回，CLI / AI 则用 `mindmap import --markdown` 从 Markdown 大纲导入、
+// 用 `mindmap export` 还原成 Markdown——一份值同时服务画布编辑与纯文本互转。
+// ---------------------------------------------------------------------------
+
+/** 思维导图节点：与 Mind Elixir NodeObj 兼容的宽松形状（未知扩展键原样保留）。 */
+export interface MindMapNode {
+  id: string;
+  topic: string;
+  children?: MindMapNode[];
+  expanded?: boolean;
+  direction?: 0 | 1 | 2 | 3;
+  note?: string;
+  tags?: unknown[];
+  icons?: string[];
+  hyperLink?: string;
+  style?: Record<string, unknown>;
+  image?: Record<string, unknown>;
+  branchColor?: string;
+  metadata?: unknown;
+  [k: string]: unknown;
+}
+
+/** mindmap 字段的完整值。 */
+export interface MindMapDoc {
+  v: 1;
+  schema: 'nx-sk/mindmap@1';
+  title?: string;
+  /** 根节点（Mind Elixir 的 nodeData）。 */
+  nodeData: MindMapNode;
+  /** Mind Elixir 的箭头 / 摘要（可选，原样透传）。 */
+  arrows?: unknown[];
+  summaries?: unknown[];
+  /** 0 LEFT / 1 RIGHT / 2 SIDE / 3 DOWN。 */
+  direction?: 0 | 1 | 2 | 3;
+  updatedAt?: string;
+}
+
+export interface MindMapFieldDef extends FieldDefBase {
+  type: 'mindmap';
+  /** 新建这个字段时的默认布局方向（之后值里的 direction 才是真相）。 */
+  direction?: 0 | 1 | 2 | 3;
+}
+
 // ---------------------------------------------------------------------------
 // grill（Grill & Ack）
 //
@@ -510,7 +562,7 @@ export interface ContainerDef extends Omit<FieldDefBase, 'type'> {
 }
 
 /** 模板字典的一项：字段定义，或一个容器行。 */
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | DbDesignFieldDef | ContainerDef;
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | DbDesignFieldDef | MindMapFieldDef | ContainerDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =
@@ -527,6 +579,7 @@ export type FieldValue =
   | ArtifactDoc
   | QuickDoc
   | DbDesignDoc
+  | MindMapDoc
   | ShortcutGroup[]
   | SourceItem[];
 

@@ -35,6 +35,9 @@ importers:
       flexlayout-react:
         specifier: 0.8.17
         version: 0.8.17(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      mind-elixir:
+        specifier: 6.0.4
+        version: 6.0.4
       node-sql-parser:
         specifier: 5.4.0
         version: 5.4.0
@@ -1891,6 +1894,9 @@ packages:
 
   micromark@4.0.3:
     resolution: {integrity: sha512-oGYfQzHSG5dOMovQcJ3fyTmZlWAWpi0XA0sJwJs+i6OT88o1+Jtw/8z0CmdowSLxGhhFK89rQ/oXph/wN02PNw==}
+
+  mind-elixir@6.0.4:
+    resolution: {integrity: sha512-Xxm3SmyKXRMTKDpFwjEbmrfhQ5HWyak9T4eC9KQXr+1Nl/E5TfF3xdFLBEPc+v/uXS4LJgc1m97DhD4dVW+S+A==}
 
   minimatch@10.2.6:
     resolution: {integrity: sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==}
@@ -4810,6 +4816,8 @@ snapshots:
       micromark-util-types: 2.0.3
     transitivePeerDependencies:
       - supports-color
+
+  mind-elixir@6.0.4: {}
 
   minimatch@10.2.6:
     dependencies:

@@ -2,6 +2,19 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-23 新增思维导图字段（任务 #154）
+
+### Added
+
+- **新字段类型 `mindmap`（思维导图）**：主页面只露入口卡（标题 +「N 个节点 · M 层」），画布全在 Peek 子页（默认整页，接 `#/entries?entry=<id>&peek=<字段key>` 深链）。底层直接引入 MIT 许可的 `mind-elixir@6.0.4`（动态加载、卸载即 `destroy()`），支持节点增删改、拖拽、撤销/重做、缩放适应、示例导图，以及 Markdown 大纲导入 / 导出。
+- **新模块 `mindmap`（CLI 与 HTTP 同源）**：`mindmap get` 读节点树与规模、`mindmap set` 整份写回、`mindmap import --markdown` 从 `# 标题 + - 缩进列表` 导入、`mindmap export` 还原 Markdown 大纲；Markdown 互转是 `shared/fields/mindmap` 的纯函数，面板与 CLI 共用。类型推断认 `nx-sk/mindmap@1` / `{nodeData:{topic}}`，业务场景复制含完整操作 SOP。
+- **开源调研**：`docs/mindmap-references.md` 记录 B站 / 知乎 / 小红书 / GitHub 的 AI 思维导图项目与许可选型；与 `docs/dbdesign-references.md` 同口径，只引 MIT 库、不复制 AGPL 源码。
+- 手册同步：`assets/nx-sk/references/B16-思维导图.md`、`docs/field-notion-ux.md`、`docs/field-architecture.md`、`docs/behavior-parity.md`、`B15`、`SKILL.md`、`README.md`。
+
+### Tests
+
+- `tests/unit/mindmap.test.mjs` / `tests/unit/mindmap-cli.test.mjs` / `tests/smoke.mjs` / `tests/web-mindmap.mjs`：解析与 Markdown 往返、CLI+HTTP 同源、真机 Chrome 的 Peek 画布与 Markdown 导入导出。
+
 ## [Unreleased] - 2026-12-22 条目底部「已标不填」提示不为内置原始资料袋占整块区域（任务 #152）
 
 ### Fixed

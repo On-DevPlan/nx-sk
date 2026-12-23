@@ -511,6 +511,7 @@ nx-sk skill get nx-sk A01-领取source命令   # 裸名 → references/A01-….m
 | `B13-快速响应` | quick 字段：左贴右答 + 历史轮次 |
 | `B14-数据库设计` | dbdesign 字段：React Flow 表结构画布（拖连接点建外键 / 自动布局）+ SQL AST 识别 + 评论 + DDL 导出 |
 | `B15-界面各层的标准叫法` | 主页面 / Peek 子页 / 三种打开形态；别叫三视面板或次层 |
+| `B16-思维导图` | mindmap 字段：Mind Elixir 画布 + Markdown 大纲互转 |
 
 ### 脚本与模板（都在这一个 skill 里）
 

@@ -6,6 +6,7 @@
 @import './styles/artifact.css';
 @import './styles/quick.css';
 @import './styles/dbdesign.css';
+@import './components/fields/mindmap/mindmap.css';
 
 /* ── 骨架（Notion 化）：左边是可收起的导航树，右边是「面包屑 + 内容」 ── */
 .app { display: flex; flex-direction: row; height: 100%; min-height: 0; }

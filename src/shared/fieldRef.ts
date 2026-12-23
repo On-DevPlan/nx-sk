@@ -70,6 +70,7 @@ const FIELD_GET_COMMANDS: Record<FieldType, GetCommandBuilder | null> = {
   artifact: null,
   quick: null,
   dbdesign: (c) => `nx-sk dbdesign get --entry ${c.entryId} --field ${c.key} --json`,
+  mindmap: (c) => `nx-sk mindmap get --entry ${c.entryId} --field ${c.key} --json`,
 };
 
 /** 通用读字段命令：解析定位符（字段值默认打码；密文字段不自动加 --reveal）。 */

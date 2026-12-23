@@ -26,6 +26,7 @@ import { canonicalFieldType } from './fields/types.ts';
 import type { FieldType } from './fields/types.ts';
 import { scenario as sourceScenario } from './fields/source/scenario.ts';
 import { scenario as dbdesignScenario } from './fields/dbdesign/scenario.ts';
+import { scenario as mindmapScenario } from './fields/mindmap/scenario.ts';
 
 /** 字段类型实现业务场景时拿到的上下文（定位信息 + 当前值）。 */
 export interface FieldScenarioContext extends FieldRefContext {
@@ -68,6 +69,7 @@ const FIELD_SCENARIOS: Record<FieldType, FieldScenarioBuilder | null> = {
   artifact: null,
   quick: null,
   dbdesign: dbdesignScenario,
+  mindmap: mindmapScenario,
 };
 
 /** 取某类型的业务场景实现（未知类型 / 历史脏值 → null）。 */

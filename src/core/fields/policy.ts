@@ -4,6 +4,7 @@ import { looksLikeSourceList } from './source/normalize.ts';
 import { GRILL_SCHEMA } from '../../shared/fields/grill/index.ts';
 import { QUICK_SCHEMA } from '../../shared/fields/quick/index.ts';
 import { DBDESIGN_SCHEMA } from '../../shared/fields/dbdesign/index.ts';
+import { MINDMAP_SCHEMA } from '../../shared/fields/mindmap/index.ts';
 
 /**
  * 字段的**填写策略**——回答「这个字段值不值得填」，与 type 正交。
@@ -134,6 +135,27 @@ function looksLikeDbDesign(x: unknown): boolean {
   return Array.isArray(o.tables) && o.tables.length > 0;
 }
 
+/**
+ * 值是不是一份思维导图：认显式 schema，也认 MindElixirData（`{nodeData:{topic}}`）与
+ * 单个根节点（`{topic, children}`）。判据刻意收窄：schema 优先；nodeData 要有 topic 字符串；
+ * 单节点写法要求 topic 是字符串且有 children 数组，避免把普通行对象误认成导图。
+ */
+function looksLikeMindMap(x: unknown): boolean {
+  let v = x;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (!s.startsWith('{')) return false;
+    try { v = JSON.parse(s); } catch { return false; }
+  }
+  if (!looksLikeRow(v)) return false;
+  const o = v as Record<string, unknown>;
+  if (o.schema === MINDMAP_SCHEMA) return true;
+  const nd = o.nodeData;
+  if (looksLikeRow(nd) && typeof (nd as Record<string, unknown>).topic === 'string') return true;
+  if (looksLikeRow(o.root) && typeof (o.root as Record<string, unknown>).topic === 'string') return true;
+  return typeof o.topic === 'string' && Array.isArray(o.children);
+}
+
 // 标量类型：值就是一个字符串/数字/布尔。能安全地改成密文字段（type: 'secret'）。
 // 数组类（file / entrylist / source / tags）有自己的形状，不在自动改型的范围里。
 export const SCALAR_FIELD_TYPES = new Set(['text', 'textarea', 'number', 'date', 'month', 'bool']);
@@ -147,6 +169,7 @@ export function inferFieldType(raw: unknown): string {
   if (looksLikeGrill(raw)) return 'grill';
   if (looksLikeQuick(raw)) return 'quick';
   if (looksLikeDbDesign(raw)) return 'dbdesign';
+  if (looksLikeMindMap(raw)) return 'mindmap';
   if (Array.isArray(raw)) {
     if (raw.length && raw.every(looksLikeFileId)) return 'file';
     // 一袋 source（带 kind 且有内容）→ 登记成原始资料袋；判断比 entrylist 严，
