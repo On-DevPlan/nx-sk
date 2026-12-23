@@ -1,7 +1,8 @@
 // visualize（可视化卡片）的值规格：前后端共用的纯函数，零依赖。
 //
 // 值 = 一段自描述 JSON（VisualizeDoc）。其中 `html` 是「卡片片段」——
-// MiniMax visualize 那种写法：<style>（可选）+ 标记 + <script>（可选）。
+// MiniMax visualize 那种写法：<style>（可选）+ 标记 + <script>（可选）；
+// 标记里可含 <iframe src="https://…"> 内嵌一个 https 网页。
 //
 // 本文件只做形状归一与字符串拼装，**不解析 HTML、不执行任何代码**：
 // 片段真正跑起来是在面板的 opaque-origin 沙箱 iframe 里（web/.../visualize/）。
@@ -72,9 +73,15 @@ export function visualizeHasScript(html: string): boolean {
 /**
  * 沙箱文档的内容安全策略。
  *
- * 与 MiniMax GenUI 导出的 CSP 同口径：默认全禁，只放行内联脚本/样式、
- * 几张 CDN（图表库）与 data:/blob: 图片；connect-src 'none' 断掉一切
- * fetch/XHR/WebSocket，frame-src/worker-src/object-src 全断。
+ * 与 MiniMax GenUI 导出的 CSP 同口径，只多开一条「嵌 https 网页」的口子：
+ * 默认全禁，只放行内联脚本/样式、几张 CDN（图表库）、data:/blob: 图片，
+ * 以及 **https: 的嵌套 iframe（frame-src / child-src）**——
+ * connect-src 仍 'none'（卡片自己的 fetch/XHR/WebSocket 全断），
+ * http:、data:、blob:、srcdoc 与本机地址的 iframe 一律不放，
+ * frame-ancestors 不设（沙箱由外层 iframe 的 sandbox="allow-scripts" 管）。
+ * 嵌进来的页面继承外层沙箱的 opaque origin（拿不到 cookie/storage，
+ * 也读不到卡片与宿主）；对方站自己发 X-Frame-Options / CSP frame-ancestors
+ * 拒绝被嵌时仍会空白——那是对方站的策略，宿主不绕过。
  */
 export const VISUALIZE_CSP = [
   "default-src 'none'",
@@ -83,8 +90,8 @@ export const VISUALIZE_CSP = [
   "font-src 'self' data: https://fonts.gstatic.com https://fonts.bunny.net",
   "img-src 'self' data: blob:",
   "connect-src 'none'",
-  "frame-src 'none'",
-  "child-src 'none'",
+  "frame-src https:",
+  "child-src https:",
   "worker-src 'none'",
   "object-src 'none'",
   "media-src 'none'",

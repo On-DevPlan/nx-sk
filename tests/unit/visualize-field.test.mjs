@@ -70,6 +70,11 @@ test('沙箱文档：带 CSP、片段走 JSON 载荷、闭合标签被转义', (
   assert.ok(doc.includes(VISUALIZE_CSP));
   assert.ok(doc.includes("connect-src 'none'"));
   assert.ok(doc.includes('default-src'));
+  // 只放开 https 网页嵌入；http / localhost / data / blob 仍被拦。
+  assert.ok(VISUALIZE_CSP.includes("frame-src https:"), `frame-src 应放行 https：${VISUALIZE_CSP}`);
+  assert.ok(VISUALIZE_CSP.includes("child-src https:"), `child-src 应与 frame-src 同口径：${VISUALIZE_CSP}`);
+  assert.ok(!VISUALIZE_CSP.includes("frame-src 'none'"));
+  assert.ok(!/frame-src[^;]*http:/.test(VISUALIZE_CSP), '不该放行 http: iframe');
   // 片段里的 </script> 不能提前结束载荷所在的 script 标签
   assert.ok(!doc.includes('"</scr" + "ipt>";</script>'));
   assert.ok(doc.includes('<\\/' + 'script>'));
@@ -87,4 +92,9 @@ test('场景提示词写明了沙箱纪律与 artifact 分工', () => {
   assert.ok(text.includes('connect-src'));
   assert.ok(text.includes('viz-chart'));
   assert.ok(text.includes('minimax.setWidgetState'));
+  // 场景提示词要教模型「可以嵌 https 网页」以及三条边界（http 被拦、opaque origin、对方拒嵌）。
+  assert.ok(text.includes('frame-src') || text.includes('iframe'), '场景提示词没提 iframe 嵌入');
+  assert.ok(text.includes('https:'));
+  assert.ok(text.includes('X-Frame-Options'));
+  assert.ok(text.includes('opaque origin'));
 });

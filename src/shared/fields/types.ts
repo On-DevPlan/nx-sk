@@ -487,7 +487,9 @@ export interface MindMapFieldDef extends FieldDefBase {
 // visualize（可视化卡片）
 //
 // 值 = 一段自描述 JSON：卡片片段（html）+ 标题摘要。片段是 MiniMax visualize 那种
-// 「<style> + 标记 + <script>」的写法，画在面板的 opaque-origin 沙箱 iframe 里。
+// 「<style> + 标记 + <script>」的写法，画在面板的 opaque-origin 沙箱 iframe 里；
+// 片段里也可以写 <iframe src="https://…"> 内嵌一个 https 网页（继承 opaque origin，
+// http / 本机地址被 CSP 拦下，见 shared/fields/visualize/index.ts 的 VISUALIZE_CSP）。
 //
 // 与 artifact 的分工（两者不是一回事）：
 //   · artifact  = 受约束 JSON → 前端注册表里的固定 renderer，模型写不出 HTML；

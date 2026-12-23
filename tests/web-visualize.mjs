@@ -11,11 +11,14 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { freePort } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(ROOT, 'bin', 'nx-sk.mjs');
@@ -157,5 +160,126 @@ test('web visualize：卡片在沙箱里跑、够不到宿主、尺寸回传并�
   } finally {
     if (browser) await browser.close();
     child.kill();
+  }
+});
+
+// 任务 #165：visualize 卡片可以内嵌 https 网页（iframe）。
+//
+// 用本地自签证书的 https 站点与普通 http 站点做断言（零外部网络依赖）：
+//   ① CSP 放行 frame-src https:，且沙箱 iframe 仍只有 sandbox="allow-scripts"；
+//   ② 卡片里写 <iframe src="https://…"> 能真的加载出来，嵌入页脚本能跑；
+//   ③ 嵌入页继承 opaque origin：读不到卡片与宿主页面、本地存储不可用；
+//   ④ http: 的 iframe 被 CSP 拦下（http 服务器一个请求都收不到）；
+//   ⑤ 只写一个无 class 的 iframe 的极简卡片不会被误报「空白」。
+test('web visualize：卡片可嵌 https iframe，http 被 CSP 拦，嵌入页读不到宿主', { skip, timeout: 240_000 }, async () => {
+  const { chromium } = await import('playwright-core');
+  const certDir = join(ROOT, 'tests', 'fixtures', 'tls');
+  const httpsHits = [];
+  const embedHttps = createHttpsServer({
+    key: readFileSync(join(certDir, 'localhost-key.pem')),
+    cert: readFileSync(join(certDir, 'localhost-cert.pem')),
+  }, (req, res) => {
+    httpsHits.push(req.url);
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><meta charset="utf-8"><h1 id="embed-ok">embedded-over-https</h1><script>window.__embedRan = true;</script>');
+  });
+  const httpsPort = await freePort();
+  await new Promise((resolve, reject) => { embedHttps.once('error', reject); embedHttps.listen(httpsPort, '127.0.0.1', resolve); });
+  const httpHits = [];
+  const embedHttp = createHttpServer((req, res) => {
+    httpHits.push(req.url);
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><h1 id="embed-http">should-not-load</h1>');
+  });
+  const httpPort = await freePort();
+  await new Promise((resolve, reject) => { embedHttp.once('error', reject); embedHttp.listen(httpPort, '127.0.0.1', resolve); });
+
+  const home = await mkdtemp(join(tmpdir(), 'nx-sk-visualize-embed-'));
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const env = { ...process.env, NX_SK_HOME: home, NX_SK_STORE_DB: join(home, 'nxsk.db') };
+  delete env.NX_SK_PASSPHRASE;
+  const child = spawn(process.execPath, [BIN, 'serve', '--port', String(port), '--no-open'], { env, cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  const log = [];
+  child.stdout.on('data', (c) => log.push(String(c)));
+  child.stderr.on('data', (c) => log.push(String(c)));
+  let browser;
+  let context;
+  try {
+    await waitUp(base);
+    const api = (path, method = 'GET', body) => fetch(`${base}${path}`, {
+      method,
+      headers: body ? { 'content-type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(async (r) => { const j = await r.json(); if (!j.ok) throw new Error(`${method} ${path}: ${j.error}`); return j.data; });
+
+    const created = await api('/api/entries', 'POST', { title: 'Visualize 嵌网页用例', 'view-mode': 'doc' });
+    await api(`/api/entries/${created.id}/blocks`, 'POST', { name: '嵌入页', type: 'visualize' });
+    const key = (await api(`/api/entries/${created.id}`)).structure.find((n) => n.label === '嵌入页')?.key;
+    assert.ok(key, '没有建出 visualize 字段块');
+    // 极简卡片：只有一个无 class 的 https iframe（顺带验证不会被判成「空白」）+ 一个被拦的 http iframe。
+    const html = [
+      `<iframe id="em-https" src="https://127.0.0.1:${httpsPort}/embed" width="100%" height="120"></iframe>`,
+      `<iframe id="em-http" src="http://127.0.0.1:${httpPort}/embed" width="100%" height="80"></iframe>`,
+    ].join('\n');
+    await api(`/api/entries/${created.id}`, 'PATCH', { set: { '嵌入页': { v: 1, schema: 'nx-sk/visualize@1', title: '嵌 http 的 iframe', summary: '嵌 https 网页', html } } });
+
+    browser = await chromium.launch({ executablePath: CHROME, headless: true });
+    context = await browser.newContext({ viewport: { width: 1440, height: 950 }, ignoreHTTPSErrors: true });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
+    await page.locator('.viz-chip').waitFor({ timeout: 15_000 });
+    await page.locator('.viz-chip').click();
+    await page.locator('.viz-peek').waitFor({ timeout: 15_000 });
+
+    // ① 外层沙箱仍是 opaque origin（只给 allow-scripts）；CSP 放行 https iframe。
+    assert.equal(await page.locator('.viz-frame').getAttribute('sandbox'), 'allow-scripts');
+    const frameHandle = await page.locator('.viz-frame').elementHandle();
+    const cardFrame = await frameHandle.contentFrame();
+    const csp = await cardFrame.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '');
+    assert.ok(csp.includes('frame-src https:'), `CSP 没放行 https iframe：${csp}`);
+    assert.ok(csp.includes("connect-src 'none'"), `connect-src 应保持收紧：${csp}`);
+
+    // ② https 嵌入页真的加载并执行脚本。
+    const embedded = page.frameLocator('.viz-frame').frameLocator('#em-https');
+    await embedded.locator('#embed-ok').waitFor({ timeout: 20_000 });
+    assert.ok(httpsHits.includes('/embed'), `https 嵌入站没收到请求：${JSON.stringify(httpsHits)}`);
+    const embeddedInfo = await embedded.locator('body').evaluate(() => ({
+      ran: window.__embedRan === true,
+      origin: window.origin,
+      topDoc: (() => { try { return String(window.top.document.title); } catch { return 'blocked'; } })(),
+      parentDoc: (() => { try { return String(window.parent.document.title); } catch { return 'blocked'; } })(),
+      storage: (() => { try { window.localStorage.setItem('x', '1'); return 'writable'; } catch { return 'blocked'; } })(),
+    }));
+    assert.equal(embeddedInfo.ran, true, 'https 嵌入页脚本没跑');
+    assert.notEqual(embeddedInfo.origin, base, '嵌入页不应与宿主同源');
+    assert.equal(embeddedInfo.topDoc, 'blocked', '嵌入页能读到宿主页面');
+    assert.equal(embeddedInfo.parentDoc, 'blocked', '嵌入页能读到卡片页面');
+    assert.equal(embeddedInfo.storage, 'blocked', `嵌入页的 localStorage 不该可用：${embeddedInfo.storage}`);
+
+    // ④ http iframe 被 CSP 拦下：服务器收不到请求，控制台有 frame-src 的 CSP 拦截记录。
+    await page.waitForTimeout(600);
+    assert.deepEqual(httpHits, [], `http iframe 不该被加载：${JSON.stringify(httpHits)}`);
+    const isHttpBlock = (e) => e.includes(`http://127.0.0.1:${httpPort}`) && /frame-src https:/.test(e);
+    assert.ok(errors.some(isHttpBlock), `没有 CSP 拦截记录：${errors.join(' | ')}`);
+
+    // ⑤ 只有 iframe 的极简卡片不算空白。
+    const status = await page.locator('.viz-status').first().innerText();
+    assert.ok(!status.includes('空白'), `纯 iframe 卡片被误判为空白：${status}`);
+
+    // 除了预期中的 http 一条 CSP 报错，不应有别的浏览器报错。
+    const unexpected = errors.filter((e) => !isHttpBlock(e));
+    assert.deepEqual(unexpected, [], `浏览器报错：${unexpected.join(' | ')}`);
+  } catch (e) {
+    throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);
+  } finally {
+    if (context) await context.close();
+    if (browser) await browser.close();
+    child.kill();
+    embedHttps.close();
+    embedHttp.close();
   }
 });

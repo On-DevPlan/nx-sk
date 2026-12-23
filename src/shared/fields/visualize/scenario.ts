@@ -24,7 +24,7 @@ export function scenario(ctx: FieldScenarioContext): FieldScenarioParts {
   } catch { /* 脏值不抛：没有摘要也照样给 SOP */ }
 
   const info: string[] = [
-    '这是可视化卡片（visualize）：值 = JSON {v:1, schema:"nx-sk/visualize@1", title, summary, html}；html 是**卡片片段**，在面板 Peek 的沙箱 iframe 里渲染（可交互），主页只留一张摘要卡。',
+    '这是可视化卡片（visualize）：值 = JSON {v:1, schema:"nx-sk/visualize@1", title, summary, html}；html 是**卡片片段**，在面板 Peek 的沙箱 iframe 里渲染（可交互，也可嵌 https 网页），主页只留一张摘要卡。',
   ];
   if (summary) info.push(summary);
 
@@ -43,10 +43,17 @@ export function scenario(ctx: FieldScenarioContext): FieldScenarioParts {
     '预置类名可直接用：.card .row .stack .grid .btn .btn-sm .form-control .form-range .form-select .segmented .tag .badge .table .tabs .stat .stat-label .stat-value .text-xs .text-sm .text-muted .text-subtle .text-success .text-warning .text-danger .tabular-nums .viz-controls .form-label。',
     '',
     '沙箱纪律（片段在**独立沙箱**里跑，越界的写法一律无效）：',
-    '· 能：改卡片内部 DOM、监听事件、算参数、动画、读 window.minimax。',
-    '· 不能：联网（connect-src 断掉，fetch / XHR / WebSocket 都不可用）、读宿主页面 / cookie / localStorage、访问宿主数据、弹窗、整页跳转。',
+    '· 能：改卡片内部 DOM、监听事件、算参数、动画、读 window.minimax、嵌一个 https 网页（见下）。',
+    '· 不能：卡片自己的脚本联网（connect-src 断掉，fetch / XHR / WebSocket 都不可用）、读宿主页面 / cookie / localStorage、访问宿主数据、弹窗、整页跳转。',
     '· 外部资源只有白名单 CDN 可用（cdn.jsdelivr.net / cdnjs / esm.sh / unpkg / fonts.*）；其余一律不加载，**别依赖外链图片或字体**。',
     '· 想要用户点外链：调 minimax.openExternal({href})，由宿主去开，不要自己 window.open。',
+    '',
+    '嵌 https 网页（iframe）：',
+    '· 想要直接把一个网页放进卡片（在线文档 / 演示页 / 第三方 embed），片段里写 <iframe src="https://…" width="100%" height="480" style="border:0"></iframe> 即可；极简卡片可以只写这一个标签（标题/摘要照常填，不要写空）。',
+    '· 只放行 https: 的嵌套 iframe；http:、localhost / 127.0.0.1、data: / blob: / srcdoc 一律被 CSP 拦下。',
+    '· 嵌进来的页继承 opaque origin 沙箱：没有 cookie / localStorage / 登录态，也读不到卡片与宿主——别指望需要登录的页面能正常用。',
+    '· 对方站发 X-Frame-Options / CSP frame-ancestors 拒绝被嵌时会空白或报错：换该站提供的官方 embed 链接，别硬嵌。',
+    '· iframe 只负责展示一个 https 页面，不向卡片回传数据；卡片自己的脚本仍不能联网。',
     '',
     '图表：写 <viz-chart>，配置放在子 <script type="application/json"> 里（或给元素 config 属性）。配置 = {id, title, description, spec:{type, x, y, category, value, series, colors, showValues, sortOrder, …}, rows:[…]}。',
     '  · type 可选：line / area / stackedArea / bar / horizontalBar / stackedBar / horizontalStackedBar / stackedBar100 / horizontalStackedBar100 / sparkline / scatter / pie / histogram / waterfall / heatmap / leaderboard / rankedList / funnel / boxPlot / sankey。',

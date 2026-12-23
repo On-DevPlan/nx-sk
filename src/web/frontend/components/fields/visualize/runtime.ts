@@ -258,7 +258,8 @@ export function visualizeGuestRuntime(): void {
     const rect = container.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return true;
     if ((container.innerText ?? '').trim().length > 0) return false;
-    return !container.querySelector('svg, canvas, img, video, [class], input, button');
+    // 只嵌了一张 iframe 的极简卡片：没有文字与类名，但并不是空白。
+    return !container.querySelector('iframe, svg, canvas, img, video, [class], input, button');
   }
 
   function hasExportableSvg(container: HTMLElement): boolean {

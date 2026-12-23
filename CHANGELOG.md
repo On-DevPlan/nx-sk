@@ -2,6 +2,19 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-24 visualize 卡片支持内嵌 https 网页（iframe）（任务 #165）
+
+### Added
+
+- **visualize 卡片片段可嵌 https 网页**：沙箱 CSP 的 `frame-src` / `child-src` 从 `'none'` 放开到 `https:`（其余保持收紧：`default-src 'none'`、`connect-src 'none'`、`worker-src` / `object-src` / `media-src` / `form-action` 仍 `'none'`，卡片自己的 fetch / XHR / WebSocket 仍断）。片段里直接写 `<iframe src="https://…" width="100%" height="480" style="border:0"></iframe>` 即可（极简卡片可以只写这一个标签，标题 / 摘要照常填）。http: / localhost / 127.0.0.1 / data: / blob: / srcdoc 的 iframe 仍被拦；嵌入页继承外层沙箱的 **opaque origin**（没有 cookie / localStorage / 登录态，也读不到卡片与宿主）；对方站用 `X-Frame-Options` / `CSP frame-ancestors` 拒绝被嵌时仍会空白。
+- 卡片运行时空白判定把 `iframe` 计入可见内容：只嵌一张无 class 的 iframe 的极简卡片不会被误报「卡片是空的」。
+- 场景提示词、用户向文档 `assets/nx-sk/references/B17-可视化卡片.md`、`docs/field-notion-ux.md` §22、`docs/behavior-parity.md` 同步嵌 https 网页的写法与边界。
+
+### Tests
+
+- `tests/unit/visualize-field.test.mjs`：断言 CSP 放行 `frame-src https:` / `child-src https:`、不放行 http:、`connect-src 'none'` 保持；场景提示词含 iframe 嵌入与三条边界（http 被拦 / opaque origin / 对方拒嵌）。
+- `tests/web-visualize.mjs` 新增真机用例：本地自签 https 站点 + http 站点（证书夹具 `tests/fixtures/tls/`，零外部网络依赖）断言嵌 https 网页能加载、脚本能跑、嵌入页读不到卡片与宿主且 localStorage 不可用、http iframe 一个请求都收不到且有 CSP 拦截控制台记录、纯 iframe 极简卡片不算空白。
+
 ## [Unreleased] - 2026-12-24 条目置顶从正文视图移到目录栏（任务 #164）
 
 ### Changed

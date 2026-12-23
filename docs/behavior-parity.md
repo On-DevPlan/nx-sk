@@ -439,9 +439,9 @@ Playwright（本机 Chrome，1440×950）真实点击 / 拖动。`tests/web-dbde
 
 ### 0.48.x `visualize` 可视化卡片（2026-12-23，任务 #160）
 
-- **nx-sk 第一条「执行模型生成的代码」的路径**：值里存一段 HTML 片段，卡片在 **opaque-origin 沙箱 iframe**（`sandbox="allow-scripts"`，不给 `allow-same-origin`）里跑；CSP 与 MiniMax GenUI 同口径（`default-src 'none'`、`connect-src 'none'`、只放行几张 CDN 与 data:/blob: 图片）。
+- **nx-sk 第一条「执行模型生成的代码」的路径**：值里存一段 HTML 片段，卡片在 **opaque-origin 沙箱 iframe**（`sandbox="allow-scripts"`，不给 `allow-same-origin`）里跑；CSP 与 MiniMax GenUI 同口径，另开 `frame-src https:` / `child-src https:` 允许卡片内嵌 https 网页（`default-src 'none'`、`connect-src 'none'` 仍收紧，只放行几张 CDN 与 data:/blob: 图片；嵌进来的页继承 opaque origin，http / localhost 被拦）。
 - 宿主与卡片之间是 **MessagePort + JSON-RPC 2.0**（方法名沿用 `ui/initialize` / `ui/notifications/size-changed` / `minimax/gen-ui/ready` / `minimax/gen-ui/capture-snapshot` / `minimax/gen-ui/export-svg`）：卡片上报尺寸与就绪状态，宿主注入主题令牌（nx-sk 的 `--ink/--paper` 翻译成卡片契约的 `--foreground/--card`），卡片可请求开外链、复制文本、把状态写回字段值。
 - 卡片片段的写法契约（`<style>`+标记+`<script>`、颜色只用变量、图表用 `<viz-chart>`、沙箱边界）写在字段的**业务场景**里（`src/shared/fields/visualize/scenario.ts`），用户向文档 `assets/nx-sk/references/B17-可视化卡片.md`。
 - 与 `artifact` 的分工写进场景提示词：固定形状走 artifact，形状自由或要交互才写卡片；两者不互相替代。
-- 真机回归 `tests/web-visualize.mjs`：断言 iframe 的 sandbox 属性、卡片脚本真的执行（滑块联动）、**卡片读不到宿主页面**（`window.parent.document` 抛错）、尺寸回传撑开 iframe、落盘与刷新重开。
+- 真机回归 `tests/web-visualize.mjs`：断言 iframe 的 sandbox 属性、卡片脚本真的执行（滑块联动）、**卡片读不到宿主页面**（`window.parent.document` 抛错）、尺寸回传撑开 iframe、落盘与刷新重开；另起本地 https / http 站点断言嵌 https 网页能加载且嵌入页读不到宿主、http 被 CSP 拦下（零外部网络依赖）。
 - **图表子系统**：`<viz-chart>` 是 MiniMax GenUI 图表子系统的完整移植（model / colors / format / stats / chartjs / dom / plugins / element 共 9 个模块），21 种图型、逐系列配色、参考线与标注、数值标签、误差区间、箱线叠层、主题刷新都按原实现保留；Chart.js 由宿主**内联注入**沙箱（离线可画，不走 CDN）。卡片片段的写法契约（配置形状 + 图型清单）写在场景提示词与 `assets/nx-sk/references/B17-可视化卡片.md`。
