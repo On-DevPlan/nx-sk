@@ -15,7 +15,7 @@
 ## 为什么选 `mind-elixir@6.0.4`
 
 1. **MIT 许可**：可以直接作为依赖引入 nx-sk（MIT），不污染本仓库许可。
-2. **框架无关 + 按需加载**：`import('mind-elixir')` 只在 Peek 打开时动态加载（约 480KB），首屏不受影响；`destroy()` 可干净卸载（React StrictMode 双挂载安全）。
+2. **框架无关 + 普通依赖**：它就是 `package.json` 里的一条普通依赖，静态 `import` 即可；因为面板按路由懒加载条目页（`route/registry.ts`），它只进条目页那一段 chunk，不进首屏基础包。另需显式引入 `mind-elixir/style.css`（包 README 的要求），否则画布只有 DOM 没有布局规则；`destroy()` 可干净卸载（React StrictMode 双挂载安全）。
 3. **数据与 AI 友好**：`getData()` 返回一棵 `NodeObj`（`topic` / `id` / `children` / `note` / `tags` / `hyperLink`），AI 可精准改节点而不丢 id；同时提供 `mind-elixir/i18n` 的 `cn` 语言包。
 4. **编辑能力齐备**：节点增删改、拖拽、多选、撤销/重做、缩放/适应、右键菜单与快捷键都是现成的，不需要自己写一套 pointer 事件。
 5. **Markdown 大纲互转由 nx-sk 自己实现**：在 `src/shared/fields/mindmap/index.ts` 里做纯函数（`# 标题 + - 缩进列表` ↔ 节点树），CLI（`mindmap import/export`）与面板共用一份，不额外发 HTTP 请求（遵守 `tests/unit/consistency.test.mjs` 的能力对账）。这也是 markmap / Mind Elixir Plaintext 在 AI 时代被反复采用的「纯文本是内容、图只是视图」思路。

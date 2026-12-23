@@ -433,6 +433,6 @@ Playwright（本机 Chrome，1440×950）真实点击 / 拖动。`tests/web-dbde
 
 ### 0.48.x `mindmap` 思维导图（2026-12-23，任务 #154）
 
-- 依赖：`mind-elixir@6.0.4`（MIT），动态 `import('mind-elixir')` 只在 Peek 打开时加载，卸载即 `destroy()`；节点树形状沿用 `NodeObj`，不复制第三方源码。
+- 依赖：`mind-elixir@6.0.4`（MIT），普通静态 `import`（随条目页按路由懒加载，不进首屏基础包），样式显式引入 `mind-elixir/style.css`，卸载即 `destroy()`；节点树形状沿用 `NodeObj`，不复制第三方源码。
 - CLI 与 HTTP 同源（`src/modules/mindmap`）：`mindmap get` / `set` / `import --markdown` / `export`（Markdown 大纲），与面板 Markdown 互转共用 `src/shared/fields/mindmap/index.ts` 的纯函数。
 - 主页入口卡报「标题 + N 个节点 · M 层」，画布 / 导入导出 / 复制定位与业务场景全在 Peek 子页；`useFieldPeek` 接 `#/entries?entry=<id>&peek=<字段 key>` 深链。

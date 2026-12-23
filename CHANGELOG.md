@@ -2,6 +2,14 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-23 mind-elixir 改回普通静态 import 并补引样式（任务 #157）
+
+### Fixed
+
+- **`mind-elixir` 不再用动态 `import()`，改成普通静态 import**（用户原话「动态import? 为什么不直接安装npm包?」）：它本来就是 `package.json` 的 `dependencies` 里的一条普通依赖，动态加载只影响加载时机、没有额外收益；面板本来按路由懒加载条目页（`route/registry.ts`），静态 import 后它只进条目页那一段 chunk，首屏基础包不变。
+- **补上漏引的 `mind-elixir/style.css`**（包 README 要求）：之前画布只有 DOM、没有布局规则，节点会退化成无样式堆叠；现在与 `dbdesign` 引入 `@xyflow/react/dist/style.css` 同口径，在 `canvas.tsx` 顶部显式引入。`tests/web-mindmap.mjs` 新增计算样式断言（`.me-nodes` 为 flex、根节点有非零尺寸），钉住「样式真的加载了」。
+- 文档同步：`docs/mindmap-references.md`、`docs/behavior-parity.md`、`assets/nx-sk/references/B16-思维导图.md`，以及本文件 #154 条目里「动态加载」的表述，统一改为「普通依赖 + 随路由懒加载」。
+
 ## [Unreleased] - 2026-12-23 「添加字段」的类型 / 分组改成带 filter 的图标列表（任务 #156）
 
 ### Changed
@@ -20,7 +28,7 @@
 
 ### Added
 
-- **新字段类型 `mindmap`（思维导图）**：主页面只露入口卡（标题 +「N 个节点 · M 层」），画布全在 Peek 子页（默认整页，接 `#/entries?entry=<id>&peek=<字段key>` 深链）。底层直接引入 MIT 许可的 `mind-elixir@6.0.4`（动态加载、卸载即 `destroy()`），支持节点增删改、拖拽、撤销/重做、缩放适应、示例导图，以及 Markdown 大纲导入 / 导出。
+- **新字段类型 `mindmap`（思维导图）**：主页面只露入口卡（标题 +「N 个节点 · M 层」），画布全在 Peek 子页（默认整页，接 `#/entries?entry=<id>&peek=<字段key>` 深链）。底层直接引入 MIT 许可的 `mind-elixir@6.0.4`（普通依赖、随条目页按路由懒加载，卸载即 `destroy()`），支持节点增删改、拖拽、撤销/重做、缩放适应、示例导图，以及 Markdown 大纲导入 / 导出。
 - **新模块 `mindmap`（CLI 与 HTTP 同源）**：`mindmap get` 读节点树与规模、`mindmap set` 整份写回、`mindmap import --markdown` 从 `# 标题 + - 缩进列表` 导入、`mindmap export` 还原 Markdown 大纲；Markdown 互转是 `shared/fields/mindmap` 的纯函数，面板与 CLI 共用。类型推断认 `nx-sk/mindmap@1` / `{nodeData:{topic}}`，业务场景复制含完整操作 SOP。
 - **开源调研**：`docs/mindmap-references.md` 记录 B站 / 知乎 / 小红书 / GitHub 的 AI 思维导图项目与许可选型；与 `docs/dbdesign-references.md` 同口径，只引 MIT 库、不复制 AGPL 源码。
 - 手册同步：`assets/nx-sk/references/B16-思维导图.md`、`docs/field-notion-ux.md`、`docs/field-architecture.md`、`docs/behavior-parity.md`、`B15`、`SKILL.md`、`README.md`。

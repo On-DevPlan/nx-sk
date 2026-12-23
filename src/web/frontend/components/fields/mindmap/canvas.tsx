@@ -2,9 +2,14 @@
 // 这里只做三件事：把它挂进来、把数据经 onChange 写回同一份草稿链、补上工具栏与
 // Markdown 大纲互转（导入 AI 生成的大纲 / 导出给下一个模型）。
 //
-// 为什么动态 import：mind-elixir 约 480KB，首屏不该为「没打开任何导图」付这笔体积；
-// 只有 Peek 真的渲染出画布时才加载。卸载时 mind.destroy()，StrictMode 双挂载也干净。
+// 为什么是普通依赖：mind-elixir 本来就在 package.json 的 dependencies 里，和 @xyflow/react
+// 一样静态 import 即可；它随条目页一起按路由懒加载（route/registry.ts），不进首屏基础包。
+// 样式必须显式引入 `mind-elixir/style.css`（包 README 的要求），否则画布没有布局规则。
+// 卸载时 mind.destroy()，StrictMode 双挂载也干净。
 import { useCallback, useEffect, useRef, useState } from 'react';
+import MindElixir from 'mind-elixir';
+import { cn } from 'mind-elixir/i18n';
+import 'mind-elixir/style.css';
 import type { MindElixirData, MindElixirInstance, NodeObj } from 'mind-elixir';
 import {
   MINDMAP_SCHEMA, markdownToMindMap, mindMapHasContent, mindMapNodeCount,
@@ -82,14 +87,9 @@ export function MindMapCanvas({ doc, onDoc }: MindMapCanvasProps) {
     setError(null);
     (async () => {
       try {
-        const [{ default: MindElixirCtor }, { cn }] = await Promise.all([
-          import('mind-elixir'),
-          import('mind-elixir/i18n'),
-        ]);
-        if (cancelled || !hostRef.current) return;
         const current = docRef.current;
-        instance = new MindElixirCtor({
-          el: hostRef.current,
+        instance = new MindElixir({
+          el: host,
           direction: (current.direction ?? 1) as 0 | 1 | 2 | 3,
           contextMenu: { locale: cn, focus: true, link: true },
           toolBar: true,

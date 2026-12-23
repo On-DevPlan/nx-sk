@@ -64,6 +64,16 @@ test('web mindmap：入口卡、Mind Elixir 画布、Markdown 导入导出与保
     await page.locator('.mmp-chip').click();
     await page.locator('.mmp-peek').waitFor({ timeout: 15_000 });
     await page.locator('.mmp-host .me-tpc').first().waitFor({ timeout: 15_000 });
+    // 样式必须真的加载：漏引 mind-elixir/style.css 时节点 DOM 仍在、只是退化成无样式堆叠，
+    // 所以断言计算样式与几何尺寸，而不是节点数量。
+    const styled = await page.evaluate(() => {
+      const nodes = document.querySelector('.mmp-host .me-nodes');
+      const root = document.querySelector('.mmp-host .me-root');
+      const box = root?.getBoundingClientRect();
+      return { display: nodes ? getComputedStyle(nodes).display : '', width: box?.width ?? 0, height: box?.height ?? 0 };
+    });
+    assert.equal(styled.display, 'flex', 'mind-elixir/style.css 没生效：.me-nodes 不是 flex');
+    assert.ok(styled.width > 0 && styled.height > 0, `根节点没有尺寸：${JSON.stringify(styled)}`);
     assert.ok((await page.evaluate(() => location.hash)).includes(`peek=${encodeURIComponent(K)}`), '打开后地址缺 peek 参数');
     assert.match(await page.locator('.mmp-chip-count').innerText(), /1 节点/, '空画布打开后应给一个中心节点');
     assert.equal(await page.locator('.mmp-meta-count').innerText(), '1 个节点 · 1 层');
