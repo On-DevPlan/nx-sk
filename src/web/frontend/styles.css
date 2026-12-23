@@ -771,6 +771,10 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   display: inline-flex; align-items: center; gap: 2px;
   margin-left: 2px; padding-left: 6px; border-left: 1px solid var(--line);
 }
+/* 任务 #163：人工标记按钮用 lg（16px，与图标 viewBox 1:1）渲染，与「领取并执行」同高 28px。
+   走 sm 档时 12px 渲染会把 16 格线稿缩到 0.75×，1.2–1.7 的描边掉到约 1px 以下，抗锯齿发虚。 */
+.cmd-panel-marks .cmd-mark-btn { width: 28px; height: 28px; }
+.cmd-panel-marks .cmd-mark-btn svg { width: var(--icon-lg); height: var(--icon-lg); }
 .cmd-panel-text {
   margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
   font-family: var(--mono); font-size: 13.5px; line-height: 1.65; color: var(--ink);

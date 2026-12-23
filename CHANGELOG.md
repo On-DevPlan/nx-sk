@@ -2,6 +2,17 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-24 命令面板人工标记图标改 16px（与 viewBox 1:1）渲染（任务 #163）
+
+### Fixed
+
+- **命令面板的人工标记图标不再发虚**（用户附图原话「这里的svg不够清晰」）：✓ / ✗ / 编辑 / 删除原先走 `sm` 档（12px），16 格 viewBox 的线稿被缩到 0.75×，1.2–1.7 的描边掉到约 1px 以下、被抗锯齿糊成浅灰。现在这排标记按钮改用 `lg`（16px，与 viewBox 1:1）渲染，按钮同步放大到 28px，与「领取并执行」主按钮同高（`CommandPanel.tsx` 的 `.cmd-mark-btn` + `styles.css` 的 `.cmd-panel-marks` 规则）。
+- `asset/icon` 的纪律注释补第 4 条「清晰度」：16 格线稿只有 lg 是 1:1；sm / md 分别是 0.75× / 0.875×，小按钮里要当主辨识的图标用 lg，别用 sm。
+
+### Tests
+
+- `tests/web-source-command.mjs`：断言命令面板的人工标记按钮里 SVG 实际渲染尺寸为 16×16（lg 档），防止再退回 12px。
+
 ## [Unreleased] - 2026-12-23 visualize 卡片补齐 MiniMax GenUI 的完整图表子系统（任务 #160）
 
 ### Added

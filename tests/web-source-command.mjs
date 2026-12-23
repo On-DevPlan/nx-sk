@@ -120,6 +120,17 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     const cmdFont = await page.locator('.cmd-panel-text').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
     assert.ok(cmdFont >= 13, `命令原文应是主信息（≥13px），实际 ${cmdFont}`);
 
+    // ②-0b 任务 #163：人工标记图标按 lg（16px，与 viewBox 1:1）渲染，不再被 sm 档缩到 12px 发虚。
+    const markIcons = await page.locator('.cmd-panel-marks .cmd-mark-btn svg').evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.width, r.height];
+    }));
+    assert.ok(markIcons.length >= 3, `人工标记按钮应有 3–4 个，实际 ${markIcons.length}`);
+    for (const [w, h] of markIcons) {
+      assert.equal(w, 16, `标记图标宽应是 16px（lg 1:1），实际 ${w}`);
+      assert.equal(h, 16, `标记图标高应是 16px（lg 1:1），实际 ${h}`);
+    }
+
     // ②a Peek 的「历史」：任务数 / 完成进度 / 入袋事件都能看见。
     await page.getByRole('button', { name: '命令任务历史' }).click();
     await page.locator('.task-history').waitFor({ timeout: 10_000 });

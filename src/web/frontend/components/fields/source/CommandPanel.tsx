@@ -102,6 +102,8 @@ export default function CommandPanel({
   const canExec = status === 'pending' || status === 'failed';
   // 任务 #121：状态只在这一处（右侧正文头部）出现；小字说明收进 InfoDot，
   // 主操作「领取并执行」用常规按钮（其余标记按钮退成一排图标）。
+  // 任务 #163：标记图标用 lg（16px，与 viewBox 1:1）渲染——sm 档 12px 会把 16 格线稿
+  // 缩到 0.75×，描边掉到 1px 以下被抗锯齿糊成浅灰；按钮同步放大到 28px 与主按钮同高。
   return (
     <div className="cmd-panel">
       <div className="cmd-panel-head">
@@ -130,12 +132,12 @@ export default function CommandPanel({
             <button
               key={b.to}
               type="button"
-              className="btn small ghost icon-btn"
+              className="btn ghost icon-btn cmd-mark-btn"
               onClick={() => void mark(b.to)}
               title={b.label}
               aria-label={b.label}
             >
-              <Icon name={b.icon} size="sm" />
+              <Icon name={b.icon} size="lg" />
             </button>
           ))}
         </span>
