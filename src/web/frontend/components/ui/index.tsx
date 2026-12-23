@@ -122,9 +122,11 @@ export interface ModalProps {
   children?: ReactNode;
   onClose?: () => void;
   footer?: ReactNode;
+  /** 附加在 `.dialog` 上的类：内容形态特殊的弹窗（如带筛选列表的「添加字段」）调宽度用。 */
+  className?: string;
 }
 
-export function Modal({ title, children, onClose, footer }: ModalProps) {
+export function Modal({ title, children, onClose, footer, className = '' }: ModalProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose?.(); };
     window.addEventListener('keydown', onKey);
@@ -132,7 +134,7 @@ export function Modal({ title, children, onClose, footer }: ModalProps) {
   }, [onClose]);
   return (
     <div className="mask" onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
-      <div className="dialog">
+      <div className={`dialog${className ? ` ${className}` : ''}`}>
         <div className="dialog-title">
           <span className="grow nowrap">{title}</span>
           <button className="btn small ghost" onClick={onClose}>关闭</button>

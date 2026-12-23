@@ -160,10 +160,16 @@ export default function BlockShell({
   });
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(title);
-  const [typeMenu, setTypeMenu] = useState(false);
+  /**
+   * 类型菜单当前挂在哪个触发钮上：`'add'` = 左侧「+」（在下方加一块），
+   * `'convert'` = 空块上的转换键（就地换类型），`false` = 收起。
+   *
+   * 任务 #156：原先两个菜单各有一套状态，**只有「+」那个带 filter**，转换菜单是
+   * 一条没有 filter 的原生长列表。现在合成一个：同一个弹层、同一份 filter、同一张类型表，
+   * 只是选完之后走 add 还是 convert。
+   */
+  const [typeMenu, setTypeMenu] = useState<false | 'add' | 'convert'>(false);
   const [typeQuery, setTypeQuery] = useState('');
-  const [convertMenu, setConvertMenu] = useState(false);
-  const [menuMode, setMenuMode] = useState<'add' | 'convert'>('add');
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { setText(title); }, [title]);
   useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
@@ -197,16 +203,40 @@ export default function BlockShell({
       + `${rail ? ' panel-rail-mode' : ''}${dragging ? ' dragging' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`
     : `blk${dragging ? ' dragging' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`;
 
-  const menuTypes = menuMode === 'convert' && convertTypes?.length ? convertTypes : (addTypes || []);
+  const menuTypes = typeMenu === 'convert' && convertTypes?.length ? convertTypes : (addTypes || []);
   const shownTypes = typeQuery.trim()
     ? menuTypes.filter((t) => `${t.label} ${t.type}`.toLowerCase().includes(typeQuery.trim().toLowerCase()))
     : menuTypes;
   const pickType = (type: string) => {
+    const mode = typeMenu;
     setTypeMenu(false);
     setTypeQuery('');
-    if (menuMode === 'convert' && onConvert) onConvert(type);
+    if (mode === 'convert' && onConvert) onConvert(type);
     else onAddAfter?.(type);
   };
+  /** 两个触发钮共用同一个弹层：打开时清空 filter，并按当前用途选类型表。 */
+  const openTypeMenu = (mode: 'add' | 'convert') => (open: boolean) => {
+    if (open) { setTypeMenu(mode); setTypeQuery(''); } else setTypeMenu(false);
+  };
+  /** 类型列表的弹层内容（filter + 列表）：加块与转换用的是同一份。 */
+  const typeMenuPopup = (menuNode: ReactNode) => (
+    <div className="doc-slash-menu" onClick={(e) => e.stopPropagation()}>
+      <input
+        className="doc-slash-filter"
+        autoFocus
+        value={typeQuery}
+        onChange={(e) => setTypeQuery(e.target.value)}
+        placeholder="筛选字段类型…"
+        aria-label="筛选字段类型"
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') { e.preventDefault(); if (shownTypes[0]) pickType(shownTypes[0].type); }
+          if (e.key === 'Escape') setTypeMenu(false);
+        }}
+      />
+      {shownTypes.length ? menuNode : <div className="hint pad">没有匹配的类型</div>}
+    </div>
+  );
 
   return (
     <div
@@ -299,35 +329,15 @@ export default function BlockShell({
           <div className="doc-head-inner">
             {onAddAfter ? (
               <Dropdown
-                open={typeMenu}
-                onOpenChange={(open) => {
-                  if (open) { setMenuMode('add'); setTypeQuery(''); }
-                  setTypeMenu(open);
-                }}
+                open={typeMenu === 'add'}
+                onOpenChange={openTypeMenu('add')}
                 trigger={['click']}
                 placement="bottomLeft"
                 menu={{
                   items: shownTypes.map((t) => ({ key: t.type, label: t.label })),
                   onClick: ({ key }) => pickType(String(key)),
                 }}
-                popupRender={(menuNode) => (
-                  <div className="doc-slash-menu" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      className="doc-slash-filter"
-                      autoFocus
-                      value={typeQuery}
-                      onChange={(e) => setTypeQuery(e.target.value)}
-                      placeholder="筛选字段类型…"
-                      aria-label="筛选字段类型"
-                      onKeyDown={(e) => {
-                        e.stopPropagation();
-                        if (e.key === 'Enter') { e.preventDefault(); if (shownTypes[0]) pickType(shownTypes[0].type); }
-                        if (e.key === 'Escape') setTypeMenu(false);
-                      }}
-                    />
-                    {shownTypes.length ? menuNode : <div className="hint pad">没有匹配的类型</div>}
-                  </div>
-                )}
+                popupRender={typeMenuPopup}
               >
                 <button
                   type="button"
@@ -340,14 +350,15 @@ export default function BlockShell({
             ) : null}
             {!isContainer && onConvert && docEmpty && convertTypes?.length ? (
               <Dropdown
-                open={convertMenu}
-                onOpenChange={setConvertMenu}
+                open={typeMenu === 'convert'}
+                onOpenChange={openTypeMenu('convert')}
                 trigger={['click']}
                 placement="bottomLeft"
                 menu={{
-                  items: convertTypes.map((t) => ({ key: t.type, label: t.label })),
-                  onClick: ({ key }) => { setConvertMenu(false); onConvert(String(key)); },
+                  items: shownTypes.map((t) => ({ key: t.type, label: t.label })),
+                  onClick: ({ key }) => pickType(String(key)),
                 }}
+                popupRender={typeMenuPopup}
               >
                 <button
                   type="button"
@@ -478,8 +489,9 @@ export default function BlockShell({
           if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
           if (t.value) return;
           e.preventDefault();
-          setMenuMode('convert');
-          setTypeMenu(true);
+          // 斜杠 = 就地转换当前空块（与「转换」按钮同一份菜单与 filter）。
+          setTypeQuery('');
+          setTypeMenu('convert');
         }}
       >{children}</div>
       )}

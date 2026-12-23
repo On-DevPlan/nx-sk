@@ -9,6 +9,8 @@ import './styles.css';
 import './styles/doc-view.css';
 // IDE 外壳（任务 #94）：左筛选 / 右大纲。排在最后，覆盖上面两层的布局默认值。
 import './styles/ide-shell.css';
+// 带 filter 的选项列表（任务 #156）：组件自己的样式，不往 styles.css 里堆。
+import './styles/filter-picker.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

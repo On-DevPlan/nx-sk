@@ -2,6 +2,20 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-23 「添加字段」的类型 / 分组改成带 filter 的图标列表（任务 #156）
+
+### Changed
+
+- **「添加扩展字段」弹窗不再用原生 `<select>` 选类型**（用户附图原话「没filter」）：20 多种类型挤在一条系统下拉里，既不能筛也看不出类型之间长什么样。现在类型是一张**带 filter 的列表**——顶部一个筛选框（中文名与英文 id 都能搜，如 `table` / `entrylist`），中间一列**每行带 SVG 字形**的类型，最后一行是「添加「<名称>」」这个动作；当前类型既标在标题上也在行内打勾。分组用的是同一个列表组件（组数 ≥ 6 才出 filter，组少时 filter 只是噪音），「正文（不归组）」是列表第一项。
+- **共用一个新组件 `components/filterPicker`**：顶部 filter / 中间列表 / 末行动作；键盘 ↑↓ 在筛选结果里移动、Enter 选中、Esc 清空搜索；中文输入法组字期间的 Enter 与方向键交还输入法。列表与动作按钮各有独立无障碍名，动作**不进** `listbox`（否则读屏会把它念成一个可选项）。
+- **文档模式的「转换类型」找回 filter**：「+ 加块」与空块「转换」原先各有一套状态，只有前者带 filter；现在合成同一个弹层（`typeMenuPopup`），斜杠指令也走它。
+- 视觉按既有口径收口：无渐变、不铺色块、容器不投影，只靠 1px 线条；筛选行聚焦与动作行悬浮用主题色浅阴影。列表高度取 `--row-h` 的整数倍，不会把一行切成两半；弹窗加宽到 520px（窄屏 92vw），名称 / 初值补 `aria-label`，常驻小字说明收进 `InfoDot`。
+
+### Added
+
+- `src/web/frontend/asset/icon/fieldType/index.tsx`：字段类型的 SVG 字形表（`Record<FieldType, …>`，加类型不补图标即 tsc 报错），与动作图标同在 `asset/icon/` 下、各自一张登记表。
+- `tests/web-field-picker.mjs`：真机 Chrome 断言类型是带 filter 的列表（不是 select）、行内都有 SVG 字形、末行是「添加」动作、中文与英文 id 都可筛、↑↓+Enter 可选、分组 filter 与落库（字段挂进所选容器）、转换菜单同样可筛。纳入 `pnpm run test:web`。
+
 ## [Unreleased] - 2026-12-23 新增思维导图字段（任务 #154）
 
 ### Added

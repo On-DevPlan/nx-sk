@@ -1,0 +1,114 @@
+/* 带 filter 的选项列表（任务 #156）：`components/filterPicker/index.tsx` 的视觉。
+ *
+ * 口径（与全站一致）：
+ *   · 不铺色块、不投影容器——区域只用 1px 线条表达；悬浮/选中只给主题色浅色阴影或一条左线；
+ *   · 容器自适应高度，内层不裁切（最后一行「添加」必须始终可见）；
+ *   · 图标与文字同灰阶，选中才吃主题色。
+ * 单独成文件而不是往 styles.css 里加：那份已经是 2600 行，新组件的样式各归各的。 */
+
+.fpick { display: flex; flex-direction: column; min-height: 0; }
+
+/* filter 行：一条 1px 底线，输入框本身没有边框（线条由这一行给） */
+.fpick-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-bottom: var(--border);
+  color: var(--mid);
+  flex: 0 0 auto;
+}
+.fpick-filter-icon { flex: 0 0 auto; opacity: .8; }
+.fpick-filter-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--fs-core);
+}
+.fpick-filter-input:hover,
+.fpick-filter-input:focus {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+.fpick-filter:focus-within { color: var(--accent); }
+
+/* 列表：每行一条分隔线，行高与 --row-h 对齐；最多 46vh，超出才滚动 */
+.fpick-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 46vh;
+  overflow: auto;
+  padding: 2px 0;
+}
+.fpick-row,
+.fpick-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--row-h);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-core);
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow .12s, color .12s;
+}
+.fpick-row:hover,
+.fpick-row.active { box-shadow: inset 2px 0 0 var(--accent); }
+.fpick-row.on { color: var(--accent-strong); font-weight: 600; }
+.fpick-row-icon { display: inline-flex; flex: 0 0 auto; color: var(--mid); }
+.fpick-row:hover .fpick-row-icon,
+.fpick-row.active .fpick-row-icon,
+.fpick-row.on .fpick-row-icon { color: var(--accent); }
+.fpick-row-label { flex: 1; min-width: 0; }
+.fpick-row-check { flex: 0 0 auto; color: var(--accent); }
+
+/* 最后一行 = 「添加 / 确认这个元素」：与列表项隔一条线，形状同列表项（不是主按钮色块）。
+ * 它是滚动列表的**兄弟**（不进 listbox，见组件注释），所以天然不随列表滚走：
+ * 主操作任何时刻都在原位，不需要 sticky。 */
+.fpick-action {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  border-top: var(--border);
+  border-radius: 6px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.fpick-action:hover:not(:disabled) { box-shadow: var(--shadow-hover); }
+.fpick-action:hover:not(:disabled) .fpick-row-icon { color: var(--accent); }
+.fpick-action:disabled { color: var(--mid); cursor: not-allowed; }
+.fpick-action .fpick-row-icon { color: var(--accent); }
+
+.fpick-empty { padding: 10px; }
+
+/* 「添加字段」弹窗：名称 / 初值两列；类型与分组各自整宽、上下叠（并排两条列表在窄弹窗里
+ * 互相挤压，标签还没列表宽）。每个列表自己限高，弹窗整体不被撑出屏幕。 */
+.add-field-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.add-field-pickers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.add-field-pickers .field { min-width: 0; border-bottom: 0; padding: 0; }
+/* 类型是主选择（20+ 项）：9 行；分组通常只有几项：4 行。
+ * 高度取 --row-h 的整数倍，正好停在一行下沿——半行被切断看起来像「内容被遮住」。 */
+.add-field-pickers .add-field-block--type .fpick-list { max-height: calc(9 * var(--row-h) + 4px); }
+.add-field-pickers .add-field-block--group .fpick-list { max-height: calc(4 * var(--row-h) + 4px); }
+/* 弹窗里这两块是「一个可选列表」而不是表单格子：不要 .field 的整宽输入框口径 */
+.add-field-pickers .fpick-filter-input { width: 100%; }
+
+/* 带筛选列表的弹窗要比默认 320px 宽：类型名 + 图标 + 勾选挤在 292px 里会换行。 */
+.dialog--add-field { width: min(520px, 92vw); }

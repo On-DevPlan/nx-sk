@@ -480,11 +480,18 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     mark('UI 加字段');
     // 真实 UI 路径：条目内「＋ 添加字段」建扩展字段 → 改值 → 保存
     // v16：弹窗只填「名称 / 类型 / 分组 / 初值」；key 由服务端生成。
+    // 任务 #156：类型不再是原生 select，而是带 filter 的列表（按 aria-label 定位，不数下标）。
     await page.getByRole('button', { name: /添加字段/ }).first().click();
     const dlg = page.locator('.dialog');
-    await dlg.locator('input').nth(0).fill('UI 扩展');
-    await dlg.locator('select').first().selectOption('number');
-    await dlg.locator('input').nth(1).fill('7');
+    await dlg.getByLabel('名称', { exact: true }).fill('UI 扩展');
+    // filter 打两个字 → 只剩匹配项 → 点它（这也是用户抱怨「没filter」的那条路径）
+    const typeList = dlg.getByRole('listbox', { name: '筛选字段类型列表' });
+    await dlg.getByRole('textbox', { name: '筛选字段类型', exact: true }).fill('数字');
+    const typeRow = typeList.locator('.fpick-row').filter({ hasText: '数字' }).first();
+    await typeRow.waitFor({ timeout: 5_000 });
+    await typeRow.click();
+    assert.equal(await typeList.locator('.fpick-row').count(), 1, '类型 filter 应只剩匹配项');
+    await dlg.getByLabel('初值', { exact: true }).fill('7');
     await dlg.getByRole('button', { name: '添加', exact: true }).click();
     await page.locator('[data-name="UI 扩展"]').waitFor({ timeout: 15_000 });
     const uiKey = (await api(`/api/entries/${empty.id}`)).structure.find((n) => n.label === 'UI 扩展')?.key;
