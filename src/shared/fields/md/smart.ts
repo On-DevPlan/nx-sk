@@ -117,6 +117,32 @@ export function splitSmart(text: unknown, scheme = 'http://'): SmartPart[] | nul
 }
 
 /**
+ * 光标/点击位置落在某一行里的哪个裸地址上（任务 #159：实时编辑器用「按住 Ctrl/⌘ 点击」
+ * 打开域名或复制 IP）。`index` 是该行内的字符偏移（0 起算）。
+ *
+ * 只返回命中的那一段；没命中返回 null —— 不能退化成「整行第一个地址」，
+ * 否则用户点的是普通文字却被复制了一个 IP。
+ */
+export function smartTokenAt(text: unknown, index: number): SmartToken | null {
+  const src = String(text ?? '');
+  const i = Number(index);
+  if (!Number.isInteger(i) || i < 0 || i > src.length) return null;
+  SMART_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = SMART_RE.exec(src)) !== null) {
+    if (m.index > i) break;
+    const token = classify(m);
+    if (!token) continue;
+    if (i >= m.index && i <= m.index + token.text.length) {
+      SMART_RE.lastIndex = 0;
+      return token;
+    }
+  }
+  SMART_RE.lastIndex = 0;
+  return null;
+}
+
+/**
  * 只用于工具栏那句统计：正文里有几个「点击复制」的 IP、几个自动补协议的网址。
  * 先剥掉代码块与行内代码 —— 那里的地址不会变成可点，算进去就成了虚报。
  */

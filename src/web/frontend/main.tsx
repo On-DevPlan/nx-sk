@@ -11,6 +11,8 @@ import './styles/doc-view.css';
 import './styles/ide-shell.css';
 // 带 filter 的选项列表（任务 #156）：组件自己的样式，不往 styles.css 里堆。
 import './styles/filter-picker.css';
+// 图文（md）字段的实时编辑面（任务 #159）：CodeMirror + live preview 装饰。
+import './styles/md-live.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -106,7 +106,7 @@
 | `source` | `SourceControl`（引用/文本两种形态；文本 Ctrl+Enter 入袋；Esc 关闭弹层） | components/fields/source.tsx:583（控件本体 :525；抽屉 :68；Ctrl+Enter :365；Esc :538） |
 | `shortcut` | `ShortcutControl`：折叠条只显示「N 组 / N 条」与各组计数；`详细` 打开 `peek` 面板（默认 fullpage，可切 center/side）。面板 = 左分组目录 + 右快捷键表（按键/说明/条件/编辑/删）+ 底部键盘图；录入时直接按组合键，键位图点亮；Esc 由 `peek` 统一关闭。0.30.0 起头部改为「打开方式」菜单（侧边预览/居中预览/整页/新标签页/编辑默认视图），默认形态可持久化；条目列表行同步显示 `N 组 · M 条` | components/fields/shortcut.tsx |
 | `file` | 多值附件列表；缺失引用提示「引用的附件已不存在（id）—— 重新上传，或移除。」；>5 行显示「展开全部 / 收起到 5 行」；「从附件库选…」「上传文件」「附件中心」；picker 搜索与空态；`maxItems` 上限提示；支持拖拽上传 | components/fields/file.tsx |
-| `md` | 有内容默认阅读态，`编辑正文` 切换；编辑态 `插入图片`、`从附件库插入…`、`完成`；预览 + 图库；待办可勾；IP 点击复制；空态「（还没有内容）」；gallery 仅在「有图或编辑态」出现 | components/fields/md.tsx |
+| `md` | 任务 #159 起为**单面实时编辑**（CodeMirror 6 + live preview 装饰）：标题按级放大、粗体/斜体/行内代码/链接实时生效，光标所在行露出源码、其余行隐藏语法标记；图片不在当前行时渲染内联缩略图（点击放大），待办渲染成复选框（点击写回正文 `[x]`）；工具条 `插入图片`、`从附件库插入…`、统计；Ctrl/⌘+点击链接打开、裸 IP 复制；图库仅在有图时出现 | components/fields/md/index.tsx + live.tsx |
 
 共同约定：
 

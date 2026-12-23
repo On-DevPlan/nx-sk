@@ -1,4 +1,4 @@
-// md 正文的**源码级**编辑：任务列表勾选（在预览里点一下 = 改正文里的 `[ ]`）。
+// md 正文的**源码级**编辑：任务列表勾选（实时编辑器里点一下复选框 = 改正文里的 `[ ]`）。
 //
 // 为什么单独一个文件：`mdInline.ts` 是**只读**解析（数图片、数链接，不改原文），
 // 这里会**改写用户原文**，边界要窄得多 —— 只认行首的列表标记 + 复选框，
@@ -21,6 +21,30 @@ export function taskStats(text: unknown): { total: number; done: number } {
     if (m[2] !== ' ') done += 1;
   }
   return { total, done };
+}
+
+/**
+ * 在 `[from, to)` 处插入一段片段（图片引用 `![说明](f_xxx)` 等），并返回插完的正文
+ * 与应落光标的位置（任务 #159：实时编辑器的「贴图即插入」）。
+ *
+ * 与前后各垫一个空格，免得 `说明` 与 `![…]` 粘成一串；但原文这侧本来就是空白 / 行首时
+ * 不多垫。片段两端已有的空白也不重复垫。纯函数，方便单测钉住「插完正文长什么样、光标在哪」。
+ */
+export function insertSnippetAt(
+  text: unknown,
+  from: number,
+  to: number,
+  snippet: string,
+): { text: string; caret: number } {
+  const src = String(text ?? '');
+  const start = Math.max(0, Math.min(Number.isFinite(from) ? from : src.length, src.length));
+  const end = Math.max(start, Math.min(Number.isFinite(to) ? to : start, src.length));
+  const before = src.slice(0, start);
+  const after = src.slice(end);
+  const padL = before && !/\s$/.test(before) && !/^\s/.test(snippet) ? ' ' : '';
+  const padR = after && !/^\s/.test(after) && !/\s$/.test(snippet) ? ' ' : '';
+  const inserted = `${padL}${snippet}${padR}`;
+  return { text: `${before}${inserted}${after}`, caret: start + inserted.length };
 }
 
 /**

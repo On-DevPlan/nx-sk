@@ -2,6 +2,24 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-23 md 字段正页改成单面实时编辑（任务 #159）
+
+### Changed
+
+- **md 字段不再拆「编辑框 + 预览框」两块**（用户原话「我需要实时编辑功能 而不是一个编辑一个预览面板 太分散了 不好看」）：正页现在是一个**单面实时编辑器**（`components/fields/md/live.tsx`），底层是 CodeMirror 6（`@codemirror/*`，MIT），值仍是纯 markdown 字符串（正文即真相，CLI / 导出 / 备份读写不变）。旧形态的「有内容默认阅读态、点编辑展开 textarea + 下方预览」整条退役。
+  - **边写边排版**：标题按级放大、粗体/斜体/删除线/行内代码/链接直接按效果显示；引用带左侧竖线、代码块用等宽底、表格行等宽、待办 `[ ]` 渲染成可点复选框（点一下写回正文 `[x]`）；光标所在行露出 `##` / `**` / `[ ]` 等语法标记，离开该行收起标记按排版显示（未聚焦时一律不露源码）。
+  - **图片内联**：`![说明](f_xxx)` 不在当前行时解析附件库渲染成缩略图（点开放大），缺失显示「[图片缺失: id]」；下方图库只在正文引用了图时出现。
+  - **插入链保持**：Ctrl+V 贴图 / 拖入 / 工具栏图片按钮 / 「从附件库插入…」仍然上传附件库并插到光标处（抽了纯函数 `insertSnippetAt`，替换选区、前后按需补空格、光标落点有单测）。
+  - **保留的快捷键语义**：`Ctrl`/`⌘` + 点击链接或裸域名打开、点裸 IP 复制（抽了 `smartTokenAt` 精确定位点击处 token）；工具栏统计随计数文案改为「IP N 个（Ctrl+点击复制）」。
+  - 文档模式（doc）：同一编辑面，工具条与图库隐藏，字号放大到阅读级；卡片模式保留附件库插入入口与工具条。
+- 新增依赖（均为 MIT，随条目页 / 组件按需打包）：`@codemirror/state`、`@codemirror/view`、`@codemirror/commands`、`@codemirror/language`、`@codemirror/lang-markdown`（其内部依赖 `@lezer/markdown` / `@lezer/highlight` 随包安装，不直接 import）。
+- 文档同步：`docs/field-notion-ux.md` §14、`docs/doc-mode.md` §四、`docs/behavior-parity.md` md 行、`docs/field-architecture.md`、`assets/nx-sk/references/B03-图文.md` §五。
+
+### Tests
+
+- `tests/unit/md-source.test.mjs` / `tests/unit/md-smart.test.mjs`：`insertSnippetAt`（插入位置、替换选区、越界夹回、不重复补空格）与 `smartTokenAt`（点中才命中、普通文字不误报）。
+- `tests/web-md-live.mjs`（纳入 `pnpm run test:web`）：真机 Chrome 断言只有一个编辑面、无旧 textarea / `.md-preview`、标题放大且非当前行隐藏 `##`、粗体与行内代码有实时样式、待办复选框写回 `- [x]`、图片内联解析到附件地址、附件库 / 文件选择 / Ctrl+V 粘贴三条插图链都落到光标、保存后改动都落库、文档模式图标/字号/隐藏工具条与图库、零控制台 error。
+
 ## [Unreleased] - 2026-12-23 dbdesign 导入改成追加，不再覆盖当前画布（任务 #158）
 
 ### Fixed

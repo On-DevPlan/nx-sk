@@ -151,7 +151,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 钉住「登记了 `peek: true` 的类型都接了 `useFieldPeek`」。
 
 其余「内容多」的字段用的是**就地展开**，不是 Peek 子页：`table`（列设置弹层 + 表格本体）、
-`entrylist`（密集迷你表）、`md`（行内编辑器 + 图库）、`file`（选择/上传弹层）、`reference`（引用芯片）。
+`entrylist`（密集迷你表）、`md`（单面实时编辑 + 图库）、`file`（选择/上传弹层）、`reference`（引用芯片）。
 
 > 判断一个字段要不要 Peek 子页：**它是不是「一条独立内容」**（有内部导航、需要长时间停留）。
 > 是 → `Peek`；只是「一行/一表数据」→ 就地控件。

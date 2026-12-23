@@ -1,0 +1,134 @@
+/* 图文（md）字段的**实时编辑面**（任务 #159）：
+ * 一个 CodeMirror 编辑面 + live preview 装饰，不再拆「编辑框 / 预览框」两块。
+ * 样式只做视觉层：排版口径沿用 .md-body（卡片 12.5px / 文档 16px）。 */
+
+.md-live {
+  background: var(--soft);
+  border-radius: var(--radius-btn);
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.md-field.drag .md-live { background: var(--soft-2); }
+.md-live .cm-editor { background: transparent; height: auto; }
+.md-live .cm-editor.cm-focused { outline: none; }
+.md-live .cm-scroller {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  overflow: visible;
+}
+.md-live .cm-content {
+  padding: 0;
+  min-height: 1.6em;
+  font-family: inherit;
+  caret-color: var(--ink);
+}
+.md-live .cm-line { padding: 0; }
+.md-live .cm-placeholder { color: var(--mid); }
+
+/* 语法标记：光标在别的行时隐藏；在当前行显示为淡色，方便改语法 */
+.md-live .cm-md-mark { color: var(--mid); opacity: .6; }
+
+/* 块级排版 */
+.md-live .cm-md-h1 { font-size: 17px; font-weight: 600; line-height: 1.35; }
+.md-live .cm-md-h2 { font-size: 15px; font-weight: 600; line-height: 1.35; }
+.md-live .cm-md-h3 { font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+.md-live .cm-md-h4,
+.md-live .cm-md-h5,
+.md-live .cm-md-h6 { font-size: 12.5px; font-weight: 600; color: var(--mid); }
+.md-live .cm-md-h1,
+.md-live .cm-md-h2,
+.md-live .cm-md-h3,
+.md-live .cm-md-h4,
+.md-live .cm-md-h5,
+.md-live .cm-md-h6 { padding-top: 8px; }
+.md-live .cm-md-quote {
+  border-left: 2px solid var(--soft-2);
+  padding-left: 10px;
+  color: var(--mid);
+}
+.md-live .cm-md-code {
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  font-size: 11.5px;
+  background: color-mix(in srgb, var(--soft-2) 55%, transparent);
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.md-live .cm-md-fence {
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  font-size: 11px;
+  color: var(--mid);
+  background: color-mix(in srgb, var(--soft-2) 35%, transparent);
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.md-live .cm-md-th { font-weight: 600; }
+.md-live .cm-md-th,
+.md-live .cm-md-tr { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: 11.5px; }
+.md-live .cm-md-table-sep { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: 11px; color: var(--mid); }
+.md-live .cm-md-hr { color: var(--mid); letter-spacing: .08em; }
+
+/* 行内排版 */
+.md-live .cm-md-strong { font-weight: 600; }
+.md-live .cm-md-em { font-style: italic; }
+.md-live .cm-md-del { text-decoration: line-through; color: var(--mid); }
+.md-live .cm-md-inline-code {
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  font-size: 11.5px;
+  background: var(--soft-2);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.md-live .cm-md-link {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--mid);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.md-live .cm-md-url { color: var(--mid); }
+
+/* 待办复选框：覆盖 .blk-body input 的 width:100% */
+.md-live input.md-task {
+  width: 13px;
+  height: 13px;
+  margin: 0 6px 0 0;
+  vertical-align: -2px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+/* 内联图片（`![说明](f_xxx)` 不在当前行时显示成缩略图，点击放大） */
+.md-live-imgwrap { display: inline-block; max-width: 100%; vertical-align: middle; }
+.md-live-img {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 260px;
+  margin: 6px 0;
+  border-radius: 6px;
+  cursor: zoom-in;
+  vertical-align: middle;
+}
+
+/* ── 文档模式（doc）：与 .board-doc .md-body 同一套阅读级排版 ── */
+.board-doc .md-live {
+  background: transparent;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1.7;
+}
+.board-doc .md-live .cm-md-h1 { font-size: 30px; font-weight: 700; letter-spacing: -.025em; padding-top: 20px; }
+.board-doc .md-live .cm-md-h2 { font-size: 24px; font-weight: 650; letter-spacing: -.02em; padding-top: 16px; }
+.board-doc .md-live .cm-md-h3 { font-size: 19px; font-weight: 650; padding-top: 12px; }
+.board-doc .md-live .cm-md-h4,
+.board-doc .md-live .cm-md-h5,
+.board-doc .md-live .cm-md-h6 { font-size: 16px; padding-top: 10px; }
+.board-doc .md-live .cm-md-quote { padding-left: 14px; border-left: 3px solid var(--line-strong); }
+.board-doc .md-live .cm-md-inline-code { font-size: 14px; }
+.board-doc .md-live .cm-md-code,
+.board-doc .md-live .cm-md-fence { font-size: 13px; padding: 0 12px; }
+.board-doc .md-live .cm-md-th,
+.board-doc .md-live .cm-md-tr { font-size: 14px; }
+.board-doc .md-live-img { max-height: 380px; border-radius: 4px; }
+.board-doc .md-live input.md-task { width: 15px; height: 15px; }

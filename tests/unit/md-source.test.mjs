@@ -50,3 +50,33 @@ test('taskStats：总数与已完成数', () => {
   assert.deepEqual(taskStats(null), { total: 0, done: 0 });
 });
 
+
+// 任务 #159：实时编辑器的「贴图插到光标处」。光标位置、前后留白与插入后的落点都靠它。
+const { insertSnippetAt } = await import('../../src/shared/fields/md/source.ts');
+
+test('insertSnippetAt：插到光标处，前后按需补一个空格，光标落在片段后', () => {
+  const r1 = insertSnippetAt('前面文字后面', 4, 4, '![图](f_1)');
+  assert.equal(r1.text, '前面文字 ![图](f_1) 后面');
+  assert.equal(r1.caret, '前面文字 ![图](f_1) '.length);
+
+  const r2 = insertSnippetAt('hello world', 5, 5, '![图](f_1)');
+  assert.equal(r2.text, 'hello ![图](f_1) world');
+  assert.equal(r2.caret, 'hello ![图](f_1)'.length);
+
+  const r3 = insertSnippetAt('', 0, 0, '![图](f_1)');
+  assert.equal(r3.text, '![图](f_1)');
+  assert.equal(r3.caret, '![图](f_1)'.length);
+});
+
+test('insertSnippetAt：替换选区，越界偏移被夹回正文范围', () => {
+  const r = insertSnippetAt('abc def', 0, 3, 'X');
+  assert.equal(r.text, 'X def');
+  assert.equal(r.caret, 1);
+  assert.equal(insertSnippetAt('abc', 99, 99, 'Z').text, 'abc Z');
+  assert.equal(insertSnippetAt('abc', -5, -5, 'Z').text, 'Z abc');
+});
+
+test('insertSnippetAt：片段自带首尾空白时不重复补空格', () => {
+  const r = insertSnippetAt('ab', 2, 2, ' ![图](f_1) ');
+  assert.equal(r.text, 'ab ![图](f_1) ');
+});

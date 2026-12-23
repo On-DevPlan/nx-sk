@@ -85,3 +85,18 @@ test('smartStats：代码里的地址不计入', () => {
   assert.deepEqual(smartStats(null), { copy: 0, url: 0 });
 });
 
+
+// 任务 #159：实时编辑器里「Ctrl/⌘ + 点击」要认出点的是哪一个裸地址。
+const { smartTokenAt } = await import('../../src/shared/fields/md/smart.ts');
+
+test('smartTokenAt：点中才命中，点在旁边普通文字不误报', () => {
+  const line = '见 125.67.197.2:7443 与 example.com/a';
+  const ipStart = line.indexOf('125');
+  assert.deepEqual(smartTokenAt(line, ipStart + 2), { kind: 'copy', text: '125.67.197.2:7443' });
+  assert.equal(smartTokenAt(line, 0), null, '点在「见」上不命中');
+  const hostStart = line.indexOf('example');
+  assert.deepEqual(smartTokenAt(line, hostStart + 3), { kind: 'url', text: 'example.com/a' });
+  assert.equal(smartTokenAt(line, line.indexOf('与')), null, '点在中文上不命中');
+  assert.equal(smartTokenAt('没有地址', 1), null);
+  assert.equal(smartTokenAt(line, -1), null);
+});
