@@ -33,6 +33,7 @@
   border: 1px solid var(--line); border-radius: 10px; background: var(--paper); overflow: hidden;
 }
 .viz-frame { display: block; width: 100%; border: 0; background: transparent; }
+.viz-frame-loading { padding: 24px; color: var(--mid); font-size: 12px; text-align: center; }
 .viz-status { color: var(--mid); font-size: 12px; min-height: 16px; }
 .viz-peek-foot {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;

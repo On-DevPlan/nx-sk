@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { visualizeSandboxDocument } from '../../../../../shared/fields/visualize/index.ts';
 import { VISUALIZE_RUNTIME_SOURCE } from './runtime.ts';
+import { VISUALIZE_CHART_SOURCE } from './chart/install.ts';
 import presetCss from './preset.css?raw';
 
 const GUEST_PORT_MESSAGE = 'minimax:gen-ui-guest-port';
@@ -143,15 +144,34 @@ export function useVisualizeSandbox(opts: VisualizeSandboxOptions) {
 
   const [height, setHeight] = useState(0);
   const [ready, setReady] = useState<VisualizeReady | null>(null);
+  // Chart.js 本体：卡片用到图表时才**动态加载并内联**进沙箱（不进首屏包，也不需要外网）。
+  const [chartJsSource, setChartJsSource] = useState<string | null>(null);
+  const [needsChartJs, setNeedsChartJs] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const needs = /<viz-chart\b/i.test(opts.html) || /new\s+Chart\s*\(/.test(opts.html);
+    setNeedsChartJs(needs);
+    if (!needs) {
+      setChartJsSource(null);
+      return undefined;
+    }
+    void import('../../../../../../node_modules/chart.js/dist/chart.umd.js?raw')
+      .then((mod) => { if (alive) setChartJsSource(mod.default); })
+      .catch(() => { if (alive) setChartJsSource(null); });
+    return () => { alive = false; };
+  }, [opts.html]);
 
   const srcDoc = useMemo(
     () => visualizeSandboxDocument({
       html: opts.html,
       runtime: VISUALIZE_RUNTIME_SOURCE,
+      chartSource: VISUALIZE_CHART_SOURCE,
+      chartJsSource: chartJsSource ?? undefined,
       presetCss,
       title: opts.title,
     }),
-    [opts.html, opts.title],
+    [opts.html, opts.title, chartJsSource],
   );
 
   const send = useCallback((message: Record<string, unknown>) => {
@@ -280,5 +300,15 @@ export function useVisualizeSandbox(opts: VisualizeSandboxOptions) {
     }
   }, [request]);
 
-  return { frameRef, srcDoc, height, ready, connect, captureSnapshot, exportSvg };
+  return {
+    frameRef,
+    srcDoc,
+    height,
+    ready,
+    connect,
+    captureSnapshot,
+    exportSvg,
+    /** 卡片要画图表、但图表库还在加载：先别挂 iframe，免得卡片里先闪一次「Chart.js failed to load」。 */
+    chartJsPending: needsChartJs && !chartJsSource,
+  };
 }

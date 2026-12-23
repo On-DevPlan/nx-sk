@@ -120,6 +120,8 @@ export function visualizeGuestRuntime(): void {
     }
     if ('minimax/widgetState' in next) state.widgetState = next['minimax/widgetState'] ?? null;
     publishGlobals();
+    // 主题/语言变了：图表按新令牌重算配色并重绘（与 MiniMax 的 refreshCharts 同一口径）。
+    vizChart()?.refreshCharts?.();
   }
 
   function publishGlobals(): void {
@@ -195,15 +197,16 @@ export function visualizeGuestRuntime(): void {
   function ensureChartJs(container: HTMLElement): void {
     const usesChart = /new\s+Chart\s*\(/.test(Array.from(container.querySelectorAll('script')).map((s) => s.textContent || '').join('\n'));
     if (!usesChart) return;
-    if (document.querySelector(`script[src="${CHART_JS_SRC}"]`)) return;
-    const script = document.createElement('script');
-    script.src = CHART_JS_SRC;
-    script.async = false;
-    document.head.appendChild(script);
+    void whenChartReady(() => undefined);
   }
 
   /** 等 Chart.js 就绪（库是异步来的，图表要等它到位再画）。 */
   function whenChartReady(done: () => void): void {
+    const chartApi = vizChart();
+    if (chartApi?.ensureChartJs) {
+      void chartApi.ensureChartJs().then(() => done());
+      return;
+    }
     const ctor = (window as unknown as { Chart?: unknown }).Chart;
     if (ctor) { done(); return; }
     const existing = document.querySelector(`script[src="${CHART_JS_SRC}"]`);
@@ -354,51 +357,10 @@ export function visualizeGuestRuntime(): void {
   }
 
   // ── viz-chart（图表组件） ───────────────────────────────────────────────
-  function defineVizChart(): void {
-    if (customElements.get('viz-chart')) return;
-    class VizChart extends HTMLElement {
-      private cfg: Record<string, unknown> | null = null;
-      private canvas: HTMLCanvasElement | null = null;
-
-      connectedCallback(): void {
-        const attr = this.getAttribute('data-config');
-        if (attr) {
-          try { this.cfg = JSON.parse(attr); } catch { this.cfg = null; }
-        }
-        const type = this.getAttribute('type');
-        if (type && this.cfg) this.cfg = { ...this.cfg, type };
-        this.render();
-      }
-
-      set config(value: Record<string, unknown> | null) {
-        this.cfg = value;
-        this.render();
-      }
-
-      get config(): Record<string, unknown> | null {
-        return this.cfg;
-      }
-
-      private render(): void {
-        const cfg = this.cfg;
-        if (!cfg) return;
-        if (!this.canvas) {
-          this.canvas = document.createElement('canvas');
-          this.replaceChildren(this.canvas);
-        }
-        whenChartReady(() => {
-          const ChartCtor = (window as unknown as { Chart?: new (el: HTMLCanvasElement, c: unknown) => unknown }).Chart;
-          if (!ChartCtor || !this.canvas) return;
-          const data = (cfg.data as Record<string, unknown>) || cfg;
-          new ChartCtor(this.canvas, {
-            type: (cfg.type as string) || 'bar',
-            data,
-            options: (cfg.options as Record<string, unknown>) || {},
-          });
-        });
-      }
-    }
-    customElements.define('viz-chart', VizChart);
+  // 组件本体由 chart/ 子系统注入（window.__nxVizChart），这里只做转发：
+  // 运行时负责协议与生命周期，组件负责画图。
+  function vizChart(): any {
+    return (window as unknown as { __nxVizChart?: any }).__nxVizChart ?? null;
   }
 
   // ── 对外 API（window.minimax） ──────────────────────────────────────────
@@ -433,6 +395,8 @@ export function visualizeGuestRuntime(): void {
         await request(METHODS.copyText, { text });
       },
       mountChart(container: Element, config: Record<string, unknown>): Element {
+        const chartApi = vizChart();
+        if (chartApi?.mountChart) return chartApi.mountChart(container, config);
         const el = document.createElement('viz-chart');
         container.replaceChildren(el);
         (el as unknown as { config: Record<string, unknown> }).config = config;
@@ -526,7 +490,6 @@ export function visualizeGuestRuntime(): void {
   }
 
   async function boot(): Promise<void> {
-    defineVizChart();
     defineApi();
     // 先握手再挂载：宿主能力（能否追问 / 能否开链接）与设计令牌都随握手到达。
     const connected = await waitForPort();

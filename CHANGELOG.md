@@ -2,6 +2,29 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-23 visualize 卡片补齐 MiniMax GenUI 的完整图表子系统（任务 #160）
+
+### Added
+
+- **`<viz-chart>` 图表组件一比一移植**（`src/web/frontend/components/fields/visualize/chart/`，9 个文件）：把 MiniMax GenUI 运行时里的图表子系统整份搬过来——配置契约（model）、调色板（colors）、数值格式化（format）、统计（stats）、Chart.js 家族（chartjs / chartjs-extra）、自绘家族（dom）、五个插件（references / valueLabels / errorBars / boxPlot / centerText）、自定义元素本体（element）、注入装配（install）。
+  - **21 种图型**：`line` `area` `stackedArea` `bar` `horizontalBar` `stackedBar` `horizontalStackedBar` `stackedBar100` `horizontalStackedBar100` `sparkline` `scatter` `pie` `histogram` `waterfall` `heatmap` `leaderboard` `rankedList` `funnel` `boxPlot` `sankey`。
+  - **逐系列配色**：`spec.colors = {"营收":"var(--chart-2)"}`；未指定时按 `--chart-1…6` 顺序取色，饼/环类逐点着色。
+  - **主题跟随**：宿主把 nx-sk 的 `--ink/--paper` 调色板翻译成卡片契约的 `--foreground/--card/--accent`，主题/语言变化时重算配色并重绘（`refreshCharts`）。
+  - 参考线 / 参考带 / 标注点 / 数值标签 / 误差区间 / 箱线叠层 / 圆环中心文字都按原实现保留。
+- **Chart.js 改为宿主内联注入**（`chart.js@4.4.9`，MIT）：卡片用到图表时按需动态加载 UMD 源码并内联进沙箱，**离线也能画**，不进首屏包；卡片自己不必引外部脚本。
+- 场景提示词（`src/shared/fields/visualize/scenario.ts`）补齐图表契约：图型清单、逐系列配色、可选字段、对比多图写法。
+- 用户向文档 `assets/nx-sk/references/B17-可视化卡片.md` 补图表一节（配置形状 + 21 种图型 + 各形状的关键字段）。
+
+### Fixed
+
+- **卡片片段不再被 2000 字符截断**（`shared/fields/visualize/index.ts`）：`parseVisualize` 里的 html 之前走了标题用的 `str()`（上限 2000），保存后片段被切断 → 卡片脚本语法错误、图表与交互全废。片段改用自己的上限（400 KB），并补了回归单测。
+- 图表子系统里的类改用 `declare` + 构造函数赋值：类字段在低 target 下会被 esbuild 降级成 `__publicField` 辅助调用，而这段源码要原样注入 iframe（辅助是模块作用域的，注入后会 ReferenceError）。
+
+### Tests
+
+- `tests/web-visualize.mjs` 增加图表断言：Chart.js 家族出 canvas、数据集名与逐系列配色按 `--chart-2` 生效、自绘家族出行数。
+- `tests/unit/visualize-field.test.mjs` 增加「片段长度不被标题上限截断」回归。
+
 ## [Unreleased] - 2026-12-23 新增 visualize 字段：可视化卡片（HTML 沙箱）（任务 #160）
 
 ### Added

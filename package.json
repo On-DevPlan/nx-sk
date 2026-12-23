@@ -61,6 +61,7 @@
     "@xyflow/react": "12.12.1",
     "ai": "5.0.299",
     "antd": "^5.24.0",
+    "chart.js": "4.4.9",
     "flexlayout-react": "0.8.17",
     "mind-elixir": "6.0.4",
     "node-sql-parser": "5.4.0",

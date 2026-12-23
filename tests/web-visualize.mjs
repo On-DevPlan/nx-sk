@@ -76,6 +76,7 @@ test('web visualize：卡片在沙箱里跑、够不到宿主、尺寸回传并�
 
     // ① 片段里的脚本真的执行了：示例卡片会自己把「轮数」渲染出来
     await frame.locator('#pkdemo-len').waitFor({ timeout: 15_000 });
+    await frame.locator('#pkdemo-out').filter({ hasText: 'sha256' }).waitFor({ timeout: 15_000 });
     const initial = await frame.locator('#pkdemo-out').innerText();
     assert.match(initial, /sha256 x \d+/, `卡片脚本没跑：${initial}`);
 
@@ -99,6 +100,31 @@ test('web visualize：卡片在沙箱里跑、够不到宿主、尺寸回传并�
     const frameH = await page.locator('.viz-frame').evaluate((el) => el.getBoundingClientRect().height);
     assert.ok(frameH > 100, `iframe 高度没跟上卡片内容：${frameH}`);
 
+    // ④ 图表：Chart.js 家族出 canvas；自绘家族出行；逐系列配色按 spec.colors 生效
+    const chartFrame = page.frameLocator('.viz-frame');
+    await chartFrame.locator('#pkdemo-chart canvas').waitFor({ timeout: 30_000 });
+    const chartTitle = await chartFrame.locator('#pkdemo-chart .mm-chart-title').innerText();
+    assert.match(chartTitle, /季度营收/, `图表标题没渲染：${chartTitle}`);
+    const palette = await chartFrame.locator('#pkdemo-chart canvas').evaluate((canvas) => {
+      const chart = window.Chart?.getChart(canvas);
+      const dataset = chart?.data?.datasets?.[0];
+      const root = document.documentElement;
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--chart-2, #10b981)';
+      root.appendChild(probe);
+      const resolved = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        label: dataset?.label ?? null,
+        color: dataset?.backgroundColor ?? dataset?.borderColor ?? null,
+        resolved,
+      };
+    });
+    assert.equal(palette.label, '营收', `数据集名不对：${palette.label}`);
+    assert.equal(palette.color, palette.resolved, `逐系列配色没生效：${palette.color} ≠ ${palette.resolved}`);
+    const rankRows = await chartFrame.locator('#pkdemo-rank .mm-rank-row').count();
+    assert.equal(rankRows, 3, `自绘家族行数不对：${rankRows}`);
+
     // 保存落盘：片段整份进字段值
     await page.keyboard.press('Escape');
     await page.locator('.viz-peek').waitFor({ state: 'detached', timeout: 5000 });
@@ -114,6 +140,7 @@ test('web visualize：卡片在沙箱里跑、够不到宿主、尺寸回传并�
     await page.locator('.viz-chip').click();
     await page.locator('.viz-peek').waitFor({ timeout: 10_000 });
     await page.frameLocator('.viz-frame').locator('#pkdemo-len').waitFor({ timeout: 15_000 });
+    await page.frameLocator('.viz-frame').locator('#pkdemo-out').filter({ hasText: 'sha256' }).waitFor({ timeout: 15_000 });
     const reread = await page.frameLocator('.viz-frame').locator('#pkdemo-out').innerText();
     assert.match(reread, /sha256 x \d+/, `刷新后卡片没跑：${reread}`);
 

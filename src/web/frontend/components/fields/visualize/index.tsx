@@ -143,16 +143,20 @@ export function VisualizeControl({ def, value, onChange, ctx }: ControlProps) {
         >
           <div className="viz-peek-body">
             <div className="viz-frame-wrap">
-              <iframe
-                ref={sandbox.frameRef}
-                className="viz-frame"
-                title={label}
-                sandbox="allow-scripts"
-                referrerPolicy="no-referrer"
-                srcDoc={sandbox.srcDoc}
-                onLoad={sandbox.connect}
-                style={{ height: sandbox.height ? sandbox.height + 8 : 240 }}
-              />
+              {sandbox.chartJsPending ? (
+                <div className="viz-frame-loading">正在装载图表库…</div>
+              ) : (
+                <iframe
+                  ref={sandbox.frameRef}
+                  className="viz-frame"
+                  title={label}
+                  sandbox="allow-scripts"
+                  referrerPolicy="no-referrer"
+                  srcDoc={sandbox.srcDoc}
+                  onLoad={sandbox.connect}
+                  style={{ height: sandbox.height ? sandbox.height + 8 : 240 }}
+                />
+              )}
             </div>
             <div className="viz-status" aria-live="polite">{statusLine}</div>
             {note ? <div className="viz-status" aria-live="polite">{note}</div> : null}

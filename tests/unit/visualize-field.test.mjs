@@ -57,6 +57,13 @@ test('behavior.coerce：空卡片不落盘；有片段按 doc 落盘；format �
   assert.ok(lines[0].includes('T'));
 });
 
+test('片段长度不被标题上限截断（回归：曾按 2000 字符截，保存后卡片脚本被切断）', () => {
+  const long = '<div>' + 'x'.repeat(6000) + '</div>';
+  const doc = behavior.coerce(DEF, { title: 'T', html: long });
+  assert.equal(doc.html.length, long.length, `片段被截成 ${doc.html.length} 字符`);
+  assert.equal(parseVisualize(doc).html.length, long.length, '往返后又短了');
+});
+
 test('沙箱文档：带 CSP、片段走 JSON 载荷、闭合标签被转义', () => {
   const html = '<div>ok</div><script>var a = "</scr" + "ipt>";</script>';
   const doc = visualizeSandboxDocument({ html, runtime: '/*runtime*/', presetCss: '.x{}', title: '标题' });

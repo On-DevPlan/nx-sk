@@ -11,10 +11,11 @@ export const VISUALIZE_SCHEMA = 'nx-sk/visualize@1';
 
 /** 卡片片段的字符上限：超了就是模型跑偏，截断比整份吞掉好。 */
 const MAX_HTML = 400_000;
+/** 标题 / 摘要的字符上限。 */
 const MAX_TEXT = 2_000;
 
-function str(v: unknown): string {
-  return typeof v === 'string' ? v.slice(0, MAX_TEXT) : '';
+function clip(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.slice(0, max) : '';
 }
 
 function emptyDoc(): VisualizeDoc {
@@ -34,10 +35,11 @@ export function parseVisualize(raw: unknown): VisualizeDoc {
   const doc: VisualizeDoc = {
     v: 1,
     schema: VISUALIZE_SCHEMA,
-    title: str(o.title).trim(),
-    summary: str(o.summary).trim(),
-    html: str(o.html).slice(0, MAX_HTML),
-    updatedAt: str(o.updatedAt).trim(),
+    title: clip(o.title, MAX_TEXT).trim(),
+    summary: clip(o.summary, MAX_TEXT).trim(),
+    // 片段有自己的上限（卡片比标题大两个数量级），别跟标题共用 str() 的截断。
+    html: clip(o.html, MAX_HTML),
+    updatedAt: clip(o.updatedAt, MAX_TEXT).trim(),
   };
   if (o.state !== undefined && o.state !== null) doc.state = o.state;
   return doc;
@@ -106,6 +108,10 @@ export interface VisualizeSandboxOptions {
   html: string;
   /** 沙箱运行时代码（宿主注入的内联脚本）。 */
   runtime: string;
+  /** 图表子系统源码（<viz-chart> 组件本体）；先于运行时注入。 */
+  chartSource?: string;
+  /** Chart.js 本体（UMD 源码文本）；卡片用到图表时由宿主内联，离线也能画。 */
+  chartJsSource?: string;
   /** 卡片样式预设（宿主的 CSS 文本）。 */
   presetCss?: string;
   /** 文档标题。 */
@@ -134,6 +140,8 @@ export function visualizeSandboxDocument(opts: VisualizeSandboxOptions): string 
     '<body>',
     '<div id="' + VISUALIZE_ROOT_ID + '"></div>',
     '<script type="application/json" id="' + VISUALIZE_CARD_PAYLOAD_ID + '">' + escapePayload(payload) + '<\/script>',
+    opts.chartJsSource ? '<script>' + opts.chartJsSource + '<\/script>' : '',
+    opts.chartSource ? '<script>' + opts.chartSource + '<\/script>' : '',
     '<script>' + opts.runtime + '<\/script>',
     '</body>',
     '</html>',
