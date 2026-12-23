@@ -78,6 +78,8 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
   };
 
   const loadDemo = () => {
+    // 任务 #158：示例只在空画布上可载入——非空画布绝不覆盖用户已画的内容。
+    if (!empty) return;
     emit(DEMO_RBAC);
     setOpen(true);
   };
@@ -147,7 +149,6 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
             <div className="dbd-toolbar" role="toolbar" aria-label="画布操作">
               <IconAct name="plus" label="新建表" hint="新建表（追加一张空表）" onClick={() => { const res = addTable(doc); emit(res.doc); setSelection({ kind: 'table', tableId: res.table.id }); }} />
               <IconAct name="layout" label="自动布局" hint="自动布局：按外键方向自动排布（dagre），坐标写回值" onClick={() => emit(layoutDesign(doc))} />
-              <IconAct name="book" label="载入 RBAC 示例" hint="载入 RBAC 示例（替换当前画布）" onClick={() => emit(DEMO_RBAC)} />
             </div>
             <DbCanvas
               doc={doc}

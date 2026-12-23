@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import {
   DIALECT_LABELS, exportDdl,
 } from '../../../../../../shared/fields/dbdesign/index.ts';
+import { appendDbDesign } from '../../../../../../shared/fields/dbdesign/merge.ts';
 import type { DbDesignDoc, DbDesignTable } from '../../../../../../shared/fields/types.ts';
 import { api } from '../../../../api/client.ts';
 import { Icon } from '../../../../asset/icon/index.tsx';
@@ -131,13 +132,15 @@ function ImportSection({ doc, onChange }: { doc: DbDesignDoc; onChange: (doc: Db
               void (async () => {
                 const r = preview ?? await parse();
                 if (!r || !r.doc.tables.length) return;
-                onChange(r.doc); setOpen(false); setSql(''); setPreview(null);
+                // 任务 #158：追加到现有画布后面，不覆盖已有表 / 列 / 评论。
+                onChange(appendDbDesign(doc, r.doc));
+                setOpen(false); setSql(''); setPreview(null);
               })();
-            }}>替换当前画布</button>
+            }}>追加到画布</button>
           </div>
           {preview ? (
             <div className="dbd-import-preview">
-              {preview.tables} 表 / {preview.columns} 列 / {preview.foreignKeys} 外键 / {preview.comments} 注释
+              {preview.tables} 表 / {preview.columns} 列 / {preview.foreignKeys} 外键 / {preview.comments} 注释 · 追加到现有画布（不覆盖）
               {preview.warnings.length ? <ul>{preview.warnings.map((w) => <li key={w}>{w}</li>)}</ul> : null}
             </div>
           ) : null}

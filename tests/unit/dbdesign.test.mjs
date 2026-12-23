@@ -14,6 +14,7 @@ const {
 } = await import('../../src/shared/fields/dbdesign/index.ts');
 const { behavior } = await import('../../src/core/fields/dbdesign/index.ts');
 const { notePrompt, notePromptBrief } = await import('../../src/shared/fields/dbdesign/prompt.ts');
+const { appendDbDesign } = await import('../../src/shared/fields/dbdesign/merge.ts');
 const { inferFieldType } = await import('../../src/core/fields/policy.ts');
 const { behaviorOf } = await import('../../src/core/fields/registry.ts');
 const { rbacDesign } = await import('./dbdesign-fixtures.mjs');
@@ -369,6 +370,41 @@ test('CLI：dbdesign import（--dry-run → 真导入 → get）', async () => {
   const got = await svc.getDesign({ entry: created.id, field: '设计' });
   assert.equal(got.dialect, 'mysql');
   assert.equal(got.tables[1].columns[1].ref.table, got.tables[0].id);
+});
+
+test('appendDbDesign：导入追加不覆盖，id / 表名 / 外键 / 评论都重映射', () => {
+  const base = parseDbDesign(rbacDesign());
+  const incoming = importDbDesignSql(
+    'CREATE TABLE users (id bigint PRIMARY KEY); CREATE TABLE orders (id bigint PRIMARY KEY, user_id bigint NOT NULL, FOREIGN KEY (user_id) REFERENCES users (id));',
+    'postgresql',
+  ).doc;
+  const merged = appendDbDesign(base, incoming);
+  // 旧画布 5 张表一条不少；新导入追加在后面。
+  assert.equal(merged.tables.length, 7);
+  assert.deepEqual(merged.tables.slice(0, 5).map((t) => t.name), base.tables.map((t) => t.name));
+  // 表名撞名（users）加 _2 后缀；id 重新编号避开 t1..t5。
+  const appended = merged.tables.slice(5);
+  assert.deepEqual(appended.map((t) => t.name), ['users_2', 'orders']);
+  assert.ok(appended.every((t) => !base.tables.some((b) => b.id === t.id)), '新表 id 不应和旧表撞');
+  // 新表内部的引用跟着新 id 走，且目标列属于新表。
+  const fkCol = appended[1].columns[1];
+  assert.ok(fkCol.ref, '新表外键应保留');
+  assert.equal(fkCol.ref.table, appended[0].id);
+  assert.equal(fkCol.ref.column, appended[0].columns[0].id);
+  // 新表坐标在现有内容右侧，不重叠。
+  const baseMaxX = Math.max(...base.tables.map((t) => t.x));
+  assert.ok(appended.every((t) => t.x > baseMaxX), '追加的表应排在现有画布右侧');
+  // 评论与标题 / 方言归现有设计所有。
+  assert.equal(merged.title, base.title);
+  assert.equal(merged.dialect, base.dialect);
+  assert.deepEqual(merged.notes, base.notes);
+  assert.deepEqual(merged.aiNotes, base.aiNotes);
+  // 原 doc 不被修改（纯函数）。
+  assert.equal(base.tables.length, 5);
+  // 空画布：直接拿来稿（没有可覆盖的内容）。
+  const fromEmpty = appendDbDesign(blankDesign(), incoming);
+  assert.equal(fromEmpty.tables.length, 2);
+  assert.deepEqual(fromEmpty.tables.map((t) => t.name), ['users', 'orders']);
 });
 
 // ---------------------------------------------------------------------------

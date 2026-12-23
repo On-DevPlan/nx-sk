@@ -80,7 +80,8 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.equal(await userNoteCard.getAttribute('data-kind'), 'user');
     assert.match(await userNoteCard.locator('.dbd-note-tag').innerText(), /我/, '用户评论卡片应带「我」标');
     assert.ok(await page.getByRole('button', { name: '新建表', exact: true }).isVisible(), '画布工具栏应有「新建表」');
-    assert.ok(await page.getByRole('button', { name: '载入 RBAC 示例' }).isVisible(), '画布工具栏应有「载入 RBAC 示例」');
+    // 任务 #158：非空画布不再提供任何覆盖入口（工具栏没有「载入 RBAC 示例」）。
+    assert.equal(await page.getByRole('button', { name: '载入 RBAC 示例' }).count(), 0, '非空画布的工具栏不应再有「载入 RBAC 示例」（会覆盖现有画布）');
     // 任务 #147：画布操作入口是 SVG 图标按钮（不再是文字按钮），每个按钮有 aria-label 与悬浮说明。
     const toolbarRules = await page.evaluate(() => {
       const bar = document.querySelector('.dbd-toolbar');
@@ -91,7 +92,7 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
         allNamed: btns.every((b) => !!b.getAttribute('aria-label') && !!b.getAttribute('title')),
       };
     });
-    assert.equal(toolbarRules.count, 3, '画布工具栏应有 3 个操作入口');
+    assert.equal(toolbarRules.count, 2, '画布工具栏应有 2 个操作入口（新建表 / 自动布局）');
     assert.ok(toolbarRules.allIconOnly, '画布操作入口应是纯图标按钮（SVG，不再用文字按钮）');
     assert.ok(toolbarRules.allNamed, '图标按钮应有 aria-label 与 title 悬浮说明');
     // 任务 #147：React Flow 自带控件不再渲染（缩放统一走右下角 .dbd-zoom，避免两套控件重复）。
@@ -339,17 +340,20 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     await page.getByRole('button', { name: '预览' }).click();
     await page.locator('.dbd-import-preview').waitFor({ timeout: 10_000 });
     assert.match(await page.locator('.dbd-import-preview').innerText(), /2 表 \/ 4 列 \/ 1 外键 \/ 1 注释/);
-    await page.getByRole('button', { name: '替换当前画布' }).click();
+    assert.match(await page.locator('.dbd-import-preview').innerText(), /不覆盖/);
+    await page.getByRole('button', { name: '追加到画布' }).click();
     await page.waitForTimeout(200);
-    assert.equal(await page.locator('.dbd-table').count(), 2, 'SQL 导入应画出两张表');
-    assert.equal(await page.locator('.dbd-edge').count(), 1, 'SQL 导入应画出一条外键');
+    // 任务 #158：导入是追加，不覆盖已有画布（RBAC 5 表保留，再加 a / b 两张 → 7 表）。
+    assert.equal(await page.locator('.dbd-table').count(), 7, 'SQL 导入应把两张表追加到现有画布（5 + 2 = 7）');
+    assert.equal(await page.locator('.dbd-edge').count(), 6, 'SQL 导入应新增一条外键（5 + 1 = 6），原外键不丢');
+    assert.equal(await page.locator('.dbd-table-name', { hasText: /^users$/ }).count(), 1, '原有表不应被导入覆盖');
     // 自动布局把父表排在左边：a 的 x 应小于 b 的 x。
     const ax = await page.locator('.dbd-table').filter({ hasText: /^a/ }).first().boundingBox();
     const bx = await page.locator('.dbd-table').filter({ hasText: /^b/ }).first().boundingBox();
     assert.ok(ax.x < bx.x, `自动布局应把被引用的表排在左侧（a.x=${ax.x} b.x=${bx.x}）`);
-    await page.getByRole('button', { name: '载入 RBAC 示例' }).click();
-    await page.waitForTimeout(200);
-    assert.equal(await page.locator('.dbd-table').count(), 5, '恢复 RBAC 示例应回到 5 张表');
+    // 非空画布没有任何「一键载入示例」覆盖入口；表数保持 7。
+    assert.equal(await page.getByRole('button', { name: '载入 RBAC 示例' }).count(), 0, '非空画布不应有覆盖入口');
+    assert.equal(await page.locator('.dbd-table').count(), 7, '画布应保持 7 张表');
     // 任务 #137「自动布局」按钮：坐标被重排（RBAC 原本是一行两列，布局后按外键分层）。
     const posBefore = await page.locator('.react-flow__node').evaluateAll((els) => els.map((el) => el.style.transform));
     await page.getByRole('button', { name: '自动布局' }).click();

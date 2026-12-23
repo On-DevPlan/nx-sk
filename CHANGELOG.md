@@ -2,6 +2,20 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-23 dbdesign 导入改成追加，不再覆盖当前画布（任务 #158）
+
+### Fixed
+
+- **dbdesign 画布不再有覆盖入口**（用户原话「你这个导入居然还会覆盖?? 别要覆盖功能」）：工具栏去掉「载入 RBAC 示例（替换当前画布）」；空态「载入 RBAC 示例」保留但只在空画布生效（`loadDemo` 加 `empty` 硬判断），非空画布上没有任何一键覆盖的入口。
+- **「从 SQL 生成」改为「追加到画布」**：新增共享纯函数 `shared/fields/dbdesign/merge.ts` 的 `appendDbDesign(base, incoming)`——旧表 / 列 / 评论一条不删；新表 id 重新编号避开现有 id，表名撞名加 `_2` / `_3` 后缀；新表内部的 `ref` 与评论的 `tableId / columnId` 跟着重映射，指向外部的外键摘掉；新表坐标整体平移到现有内容右侧。预览区明示「追加到现有画布（不覆盖）」。
+- 被覆盖的字段数据已用 `nx-sk entry field-restore --rev 45` 恢复到覆盖前的 14 表版本（rev 48，restore 本身也留在历史里可再回退）。
+- 文档同步：`assets/nx-sk/references/B14-数据库设计.md`、`docs/behavior-parity.md`。
+
+### Tests
+
+- `tests/unit/dbdesign.test.mjs`：`appendDbDesign` 断言 5 + 2 表、撞名后缀、id / 外键重映射、坐标右移、评论 / 标题 / 方言不被改、纯函数不改入参、空画布直接采用来稿。
+- `tests/web-dbdesign.mjs`：工具栏 2 个按钮且非空画布无「载入 RBAC 示例」；SQL 导入后 7 表 / 6 外键且 `users` 仍在；原「替换当前画布 → 载入示例恢复 5 表」改为「追加不覆盖」断言。
+
 ## [Unreleased] - 2026-12-23 mind-elixir 改回普通静态 import 并补引样式（任务 #157）
 
 ### Fixed
