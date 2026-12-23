@@ -67,6 +67,24 @@
 .md-live .cm-md-th,
 .md-live .cm-md-tr { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: 11.5px; }
 .md-live .cm-md-table-sep { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: 11px; color: var(--mid); }
+
+/* 表格（任务 #162）：光标不在表内时是渲染好的 <table>；进入编辑时整张表以源码等宽显示 */
+.md-live .cm-md-table-src {
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  font-size: 11.5px;
+  background: color-mix(in srgb, var(--soft-2) 45%, transparent);
+}
+.md-live .md-live-table { margin: 4px 0; }
+.md-live .md-live-table .md-table { margin: 0; }
+.md-live .md-live-table table { width: max-content; max-width: 100%; }
+.md-live .md-live-table th,
+.md-live .md-live-table td { white-space: pre-wrap; }
+.md-live .md-live-table img.md-live-cell-img {
+  display: inline-block;
+  max-height: 96px;
+  margin: 0 4px 0 0;
+  vertical-align: middle;
+}
 .md-live .cm-md-hr { color: var(--mid); letter-spacing: .08em; }
 
 /* 行内排版 */
@@ -129,6 +147,7 @@
 .board-doc .md-live .cm-md-code,
 .board-doc .md-live .cm-md-fence { font-size: 13px; padding: 0 12px; }
 .board-doc .md-live .cm-md-th,
-.board-doc .md-live .cm-md-tr { font-size: 14px; }
+.board-doc .md-live .cm-md-tr,
+.board-doc .md-live .cm-md-table-src { font-size: 14px; }
 .board-doc .md-live-img { max-height: 380px; border-radius: 4px; }
 .board-doc .md-live input.md-task { width: 15px; height: 15px; }

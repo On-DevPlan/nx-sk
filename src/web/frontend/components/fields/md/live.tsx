@@ -32,6 +32,7 @@ import type { ImageMap, ImageRecord } from '../../mdView/index.tsx';
 import { cleanHttpUrl, isHttpUrl } from '../../../../../shared/fields/md/inline.ts';
 import { insertSnippetAt } from '../../../../../shared/fields/md/source.ts';
 import { smartTokenAt } from '../../../../../shared/fields/md/smart.ts';
+import { buildTableModel, TableWidget } from './table.ts';
 
 /** 编辑器对外的几个命令：贴图 / 拖图 / 工具栏插图片都落到这里。 */
 export interface MdLiveApi {
@@ -196,6 +197,32 @@ function buildDecorations(state: EditorState, box: CtxBox): DecorationSet {
       const to = ref.to;
       const node = ref.node;
 
+      // GFM 表格（任务 #162）：光标不在表内时整块渲染成真 `<table>`；光标进入表内才露出源码。
+      // 只处理顶层表格（Document 直接子节点）——引用/列表里的表格没有独立行边界，保持源码样式。
+      if (name === 'Table') {
+        if (node.parent?.name !== 'Document') return undefined;
+        const firstLine = doc.lineAt(from);
+        const lastLine = doc.lineAt(Math.max(from, to - 1));
+        let touched = false;
+        for (let n = firstLine.number; n <= lastLine.number; n += 1) {
+          if (lineTouched(state, n)) { touched = true; break; }
+        }
+        if (!touched) {
+          const model = buildTableModel(state, node);
+          if (model.header.length) {
+            ranges.push(
+              Decoration.replace({ widget: new TableWidget(model, ctx.byId, ctx.onOpenImage), block: true })
+                .range(firstLine.from, lastLine.to),
+            );
+            return false;
+          }
+        }
+        for (let n = firstLine.number; n <= lastLine.number; n += 1) {
+          addLine(doc.line(n).from, 'cm-md-table-src');
+        }
+        return false;
+      }
+
       if (/^ATXHeading[1-6]$/.test(name)) {
         const level = name.slice(-1);
         const line = doc.lineAt(from);
@@ -324,7 +351,7 @@ function buildDecorations(state: EditorState, box: CtxBox): DecorationSet {
         mark(from, to, 'cm-md-mark');
         return false;
       }
-      if (name === 'TableCell') return false;
+      if (name === 'TableCell') return undefined;
       if (name === 'HorizontalRule') {
         addLine(doc.lineAt(from).from, 'cm-md-hr');
         return false;
