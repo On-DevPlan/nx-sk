@@ -27,6 +27,7 @@ import { ArtifactDoc } from './artifact/doc.ts';
 import { QuickDoc } from './quick/doc.ts';
 import { DbDesignDoc } from './dbdesign/doc.ts';
 import { MindMapDoc } from './mindmap/doc.ts';
+import { VisualizeDoc } from './visualize/doc.ts';
 
 /** 文档里 Enter 续块的字段类型（纯文本类）。 */
 export const DOC_ENTER_TYPES: ReadonlySet<string> = new Set(['text', 'textarea', 'md']);
@@ -72,6 +73,7 @@ export const DOC_CONTROLS: Record<FieldType, Control> = {
   quick: QuickDoc,
   dbdesign: DbDesignDoc,
   mindmap: MindMapDoc,
+  visualize: VisualizeDoc,
 };
 
 /** 文档模式字段控件：按类型分发；脏类型回退到 text（与 controlOf 同一口径）。 */

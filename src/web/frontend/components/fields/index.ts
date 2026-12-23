@@ -32,6 +32,7 @@ import { ArtifactControl } from './artifact/index.tsx';
 import { QuickControl } from './quick/index.tsx';
 import { DbDesignControl } from './dbdesign/index.tsx';
 import { MindMapFieldControl } from './mindmap/index.tsx';
+import { VisualizeControl } from './visualize/index.tsx';
 
 export const FIELD_CONTROLS: Record<FieldType, Control> = {
   text: TextControl,
@@ -55,6 +56,7 @@ export const FIELD_CONTROLS: Record<FieldType, Control> = {
   quick: QuickControl,
   dbdesign: DbDesignControl,
   mindmap: MindMapFieldControl,
+  visualize: VisualizeControl,
 };
 
 /**
@@ -119,6 +121,8 @@ export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
   // 画布自带标题与整页版式；空块转过来只是个空画布，先建块再打开更清楚
   dbdesign: CAP({ convertible: false, peek: true }),
   mindmap: CAP({ convertible: false, peek: true }),
+  // 可视化卡片：片段在沙箱里跑，空块转过来没有片段可跑，先建块再打开更清楚。
+  visualize: CAP({ convertible: false, peek: true }),
 };
 
 /** 未知类型（历史脏数据）按 text 的能力处理，与 `controlOf` 的兜底同一口径。 */

@@ -1,0 +1,42 @@
+/* visualize 字段的面板样式（宿主侧）。
+ *
+ * 卡片**自己**的样式在 preset.css 里（那份注入沙箱 iframe）；
+ * 这里只管宿主这一层：摘要卡、沙箱外壳、状态行、底部动作条。
+ * 颜色一律走宿主 token（--ink / --paper / --soft / --line / --accent）。
+ */
+
+.viz-field-root { display: block; }
+
+.viz-empty {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: 10px;
+  color: var(--mid); font-size: 13px;
+}
+.viz-empty-icon { color: var(--accent); font-size: 15px; }
+
+.viz-chip {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 10px 12px; text-align: left; cursor: pointer;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 10px;
+  color: var(--ink); font: inherit;
+}
+.viz-chip:hover { background: var(--soft); }
+.viz-chip-icon { color: var(--accent); font-size: 15px; line-height: 1; }
+.viz-chip-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.viz-chip-text strong { font-size: 13px; font-weight: 600; }
+.viz-chip-text small { color: var(--mid); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viz-chip-text em { color: var(--mid); font-size: 11px; font-style: normal; }
+.viz-chip-go { color: var(--mid); font-size: 13px; }
+
+.viz-peek-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.viz-frame-wrap {
+  border: 1px solid var(--line); border-radius: 10px; background: var(--paper); overflow: hidden;
+}
+.viz-frame { display: block; width: 100%; border: 0; background: transparent; }
+.viz-status { color: var(--mid); font-size: 12px; min-height: 16px; }
+.viz-peek-foot {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding-top: 8px; border-top: 1px solid var(--line);
+}
+.viz-foot-info { color: var(--mid); font-size: 11px; margin-right: auto; }
+.viz-meta-count { color: var(--mid); font-size: 12px; }

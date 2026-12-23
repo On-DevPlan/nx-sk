@@ -436,3 +436,11 @@ Playwright（本机 Chrome，1440×950）真实点击 / 拖动。`tests/web-dbde
 - 依赖：`mind-elixir@6.0.4`（MIT），普通静态 `import`（随条目页按路由懒加载，不进首屏基础包），样式显式引入 `mind-elixir/style.css`，卸载即 `destroy()`；节点树形状沿用 `NodeObj`，不复制第三方源码。
 - CLI 与 HTTP 同源（`src/modules/mindmap`）：`mindmap get` / `set` / `import --markdown` / `export`（Markdown 大纲），与面板 Markdown 互转共用 `src/shared/fields/mindmap/index.ts` 的纯函数。
 - 主页入口卡报「标题 + N 个节点 · M 层」，画布 / 导入导出 / 复制定位与业务场景全在 Peek 子页；`useFieldPeek` 接 `#/entries?entry=<id>&peek=<字段 key>` 深链。
+
+### 0.48.x `visualize` 可视化卡片（2026-12-23，任务 #160）
+
+- **nx-sk 第一条「执行模型生成的代码」的路径**：值里存一段 HTML 片段，卡片在 **opaque-origin 沙箱 iframe**（`sandbox="allow-scripts"`，不给 `allow-same-origin`）里跑；CSP 与 MiniMax GenUI 同口径（`default-src 'none'`、`connect-src 'none'`、只放行几张 CDN 与 data:/blob: 图片）。
+- 宿主与卡片之间是 **MessagePort + JSON-RPC 2.0**（方法名沿用 `ui/initialize` / `ui/notifications/size-changed` / `minimax/gen-ui/ready` / `minimax/gen-ui/capture-snapshot` / `minimax/gen-ui/export-svg`）：卡片上报尺寸与就绪状态，宿主注入主题令牌（nx-sk 的 `--ink/--paper` 翻译成卡片契约的 `--foreground/--card`），卡片可请求开外链、复制文本、把状态写回字段值。
+- 卡片片段的写法契约（`<style>`+标记+`<script>`、颜色只用变量、图表用 `<viz-chart>`、沙箱边界）写在字段的**业务场景**里（`src/shared/fields/visualize/scenario.ts`），用户向文档 `assets/nx-sk/references/B17-可视化卡片.md`。
+- 与 `artifact` 的分工写进场景提示词：固定形状走 artifact，形状自由或要交互才写卡片；两者不互相替代。
+- 真机回归 `tests/web-visualize.mjs`：断言 iframe 的 sandbox 属性、卡片脚本真的执行（滑块联动）、**卡片读不到宿主页面**（`window.parent.document` 抛错）、尺寸回传撑开 iframe、落盘与刷新重开。

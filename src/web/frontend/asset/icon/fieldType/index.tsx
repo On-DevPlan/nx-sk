@@ -172,6 +172,13 @@ const GLYPHS: Record<FieldType, ReactNode> = {
       <path d="M3.5 4.8v2.2h2.6M12.5 4.8v2.2H9.9M3.5 11.2V9h2.6" stroke="currentColor" strokeWidth="1.1" />
     </>
   ),
+  // 可视化卡片：菱形里一点（沙箱里的一块图形）
+  visualize: (
+    <>
+      <path d="M8 2.3l5.7 5.7L8 13.7 2.3 8z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+      <circle cx="8" cy="8" r="1.4" stroke="currentColor" strokeWidth="1.1" />
+    </>
+  ),
 };
 
 /**

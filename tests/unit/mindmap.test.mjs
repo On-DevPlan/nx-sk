@@ -13,7 +13,9 @@ import { FIELD_TYPE_LABELS, FIELD_TYPES } from '../../src/shared/fields/types.ts
 const DEF = { key: 'f_mm', label: '导图', type: 'mindmap' };
 
 test('词汇表与注册表覆盖 mindmap（追加在尾部、标签齐全）', () => {
-  assert.equal(FIELD_TYPES[FIELD_TYPES.length - 1], 'mindmap');
+  // mindmap 之后只允许**追加**新类型（顺序是可见行为），不许插队改它的位置。
+  assert.ok(FIELD_TYPES.includes('mindmap'));
+  assert.ok(FIELD_TYPES.indexOf('mindmap') < FIELD_TYPES.indexOf('visualize'));
   assert.equal(FIELD_TYPE_LABELS.mindmap, '思维导图（可拖拽画布）');
   assert.equal(FIELD_BEHAVIOR.mindmap, behavior);
   assert.equal(behavior.cell, false);

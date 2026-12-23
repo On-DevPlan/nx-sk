@@ -2,6 +2,24 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-23 新增 visualize 字段：可视化卡片（HTML 沙箱）（任务 #160）
+
+### Added
+
+- **新字段类型 `visualize`（可视化卡片）**：值 = `{v, schema:"nx-sk/visualize@1", title, summary, html, state}`；`html` 是一段卡片片段（`<style>` + 标记 + `<script>`），在 Peek 子页的**沙箱 iframe** 里运行，主页只留一张摘要卡（标题 + 片段字符数 + 「含脚本」标记）。
+  - **沙箱与 MiniMax GenUI 同口径**：iframe 带 `sandbox="allow-scripts"`（不给 `allow-same-origin` → opaque origin，卡片读不到宿主页面）；CSP 与导出产物一致（`default-src 'none'`、`connect-src 'none'`、只放行 cdnjs/jsdelivr/unpkg/esm.sh/fonts 与 `data:`/`blob:` 图片）。
+  - **宿主与卡片走 MessagePort + JSON-RPC 2.0**（方法名沿用 `ui/initialize`、`ui/notifications/size-changed`、`minimax/gen-ui/ready`、`minimax/gen-ui/capture-snapshot`、`minimax/gen-ui/export-svg`）：卡片上报尺寸与就绪状态；宿主把 nx-sk 的 `--ink/--paper` 调色板**翻译**成卡片契约的 `--foreground/--card/--accent`（卡片因此在 MiniMax 与 nx-sk 两边都成立）；卡片可调 `minimax.setWidgetState()`（状态存回字段值）、`minimax.sendFollowUpMessage()`、`minimax.openExternal()`、`minimax.copyText()`。
+  - 卡片侧运行时是**自包含函数 + toString**（`components/fields/visualize/runtime.ts`）：既保留类型检查，又能原样注入 iframe；片段挂载用 `<template>` + 脚本替换（DOM API 插入的 script 不会执行，必须换成新元素才跑）。
+  - Peek 底部提供「复制片段 / 导出 SVG / 复制 JSON」；卡片里的 `<viz-chart>` 由运行时按需挂 Chart.js。
+- **场景提示词封装**（`src/shared/fields/visualize/scenario.ts`）：写明卡片三段式写法、可用 CSS 变量与预置类、沙箱能/不能做什么、以及**与 `artifact` 的分工**（固定形状走 artifact，形状自由或要交互才写卡片）。
+- 用户向文档 `assets/nx-sk/references/B17-可视化卡片.md`；`docs/field-notion-ux.md` §22、`docs/field-architecture.md` Peek 表、`docs/behavior-parity.md` 同步。
+
+### Tests
+
+- `tests/unit/visualize-field.test.mjs`：值解析脏输入收口、coerce 空卡片不落盘、沙箱文档带 CSP 且片段里的 `</script>` 被转义、场景提示词含沙箱纪律与 artifact 分工。
+- `tests/web-visualize.mjs`（纳入 `pnpm run test:web`）：真机 Chrome 断言 iframe 的 `sandbox` 属性、卡片脚本真的执行（滑块改数值）、**卡片读不到宿主页面**、尺寸回传撑开 iframe、片段落盘、刷新后重开、删除归档，零控制台 error。
+- `tests/unit/peek-route.test.mjs` 的 Peek 类型清单补 `visualize`（8 类）；`tests/unit/mindmap.test.mjs` 的「追加在尾部」断言改成「mindmap 之后只允许追加」（尾部位让给 visualize）。
+
 ## [Unreleased] - 2026-12-23 md 字段正页改成单面实时编辑（任务 #159）
 
 ### Changed

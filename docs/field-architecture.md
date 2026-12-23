@@ -56,7 +56,7 @@
 | 概念 | 代码里的名字 | 一句话 | 住在哪 |
 | --- | --- | --- | --- |
 | 栏目 / 条目模板 | `Template`（旧称 section） | **结构**：持有字段台账与默认版式；只负责新建条目时的初始化，不拥有条目 | `store.templates` |
-| 字段类型 | `FieldType` / `FIELD_TYPES` | **词汇表**：20 种类型，顺序是可见行为（下拉框按它排） | `src/shared/fields/types.ts` |
+| 字段类型 | `FieldType` / `FIELD_TYPES` | **词汇表**：22 种类型，顺序是可见行为（下拉框按它排） | `src/shared/fields/types.ts` |
 | 字段定义 | `FieldDef` | 台账里的一条：key / label / type / hint / 敏感 / 填写策略 + 类型特有键 | 条目模板的 `fields[]`、条目的结构行 `spec` |
 | 字段台账 | 「字典」/ `entry fields` | 已知字段清单（模板建议 + 你实际写过什么）；**不拦写入**，没见过的键会自动登记 | 模板 + 各条目扩展行 |
 | 条目 | `Entry` | **值 + 身份**：id / 标题 / 一句话说明 desc / 标签 / 父子 / 值 | `store.entries` |
@@ -141,7 +141,7 @@
 | `quick` | 快速响应工作台：左贴右答 + 历史 | 状态卡 | `components/fields/quick/panel/` |
 | `dbdesign` | 数据库设计画布 + 检查器 + DDL 导出 | 摘要卡 | `components/fields/dbdesign/` |
 | `mindmap` | 思维导图画布 + Markdown 大纲互转 | 入口卡（节点规模） | `components/fields/mindmap/` |
-| `mindmap` | 思维导图画布 + Markdown 大纲互转 | 入口卡（节点规模） | `components/fields/mindmap/` |
+| `visualize` | 可视化卡片：HTML 片段在沙箱 iframe 里跑 | 摘要卡（标题 + 片段字符数） | `components/fields/visualize/` |
 
 **Peek 子页的深链路由（任务 #148）**：所有有 Peek 子页的字段都要在 `FIELD_CAPS.peek: true`
 登记，并在控件里用 `components/peek/route.ts` 的 `useFieldPeek(def.key, ctx)` 管开关——
@@ -164,7 +164,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 
 | 表 | 键 | 值 | 漏一项的后果 |
 | --- | --- | --- | --- |
-| `FIELD_TYPES` | — | 类型清单（唯一来源，当前 21 种） | 其它表会编译不过（`Record<FieldType, …>`） |
+| `FIELD_TYPES` | — | 类型清单（唯一来源，当前 22 种） | 其它表会编译不过（`Record<FieldType, …>`） |
 | `FIELD_BEHAVIOR` | `FieldType` | 8 个钩子的行为体 | `tsc` 报缺属性 |
 | `FIELD_SEAL` | `FieldType` | `SealHook \| null`（显式 null = 没有类型级封装） | `tsc` 报缺属性 |
 | `FIELD_CONTROLS` | `FieldType` | 面板控件 | `tsc` 报缺属性 |
@@ -231,7 +231,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 | `compute.ts` / `formula.ts` / `schema.ts` / `text.ts` | 表格内核的四块（纯函数） | `shared/fields/table/` |
 | `inline.ts` / `smart.ts` / `source.ts` | md 的三件事：只读解析 / 裸地址 / 改写正文 | `shared/fields/md/` |
 
-导出名只有两个：**行为叫 `behavior`，封装叫 `seal`**（19 个类型一个面孔，
+导出名只有两个：**行为叫 `behavior`，封装叫 `seal`**（22 个类型一个面孔，
 不再是 `textBehavior` / `sealEntryList` 各叫各的；注册表用别名 import 保持表可读）。
 
 ---

@@ -1,4 +1,4 @@
-// 任务 #148：字段 Peek 子页的 URL 深链路由（所有有 Peek 子页的 6 类字段）。
+// 任务 #148：字段 Peek 子页的 URL 深链路由（所有有 Peek 子页的 8 类字段）。
 //
 // 真机验证：
 //   · 点击入口 → 地址栏出现 `?entry=<id>&peek=<字段 key>`；
@@ -48,7 +48,7 @@ const DBDESIGN_DOC = {
   aiNotes: [],
 };
 
-test('web Peek 深链：点击写 URL、刷新直达、关闭清参数（6 类 Peek 字段）', { skip, timeout: 240_000 }, async () => {
+test('web Peek 深链：点击写 URL、刷新直达、关闭清参数（8 类 Peek 字段）', { skip, timeout: 240_000 }, async () => {
   const { chromium } = await import('playwright-core');
   const home = await mkdtemp(join(tmpdir(), 'nx-sk-peek-route-'));
   const port = await freePort();
@@ -66,17 +66,19 @@ test('web Peek 深链：点击写 URL、刷新直达、关闭清参数（6 类 P
       method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
     }).then(async (r) => { const j = await r.json(); if (!j.ok) throw new Error(`${method} ${path}: ${j.error}`); return j.data; });
 
-    const created = await api('/api/entries', 'POST', { title: 'Peek 深链用例', desc: '6 类 Peek 字段路由回归' });
+    const created = await api('/api/entries', 'POST', { title: 'Peek 深链用例', desc: '8 类 Peek 字段路由回归' });
     const id = created.id;
     await api(`/api/entries/${id}/blocks`, 'POST', { name: '快捷键', type: 'shortcut' });
     await api(`/api/entries/${id}/blocks`, 'POST', { name: '对齐确认', type: 'grill' });
     await api(`/api/entries/${id}/blocks`, 'POST', { name: '快速响应', type: 'quick' });
     await api(`/api/entries/${id}/blocks`, 'POST', { name: '回答', type: 'artifact' });
     await api(`/api/entries/${id}/blocks`, 'POST', { name: '数据库设计', type: 'dbdesign' });
-    // 值单独 PATCH（按字段名称）：artifact 要有内容才露摘要卡；dbdesign 预置一份设计（避免空画布打开即写脏草稿）。
+    await api(`/api/entries/${id}/blocks`, 'POST', { name: '卡片', type: 'visualize' });
+    // 值单独 PATCH（按字段名称）：artifact 要有内容才露摘要卡；dbdesign 预置一份设计（避免空画布打开即写脏草稿）；visualize 同理要有片段才露摘要卡。
     await api(`/api/entries/${id}`, 'PATCH', { set: {
       '回答': { v: 1, title: '回答摘要', summary: '一段摘要', fields: [{ id: 'b1', type: 'text', text: '内容' }] },
       '数据库设计': DBDESIGN_DOC,
+      '卡片': { v: 1, schema: 'nx-sk/visualize@1', title: '卡片摘要', html: '<div>hi</div>' },
     } });
     const dump = await api(`/api/entries/${id}`);
     const keyOf = (label) => dump.structure.find((n) => n.label === label)?.key;
@@ -88,6 +90,7 @@ test('web Peek 深链：点击写 URL、刷新直达、关闭清参数（6 类 P
       { type: 'quick', key: keyOf('快速响应'), openBtn: '.quick-chip', peekSel: '.quick-peek' },
       { type: 'artifact', key: keyOf('回答'), openBtn: '.art-chip', peekSel: '.art-peek' },
       { type: 'dbdesign', key: keyOf('数据库设计'), openBtn: '.dbd-chip', peekSel: '.dbd-peek' },
+      { type: 'visualize', key: keyOf('卡片'), openBtn: '.viz-chip', peekSel: '.viz-peek' },
     ];
     for (const c of cases) assert.ok(c.key, `${c.type} 字段 key 没找到`);
 

@@ -1,0 +1,57 @@
+// 示例卡片（面板「载入示例」按钮的夹具）。
+//
+// 刻意选一张**带交互**的：滑块改参数 → 实时重算 → 数值与图形联动。
+// 它同时是这段代码的活文档：卡片片段 = <style> + 标记 + <script>，
+// 颜色只用变量，图形用内联 SVG，脚本只动卡片自己的 DOM。
+import type { VisualizeDoc } from '../../../../../shared/fields/types.ts';
+
+export const DEMO_VISUALIZE: VisualizeDoc = {
+  v: 1,
+  schema: 'nx-sk/visualize@1',
+  title: '示例卡片：PKCE 校验强度',
+  summary: '滑块改哈希轮数，右边实时算出摘要长度——用来演示交互与数值联动。',
+  html: [
+    '<style>',
+    '.pkdemo { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }',
+    '.pkdemo .panel { display: flex; flex-direction: column; gap: 8px; }',
+    '.pkdemo .out { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--muted-foreground); }',
+    '.pkdemo .big { font-size: 28px; font-weight: 500; font-variant-numeric: tabular-nums; }',
+    '.pkdemo svg { width: 100%; height: 120px; }',
+    '.pkdemo .bar { fill: var(--accent); }',
+    '.pkdemo .track { fill: var(--muted); }',
+    '</style>',
+    '<div class="pkdemo">',
+    '  <div class="panel">',
+    '    <label class="form-label" for="pkdemo-range">哈希轮数</label>',
+    '    <input id="pkdemo-range" class="form-range" type="range" min="1" max="8" step="1" value="4">',
+    '    <div class="out">输出：<span id="pkdemo-out">—</span></div>',
+    '  </div>',
+    '  <div>',
+    '    <div class="big" id="pkdemo-len">—</div>',
+    '    <svg viewBox="0 0 320 120" role="img" aria-label="摘要长度示意">',
+    '      <rect class="track" x="0" y="40" width="320" height="40" rx="8"></rect>',
+    '      <rect class="bar" id="pkdemo-bar" x="0" y="40" width="160" height="40" rx="8"></rect>',
+    '    </svg>',
+    '  </div>',
+    '</div>',
+    '<script>',
+    '(function () {',
+    '  var range = document.getElementById("pkdemo-range");',
+    '  var out = document.getElementById("pkdemo-out");',
+    '  var len = document.getElementById("pkdemo-len");',
+    '  var bar = document.getElementById("pkdemo-bar");',
+    '  function render() {',
+    '    var rounds = Number(range.value);',
+    '    var bits = rounds * 32;',
+    '    var chars = Math.ceil(bits / 8);',
+    '    out.textContent = "sha256 x " + rounds + " → " + bits + " bit";',
+    '    len.textContent = chars + " 字符";',
+    '    bar.setAttribute("width", String(Math.min(320, chars * 8)));',
+    '  }',
+    '  range.addEventListener("input", render);',
+    '  render();',
+    '})();',
+    '</script>',
+  ].join('\n'),
+  updatedAt: '2026-01-01',
+};

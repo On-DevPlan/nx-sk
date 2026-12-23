@@ -46,6 +46,8 @@ export const FIELD_SEAL: Record<FieldType, SealHook | null> = {
   dbdesign: null,
   // mindmap 同理：节点树不是凭据；显式 sensitive 时走通用标量封装。
   mindmap: null,
+  // visualize 同理：卡片片段不是凭据；显式 sensitive 时走通用标量封装。
+  visualize: null,
 };
 
 /** 取某类型的写入封装；没有类型级逻辑时返回 null（调用方再走敏感标量分支）。

@@ -15,7 +15,7 @@
 export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
   'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'reference',
-  'grill', 'artifact', 'quick', 'dbdesign', 'mindmap',
+  'grill', 'artifact', 'quick', 'dbdesign', 'mindmap', 'visualize',
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -72,6 +72,7 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   quick: '快速响应（左贴右答）',
   dbdesign: '数据库设计（可视化画布）',
   mindmap: '思维导图（可拖拽画布）',
+  visualize: '可视化卡片（HTML 沙箱）',
 };
 
 export type FillPolicy = 'normal' | 'optional' | 'avoid';
@@ -483,6 +484,36 @@ export interface MindMapFieldDef extends FieldDefBase {
 }
 
 // ---------------------------------------------------------------------------
+// visualize（可视化卡片）
+//
+// 值 = 一段自描述 JSON：卡片片段（html）+ 标题摘要。片段是 MiniMax visualize 那种
+// 「<style> + 标记 + <script>」的写法，画在面板的 opaque-origin 沙箱 iframe 里。
+//
+// 与 artifact 的分工（两者不是一回事）：
+//   · artifact  = 受约束 JSON → 前端注册表里的固定 renderer，模型写不出 HTML；
+//   · visualize = 模型写一段 HTML/CSS/JS，沙箱里跑，能交互、能自由布局。
+//
+// 后端只做形状归一：不解析 HTML、不执行任何代码（执行只发生在面板的沙箱里）。
+// ---------------------------------------------------------------------------
+
+/** visualize 值的完整形状。 */
+export interface VisualizeDoc {
+  v: 1;
+  schema: 'nx-sk/visualize@1';
+  title?: string;
+  summary?: string;
+  /** 卡片片段：<style>（可选）+ 标记 + <script>（可选）。 */
+  html: string;
+  /** 卡片自己的状态（minimax.setWidgetState 的载体）：滑块位置、选中的项等。 */
+  state?: unknown;
+  updatedAt?: string;
+}
+
+export interface VisualizeFieldDef extends FieldDefBase {
+  type: 'visualize';
+}
+
+// ---------------------------------------------------------------------------
 // grill（Grill & Ack）
 //
 // AI 写问题、用户逐条回答，再把 ack 写回同一份 JSON。字段值不是另一张表，
@@ -562,7 +593,7 @@ export interface ContainerDef extends Omit<FieldDefBase, 'type'> {
 }
 
 /** 模板字典的一项：字段定义，或一个容器行。 */
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | DbDesignFieldDef | MindMapFieldDef | ContainerDef;
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | DbDesignFieldDef | MindMapFieldDef | VisualizeFieldDef | ContainerDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =
@@ -580,6 +611,7 @@ export type FieldValue =
   | QuickDoc
   | DbDesignDoc
   | MindMapDoc
+  | VisualizeDoc
   | ShortcutGroup[]
   | SourceItem[];
 
