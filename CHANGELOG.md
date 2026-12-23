@@ -17,6 +17,7 @@
 
 ### Fixed
 
+- **visualize 场景提示词的写入口径写错了**：`--data` 收的是「字段 → 值」的映射，原文却写成「把 `{v,schema,title,summary,html}` 存成文件直接 `--data`」——照着做会把 `v` 当成字段名新建出一个垃圾字段。场景提示词与 `assets/nx-sk/references/B17-可视化卡片.md` 已改成 `{"<字段key或字段名称>": {v, schema, title, summary, html}}`。
 - **卡片片段不再被 2000 字符截断**（`shared/fields/visualize/index.ts`）：`parseVisualize` 里的 html 之前走了标题用的 `str()`（上限 2000），保存后片段被切断 → 卡片脚本语法错误、图表与交互全废。片段改用自己的上限（400 KB），并补了回归单测。
 - 图表子系统里的类改用 `declare` + 构造函数赋值：类字段在低 target 下会被 esbuild 降级成 `__publicField` 辅助调用，而这段源码要原样注入 iframe（辅助是模块作用域的，注入后会 ReferenceError）。
 

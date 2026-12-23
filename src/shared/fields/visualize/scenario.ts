@@ -58,7 +58,7 @@ export function scenario(ctx: FieldScenarioContext): FieldScenarioParts {
     '',
     '操作 SOP：',
     `1. 读当前卡片（拿到完整 html）：nx-sk resource resolve ${locator} --json。`,
-    `2. 整份写回：把 {v,schema,title,summary,html} 存成 JSON 文件后 nx-sk entry update ${id} --data @card.json（先加 --dry-run 演练）；字段值是整份 JSON 覆盖写，不是追加。`,
+    `2. 整份写回：--data 收的是「字段 → 值」的映射，所以文件要长这样 {"<字段key或名称>": {v, schema, title, summary, html}}（字段值本身是整份 JSON 覆盖写，不是追加）。存成 card.json 后：nx-sk entry update ${id} --data @card.json（先加 --dry-run 演练）。`,
     `3. 改完用第 1 条命令读回，确认 html 真的换掉了。`,
     '',
     '纪律：一张卡片只讲一件事；卡片里只留「看得见的部分」，解释性正文放别的字段；片段必须自包含（除宿主注入的变量与预置类外，不假设任何外部 CSS / JS 存在）；交付前自查三件事——颜色有没有写死、脚本有没有依赖网络、窄屏（360px）会不会挤。',
