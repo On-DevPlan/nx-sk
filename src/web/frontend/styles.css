@@ -117,6 +117,11 @@
 }
 .sb-row:hover .sb-add, .sb-add:focus-visible { opacity: 1; }
 .sb-add:hover { color: var(--ink); }
+/* 任务 #164：置顶（= 默认条目）按钮就在目录栏条目行尾——和 ＋ 一样悬停显形，但「已置顶」那一条常显、
+   用主题色标出来，目录里一眼能看出当前工作条目；点一下置顶，再点取消。 */
+.sb-pin-toggle { display: inline-flex; align-items: center; justify-content: center; }
+.sb-add.on { opacity: 1; color: var(--accent); }
+.sb-add.on:hover { color: var(--accent); }
 /* 侧栏右缘拖拽热区（#34 对齐 nx-kv）：12px 命中区骑在侧栏与内容区交界，平时无形；
    悬停亮 accent 细线（nx-kv splitter hover 同义），拖拽期按阶段换色——
    跟手/拖回展开 = accent，吸附带 = 琥珀（nx-kv --wait 同值），越线收轨/隐藏 = danger 红。 */

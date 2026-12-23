@@ -12,7 +12,6 @@ import { api } from './api/client.ts';
 import { normalizeViewId, resolveActiveView } from './route/activeView.ts';
 import AppSidebar from './components/appSidebar/index.tsx';
 import type { SbState } from './components/appSidebar/index.tsx';
-import PinBar from './components/pinBar/index.tsx';
 import { installScrollbarFade } from './components/global/scrollbar/index.ts';
 import { ENTRY_VIEW_ID, entryHash, parseEntryRoute, peekHash } from './util/entryRef.ts';
 import { requestNavigate } from './util/navigateGuard.ts';
@@ -158,7 +157,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', on);
   }, [patchUi]);
 
-  /** 打开一条条目（侧栏 / 置顶条共用）：路由 + ui.entry 一起走，focus 清空。
+  /** 打开一条条目（侧栏树共用）：路由 + ui.entry 一起走，focus 清空。
    *  走 requestNavigate：条目页有未保存草稿时可先保存/取消。 */
   const openEntry = useCallback((eid: string) => {
     if (eid === ui.entry && currentId === ENTRY_VIEW_ID) return;
@@ -329,8 +328,6 @@ export default function App() {
               <ReloadOutlined /> 刷新数据
             </button>
           </div>
-
-          <PinBar onOpen={openEntry} />
 
           <main className="body">
             {bootError ? (

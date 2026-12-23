@@ -2,6 +2,19 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-24 条目置顶从正文视图移到目录栏（任务 #164）
+
+### Changed
+
+- **正文视图不再出现置顶条**（用户附图原话「正文视图不该出现顶置，应该在目录栏当中出现条目的顶置功能pin」）：删掉 `components/pinBar`（原 #70 的内容区头部「默认条目 · 子条目 · 取消置顶」条）与 `App.tsx` 的挂载，同时清掉 `styles/global.css` 的 `.pinbar*` 规则；`main.body` 顶部只留面包屑。
+- **置顶 = 目录栏条目行尾的图钉**：`appSidebar` 每个条目行的动作组（悬停显形的 `＋ / ⋯`）前面加一颗 `pin` 图钉按钮，点一下置顶、再点取消（`stopPropagation`，不跳转当前条目）；已置顶那一条的图钉**常显**并走主题色（`.sb-add.on`），目录里一眼能看出当前默认条目。右键菜单与条目「更多」菜单的文案同步成「置顶（设为默认条目）/ 取消置顶（清除默认条目）」，条目菜单图标换成 `pin`。
+- 底层口径不变：置顶仍写 `settings.defaultEntry`（`PATCH /api/settings`），`nx-sk status` 与省略 `<ref>` 的 CLI 命令照旧使用它，设置页的默认条目下拉 / `entryScopeLimit` 不动。
+- `asset/icon` 新增 `pin` 图标（正放图钉：帽 + 钉身 + 针）并登记进「功能 → 图标」表。
+
+### Tests
+
+- 新增 `tests/web-pin.mjs`（纳入 `pnpm run test:web`）：真机 Chrome 断言正文视图无 `.pinbar`、目录栏每个条目都有置顶图钉（14px 渲染）、行尾图钉能置顶 / 取消并写回 `defaultEntry`、点图钉不跳走当前条目、刷新后置顶保持、右键菜单仍可置顶，零浏览器报错。
+
 ## [Unreleased] - 2026-12-24 命令面板人工标记图标改 16px（与 viewBox 1:1）渲染（任务 #163）
 
 ### Fixed

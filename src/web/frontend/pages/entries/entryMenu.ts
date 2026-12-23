@@ -24,9 +24,9 @@ export function entryMenuItems(
     { key: 'copy', icon: 'copy', label: '复制条目定位', keywords: 'copy locator cli', onClick: onCopyRef },
     {
       key: 'default',
-      icon: 'check',
-      label: opts.isDefaultEntry ? '取消默认条目（取消置顶）' : '设为默认条目（置顶）',
-      keywords: 'default pin',
+      icon: 'pin',
+      label: opts.isDefaultEntry ? '取消置顶（清除默认条目）' : '置顶（设为默认条目）',
+      keywords: 'default pin 顶置 置顶',
       onClick: onToggleDefault,
     },
     { key: 'history', icon: 'history', label: '变化历史', keywords: 'history timeline', onClick: onOpenHistory },

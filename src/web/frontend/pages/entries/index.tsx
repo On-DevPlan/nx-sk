@@ -371,7 +371,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     if (!id) return;
     const next = defaultEntryId === id ? '' : id;
     await api('/api/settings', { method: 'PATCH', body: { set: { defaultEntry: next } } });
-    toast(next ? '已设为默认条目（在顶部置顶）' : '已取消默认条目（置顶已解除）');
+    toast(next ? '已置顶（设为默认条目）' : '已取消置顶（清除默认条目）');
     await reload();
   });
 

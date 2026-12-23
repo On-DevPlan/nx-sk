@@ -290,13 +290,15 @@ export default function AppSidebar({
     clearDropPaint();
   }, [clearDropPaint]);
 
-  // #70：默认条目（工作区条目）——右键条目即可设为默认 / 取消默认；
-  // 默认条目与其子条目会在内容区头部置顶（PinBar）。
+  // #70 → #164：默认条目（工作区条目）=「置顶」的真相来源。
+  // 顶置是目录栏里的功能：条目行尾图钉（常显 accent 表示已置顶）+ 右键菜单都能置顶 / 取消；
+  // 正文视图不再出现置顶条（用户原话「正文视图不该出现顶置，应该在目录栏当中出现条目的顶置功能pin」）。
+  // 置顶范围（默认条目 + 子条目，按 entryScopeLimit 截断）仍由 `/api/status` 与 CLI 共用，不改口径。
   const defaultEntryId = String((boot?.settings as { defaultEntry?: unknown } | undefined)?.defaultEntry ?? '').trim();
   const toggleDefault = useCallback(async (id: string) => {
     const next = defaultEntryId === id ? '' : id;
     await api('/api/settings', { method: 'PATCH', body: { set: { defaultEntry: next } } });
-    toast(next ? '已设为默认条目（在顶部置顶）' : '已取消默认条目（置顶已解除）');
+    toast(next ? '已置顶（设为默认条目）' : '已取消置顶（清除默认条目）');
     await reload();
   }, [defaultEntryId, reload, toast]);
 
@@ -321,7 +323,7 @@ export default function AppSidebar({
     },
     {
       key: 'default',
-      label: defaultEntryId === n.id ? '取消默认条目（取消置顶）' : '设为默认条目（置顶）',
+      label: defaultEntryId === n.id ? '取消置顶（清除默认条目）' : '置顶（设为默认条目）',
       onClick: () => { void toggleDefault(n.id); },
     },
     {
@@ -386,6 +388,14 @@ export default function AppSidebar({
             <span className="sb-label nowrap">{n.title || '（无标题）'}</span>
             {typeof n.childCount === 'number' && n.childCount > 0 ? <span className="count">{n.childCount}</span> : null}
             <span className="sb-acts">
+              <button
+                type="button"
+                className={`sb-add sb-pin-toggle${defaultEntryId === n.id ? ' on' : ''}`}
+                title={defaultEntryId === n.id ? '取消置顶（清除默认条目）' : '置顶（设为默认条目）'}
+                aria-label={defaultEntryId === n.id ? `取消置顶「${n.title}」` : `置顶「${n.title}」`}
+                aria-pressed={defaultEntryId === n.id}
+                onClick={(e) => { e.stopPropagation(); void toggleDefault(n.id); }}
+              ><Icon name="pin" /></button>
               <button
                 type="button"
                 className="sb-add"
