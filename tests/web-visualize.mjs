@@ -283,3 +283,131 @@ test('web visualize：卡片可嵌 https iframe，http 被 CSP 拦，嵌入页�
     embedHttp.close();
   }
 });
+
+// 任务 #166：卡片比 Peek 高时（例如内嵌一个高 https 网页 iframe）要能上下滚动。
+//
+// 卡片高度由卡片自己上报、外层 iframe 不再内层滚，所以超过 Peek 高度的部分此前会被
+// `.viz-frame-wrap { overflow: hidden }` 裁掉、`.viz-peek-body` 又不能滚，滚轮滚不动。
+// 断言：外壳高度不被压扁、Peek 体可滚且滚轮能滚到底（卡片底边进入可视区）、
+// 嵌入页自己也能上下滚。
+test('web visualize：卡片高于 Peek 时可上下滚动（嵌高 iframe 不裁底）', { skip, timeout: 240_000 }, async () => {
+  const { chromium } = await import('playwright-core');
+  const certDir = join(ROOT, 'tests', 'fixtures', 'tls');
+  const embedHttps = createHttpsServer({
+    key: readFileSync(join(certDir, 'localhost-key.pem')),
+    cert: readFileSync(join(certDir, 'localhost-cert.pem')),
+  }, (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><meta charset="utf-8"><style>body{margin:0}#tall-embed{height:2400px;background:linear-gradient(#fff,#9ab)}</style><div id="tall-embed">tall embedded page</div>');
+  });
+  const httpsPort = await freePort();
+  await new Promise((resolve, reject) => { embedHttps.once('error', reject); embedHttps.listen(httpsPort, '127.0.0.1', resolve); });
+
+  const home = await mkdtemp(join(tmpdir(), 'nx-sk-visualize-scroll-'));
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const env = { ...process.env, NX_SK_HOME: home, NX_SK_STORE_DB: join(home, 'nxsk.db') };
+  delete env.NX_SK_PASSPHRASE;
+  const child = spawn(process.execPath, [BIN, 'serve', '--port', String(port), '--no-open'], { env, cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  const log = [];
+  child.stdout.on('data', (c) => log.push(String(c)));
+  child.stderr.on('data', (c) => log.push(String(c)));
+  let browser;
+  let context;
+  try {
+    await waitUp(base);
+    const api = (path, method = 'GET', body) => fetch(`${base}${path}`, {
+      method,
+      headers: body ? { 'content-type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(async (r) => { const j = await r.json(); if (!j.ok) throw new Error(`${method} ${path}: ${j.error}`); return j.data; });
+
+    const created = await api('/api/entries', 'POST', { title: 'Visualize 滚动用例', 'view-mode': 'doc' });
+    await api(`/api/entries/${created.id}/blocks`, 'POST', { name: '高卡片', type: 'visualize' });
+    const key = (await api(`/api/entries/${created.id}`)).structure.find((n) => n.label === '高卡片')?.key;
+    assert.ok(key, '没有建出 visualize 字段块');
+    const html = [
+      '<div id="card-top" style="height:40px">卡片顶部</div>',
+      `<iframe id="em-tall" src="https://127.0.0.1:${httpsPort}/tall" width="100%" height="1200" style="border:0"></iframe>`,
+      '<div id="card-bottom" style="height:40px">卡片底部</div>',
+    ].join('\n');
+    await api(`/api/entries/${created.id}`, 'PATCH', { set: { '高卡片': { v: 1, schema: 'nx-sk/visualize@1', title: '高卡片', summary: '卡片高于 Peek', html } } });
+
+    browser = await chromium.launch({ executablePath: CHROME, headless: true });
+    context = await browser.newContext({ viewport: { width: 1440, height: 950 }, ignoreHTTPSErrors: true });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
+    await page.locator('.viz-chip').waitFor({ timeout: 15_000 });
+    await page.locator('.viz-chip').click();
+    await page.locator('.viz-peek').waitFor({ timeout: 15_000 });
+    const embedded = page.frameLocator('.viz-frame').frameLocator('#em-tall');
+    await embedded.locator('#tall-embed').waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(800);
+
+    // ① 卡片 iframe 按内容撑高，外壳不被压扁；Peek 体接管滚动。
+    const dims = await page.evaluate(() => {
+      const frame = document.querySelector('.viz-frame');
+      const wrap = document.querySelector('.viz-frame-wrap');
+      const body = document.querySelector('.viz-peek-body');
+      const fr = frame.getBoundingClientRect();
+      const wr = wrap.getBoundingClientRect();
+      return {
+        frameH: fr.height,
+        wrapH: wr.height,
+        bodyClientH: body.clientHeight,
+        bodyScrollH: body.scrollHeight,
+        bodyOverflowY: getComputedStyle(body).overflowY,
+      };
+    });
+    assert.ok(dims.frameH >= 1290, `卡片 iframe 没按内容撑高：${dims.frameH}`);
+    assert.ok(dims.wrapH >= dims.frameH - 2, `卡片外壳被压扁裁底：wrap ${dims.wrapH} < frame ${dims.frameH}`);
+    assert.ok(dims.bodyScrollH > dims.bodyClientH + 200, `Peek 体滚不动：scrollH ${dims.bodyScrollH} / clientH ${dims.bodyClientH}`);
+    assert.equal(dims.bodyOverflowY, 'auto', `Peek 体 overflow-y 不对：${dims.bodyOverflowY}`);
+
+    // ② 嵌入的 https 网页自己也能上下滚（滚轮落点在嵌入页上）。
+    const frameBox = await page.locator('.viz-frame').boundingBox();
+    await page.mouse.move(frameBox.x + frameBox.width / 2, frameBox.y + 200);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(400);
+    const innerTop = await embedded.locator('html').evaluate(() => document.scrollingElement.scrollTop);
+    assert.ok(innerTop > 0, `嵌入页滚不动：scrollTop ${innerTop}`);
+
+    // ③ 滚轮落在卡片自己的区域（#card-top 条）→ 外层 Peek 体跟着滚，能一直滚到底。
+    await page.mouse.move(frameBox.x + frameBox.width / 2, frameBox.y + 25);
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(400);
+    const afterOne = await page.evaluate(() => document.querySelector('.viz-peek-body').scrollTop);
+    assert.ok(afterOne > 0, `滚轮滚不动外层 Peek 体：scrollTop ${afterOne}`);
+    for (let i = 0; i < 6; i += 1) {
+      await page.mouse.wheel(0, 800);
+      await page.waitForTimeout(120);
+    }
+    await page.waitForTimeout(300);
+    const reachedBottom = await page.evaluate(() => {
+      const body = document.querySelector('.viz-peek-body');
+      const frame = document.querySelector('.viz-frame');
+      const br = body.getBoundingClientRect();
+      const fr = frame.getBoundingClientRect();
+      return {
+        atBottom: Math.abs(body.scrollTop + body.clientHeight - body.scrollHeight) <= 2,
+        frameBottomInView: fr.bottom <= br.bottom + 2 && fr.bottom > br.top,
+        frameBottom: fr.bottom,
+        bodyBottom: br.bottom,
+      };
+    });
+    assert.ok(reachedBottom.atBottom, `没滚到底：${JSON.stringify(reachedBottom)}`);
+    assert.ok(reachedBottom.frameBottomInView, `卡片底边仍在可视区外：${JSON.stringify(reachedBottom)}`);
+
+    assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
+  } catch (e) {
+    throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);
+  } finally {
+    if (context) await context.close();
+    if (browser) await browser.close();
+    child.kill();
+    embedHttps.close();
+  }
+});

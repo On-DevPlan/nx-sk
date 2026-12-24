@@ -2,6 +2,16 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-24 visualize 卡片高于 Peek 时可上下滚动（任务 #166）
+
+### Fixed
+
+- **visualize 卡片超出 Peek 高度时能上下滚动**（用户原话「新添加的visual字段 iframe没办法上下滚动」）：卡片高度由卡片自己上报、沙箱 iframe 不做内层滚动，此前 `.viz-peek-body` 不滚、`.viz-frame-wrap` 作为 flex 子项又被默认 `flex-shrink: 1` 压回 Peek 可用高度并 `overflow: hidden` 裁掉下半截——卡片一高（例如内嵌一个高 https 网页 iframe）滚轮就滚不动、底部永远看不到。现在 `.viz-peek-body` 用 `flex: 1; min-height: 0; overflow-y: auto` 占满剩余高度并接管滚动，`.viz-frame-wrap` 加 `flex-shrink: 0` 保持卡片全高；底部动作条留在滚动区外始终可见。内嵌的 https iframe 仍按自身高度原生滚动（滚到尽头后滚动链自动交给外层 Peek 体）。
+
+### Tests
+
+- `tests/web-visualize.mjs` 新增真机用例：本地自签 https 站点提供一张 2400px 高的嵌入页，卡片内外层高度均超出 Peek，断言卡片壳不被压扁、`.viz-peek-body` 可滚、滚轮落在卡片区域能把外层滚到底且卡片底边进入可视区、嵌入页自身也能上下滚。
+
 ## [Unreleased] - 2026-12-24 visualize 卡片支持内嵌 https 网页（iframe）（任务 #165）
 
 ### Added

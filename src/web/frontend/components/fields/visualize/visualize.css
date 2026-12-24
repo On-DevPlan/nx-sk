@@ -28,8 +28,18 @@
 .viz-chip-text em { color: var(--mid); font-size: 11px; font-style: normal; }
 .viz-chip-go { color: var(--mid); font-size: 13px; }
 
-.viz-peek-body { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+/* 卡片高度跟着内容走（卡片自己上报尺寸，iframe 不做内层滚动），所以卡片比 Peek 高时
+   必须由这一层滚动，否则下半截会被 .peek { overflow: hidden } 裁掉、滚不动。
+   flex: 1 + min-height: 0 让它在 .peek-body 里占满剩余高度；overflow-y: auto 接管滚动。
+   底部动作条（.viz-peek-foot）留在滚动区外，始终可见。 */
+.viz-peek-body {
+  display: flex; flex-direction: column; gap: 8px;
+  flex: 1; min-height: 0; overflow-y: auto;
+}
+/* 卡片壳不能收缩：flex 列默认 flex-shrink: 1 会把它压回 Peek 高度并裁掉卡片底边
+   （表现为「卡片内嵌网页 / 长卡片滚不到底」）。 */
 .viz-frame-wrap {
+  flex-shrink: 0;
   border: 1px solid var(--line); border-radius: 10px; background: var(--paper); overflow: hidden;
 }
 .viz-frame { display: block; width: 100%; border: 0; background: transparent; }
