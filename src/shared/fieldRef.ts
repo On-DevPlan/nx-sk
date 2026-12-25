@@ -73,6 +73,8 @@ const FIELD_GET_COMMANDS: Record<FieldType, GetCommandBuilder | null> = {
   mindmap: (c) => `nx-sk mindmap get --entry ${c.entryId} --field ${c.key} --json`,
   // visualize 没有专用读口：片段整份存在字段值里，通用 resolve 读得出来。
   visualize: null,
+  'svg-hub': (c) => `nx-sk svg-hub get --entry ${c.entryId} --field ${c.key} --json`,
+  'html-hub': (c) => `nx-sk html-hub get --entry ${c.entryId} --field ${c.key} --json`,
 };
 
 /** 通用读字段命令：解析定位符（字段值默认打码；密文字段不自动加 --reveal）。 */

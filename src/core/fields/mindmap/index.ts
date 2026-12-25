@@ -10,7 +10,7 @@ import {
 } from '../../../shared/fields/mindmap/index.ts';
 import type { MindMapDirection } from '../../../shared/fields/mindmap/index.ts';
 import type { FieldBehavior, MindMapDoc } from '../../../shared/fields/types.ts';
-import { identityRemap, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
+import { identityRemap, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
 
 function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unknown) => string }): MindMapDoc | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -24,6 +24,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 }
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("mindmap", "思维导图：Mind Elixir 节点树 JSON；画布在 Peek，支持 Markdown 大纲互转。", [{"cli":"mindmap get","summary":"读节点树与规模摘要"},{"cli":"mindmap set","summary":"整份写入节点树 JSON"},{"cli":"mindmap import","summary":"从 Markdown 大纲导入"},{"cli":"mindmap export","summary":"导出成 Markdown 大纲"}]),
   cell: false,
   // 方向只是新建时的种子；节点树全在值里，字段定义没有要补的键。
   normalizeDef(_raw, def) {

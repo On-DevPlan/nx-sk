@@ -9,7 +9,7 @@ import {
   formatGrill, grillSummary, parseGrill,
 } from '../../../shared/fields/grill/index.ts';
 import type { FieldBehavior, GrillDoc } from '../../../shared/fields/types.ts';
-import { identityRemap, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
+import { identityRemap, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
 
 function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unknown) => string }): GrillDoc | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -28,6 +28,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 }
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("grill", "对齐确认单：AI 写问题、用户逐条回答并确认；问题与 ack 都在值里。", []),
   cell: false,
   // 问题、候选、标题都在**值**里，字段定义不复制一份结构；没有需要校验的定义键。
   normalizeDef: () => {},

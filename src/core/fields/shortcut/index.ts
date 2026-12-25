@@ -1,7 +1,7 @@
 import { badInput } from '../../errors.ts';
 import { normalizeShortcutGroups, comboLabel } from '../../../shared/fields/shortcut/index.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
+import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
 
 /**
  * 快捷键（分组）：值 = [{ name, shortcuts: [{ combo, description, condition? }] }]。
@@ -11,6 +11,7 @@ import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields } fr
  * combo 支持 `"Ctrl+R"`、`["Ctrl","R"]` 和 `[{code,label}]` 三种写法（见 shared/shortcut.ts）。
  */
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("shortcut", "快捷键：组 → 条目 → 物理键位（KeyboardEvent.code）；键位库在 Peek 子页。", []),
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {

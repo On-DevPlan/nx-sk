@@ -2,9 +2,11 @@
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import {
   coerceText, identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields,
+  fieldDescribe,
 } from '../common.ts';
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("month", "月份：YYYY-MM 标量。", []),
   cell: true,
   normalizeDef: () => {},
   coerce: coerceText,

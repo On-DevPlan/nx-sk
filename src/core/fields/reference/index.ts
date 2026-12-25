@@ -1,7 +1,7 @@
 import { parseLocator, LOCATOR_SCHEME } from '../../../shared/locator.ts';
 import { parseRefUrl, type RefUrl } from '../../../shared/ref.ts';
 import type { FieldBehavior, RefDoc } from '../../../shared/fields/types.ts';
-import { identityRemap, identityReveal, noSubFields } from '../common.ts';
+import { identityRemap, identityReveal, noSubFields, fieldDescribe } from '../common.ts';
 
 /**
  * reference（资源引用）：值 = **资源定位符**数组的**自描述文档** `{ v: 1, refs: string[] }`
@@ -27,6 +27,7 @@ import { identityRemap, identityReveal, noSubFields } from '../common.ts';
  *     三种白名单 scheme。复合串是磁盘旧格式，解析层兼容读它，新写入一律规范串。
  */
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("reference", "资源引用：定位符数组（条目 / 字段 / 附件 / 外部 URL）；只引用位置，不持有文件。", []),
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {

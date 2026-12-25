@@ -179,6 +179,21 @@ const GLYPHS: Record<FieldType, ReactNode> = {
       <circle cx="8" cy="8" r="1.4" stroke="currentColor" strokeWidth="1.1" />
     </>
   ),
+  // SVG 演示库：画框 + 曲线（一枚还没定稿的图形）
+  'svg-hub': (
+    <>
+      <rect x="2.4" y="2.6" width="11.2" height="10.8" rx="1.6" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M4.5 10.4l2.2-2.7 1.8 2 1.6-1.7 2 2.2" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      <circle cx="10" cy="5.7" r=".95" fill="currentColor" />
+    </>
+  ),
+  // HTML 原型库：尖括号与斜杠
+  'html-hub': (
+    <>
+      <path d="M5.3 4.4L2.7 8l2.6 3.6M10.7 4.4L13.3 8l-2.6 3.6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.1 3.4L6.9 12.6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </>
+  ),
 };
 
 /**

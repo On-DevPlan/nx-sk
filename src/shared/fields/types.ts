@@ -15,7 +15,7 @@
 export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
   'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'reference',
-  'grill', 'artifact', 'quick', 'dbdesign', 'mindmap', 'visualize',
+  'grill', 'artifact', 'quick', 'dbdesign', 'mindmap', 'visualize', 'svg-hub', 'html-hub',
 ] as const;
 
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -38,6 +38,9 @@ export function canonicalFieldType(type: unknown): FieldType {
   if (s === 'db-design' || s === 'db_design' || s === 'dbDesign') return 'dbdesign';
   // mindmap 的等价写法：--type mind-map / mind_map / mindMap 也收口到 mindmap。
   if (s === 'mind-map' || s === 'mind_map' || s === 'mindMap') return 'mindmap';
+  // hub 两种字段：--type htmlhub / html_hub / htmlHub 都收口到 html-hub（svg-hub 同理）。
+  if (s === 'htmlhub' || s === 'html_hub' || s === 'htmlHub') return 'html-hub';
+  if (s === 'svghub' || s === 'svg_hub' || s === 'svgHub') return 'svg-hub';
   // 未知类型原样返回：behaviorOf / controlOf 等查表处统一兜底到 text，
   // 在这里提前改写成 text 只会让「脏类型」与真 text 在台账里无法区分。
   return s as FieldType;
@@ -73,6 +76,8 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   dbdesign: '数据库设计（可视化画布）',
   mindmap: '思维导图（可拖拽画布）',
   visualize: '可视化卡片（HTML 沙箱）',
+  'svg-hub': 'SVG 演示库（多风格切换）',
+  'html-hub': 'HTML 原型库（多风格切换）',
 };
 
 export type FillPolicy = 'normal' | 'optional' | 'avoid';
@@ -511,6 +516,93 @@ export interface VisualizeDoc {
   updatedAt?: string;
 }
 
+// ---------------------------------------------------------------------------
+// svg-hub / html-hub（演示库：多演示 · 多风格 · 编辑历史）
+//
+// 两种 hub 是同一个值模型（HubDoc），差异只在使用哪个槽位：
+//   · html-hub：一个演示 = 一段 HTML 原型（slots: html / css / js）；
+//   · svg-hub ：一个演示 = 一枚 SVG（slots: svg / css / js）。
+// 一个演示可并存多套「风格」（整份实现，横向对比），每套风格保存时把改动前
+// 推入编辑历史（保留最近 5 条）——直接迁移自 nx-ft 的 demo 案例管理。
+// 值全部住在字段值里（自描述 JSON），没有旁路文件；后端只做形状归一。
+// ---------------------------------------------------------------------------
+
+/** hub 里一次保存的历史快照（只保留最近 5 条）。 */
+export interface HubHistoryEntry {
+  id: string;
+  at: string;
+  /** 保存前各槽位的完整源码（key = 槽位名）。 */
+  slots: Record<string, string>;
+}
+
+/** hub 里的一套风格（一个演示可并存多套实现做对比）。 */
+export interface HubStyle {
+  name: string;
+  desc?: string;
+  /** 各槽位源码：html-hub = html/css/js；svg-hub = svg/css/js。 */
+  slots: Record<string, string>;
+  /** 编辑历史（最新在前，最多 5 条）。 */
+  history: HubHistoryEntry[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** hub 里的一个演示（一个场景，如「登录按钮」）。 */
+export interface HubDemo {
+  id: string;
+  /** 演示名（唯一，用于定位）。 */
+  name: string;
+  label?: string;
+  desc?: string;
+  tags: string[];
+  /** 面板默认预览哪套风格。 */
+  activeStyle?: string;
+  styles: HubStyle[];
+  updatedAt?: string;
+}
+
+/** hub 字段的完整值。 */
+export interface HubDoc {
+  v: 1;
+  schema: 'nx-sk/svg-hub@1' | 'nx-sk/html-hub@1';
+  title?: string;
+  summary?: string;
+  demos: HubDemo[];
+  updatedAt?: string;
+}
+
+export interface SvgHubFieldDef extends FieldDefBase {
+  type: 'svg-hub';
+}
+
+export interface HtmlHubFieldDef extends FieldDefBase {
+  type: 'html-hub';
+}
+
+// ---------------------------------------------------------------------------
+// 字段自描述（任务 #169）：每个字段实现类在代码层面自带短描述 + 长描述 + 子命令。
+//
+// 「字段的抽象父类接口」= FieldDescribe。长描述默认取随包手册 B 序列对应篇
+// （scripts/gen-field-describe.mjs 生成到 shared/fieldDescriptions.generated.ts），
+// 所以 agent 想确认某个字段的定位时，只需 `nx-sk field describe <类型>`。
+// ---------------------------------------------------------------------------
+
+/** 字段专属的 CLI 子命令（`cli` 是命令路径，如 `entry table`；没有专属命令给空数组）。 */
+export interface FieldSubcommand {
+  cli: string;
+  summary: string;
+}
+
+/** 字段自描述：短描述（一句话定位）+ 长描述（完整使用手册）+ 子命令。 */
+export interface FieldDescribe {
+  /** 短描述：一句话说清这个字段适合放什么（field list / 面板 / 业务场景共用）。 */
+  short: string;
+  /** 长描述：完整手册（默认是 B 序列对应篇的正文）。 */
+  long: string;
+  /** 这个字段专属的 CLI 子命令（没有则空数组）。 */
+  subcommands: FieldSubcommand[];
+}
+
 export interface VisualizeFieldDef extends FieldDefBase {
   type: 'visualize';
 }
@@ -595,7 +687,7 @@ export interface ContainerDef extends Omit<FieldDefBase, 'type'> {
 }
 
 /** 模板字典的一项：字段定义，或一个容器行。 */
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | DbDesignFieldDef | MindMapFieldDef | VisualizeFieldDef | ContainerDef;
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | DbDesignFieldDef | MindMapFieldDef | VisualizeFieldDef | SvgHubFieldDef | HtmlHubFieldDef | ContainerDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =
@@ -614,6 +706,7 @@ export type FieldValue =
   | DbDesignDoc
   | MindMapDoc
   | VisualizeDoc
+  | HubDoc
   | ShortcutGroup[]
   | SourceItem[];
 
@@ -661,6 +754,8 @@ export type SealHook = (ctx: SealContext) => Promise<unknown>;
  * 生命周期与失败语义见 docs/design-intent.md，不要在调用点另写 `if (type === …)`。
  */
 export interface FieldBehavior {
+  /** 字段自描述（短描述 / 长描述 / 专属子命令）——每个字段实现类必须提供。 */
+  readonly describe: FieldDescribe;
   /** 能否作为表格列类型（`TABLE_CELL_TYPES` 的成员判据）。 */
   readonly cell: boolean;
   /** 字段定义校验/规范化：就地补 `def`，非法定义直接抛（templates 写入路径）。 */

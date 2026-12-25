@@ -108,7 +108,7 @@ CLI 与 API 同源，skill 驱动 agent**。落到具体功能上：
 - **敏感字段**落盘即密文；读出来默认原文，`--mask` 打码。数据只在本机 `~/nx-sk/`。
 
 > v15 起没有条目模板；新建条目 = 空白或从现有条目复制结构。完整迁移口径见
-> `docs/v15-template-removal.md`，文档模式见 `docs/doc-mode.md`，22 种字段的场景/Notion 对照
+> `docs/v15-template-removal.md`，文档模式见 `docs/doc-mode.md`，24 种字段的场景/Notion 对照
 > 见 [`docs/field-notion-ux.md`](./docs/field-notion-ux.md)；
 > 生成式 UI / artifact 调研见 [`docs/artifact-field-research.md`](./docs/artifact-field-research.md)。
 
@@ -482,7 +482,7 @@ export NX_SK_PASSPHRASE='你的长口令'      # 之后所有密文都用它派�
 
 ## 给 agent 用
 
-**随包只有一个 skill**：`assets/nx-sk/`（A 序列 = 存 / 读 / 存 三篇动作：`A01-领取source命令` 领命令、`A02-定位条目` 找条目、`A03-命令案例模板` 给写入模板；B 序列 = 字段手册：`B01-表格` 是「这个字段怎么用」），
+**随包只有一个 skill**：`assets/nx-sk/`（A 序列 = 存 / 读 / 存 / 认字段四篇动作：`A01-领取source命令` 领命令、`A02-定位条目` 找条目、`A03-命令案例模板` 给写入模板、`A04-字段使用SOP` 先 `field describe` 认字段；B 序列 = 字段手册：`B01-表格` 是「这个字段怎么用」），
 脚本与论文模板也在同一个目录里跟着走。
 
 ```bash
@@ -492,13 +492,14 @@ nx-sk skill get nx-sk --json        # {skillName, ref, content, contentBytes, in
 nx-sk skill get nx-sk A01-领取source命令   # 裸名 → references/A01-….md
 ```
 
-### A 序列：三种动作（存 / 读 / 存）
+### A 序列：四种动作（存 / 读 / 存 / 认字段）
 
 | ref | 场景 |
 | --- | --- |
 | `A01-领取source命令` | 从 source 队列领命令任务 → 默认作用在 source 所在条目（并设为默认条目）→ 回写状态与结果 |
 | `A02-定位条目` | 用户指路或 `entry route`（Jev 决策模型）定位条目 → 读条目信息 → 设为默认条目 |
 | `A03-命令案例模板` | 不同结构的写入命令模板：标量 / 密文 / 图文 / 附件 / 引用 / 表格 / 清单 / 快捷键 / 容器… |
+| `A04-字段使用SOP` | 用 `nx-sk field list` / `nx-sk field describe <类型>` 拿字段的短描述、长描述与专属子命令，再动手写 |
 
 ### B 序列：字段与心智的知识（查，不是动作）
 
@@ -512,6 +513,9 @@ nx-sk skill get nx-sk A01-领取source命令   # 裸名 → references/A01-….m
 | `B14-数据库设计` | dbdesign 字段：React Flow 表结构画布（拖连接点建外键 / 自动布局）+ SQL AST 识别 + 评论 + DDL 导出 |
 | `B15-界面各层的标准叫法` | 主页面 / Peek 子页 / 三种打开形态；别叫三视面板或次层 |
 | `B16-思维导图` | mindmap 字段：Mind Elixir 画布 + Markdown 大纲互转 |
+| `B17-可视化卡片` | visualize 字段：HTML 片段在沙箱 iframe 里运行（可嵌 https 网页） |
+| `B18-SVG演示库` | svg-hub 字段：多枚 SVG 演示 × 多套风格对比 + 编辑历史（最近 5 条） |
+| `B19-HTML原型库` | html-hub 字段：多个 HTML 原型 × 多套风格对比 + 编辑历史（工作台在 Peek） |
 
 ### 脚本与模板（都在这一个 skill 里）
 

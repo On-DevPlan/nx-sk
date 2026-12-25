@@ -10,7 +10,7 @@ import {
   QUICK_MAX_PROMPT, formatQuick, parseQuick, quickHasContent,
 } from '../../../shared/fields/quick/index.ts';
 import type { FieldBehavior, QuickDoc } from '../../../shared/fields/types.ts';
-import { identityRemap, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
+import { identityRemap, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
 
 function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unknown) => string }): QuickDoc | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -24,6 +24,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 }
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("quick", "快速响应：左贴原文、右按模板流式出答案；历史轮次全在值里。", []),
   cell: false,
   // 提示词模板、历史都在**值**里；字段定义只有一个可选的种子 `prompt`。
   normalizeDef(_raw, def) {

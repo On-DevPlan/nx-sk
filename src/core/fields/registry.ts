@@ -9,7 +9,7 @@
 // 加一种类型要改六处、漏一处不会报错。收成一张表之后，加类型只需要「加行为文件 + 加一行」，
 // 漏了由类型系统当场拦住。
 import { FIELD_TYPES, canonicalFieldType } from '../../shared/fields/types.ts';
-import type { FieldBehavior, FieldType } from '../../shared/fields/types.ts';
+import type { FieldBehavior, FieldDescribe, FieldType } from '../../shared/fields/types.ts';
 // 一个字段类型一个目录（src/core/fields/<type>/index.ts），每个目录导出的面都是 `behavior`。
 // 这里用别名 import 保持下面那张表可读——表是「类型 → 行为」的对照，不该被同名符号淹没。
 import { behavior as textBehavior } from './text/index.ts';
@@ -34,6 +34,8 @@ import { behavior as quickBehavior } from './quick/index.ts';
 import { behavior as dbDesignBehavior } from './dbdesign/index.ts';
 import { behavior as mindMapBehavior } from './mindmap/index.ts';
 import { behavior as visualizeBehavior } from './visualize/index.ts';
+import { behavior as svgHubBehavior } from './svg-hub/index.ts';
+import { behavior as htmlHubBehavior } from './html-hub/index.ts';
 
 export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   text: textBehavior,
@@ -58,7 +60,16 @@ export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   dbdesign: dbDesignBehavior,
   mindmap: mindMapBehavior,
   visualize: visualizeBehavior,
+  'svg-hub': svgHubBehavior,
+  'html-hub': htmlHubBehavior,
 };
+
+/** 取某类型的自描述（短描述 / 长描述 / 专属子命令）；未知类型退到 text。 */
+export function describeOf(type: string): FieldDescribe {
+  const key = canonicalFieldType(type);
+  const behavior = (FIELD_BEHAVIOR as Record<string, FieldBehavior>)[key] ?? FIELD_BEHAVIOR.text;
+  return behavior.describe;
+}
 
 /** 八个钩子 + `cell` —— 断言用的权威清单。 */
 export const FIELD_BEHAVIOR_HOOKS = [
@@ -96,6 +107,20 @@ export function assertFieldRegistry(): true {
     }
     if (typeof behavior.cell !== 'boolean') {
       throw new Error(`字段类型 ${type} 的 cell 必须是布尔值`);
+    }
+    // 字段自描述（任务 #169）：短描述 / 长描述都必须在代码层面提供，空字符串视为漏写。
+    const describe = behavior.describe;
+    if (!describe || typeof describe !== 'object') {
+      throw new Error(`字段类型 ${type} 缺 describe（短描述 / 长描述 / 子命令）`);
+    }
+    if (typeof describe.short !== 'string' || !describe.short.trim()) {
+      throw new Error(`字段类型 ${type} 的 describe.short 不能为空`);
+    }
+    if (typeof describe.long !== 'string' || !describe.long.trim()) {
+      throw new Error(`字段类型 ${type} 的 describe.long 不能为空——检查 scripts/gen-field-describe.mjs 的 B 篇映射`);
+    }
+    if (!Array.isArray(describe.subcommands)) {
+      throw new Error(`字段类型 ${type} 的 describe.subcommands 必须是数组`);
     }
     // 探针：纯查询钩子对空值也必须给出结果，不允许「读到空值就炸」
     const probe = { key: 'probe', label: '探针', type, group: 'other' } as any;

@@ -1,9 +1,10 @@
 import { BOOL_FALSE, BOOL_TRUE } from '../../fields.ts';
 import { badInput } from '../../errors.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
+import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("bool", "是/否：布尔标量；CLI 认 是/否/true/false/1/0。", []),
   cell: true,
   normalizeDef: () => {},
   coerce(def, raw) {

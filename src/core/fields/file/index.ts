@@ -1,7 +1,7 @@
 import { badInput } from '../../errors.ts';
 import { fileIdsOf } from '../../attachments.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityReveal, isSensitiveDef, noSubFields } from '../common.ts';
+import { identityReveal, isSensitiveDef, noSubFields, fieldDescribe } from '../common.ts';
 
 /**
  * 值 = 附件 id（或唯一文件名）的**列表**：一个字段可以挂多个附件。
@@ -9,6 +9,7 @@ import { identityReveal, isSensitiveDef, noSubFields } from '../common.ts';
  * 不校验存在性——附件可能被还原/删掉，前端按「引用的附件不存在」展示。
  */
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("file", "附件：值是附件 id 数组；物理文件在 ~/nx-sk/files/，同 sha256 去重。", []),
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {

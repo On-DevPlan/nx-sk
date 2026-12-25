@@ -25,7 +25,7 @@ test('标准名：Peek 子页 + 三种形态 + 打开方式，在开发文档与
   const rule = read(RULE);
   assert.match(rule, /叫 Peek 子页/, 'B15 没有一句话回答标准名');
   assert.match(rule, /不要再用/, 'B15 没列历史别名');
-  for (const type of ['grill', 'shortcut', 'source', 'artifact', 'quick', 'dbdesign', 'mindmap']) {
+  for (const type of ['grill', 'shortcut', 'source', 'artifact', 'quick', 'dbdesign', 'mindmap', 'visualize', 'svg-hub', 'html-hub']) {
     assert.ok(rule.includes(type), `B15 字段对应表缺 ${type}`);
   }
 });

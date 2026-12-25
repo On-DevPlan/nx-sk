@@ -17,8 +17,9 @@ const { scenario } = await import('../../src/shared/fields/visualize/scenario.ts
 
 const DEF = { key: 'f_vz', label: '卡片', type: 'visualize' };
 
-test('词汇表：visualize 追加在尾部，标签齐全', () => {
-  assert.equal(FIELD_TYPES[FIELD_TYPES.length - 1], 'visualize');
+test('词汇表：visualize 追加在尾部（其后只有后续新增的 hub 类型），标签齐全', () => {
+  // 顺序是可见行为：新增类型只能追加到尾部；#169 追加了 svg-hub / html-hub。
+  assert.deepEqual(FIELD_TYPES.slice(-3), ['visualize', 'svg-hub', 'html-hub']);
   assert.equal(FIELD_TYPE_LABELS.visualize, '可视化卡片（HTML 沙箱）');
 });
 

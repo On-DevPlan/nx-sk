@@ -3,7 +3,7 @@ import {
   coerceCell, columnToDef, normalizeSpec, renderTableText, sanitizeColumns, sanitizeTotals,
 } from '../../../shared/fields/table/index.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
-import { displayRow, identityRemap, isSensitiveDef } from '../common.ts';
+import { displayRow, identityRemap, isSensitiveDef, fieldDescribe } from '../common.ts';
 
 /**
  * 表格的写入归一：把「字段定义 + 传进来的值」合成一份**自描述的表格文档**：
@@ -81,6 +81,7 @@ export function normalizeTable(def: any, input: any): any {
 }
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("table", "表格：列结构在数据里，支持类型、公式列与表尾统计；每行可有不同列。", [{"cli":"entry table","summary":"按字段读一张表（含计算列与合计）"}]),
   cell: false,
   normalizeDef(raw, def) {
     // 表格：**结构归数据**。字段定义里只放「初始列」（新建条目时表格长什么样），

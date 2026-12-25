@@ -4,9 +4,11 @@
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import {
   coerceText, identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields,
+  fieldDescribe,
 } from '../common.ts';
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("date", "日期：YYYY-MM-DD 标量。", []),
   cell: true,
   normalizeDef: () => {},
   coerce: coerceText,

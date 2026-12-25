@@ -11,7 +11,7 @@ import {
   DBDESIGN_DIALECTS, dbDesignHasContent, formatDbDesign, parseDbDesign,
 } from '../../../shared/fields/dbdesign/index.ts';
 import type { DbDesignDialect, DbDesignDoc, FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityRemap, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
+import { identityRemap, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
 
 function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unknown) => string }): DbDesignDoc | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -25,6 +25,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 }
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("dbdesign", "数据库设计：表 / 列 / 外键 / 评论的画布 JSON；可导入 SQL、导出 PG / MySQL DDL。", [{"cli":"dbdesign get","summary":"读整份设计（含问题清单与评论）"},{"cli":"dbdesign set","summary":"整份写回设计"},{"cli":"dbdesign import","summary":"从 SQL 生成设计"},{"cli":"dbdesign parse","summary":"预览 SQL 解析结果（不落盘）"},{"cli":"dbdesign layout","summary":"按外键自动布局"},{"cli":"dbdesign note","summary":"追加表 / 列评论（--ai 写 AI 评论）"},{"cli":"dbdesign export","summary":"导出 PostgreSQL / MySQL 建表语句"}]),
   cell: false,
   // 方言只是新建时的种子；表/列/评论全在值里，字段定义没有要补的键。
   normalizeDef(_raw, def) {

@@ -28,6 +28,8 @@ import { scenario as sourceScenario } from './fields/source/scenario.ts';
 import { scenario as dbdesignScenario } from './fields/dbdesign/scenario.ts';
 import { scenario as mindmapScenario } from './fields/mindmap/scenario.ts';
 import { scenario as visualizeScenario } from './fields/visualize/scenario.ts';
+import { scenario as svgHubScenario } from './fields/svg-hub/scenario.ts';
+import { scenario as htmlHubScenario } from './fields/html-hub/scenario.ts';
 
 /** 字段类型实现业务场景时拿到的上下文（定位信息 + 当前值）。 */
 export interface FieldScenarioContext extends FieldRefContext {
@@ -73,6 +75,9 @@ const FIELD_SCENARIOS: Record<FieldType, FieldScenarioBuilder | null> = {
   mindmap: mindmapScenario,
   // visualize：模型写卡片片段的写法契约与沙箱纪律（写错格式 = 卡片白屏）。
   visualize: visualizeScenario,
+  // svg-hub / html-hub：多演示 × 多风格的资源库，操作 SOP 走各自的 hub 命令。
+  'svg-hub': svgHubScenario,
+  'html-hub': htmlHubScenario,
 };
 
 /** 取某类型的业务场景实现（未知类型 / 历史脏值 → null）。 */

@@ -3,13 +3,14 @@ import { mdImageIds } from '../md/images.ts';
 import { isCommandText, normalizeSourceItems, sourceItemSummary } from './normalize.ts';
 import { commandResult, commandStatus, commandText, COMMAND_STATUS_LABEL } from '../../../shared/fields/source/command.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityRemap, identityReveal, isSensitiveDef, noSubFields } from '../common.ts';
+import { identityRemap, identityReveal, isSensitiveDef, noSubFields, fieldDescribe } from '../common.ts';
 
 /**
  * 原始资料袋：值 = 一组 item（文字/附件/网址）。形状与归一规则见 core/source.js。
  * 三种入口都认：数组（面板/JSON）、JSON 串（--set）、一段普通文字（--set 随手记）。
  */
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("source", "原始资料袋：每个条目自带、先乱入后整理的资料条目数组；不计完整度。", [{"cli":"source get","summary":"读原始资料袋（条目 / 状态 / 附件位置）"},{"cli":"source add","summary":"往资料袋里追加一条（文字 / 文件 / 网址）"}]),
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {

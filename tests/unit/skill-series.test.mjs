@@ -47,7 +47,7 @@ test('B 序列覆盖全部特殊字段（每种字段都有自己的一篇）', 
 
 test('A 序列是动作：存 / 读 / 存三篇，标题是「# A01 · 名字」格式', () => {
   const A_TITLES = refs.filter((n) => n.startsWith('A')).map((n) => ({ f: n, title: read(n).split('\n')[0] }));
-  assert.equal(A_TITLES.length, 3, `A 序列固定 3 篇（A01 领取 source 命令 = 存 / A02 定位条目 = 读 / A03 命令案例模板 = 存），现在是 ${A_TITLES.length} 篇`);
+  assert.equal(A_TITLES.length, 4, `A 序列固定 4 篇（A01 领取 source 命令 = 存 / A02 定位条目 = 读 / A03 命令案例模板 = 存 / A04 字段使用 SOP），现在是 ${A_TITLES.length} 篇`);
   for (const { f, title } of A_TITLES) {
     // 标题形如「# A01 · 填一条信息（…）」；取 · 后面那段
     const name = title.replace(/^#\s*A\d\d\s*·\s*/, '');
@@ -73,7 +73,7 @@ test('SKILL.md 把 desc 口径写成 50–100 字，并给出正反例', () => {
 test('SKILL.md 的两张路由表与 references/ 一致（A 动作 / B 字段）', () => {
   const listedA = [...skill.matchAll(/`(A\d\d-[^`]+)`/g)].map((m) => m[1]);
   const listedB = [...skill.matchAll(/`(B\d\d-[^`]+)`/g)].map((m) => m[1]);
-  assert.equal(new Set(listedA).size, 3, `A 路由表应恰好列出 3 篇 A 文档，解析出 ${new Set(listedA).size} 条`);
+  assert.equal(new Set(listedA).size, 4, `A 路由表应恰好列出 4 篇 A 文档，解析出 ${new Set(listedA).size} 条`);
   assert.ok(listedB.length >= 10, `B 路由表只解析出 ${listedB.length} 条`);
   for (const r of [...listedA, ...listedB]) {
     assert.ok(refs.includes(`${r}.md`), `SKILL.md 列了不存在的 ref: ${r}`);

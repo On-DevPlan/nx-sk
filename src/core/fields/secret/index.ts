@@ -3,9 +3,11 @@
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import {
   coerceText, identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields,
+  fieldDescribe,
 } from '../common.ts';
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("secret", "密文：密码 / token / 证件号；落盘 AES-256-GCM，默认原文读，--mask 打码。", []),
   cell: false,
   normalizeDef: () => {},
   coerce: coerceText,

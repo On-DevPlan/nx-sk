@@ -6,7 +6,7 @@ import { isCipherBlob } from '../../crypto.ts';
 import { displaySensitive } from '../../sensitive.ts';
 import { artifactHasContent, formatArtifact, parseArtifact } from '../../../shared/fields/artifact/index.ts';
 import type { ArtifactDoc, FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityRemap, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
+import { identityRemap, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
 
 function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unknown) => string }): ArtifactDoc | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -20,6 +20,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 }
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("artifact", "AI 回答：受约束的 block 数组；主页摘要卡，正文在 Peek 按 renderer 渲染。", []),
   cell: false,
   // block 的形状在值里，字段定义没有要补的键；未知 block 由前端 renderer 兜底。
   normalizeDef: () => {},

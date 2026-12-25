@@ -3,7 +3,7 @@
 > 任务 #90 追加要求：**每一个 field 都要考虑实际场景进行适配，并给出理由**。
 > 理由统一按这个句式写：**如果在 Notion 当中存在，应该的用户体验形态是……**
 >
-> 本文覆盖 `FIELD_TYPES` 的全部 22 种类型（`src/shared/fields/types.ts`）。
+> 本文覆盖 `FIELD_TYPES` 的全部 24 种类型（`src/shared/fields/types.ts`）。
 > 「卡片模式」= 结构化表单；「文档模式」= 一个条目当一篇页面写。两种模式共用同一份
 > `entry_fields` 结构与 `field_data` 值，只换组织方式，不换数据。
 
@@ -273,11 +273,28 @@
 
 ---
 
+## 23. `svg-hub` SVG 演示库（多演示 × 多风格）
+
+- **实际场景**：手里有一批 SVG 图标 / 品牌标，每枚想同时对比几种画法（线性 / 双色 / 纯配色），改坏了想回退到上一次保存的样子，并且希望整个库跟着一个条目走、能导出给 agent 看。
+- **如果在 Notion 当中存在，应该的用户体验形态是**：一个带缩略图卡片网格的素材页，点开某枚图标进工作台：左边改 SVG / CSS / JS，右边实时预览，顶部切风格，底部列出最近几次保存可回滚。
+- **nx-sk 的形态**：主页面只露一张入口卡（标题 + N 个演示 · M 套风格），点开进入 Peek 子页（默认整页）：画廊（搜索 / 标签 / 卡片网格，卡片预览当前风格）↔ 工作台（左三槽位编辑器、右实时预览可切手机/电脑视口、顶部风格切换 + 新增风格、底部编辑历史最近 5 条可恢复）。AI 侧用 `svg-hub list/get/add/put/style/history` 同源读写；每次 `put` 把改动前推入历史。
+- **两种模式**：card 是「一张演示库入口卡」，doc 是正文里的一条演示库引用（无边框）；点开都是同一个 Peek 工作台。
+- **适配理由**：图标场景的价值在**同一枚图形的多套画法横向对比**，所以值模型做成「演示 → 多风格 → 编辑历史」而不是一个 SVG 字符串；整份值收在一个字段里，搬库 / 导出 / 交给 agent 只要传这一个字段，不散成磁盘目录。
+
+## 24. `html-hub` HTML 原型库（多原型 × 多风格）
+
+- **实际场景**：要给「登录按钮」「定价卡片」这类界面场景各写几种原型风格（minimal / dark / glass…）做对比，边改 CSS 边看实时预览，改坏了能退回上一版。
+- **如果在 Notion 当中存在，应该的用户体验形态是**：一个代码沙盒式的原型页——左边三栏 HTML / CSS / JS，右边是实时渲染的预览窗，顶部能在几套风格之间切换，每套风格留最近几次保存快照。
+- **nx-sk 的形态**：主页面只露入口卡，点开进入 Peek 子页：画廊（搜索 / 标签 / 卡片预览）↔ 工作台（左 HTML/CSS/JS 槽位编辑器、右隔离 iframe 实时预览可切手机/电脑视口、顶部风格切换与「新增风格」、底部编辑历史最近 5 条可恢复，Ctrl+S 保存）。AI 侧用 `html-hub list/get/add/put/style/history` 同源读写；预览壳在没有 `<html>` 时自动补壳居中，写了整页文档只补缺失的 style/script。
+- **两种模式**：card 是「一张原型库入口卡」，doc 是正文里的一条原型库引用（无边框）；点开都是同一个 Peek 工作台。
+- **适配理由**：与 `visualize` 的分工是「一张卡片」对「一个原型库」——visualize 只存一份 html 片段，html-hub 管多个场景 × 多套风格 × 编辑历史；这样「反复验证同一件事的多种做法」成为值模型的一等能力，而不是把多份 HTML 拼进一张卡片。
+
+---
 ## 与实现位置的对应
 
 | 类型 | doc 适配 | 控件 |
 | --- | --- | --- |
-| 全部 22 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
+| 全部 24 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
 | 注册表 / 兜底 | `src/web/frontend/components/fields/doc.ts` | `.../fields/index.ts` |
 | 文档模式样式 | `src/web/frontend/styles.css`（`.doc-field[...]` / `.entry-doc`） | — |
 

@@ -1,9 +1,11 @@
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import {
   coerceText, identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields,
+  fieldDescribe,
 } from '../common.ts';
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("text", "单行文本：姓名、标题、编号、链接等标量；值是一个字符串。", []),
   cell: true,
   normalizeDef: () => {},
   coerce: coerceText,

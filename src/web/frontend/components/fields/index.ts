@@ -33,6 +33,9 @@ import { QuickControl } from './quick/index.tsx';
 import { DbDesignControl } from './dbdesign/index.tsx';
 import { MindMapFieldControl } from './mindmap/index.tsx';
 import { VisualizeControl } from './visualize/index.tsx';
+import { SvgHubControl } from './svg-hub/index.tsx';
+import { HtmlHubControl } from './html-hub/index.tsx';
+import { hubCounts, parseHubDoc } from '../../../../shared/hub.ts';
 
 export const FIELD_CONTROLS: Record<FieldType, Control> = {
   text: TextControl,
@@ -57,6 +60,8 @@ export const FIELD_CONTROLS: Record<FieldType, Control> = {
   dbdesign: DbDesignControl,
   mindmap: MindMapFieldControl,
   visualize: VisualizeControl,
+  'svg-hub': SvgHubControl,
+  'html-hub': HtmlHubControl,
 };
 
 /**
@@ -123,6 +128,9 @@ export const FIELD_CAPS: Record<FieldType, FieldCapability> = {
   mindmap: CAP({ convertible: false, peek: true }),
   // 可视化卡片：片段在沙箱里跑，空块转过来没有片段可跑，先建块再打开更清楚。
   visualize: CAP({ convertible: false, peek: true }),
+  // svg-hub / html-hub：演示库工作台（画廊 ↔ 工作台）在 Peek 子页里；空块没有演示可编辑，先建块更清楚。
+  'svg-hub': CAP({ convertible: false, peek: true, listCount: true }),
+  'html-hub': CAP({ convertible: false, peek: true, listCount: true }),
 };
 
 /** 未知类型（历史脏数据）按 text 的能力处理，与 `controlOf` 的兜底同一口径。 */
@@ -165,6 +173,19 @@ export const FIELD_LIST_COUNT: Partial<Record<FieldType, (value: unknown) => Fie
   },
   // 与重构前一致：0 组 0 条也照样给一枚 tag（列表行的节奏不变）。
   shortcut: (value) => shortcutCount(value),
+  // hub 演示库：N 演示 / M 套风格
+  'svg-hub': (value) => {
+    try {
+      const c = hubCounts(parseHubDoc(value, 'svg-hub'));
+      return c.demos ? { groups: c.styles, items: c.demos } : null;
+    } catch { return null; }
+  },
+  'html-hub': (value) => {
+    try {
+      const c = hubCounts(parseHubDoc(value, 'html-hub'));
+      return c.demos ? { groups: c.styles, items: c.demos } : null;
+    } catch { return null; }
+  },
 };
 
 /** 取某类型的计数摘要读法；没有的类型返回 null（列表行就不画那枚 tag）。 */

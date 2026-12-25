@@ -6,7 +6,7 @@ import { isCipherBlob } from '../../crypto.ts';
 import { displaySensitive } from '../../sensitive.ts';
 import { formatVisualize, parseVisualize, visualizeHasContent } from '../../../shared/fields/visualize/index.ts';
 import type { FieldBehavior, VisualizeDoc } from '../../../shared/fields/types.ts';
-import { identityRemap, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
+import { identityRemap, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
 
 function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unknown) => string }): VisualizeDoc | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -20,6 +20,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 }
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("visualize", "可视化卡片：模型写一段 HTML 片段在沙箱 iframe 里跑（可嵌 https 网页）；主页只留摘要卡。", []),
   cell: false,
   // 片段的形状在值里，字段定义没有要补的键。
   normalizeDef: () => {},

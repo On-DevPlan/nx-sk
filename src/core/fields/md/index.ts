@@ -2,9 +2,11 @@ import { mdImageIds, rewriteMdImages } from './images.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import {
   coerceText, identityReveal, isSensitiveDef, noSubFields,
+  fieldDescribe,
 } from '../common.ts';
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("md", "图文：Markdown 字符串；图片只认 ![说明](f_xxx)，- [ ] 可勾。", []),
   cell: false,
   normalizeDef: () => {},
   coerce: coerceText,

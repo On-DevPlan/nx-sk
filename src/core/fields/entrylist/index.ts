@@ -3,7 +3,7 @@ import { assertFieldKey } from '../../paths.ts';
 import { isBlank, isPlainRow } from '../../values.ts';
 import { isCipherBlob } from '../../crypto.ts';
 import type { FieldBehavior, SubFieldDef } from '../../../shared/fields/types.ts';
-import { displayRow, identityRemap, isSensitiveDef } from '../common.ts';
+import { displayRow, identityRemap, isSensitiveDef, fieldDescribe } from '../common.ts';
 
 /**
  * 结构清单的行归一：只留声明过的子字段（键写错当场报，不静默丢数据）；
@@ -53,6 +53,7 @@ export function normalizeRows(def: any, list: any[]): any {
 }
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("entrylist", "结构清单：列固定、行变长的行对象数组；列在字段定义里声明，敏感列密文落盘。", []),
   cell: false,
   normalizeDef(raw, def) {
     // 结构清单的列就是它自己的小字典：不声明列就没法渲染、没法校验。

@@ -3,9 +3,11 @@
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import {
   coerceText, identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields,
+  fieldDescribe,
 } from '../common.ts';
 
 export const behavior: FieldBehavior = {
+  describe: fieldDescribe("select", "单选：字符串标量；options 是候选不是白名单，真实值也能写入。", []),
   cell: true,
   normalizeDef: () => {},
   coerce: coerceText,

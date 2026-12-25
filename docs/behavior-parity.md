@@ -445,3 +445,10 @@ Playwright（本机 Chrome，1440×950）真实点击 / 拖动。`tests/web-dbde
 - 与 `artifact` 的分工写进场景提示词：固定形状走 artifact，形状自由或要交互才写卡片；两者不互相替代。
 - 真机回归 `tests/web-visualize.mjs`：断言 iframe 的 sandbox 属性、卡片脚本真的执行（滑块联动）、**卡片读不到宿主页面**（`window.parent.document` 抛错）、尺寸回传撑开 iframe、落盘与刷新重开；另起本地 https / http 站点断言嵌 https 网页能加载且嵌入页读不到宿主、http 被 CSP 拦下（零外部网络依赖）。
 - **图表子系统**：`<viz-chart>` 是 MiniMax GenUI 图表子系统的完整移植（model / colors / format / stats / chartjs / dom / plugins / element 共 9 个模块），21 种图型、逐系列配色、参考线与标注、数值标签、误差区间、箱线叠层、主题刷新都按原实现保留；Chart.js 由宿主**内联注入**沙箱（离线可画，不走 CDN）。卡片片段的写法契约（配置形状 + 图型清单）写在场景提示词与 `assets/nx-sk/references/B17-可视化卡片.md`。
+
+### 0.49.x 字段自描述 + 演示库字段（2026-12-25，任务 #169）
+
+- **字段抽象父类接口**：`FieldBehavior` 新增必填 `describe`（`short` 短描述 / `long` 长描述 / `subcommands` 专属子命令）；每个字段实现类在 `core/fields/<type>/index.ts` 用 `fieldDescribe()` 提供，启动自检校验非空，漏写编译期即红。长描述由 `scripts/gen-field-describe.mjs` 从随包手册 B 序列生成到 `shared/fieldDescriptions.generated.ts`。
+- **`describe` 命令**：新增模块 `fields` → `nx-sk field list`（全部短描述 + 架构总览）与 `nx-sk field describe [类型]`（短描述 + 长描述 + 子命令 + 三层落点），CLI 与 HTTP 同源。A 序列新增 `A04-字段使用SOP`。
+- **新字段 `svg-hub` / `html-hub`**：把 nx-ft 的 SVG / HTML demo 案例管理迁进字段值（多演示 × 多套风格 × 最近 5 条编辑历史）；CLI 模块 `svg-hub` / `html-hub` 共 12 条同构命令（list/get/add/put/rm/update/style/history）；面板在 Peek 子页复刻 nx-ft 布局（画廊：搜索/标签/卡片网格；工作台：左三槽位编辑 + 右实时预览 + 风格切换 + 历史回滚 + Ctrl+S 保存）。
+- 文档同步：`B18-SVG演示库`、`B19-HTML原型库`、`A04-字段使用SOP`、SKILL.md、README、`docs/field-notion-ux.md` §23–24、`docs/field-architecture.md`、本文件、CHANGELOG。

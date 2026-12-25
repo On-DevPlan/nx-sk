@@ -2,6 +2,19 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-25 字段自描述 + 演示库字段 svg-hub / html-hub（任务 #169）
+
+### Added
+
+- **字段自描述接口**：`FieldBehavior` 新增必填 `describe`（短描述 / 长描述 / 专属子命令），24 种字段均在代码层面提供；长描述取自随包手册 B 序列（`scripts/gen-field-describe.mjs` 生成，测试对账新鲜度）。
+- **`field list` / `field describe` 命令**：`nx-sk field list` 列出全部字段短描述与字段系统架构；`nx-sk field describe <类型>` 输出短描述 + 长描述 + 专属子命令 + 三层落点（`--json` 机读）。随包手册新增 `A04-字段使用SOP`（先 describe 再动手）。
+- **新字段 `svg-hub`（SVG 演示库）与 `html-hub`（HTML 原型库）**：一个字段管理多个演示，每个演示可并存多套原型风格（html/css/js 或 svg/css/js 三槽位），每次保存把改动前推入编辑历史（最近 5 条）可回滚；CLI 与 HTTP 同源的 `list/get/add/put/rm/update/style add|switch|rm/history list|read|restore` 命令；面板在 Peek 子页复刻 nx-ft 布局：画廊（搜索 / 标签 / 卡片预览）↔ 工作台（左槽位编辑器 + 右实时预览可切手机/电脑视口 + 风格切换 + 历史回滚 + Ctrl+S）。
+- 新增用户向手册 `B18-SVG演示库`、`B19-HTML原型库`；文档同步 SKILL.md、README、`docs/field-notion-ux.md`、`docs/field-architecture.md`、`docs/behavior-parity.md`。
+
+### Tests
+
+- 新增 `tests/unit/field-describe.test.mjs`（短/长描述齐全、生成物新鲜、子命令真实存在）、`tests/unit/hub-fields.test.mjs`（svg-hub / html-hub 值归一、增删风格、保存进历史、回滚、CLI/HTTP 冒烟断言）。
+
 ## [Unreleased] - 2026-12-24 visualize 卡片高于 Peek 时可上下滚动（任务 #166）
 
 ### Fixed

@@ -156,6 +156,25 @@ step('mindmap set 整份写回', mmSet.status === 'ok' && mmSet.nodeCount === 2 
 const mmExport = await json(['mindmap', 'export', '--entry', created.id, '--field', '导图']);
 step('mindmap export 导出 Markdown 大纲', mmExport.markdown === '# 新中心\n- 分支一\n');
 
+// 字段自描述 + 演示库字段（svg-hub / html-hub，任务 #169）。
+const fdInfo = await json(['field', 'describe', 'html-hub']);
+step('field describe 给出短/长描述与子命令', fdInfo.type === 'html-hub' && fdInfo.short.includes('HTML 原型库') && fdInfo.long.includes('html-hub') && fdInfo.subcommands.some((x) => x.cli === 'html-hub put'));
+const fl = await json(['field', 'list']);
+step('field list 覆盖全部字段类型', fl.count === 24 && fl.fields.some((x) => x.type === 'svg-hub') && fl.fields.some((x) => x.type === 'html-hub'));
+const hubField = await json(['entry', 'block-add', created.id, '--type', 'html-hub', '--name', '原型库']);
+step('block-add 建出 html-hub 字段', hubField.structure.some((n) => n.label === '原型库'));
+const hubAdd = await json(['html-hub', 'add', '--entry', created.id, '--field', '原型库', '--demo', 'login-btn', '--label', '登录按钮', '--style', 'minimal', '--code-html', '<button>登录</button>']);
+step('html-hub add 新建演示', hubAdd.status === 'ok' && hubAdd.demo.name === 'login-btn');
+const hubPut = await json(['html-hub', 'put', '--entry', created.id, '--field', '原型库', '--demo', 'login-btn', '--style', 'minimal', '--code-html', '<button>登录中</button>']);
+step('html-hub put 保存并进历史', hubPut.status === 'ok' && hubPut.historyCount === 1);
+const hubSt = await json(['html-hub', 'style', 'add', '--entry', created.id, '--field', '原型库', '--demo', 'login-btn', '--style', 'dark', '--copy-from', 'minimal']);
+step('html-hub style add 新增风格', hubSt.status === 'ok' && hubSt.styles.includes('dark'));
+const hubHist = await json(['html-hub', 'history', 'list', '--entry', created.id, '--field', '原型库', '--demo', 'login-btn', '--style', 'minimal']);
+const hubRestore = await json(['html-hub', 'history', 'restore', '--entry', created.id, '--field', '原型库', '--demo', 'login-btn', '--style', 'minimal', '--snapshot', hubHist.history[0].id]);
+step('html-hub history restore 回滚', hubRestore.status === 'ok' && hubRestore.historyCount === 2);
+const hubList = await json(['html-hub', 'list', '--entry', created.id, '--field', '原型库']);
+step('html-hub list 读回演示', hubList.total === 1 && hubList.demos[0].name === 'login-btn');
+
 const ver = await run(['version']);
 step('version 裸输出', /^\d+\.\d+\.\d+$/.test(ver.out), ver.out);
 
@@ -204,6 +223,15 @@ try {
   step('GET /api/dbdesign 读设计', apiDd.ok && apiDd.data.tables.length === 2 && apiDd.data.notes.length === 2);
   const apiDdl = JSON.parse((await rawRequest(base, `/api/dbdesign/ddl?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent('设计')}`)).body);
   step('GET /api/dbdesign/ddl 导出 DDL', apiDdl.ok && /CREATE TABLE "users"/.test(apiDdl.data.sql));
+  const apiFd = JSON.parse((await rawRequest(base, '/api/fields/describe?type=svg-hub')).body);
+  step('GET /api/fields/describe 读字段说明', apiFd.ok && apiFd.data.short.includes('SVG 演示库') && apiFd.data.long.includes('svg-hub'));
+  const apiHub = JSON.parse((await rawRequest(base, `/api/html-hub?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent('原型库')}`)).body);
+  step('GET /api/html-hub 读演示库', apiHub.ok && apiHub.data.total === 1 && apiHub.data.demos[0].name === 'login-btn');
+  const apiHubPut = JSON.parse((await rawRequest(base, '/api/html-hub/code', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ entry: created.id, field: '原型库', demo: 'login-btn', style: 'minimal', 'code-css': '.btn{padding:8px}' }),
+  })).body);
+  step('POST /api/html-hub/code 保存源码', apiHubPut.ok && apiHubPut.data.status === 'ok' && apiHubPut.data.historyCount === 3);
   const apiMind = JSON.parse((await rawRequest(base, `/api/mindmap?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent('导图')}`)).body);
   step('GET /api/mindmap 读导图', apiMind.ok && apiMind.data.nodeCount === 2 && apiMind.data.doc.nodeData.topic === '新中心');
   const apiMindMd = JSON.parse((await rawRequest(base, `/api/mindmap/markdown?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent('导图')}`)).body);

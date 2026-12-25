@@ -5,6 +5,7 @@ import { GRILL_SCHEMA } from '../../shared/fields/grill/index.ts';
 import { QUICK_SCHEMA } from '../../shared/fields/quick/index.ts';
 import { DBDESIGN_SCHEMA } from '../../shared/fields/dbdesign/index.ts';
 import { MINDMAP_SCHEMA } from '../../shared/fields/mindmap/index.ts';
+import { HUB_SCHEMAS } from '../../shared/hub.ts';
 
 /**
  * 字段的**填写策略**——回答「这个字段值不值得填」，与 type 正交。
@@ -161,11 +162,31 @@ function looksLikeMindMap(x: unknown): boolean {
 export const SCALAR_FIELD_TYPES = new Set(['text', 'textarea', 'number', 'date', 'month', 'bool']);
 
 /**
+ * 值是不是一份 hub 演示库（svg-hub / html-hub）：只认显式 schema，不猜形状——
+ * `{demos:[…]}` 的普通行对象太容易误伤，写新键时宁可退成 text 也别认错类型。
+ */
+function looksLikeHub(x: unknown): 'svg-hub' | 'html-hub' | null {
+  let v = x;
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (!s.startsWith('{')) return null;
+    try { v = JSON.parse(s); } catch { return null; }
+  }
+  if (!looksLikeRow(v)) return null;
+  const schema = (v as Record<string, unknown>).schema;
+  if (schema === HUB_SCHEMAS['html-hub']) return 'html-hub';
+  if (schema === HUB_SCHEMAS['svg-hub']) return 'svg-hub';
+  return null;
+}
+
+/**
  * 新字段的类型推断。**刻意不推 number**：
  * 18 位的身份证号 / 长数字 ID 超过 2^53，推成数字会**静默丢精度**。
  * 值仍是字符串，所以「直接存 kv」不会因为类型推断损坏数据。
  */
 export function inferFieldType(raw: unknown): string {
+  const hub = looksLikeHub(raw);
+  if (hub) return hub;
   if (looksLikeGrill(raw)) return 'grill';
   if (looksLikeQuick(raw)) return 'quick';
   if (looksLikeDbDesign(raw)) return 'dbdesign';

@@ -133,7 +133,7 @@ test('页面不得直接 import 某个字段目录的实现（列表计数也要
 
 test('字段能力只有一份声明：FIELD_CAPS 覆盖全部类型，页面从它派生', () => {
   const registry = readFileSync(join(ROOT, WEB_FIELDS, 'index.ts'), 'utf8');
-  const keys = [...registry.matchAll(/^\s{2}(\w+): CAP\(/gm)].map((m) => m[1]);
+  const keys = [...registry.matchAll(/^\s{2}(?:'([\w-]+)'|(\w+)): CAP\(/gm)].map((m) => m[1] || m[2]);
   assert.deepEqual(keys.sort(), [...FIELD_TYPES].sort(), 'FIELD_CAPS 必须与 FIELD_TYPES 一一对应');
   assert.match(registry, /export const SELF_HEAD_TYPES[^=]*=\s*new Set\(\s*FIELD_TYPES\.filter/, 'SELF_HEAD_TYPES 应从能力表派生，不另写名单');
 

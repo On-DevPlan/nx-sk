@@ -18,7 +18,7 @@ export type FieldPeekSetter = (open: boolean) => void;
 
 /**
  * 字段 Peek 子页的开关状态 = 地址栏里的 `?peek=<字段 key>`。
- * 只在有 Peek 子页的 8 类字段控件（grill / shortcut / source / artifact / quick / dbdesign / mindmap / visualize）里调用。
+ * 只在有 Peek 子页的 10 类字段控件（grill / shortcut / source / artifact / quick / dbdesign / mindmap / visualize / svg-hub / html-hub）里调用。
  */
 export function useFieldPeek(fieldKey: string, ctx?: Record<string, unknown>): [boolean, FieldPeekSetter] {
   const key = String(fieldKey || '');

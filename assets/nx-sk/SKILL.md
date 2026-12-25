@@ -13,7 +13,7 @@ description: 本机个人资源管理器——条目化存储个人信息、场�
 
 ## 两条序列（先判，再动手）
 
-- **A 序列 = 三种动作（存 / 读 / 存）**：A01 领取 source 里的命令（存）→ A02 定位条目（读）→ A03 命令案例模板（存）。
+- **A 序列 = 四种动作（存 / 读 / 存 / 认字段）**：A01 领取 source 里的命令（存）→ A02 定位条目（读）→ A03 命令案例模板（存）→ A04 字段使用 SOP（先用 `field describe` 认字段，再动手）。
 - **B 序列 = 特殊字段（怎么用这个字段）**：一个字段一篇，写到某个特殊字段时翻对应那篇。
 
 | 要做的动作（A） | ref | 一句话 |
@@ -21,6 +21,7 @@ description: 本机个人资源管理器——条目化存储个人信息、场�
 | 领取 source 里的命令 | `A01-领取source命令` | `task list` 找队列 → 把 source 所在条目设成默认条目 → 执行 → `task mark` 回写 |
 | 定位要处理的条目 | `A02-定位条目` | 用户指路或 `entry route`（Jev）→ `entry get` 读信息 → 设为默认条目 |
 | 按结构写入的命令模板 | `A03-命令案例模板` | 标量 / 密文 / 图文 / 附件 / 引用 / 表格 / 清单 / 容器…各给可抄的命令 |
+| 认字段：先 describe 再动手 | `A04-字段使用SOP` | `nx-sk field list` 看全部短描述 → `nx-sk field describe <类型>` 拿长描述 + 专属子命令 |
 
 | 特殊字段（B） | ref | 一句话 |
 | --- | --- | --- |
@@ -41,9 +42,11 @@ description: 本机个人资源管理器——条目化存储个人信息、场�
 | 思维导图：节点画布 + Markdown 互转 | `B16-思维导图` | `mindmap get/set/import/export`；入口卡报节点规模，Peek 画布 |
 | 可视化卡片：模型写一段 HTML 在沙箱里跑 | `B17-可视化卡片` | 片段 = `<style>`+标记+`<script>`；颜色只用变量；沙箱断网、够不到宿主 |
 | 界面各层的标准叫法：Peek 子页 | `B15-界面各层的标准叫法` | 主页面 / Peek 子页 / 三种形态（侧边预览·居中预览·整页）；别叫三视面板/次层 |
+| SVG 演示库：多枚 SVG × 多套风格对比 | `B18-SVG演示库` | `svg-hub list/get/add/put/style/history`；每条演示多套风格并存，保存自动进历史（最近 5 条） |
+| HTML 原型库：多个原型 × 多套风格对比 | `B19-HTML原型库` | `html-hub list/get/add/put/style/history`；三槽位 html/css/js，工作台在 Peek（编辑 + 实时预览） |
 
 > A 引用 B、不复制 B：A 只说「做这步 → 见 B0x」。机械格式（值形状、公式、列定义）只在 B 序列各篇写一份。
-> 起名规矩：**A 一律是动作**（领 / 定位 / 存），
+> 起名规矩：**A 一律是动作**（领 / 定位 / 存 / 认字段），
 > **B 一律是字段名或名词知识**（表格 / 结构清单 / 图文 / … / 概念与放置）。
 
 ## 三条核心不变量
@@ -114,6 +117,8 @@ nx-sk task list                 # 还有哪些待领取的 source 命令任务�
 零知识主力命令：
 
 ```bash
+nx-sk field list                            # 先看全部字段类型的短描述（不知道用哪种字段时）
+nx-sk field describe <类型>                  # 拿某个字段的长描述（手册）+ 专属子命令（见 A04-字段使用SOP）
 nx-sk entry fields --json                   # 填之前先看台账，别猜字段名
 nx-sk entry get                             # 省略 <ref> = 读默认条目（含 desc / 完整度 / 未填清单）
 nx-sk entry update --set 字段=值              # 省略 <ref> = 改默认条目；先加 --dry-run
@@ -138,6 +143,8 @@ nx-sk entry route "一句需求" --json           # Jev 按需求定位（见 A0
 | source | 资料条目数组 | 每个条目自带的「原始资料」袋，不计完整度；**它不占组** | `B05-原始资料` |
 | reference | 定位符数组 | 指向条目 / 字段 / 附件（`nx-sk://…`）或外部 `http(s)://` / `file://` URL 的可点引用——只引用位置，不持有文件；悬浮实时预览（旧名 `debug` 仍兼容） | `B07-资源引用` |
 | artifact | block 数组 | AI 的结构化回答；主页摘要卡，正文在 Peek | `B08-AI回答` |
+| svg-hub | 演示库 JSON | 多枚 SVG 演示 × 多套风格（svg/css/js）对照；保存进历史；工作台在 Peek | `B18-SVG演示库` |
+| html-hub | 演示库 JSON | 多个 HTML 原型 × 多套风格（html/css/js）对照；保存进历史；工作台在 Peek | `B19-HTML原型库` |
 | quick | `{prompt, turns[]}` | 左贴右答：模板 + 流式输出 + 历史；连接走设置表 | `B13-快速响应` |
 | （条目属性）| `entries.ext` 列 | **不是字段**：这一条自己的版式与字段顺序；面板拖块自动维护 | — |
 | group | 无值（容器） | 分组**就是字段**，且是**可选**的：`keys` 引用成员；字段默认平铺在正文里 | — |
@@ -176,6 +183,7 @@ nx-sk skill get nx-sk                          # 本 SKILL.md
 nx-sk skill get nx-sk A01-领取source命令        # 裸名 → references/A01-…md
 nx-sk skill get nx-sk A02-定位条目
 nx-sk skill get nx-sk A03-命令案例模板
+nx-sk skill get nx-sk A04-字段使用SOP
 nx-sk skill get nx-sk B01-表格
 nx-sk skill get nx-sk references/A03-命令案例模板.md   # 也认完整路径
 nx-sk skill get nx-sk --json                   # {skillName, ref, content, contentBytes, install}

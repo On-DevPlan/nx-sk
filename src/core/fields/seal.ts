@@ -48,6 +48,9 @@ export const FIELD_SEAL: Record<FieldType, SealHook | null> = {
   mindmap: null,
   // visualize 同理：卡片片段不是凭据；显式 sensitive 时走通用标量封装。
   visualize: null,
+  // svg-hub / html-hub 同理：演示源码不是凭据；显式 sensitive 时走通用标量封装。
+  'svg-hub': null,
+  'html-hub': null,
 };
 
 /** 取某类型的写入封装；没有类型级逻辑时返回 null（调用方再走敏感标量分支）。

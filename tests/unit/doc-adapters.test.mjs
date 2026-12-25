@@ -10,7 +10,7 @@ const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
 const registry = readFileSync(new URL('../../src/web/frontend/components/fields/doc.ts', import.meta.url), 'utf8');
 
 test('doc 注册表覆盖所有字段类型', () => {
-  const keys = [...registry.matchAll(/^\s{2}(\w+):\s*\w+/gm)].map((m) => m[1]);
+  const keys = [...registry.matchAll(/^\s{2}(?:'([\w-]+)'|(\w+)):\s*\w+/gm)].map((m) => m[1] || m[2]);
   assert.deepEqual(keys.sort(), [...FIELD_TYPES].sort());
 });
 
@@ -20,7 +20,10 @@ test('注册表把每个类型映射到自己文件导出的组件', () => {
     assert.ok(importLine, `${type} 的 doc 组件没有被 doc.ts 引用`);
     const name = (importLine.match(/\{ (\w+) \}/) || [])[1];
     assert.ok(name, `${type} 的 import 解析失败`);
-    const mapLine = registry.split(/\n/).find((ln) => ln.trim().startsWith(`${type}:`));
+    const mapLine = registry.split(/\n/).find((ln) => {
+      const t = ln.trim();
+      return t.startsWith(`${type}:`) || t.startsWith(`'${type}':`);
+    });
     assert.ok(mapLine && mapLine.includes(name), `${type} 的注册表映射指向了别的组件`);
   }
 });
@@ -36,7 +39,7 @@ test('每个类型的 doc 组件绑定自己的控件（或提供自定义文档
       assert.ok(!src.includes('FIELD_CONTROLS.'), `${type}/doc.ts 是自定义文档渲染，不应再套控件`);
       continue;
     }
-    assert.ok(src.includes(`FIELD_CONTROLS.${type}`), `${type}/doc.ts 没有绑定 FIELD_CONTROLS.${type}`);
+    assert.ok(src.includes(`FIELD_CONTROLS.${type}`) || src.includes(`FIELD_CONTROLS['${type}']`), `${type}/doc.ts 没有绑定 FIELD_CONTROLS.${type}`);
   }
 });
 
