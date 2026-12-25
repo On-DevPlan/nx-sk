@@ -2,6 +2,14 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-25 侧栏置顶实现收口：一份 hook、失败可见、依赖如实（任务 #57 第 2 轮）
+
+### Changed
+
+- **置顶（= 默认条目）的前端切换逻辑收成一份 `util/useDefaultEntry.ts`**：侧栏行尾图钉 / 右键菜单（appSidebar）与条目页「更多」菜单（pages/entries）此前各写一份「读 defaultEntryId → PATCH → toast → reload」，取值表达式也各带一遍 cast；现在统一走同一 hook，真相来源仍是落盘的 `settings.defaultEntry`（CLI / status 同一份），行为与文案不变。
+- **侧栏置顶失败不再静默**：此前侧栏的切换是裸 async，PATCH 失败成为未处理的 rejection、界面零反馈；收进 hook 后统一经 guard 弹错误 toast（条目页原本就有此保护，现两处一致）。
+- **侧栏四个 react-hooks/exhaustive-deps 依赖修正**：`treeData` memo 补上直接使用的 `defaultEntryId` / `toggleDefault`（此前靠 `nodeMenu` 间接兜住、一直报缺依赖）；`hitGroups` / `selectedKeys` / `openHit` 移除未使用的 `currentId` / `onGo`。lint 全仓 0 error，剩余 11 条均为既有的行数提醒档。
+
 ## [Unreleased] - 2026-12-25 字段自描述内容补厚：短描述成段、长描述成手册（任务 #170）
 
 ### Fixed

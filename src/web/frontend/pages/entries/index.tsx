@@ -29,6 +29,7 @@ import { jumpToBlock as jumpToBlockImpl } from './blockJump.ts';
 import { useFileDragMask } from './useFileDragMask.ts';
 import { removeFieldWithUndo } from './removeField.ts';
 import { fieldRefClipboard, fieldScenarioClipboard } from './copyFieldRef.ts';
+import { useDefaultEntry } from '../../util/useDefaultEntry.ts';
 import type { Draft, EntryDetail } from './viewTypes.ts';
 
 /**
@@ -365,14 +366,12 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
 
   const patchField = (key: string, value: unknown) => setDraft((d) => (d ? { ...d, values: { ...d.values, [key]: value } } : d));
 
-  const defaultEntryId = String((boot?.settings as { defaultEntry?: unknown } | undefined)?.defaultEntry ?? '').trim();
+  // #57：置顶（默认条目）读值与切换收进 util/useDefaultEntry——与侧栏图钉共用同一份实现。
+  const { defaultEntryId, toggle: toggleDefaultRaw } = useDefaultEntry();
   const toggleDefaultEntry = guard(async () => {
     const id = current?.id || draft?.id;
     if (!id) return;
-    const next = defaultEntryId === id ? '' : id;
-    await api('/api/settings', { method: 'PATCH', body: { set: { defaultEntry: next } } });
-    toast(next ? '已置顶（设为默认条目）' : '已取消置顶（清除默认条目）');
-    await reload();
+    await toggleDefaultRaw(id);
   });
 
   // 引用格子 / 深链跳转前先过守卫：当前条目有未保存改动时，先落盘再离开。
