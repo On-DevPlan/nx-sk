@@ -81,7 +81,7 @@ export function normalizeTable(def: any, input: any): any {
 }
 
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("table", "表格：列结构在数据里，支持类型、公式列与表尾统计；每行可有不同列。", [{"cli":"entry table","summary":"按字段读一张表（含计算列与合计）"}]),
+  describe: fieldDescribe("table", "表格：多行多列、每格有类型、可带公式列与表尾统计的结构化数据（`{columns, rows}`）。列结构住在值里（数字 / 日期 / 下拉 / 勾选 / 计算列均可，规则见 B01）；列固定、只是行数多的清单用 entrylist。", [{"cli":"entry table","summary":"按字段读一张表（含计算列与合计）"}]),
   cell: false,
   normalizeDef(raw, def) {
     // 表格：**结构归数据**。字段定义里只放「初始列」（新建条目时表格长什么样），

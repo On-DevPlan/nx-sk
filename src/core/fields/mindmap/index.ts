@@ -24,7 +24,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 }
 
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("mindmap", "思维导图：Mind Elixir 节点树 JSON；画布在 Peek，支持 Markdown 大纲互转。", [{"cli":"mindmap get","summary":"读节点树与规模摘要"},{"cli":"mindmap set","summary":"整份写入节点树 JSON"},{"cli":"mindmap import","summary":"从 Markdown 大纲导入"},{"cli":"mindmap export","summary":"导出成 Markdown 大纲"}]),
+  describe: fieldDescribe("mindmap", "思维导图：Mind Elixir 的节点树 JSON（topic / children / note / tags 等），带标题与方向。主页只露入口卡，画布编辑在 Peek 子页；支持与 Markdown 大纲互转（`mindmap import / export`），改图先 get、保留 id 再整体 set。", [{"cli":"mindmap get","summary":"读节点树与规模摘要"},{"cli":"mindmap set","summary":"整份写入节点树 JSON"},{"cli":"mindmap import","summary":"从 Markdown 大纲导入"},{"cli":"mindmap export","summary":"导出成 Markdown 大纲"}]),
   cell: false,
   // 方向只是新建时的种子；节点树全在值里，字段定义没有要补的键。
   normalizeDef(_raw, def) {

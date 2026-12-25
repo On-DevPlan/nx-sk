@@ -167,7 +167,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 | 表 | 键 | 值 | 漏一项的后果 |
 | --- | --- | --- | --- |
 | `FIELD_TYPES` | — | 类型清单（唯一来源，当前 24 种） | 其它表会编译不过（`Record<FieldType, …>`） |
-| `FIELD_BEHAVIOR` | `FieldType` | 8 个钩子 + `describe`（短/长描述与专属子命令）的行为体 | `tsc` 报缺属性 |
+| `FIELD_BEHAVIOR` | `FieldType` | 8 个钩子 + `describe`（定位短描述 / 分小节的完整手册 / 专属子命令；长度门槛 `DESCRIBE_MIN`）的行为体 | `tsc` 报缺属性 |
 | `FIELD_SEAL` | `FieldType` | `SealHook \| null`（显式 null = 没有类型级封装） | `tsc` 报缺属性 |
 | `FIELD_CONTROLS` | `FieldType` | 面板控件 | `tsc` 报缺属性 |
 | `FIELD_CAPS` | `FieldType` | 能力（可添加 / 可转换 / 自带标题 / 列表计数 / 纯正文） | `tsc` 报缺属性 |

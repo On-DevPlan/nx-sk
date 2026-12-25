@@ -53,7 +53,7 @@ export function normalizeRows(def: any, list: any[]): any {
 }
 
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("entrylist", "结构清单：列固定、行变长的行对象数组；列在字段定义里声明，敏感列密文落盘。", []),
+  describe: fieldDescribe("entrylist", "结构清单：列固定、行数不定的行对象数组（多组账号 / 链接 / 机器清单）。列声明在字段定义的 `fields` 里、标签即列名，敏感列密文落盘；每行列不同或要公式/合计用 table，简单的几个值用 tags。", []),
   cell: false,
   normalizeDef(raw, def) {
     // 结构清单的列就是它自己的小字典：不声明列就没法渲染、没法校验。

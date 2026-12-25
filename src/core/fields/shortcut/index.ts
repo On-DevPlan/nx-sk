@@ -11,7 +11,7 @@ import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields, fie
  * combo 支持 `"Ctrl+R"`、`["Ctrl","R"]` 和 `[{code,label}]` 三种写法（见 shared/shortcut.ts）。
  */
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("shortcut", "快捷键：组 → 条目 → 物理键位（KeyboardEvent.code）；键位库在 Peek 子页。", []),
+  describe: fieldDescribe("shortcut", "快捷键：某个软件或场景的键位表，值按「组 → 条目 → 物理键位」三层组织（`combo` 存 KeyboardEvent.code，换布局不错位）。键位库在 Peek 子页可视化录入与查看；普通多值标签用 tags，不要拿它存键位。", []),
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {

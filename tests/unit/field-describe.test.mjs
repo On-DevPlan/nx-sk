@@ -1,12 +1,14 @@
-// 字段自描述（任务 #169）：每个字段实现类在代码层面提供短描述 / 长描述 / 专属子命令，
-// 并由 `nx-sk field describe` / `field list` 统一暴露给 agent。
+// 字段自描述（任务 #169；任务 #170 反馈「短描述就一个词、长描述就一句话」后收紧口径）：
+// 每个字段实现类在代码层面提供短描述 / 长描述 / 专属子命令，并由
+// `nx-sk field describe` / `field list` 统一暴露给 agent。
 //
-// 钉住五件事：
-//   ① 24 种字段都有非空 describe.short / describe.long 与 subcommands 数组（启动自检也会查）；
-//   ② 长描述来自随包手册 B 序列的生成物，生成物必须新鲜（--check 不红）；
+// 钉住六件事：
+//   ① 24 种字段都有「一段话」短描述与「分小节手册」长描述（长度 + 小节结构，启动自检也会查）；
+//   ② 长描述生成物必须新鲜（--check 不红）；
 //   ③ 每种字段登记的专属子命令都真实存在于 CLI 命令表；
 //   ④ describeField / listFields 的形状与 render 输出包含短描述、长描述、子命令；
-//   ⑤ 未知类型要报可读错误，而不是静默退到 text。
+//   ⑤ 未知类型要报可读错误，而不是静默退到 text；
+//   ⑥ 标量字段（没有 B 篇）也要有完整手册：值形状 / 写入 / 读取 / 常见错，不是一句话。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
@@ -17,7 +19,7 @@ await useTempHome('nx-sk-fielddesc-');
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const { FIELD_TYPES, FIELD_TYPE_LABELS } = await import('../../src/shared/fields/types.ts');
-const { FIELD_BEHAVIOR } = await import('../../src/core/fields/registry.ts');
+const { FIELD_BEHAVIOR, DESCRIBE_MIN } = await import('../../src/core/fields/registry.ts');
 const { ACTIONS } = await import('../../src/runtime/registry.ts');
 const { cliPathsOf } = await import('../../src/runtime/spec.ts');
 const {
@@ -25,15 +27,23 @@ const {
 } = await import('../../src/modules/fields/service.ts');
 
 const knownCommands = new Set(ACTIONS.flatMap((a) => cliPathsOf(a).map((p) => p.join(' '))));
+/** 没有独立 B 篇、长描述来自 scripts/field-long-descriptions.mjs 的标量字段。 */
+const SCALAR_TYPES = ['text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags'];
 
-test('每种字段实现类都自带 describe：短描述 / 长描述非空 + subcommands 是数组', () => {
+test('每种字段实现类都自带 describe：短描述是定位段落 + 长描述是分小节手册 + subcommands 是数组', () => {
   for (const type of FIELD_TYPES) {
     const d = FIELD_BEHAVIOR[type].describe;
     assert.ok(d && typeof d === 'object', `${type} 缺 describe`);
     assert.equal(typeof d.short, 'string', `${type}.describe.short 必须是字符串`);
-    assert.ok(d.short.trim().length >= 6, `${type} 的短描述太短（要能定位字段）: ${d.short}`);
+    assert.ok(d.short.trim().length >= DESCRIBE_MIN.short,
+      `${type} 的短描述太短（至少 ${DESCRIBE_MIN.short} 字，要讲清放什么、值形状与相邻边界）: ${d.short}`);
+    // 短描述不能只是类型标签的词复述
+    assert.ok(d.short.length > FIELD_TYPE_LABELS[type].length + 20,
+      `${type} 的短描述不能只是标签复述: ${d.short}`);
     assert.equal(typeof d.long, 'string', `${type}.describe.long 必须是字符串`);
-    assert.ok(d.long.trim().length >= 30, `${type} 的长描述太短（应是 B 序列手册正文）`);
+    assert.ok(d.long.trim().length >= DESCRIBE_MIN.long,
+      `${type} 的长描述太短（至少 ${DESCRIBE_MIN.long} 字，应是分小节的完整手册），实际 ${d.long.trim().length}`);
+    assert.match(d.long, /\n##\s/, `${type} 的长描述缺少 \`##\` 小节`);
     assert.ok(Array.isArray(d.subcommands), `${type}.describe.subcommands 必须是数组`);
     for (const s of d.subcommands) {
       assert.equal(typeof s.cli, 'string', `${type} 子命令缺 cli`);
@@ -52,12 +62,12 @@ test('describe 的 short 覆盖全部字段类型（没有一条是空壳）', (
     const f = byType.get(type);
     assert.ok(f, `field list 缺 ${type}`);
     assert.equal(f.label, FIELD_TYPE_LABELS[type]);
-    assert.ok(f.short.trim().length >= 6);
+    assert.ok(f.short.trim().length >= DESCRIBE_MIN.short);
   }
 });
 
 test('长描述生成物新鲜：scripts/gen-field-describe.mjs --check 通过', () => {
-  // 改了 B 序列手册或 FIELD_TYPES 却忘了重新生成 → 这里红。
+  // 改了 B 序列手册、标量长描述或 FIELD_TYPES 却忘了重新生成 → 这里红。
   execFileSync(process.execPath, ['scripts/gen-field-describe.mjs', '--check'], { cwd: ROOT, stdio: 'pipe' });
 });
 
@@ -73,8 +83,19 @@ test('长描述取自 B 序列：特殊字段的 long 含对应手册的标志�
   const htmlHub = describeField('html-hub');
   assert.match(htmlHub.long, /B19/);
   assert.match(htmlHub.long, /HTML 原型库/);
-  // 标量字段没有独立 B 篇，但有简短的代码内长描述
-  assert.ok(describeField('text').long.includes('单行文本'));
+  // 标量字段没有独立 B 篇，但有自己的分小节完整手册
+  assert.match(describeField('text').long, /单行文本/);
+});
+
+test('标量字段的长描述是完整手册（不是一句话）：值形状 / 写入 / 读取 / 常见错 + 边界', () => {
+  for (const type of SCALAR_TYPES) {
+    const long = describeField(type).long;
+    assert.ok(long.length >= 500, `${type} 的标量手册太短（${long.length} 字）`);
+    for (const section of ['值形状', '什么时候用', '写入', '读取', '面板', '常见错']) {
+      assert.ok(long.includes(section), `${type} 的手册缺「${section}」小节`);
+    }
+    assert.ok(long.includes('```bash'), `${type} 的手册缺可执行命令块`);
+  }
 });
 
 test('describeField：返回短描述 + 长描述 + 子命令 + 三层落点；render 文本包含四块', () => {
@@ -92,7 +113,7 @@ test('describeField：返回短描述 + 长描述 + 子命令 + 三层落点；r
   assert.ok(text.includes('字段类型：html-hub'));
   assert.ok(text.includes('短描述：'));
   assert.ok(text.includes('nx-sk html-hub put'));
-  assert.ok(text.includes('—— 长描述（B 序列手册正文）——'));
+  assert.ok(text.includes('—— 长描述（完整字段手册）——'));
   assert.ok(text.includes('HTML 原型库'));
 
   // 别名收口：htmlhub / html_hub 与 html-hub 同一份

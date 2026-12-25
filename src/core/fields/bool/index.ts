@@ -4,7 +4,7 @@ import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
 
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("bool", "是/否：布尔标量；CLI 认 是/否/true/false/1/0。", []),
+  describe: fieldDescribe("bool", "是/否：是否启用、是否完成、是否确认这类两态开关。值是布尔值；CLI 认 是/否/true/false/1/0/yes/no（大小写不敏感），非法输入报错；面板是勾选框；需要「未知/是/否」三态时改用 select。", []),
   cell: true,
   normalizeDef: () => {},
   coerce(def, raw) {

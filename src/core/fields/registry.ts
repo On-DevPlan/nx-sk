@@ -64,6 +64,14 @@ export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   'html-hub': htmlHubBehavior,
 };
 
+/**
+ * 字段自描述的最低门槛（任务 #170 反馈：短描述不能是一个词、长描述不能是一句话）。
+ * - short ≥ 40 字：一段话定位（放什么 / 值形状 / 与相邻字段的边界）；
+ * - long ≥ 300 字 + 至少一个 `##` 小节：完整手册（值形状 / 写入 / 读取 / 面板 / 常见错）。
+ * 单测与启动自检共用这一份数字，不各写各的。
+ */
+export const DESCRIBE_MIN = { short: 40, long: 300 } as const;
+
 /** 取某类型的自描述（短描述 / 长描述 / 专属子命令）；未知类型退到 text。 */
 export function describeOf(type: string): FieldDescribe {
   const key = canonicalFieldType(type);
@@ -108,16 +116,21 @@ export function assertFieldRegistry(): true {
     if (typeof behavior.cell !== 'boolean') {
       throw new Error(`字段类型 ${type} 的 cell 必须是布尔值`);
     }
-    // 字段自描述（任务 #169）：短描述 / 长描述都必须在代码层面提供，空字符串视为漏写。
+    // 字段自描述（任务 #169 / 反馈 #170）：短描述要能定位字段（不是一两个词的标签），
+    // 长描述要是完整手册（分小节，不是一句话）——长度与结构在启动期就兜住，
+    // 再也不能靠「非空字符串」混过关。
     const describe = behavior.describe;
     if (!describe || typeof describe !== 'object') {
       throw new Error(`字段类型 ${type} 缺 describe（短描述 / 长描述 / 子命令）`);
     }
-    if (typeof describe.short !== 'string' || !describe.short.trim()) {
-      throw new Error(`字段类型 ${type} 的 describe.short 不能为空`);
+    if (typeof describe.short !== 'string' || describe.short.trim().length < DESCRIBE_MIN.short) {
+      throw new Error(`字段类型 ${type} 的 describe.short 太短（至少 ${DESCRIBE_MIN.short} 字：要讲清放什么、值形状与相邻字段边界）`);
     }
-    if (typeof describe.long !== 'string' || !describe.long.trim()) {
-      throw new Error(`字段类型 ${type} 的 describe.long 不能为空——检查 scripts/gen-field-describe.mjs 的 B 篇映射`);
+    if (typeof describe.long !== 'string' || describe.long.trim().length < DESCRIBE_MIN.long) {
+      throw new Error(`字段类型 ${type} 的 describe.long 太短（至少 ${DESCRIBE_MIN.long} 字：应是分小节的完整手册）——检查 B 篇映射或 scripts/field-long-descriptions.mjs`);
+    }
+    if (!/\n##\s/.test(describe.long)) {
+      throw new Error(`字段类型 ${type} 的 describe.long 缺少 \`##\` 小节（应像 B 序列手册那样分节：值形状 / 写入 / 读取 / 常见错）`);
     }
     if (!Array.isArray(describe.subcommands)) {
       throw new Error(`字段类型 ${type} 的 describe.subcommands 必须是数组`);

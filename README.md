@@ -499,7 +499,7 @@ nx-sk skill get nx-sk A01-领取source命令   # 裸名 → references/A01-….m
 | `A01-领取source命令` | 从 source 队列领命令任务 → 默认作用在 source 所在条目（并设为默认条目）→ 回写状态与结果 |
 | `A02-定位条目` | 用户指路或 `entry route`（Jev 决策模型）定位条目 → 读条目信息 → 设为默认条目 |
 | `A03-命令案例模板` | 不同结构的写入命令模板：标量 / 密文 / 图文 / 附件 / 引用 / 表格 / 清单 / 快捷键 / 容器… |
-| `A04-字段使用SOP` | 用 `nx-sk field list` / `nx-sk field describe <类型>` 拿字段的短描述、长描述与专属子命令，再动手写 |
+| `A04-字段使用SOP` | 用 `nx-sk field list` / `nx-sk field describe <类型>` 拿字段的定位短描述（一段话）、长描述（分小节的完整手册，标量字段也有）与专属子命令，再动手写 |
 
 ### B 序列：字段与心智的知识（查，不是动作）
 

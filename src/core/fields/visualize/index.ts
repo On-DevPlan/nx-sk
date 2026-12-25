@@ -20,7 +20,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 }
 
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("visualize", "可视化卡片：模型写一段 HTML 片段在沙箱 iframe 里跑（可嵌 https 网页）；主页只留摘要卡。", []),
+  describe: fieldDescribe("visualize", "可视化卡片：模型写一段自包含 HTML 片段（style + 标记 + script，或只嵌一个 https iframe）在沙箱 iframe 里运行，可交互、可用 viz-chart 画 21 种图。主页只留摘要卡；颜色只能用宿主 CSS 变量，脚本断网且够不到宿主；要管理多场景 × 多风格原型用 html-hub。", []),
   cell: false,
   // 片段的形状在值里，字段定义没有要补的键。
   normalizeDef: () => {},
