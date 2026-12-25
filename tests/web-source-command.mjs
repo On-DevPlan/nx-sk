@@ -86,6 +86,8 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     await page.goto(`${base}/#/entries?entry=${encodeURIComponent(id)}`, { waitUntil: 'networkidle' });
 
     // ① source 字段的第一层就是输入框；输入一条白名单命令 → 入袋（待领取）。
+    // 用户评审 N03：空 source 默认折叠成一行，点「写入」展开输入框。
+    await page.locator('.source-collapsed-write').first().click();
     const bar = page.locator('.src-composer-input');
     await bar.waitFor({ timeout: 15_000 });
     const cmd = `entry add-field ${id} --name 项目名称 --type text`;

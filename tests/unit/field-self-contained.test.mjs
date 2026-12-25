@@ -131,11 +131,22 @@ test('页面不得直接 import 某个字段目录的实现（列表计数也要
     + offenders.join('\n'));
 });
 
-test('字段能力只有一份声明：FIELD_CAPS 覆盖全部类型，页面从它派生', () => {
+test('字段能力只有一份声明：每类型 manifest 声明 caps，FIELD_CAPS 由 FIELD_UI 机械派生，页面从它派生', () => {
   const registry = readFileSync(join(ROOT, WEB_FIELDS, 'index.ts'), 'utf8');
-  const keys = [...registry.matchAll(/^\s{2}(?:'([\w-]+)'|(\w+)): CAP\(/gm)].map((m) => m[1] || m[2]);
-  assert.deepEqual(keys.sort(), [...FIELD_TYPES].sort(), 'FIELD_CAPS 必须与 FIELD_TYPES 一一对应');
+  assert.equal(/CAP\(/.test(registry), false, '中央注册表不再手写 CAP(...) 能力表；能力应声明在各类型 manifest.tsx');
+  assert.match(registry, /export const FIELD_CAPS[^=]*=\s*Object\.fromEntries/, 'FIELD_CAPS 应从 FIELD_UI 机械派生');
   assert.match(registry, /export const SELF_HEAD_TYPES[^=]*=\s*new Set\(\s*FIELD_TYPES\.filter/, 'SELF_HEAD_TYPES 应从能力表派生，不另写名单');
+
+  // 每个类型自己的 UI manifest 必须声明 caps（差异项，空对象 = 全默认），
+  // 且 uiManifest.ts 必须显式装配每个类型——漏一行 tsc 与这条断言一起兜住。
+  const uiAggregate = readFileSync(join(ROOT, WEB_FIELDS, 'uiManifest.ts'), 'utf8');
+  for (const type of FIELD_TYPES) {
+    const uiFile = readFileSync(join(ROOT, WEB_FIELDS, type, 'manifest.tsx'), 'utf8');
+    assert.match(uiFile, /\bcaps:\s*\{/, `${type}/manifest.tsx 缺 caps 声明`);
+    assert.match(uiAggregate, new RegExp(`from '\\./${type.replace(/-/g, '\\-')}/manifest\\.tsx'`), `uiManifest.ts 应装配 ${type}`);
+  }
+  assert.match(uiAggregate, /export const FIELD_UI:\s*Record<FieldType, FieldUiManifest>\s*=\s*Object\.fromEntries|export const FIELD_UI:\s*Record<FieldType, FieldUiManifest>\s*=\s*\{/,
+    'uiManifest.ts 应导出 Record<FieldType, FieldUiManifest>');
 
   // 页面不许自己列「哪些类型能转 / 能加」：那种清单就是第二个真相。
   const page = codeOnly(readFileSync(join(ROOT, 'src/web/frontend/pages/entries/useEntryBoardDerived.ts'), 'utf8'));

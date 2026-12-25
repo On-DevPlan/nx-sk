@@ -106,8 +106,16 @@ export interface PeekProps {
   ariaLabel: string;
   /** 头部主标题。 */
   title: ReactNode;
-  /** 头部副标题（条目模板 · 条目名之类）。 */
+  /** 头部副标题（字段类型 / 摘要之类，放在第二层左侧的次要信息）。 */
   subtitle?: ReactNode;
+  /**
+   * 用户评审 N19：头部第一层「条目名 › 字段名」里的条目名。
+   * 可点：默认关闭面板（回主层）；传 onBack 时按 onBack 走。不给时用 fieldCopy.entryTitle 兜底。
+   */
+  entryTitle?: string;
+  onBack?: () => void;
+  /** 用户评审 N19：历史轮次按钮（图标+角标，Notion 风格的功能栏图标）。给了才出现。 */
+  history?: { count: number; onClick?: () => void };
   /** 头部右侧的小标记（条数等），模式按钮之前。 */
   meta?: ReactNode;
   /**
@@ -139,7 +147,7 @@ export interface PeekProps {
 }
 
 export function Peek({
-  ariaLabel, title, subtitle, meta, fieldCopy, mode, onMode, onClose, className,
+  ariaLabel, title, subtitle, entryTitle, onBack, history, meta, fieldCopy, mode, onMode, onClose, className,
   newTabHref, persistKey, sideWeight, defaultMode = 'side', children,
 }: PeekProps) {
   const panelRef = useRef<HTMLElement>(null);
@@ -287,6 +295,8 @@ export function Peek({
     }
   };
 
+  const crumbEntry = entryTitle || fieldCopy?.entryTitle || '';
+
   return createPortal((
     <>
       {modal ? (
@@ -310,120 +320,157 @@ export function Peek({
           aria-label={ariaLabel}
           tabIndex={-1}
         >
+          {/* 头部 52px 双层：
+              第一层：「条目名 › 字段名」——先确认「我在看哪个条目的哪个字段」；条目名可点回主层。
+              第二层：次要信息（类型 / 摘要 / 计数）在左；右侧恢复 Notion 风格的图标功能栏
+              （定位复制 / 业务场景 / 历史角标 / 打开方式图标 + 下拉菜单），图标统一走 SVG 字形，不铺文字。 */}
           <div className="peek-head">
-          <strong className="nowrap">{title}</strong>
-          {subtitle ? <span className="muted nowrap">{subtitle}</span> : null}
-          <span className="grow" />
-          {meta}
-          {fieldCopy ? (
-            <>
-              <CopyFieldRefButton {...fieldCopy} />
-              <CopyFieldScenarioButton {...fieldCopy} />
-            </>
-          ) : null}
-          <div className="peek-mode-wrap" ref={wrapRef}>
-            <button
-              ref={triggerRef}
-              type="button"
-              className="peek-mode-trigger"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-label={`打开方式（当前：${modeLabel(mode)}）`}
-              title={`打开方式（当前：${modeLabel(mode)}）`}
-              onClick={() => (menuOpen ? closeMenu() : setMenuOpen(true))}
-            >
-              <ModeIcon mode={mode} />
-              <span className="peek-mode-caret" aria-hidden />
-            </button>
-            {menuOpen ? (
-              <div
-                ref={menuRef}
-                className="peek-menu"
-                role="menu"
-                aria-label="打开方式"
-                onKeyDown={onMenuKey}
-              >
-                {PEEK_MODES.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={mode === m.id}
-                    data-peek-row={m.id}
-                    className="peek-menu-row"
-                    title={m.title}
-                    onClick={() => pickMode(m.id)}
-                  >
-                    <span className="peek-menu-icon"><ModeIcon mode={m.id} /></span>
-                    <span className="peek-menu-label">{m.label}</span>
-                    <span className="peek-menu-check">{mode === m.id ? <IconCheck /> : null}</span>
-                  </button>
-                ))}
-                {newTabHref ? (
-                  <a
-                    role="menuitem"
-                    data-peek-row="newtab"
-                    className="peek-menu-row"
-                    href={newTabHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="在新标签页打开这一条"
-                    onClick={() => closeMenu()}
-                  >
-                    <span className="peek-menu-icon"><IconNewTab /></span>
-                    <span className="peek-menu-label">新标签页</span>
-                    <span className="peek-menu-check" />
-                  </a>
-                ) : null}
-                {persistKey ? (
+            <div className="peek-head-row peek-head-top">
+              <div className="peek-crumbs">
+                {crumbEntry ? (
                   <>
-                    <div className="peek-menu-sep" role="separator" />
-                    <div
-                      className="peek-menu-subwrap"
-                      onMouseEnter={() => setSubOpen(true)}
-                      onMouseLeave={() => setSubOpen(false)}
+                    <button
+                      type="button"
+                      className="peek-crumb-entry nowrap"
+                      onClick={onBack || onClose}
+                      title={`回到「${crumbEntry}」`}
                     >
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-peek-row="default"
-                        aria-haspopup="menu"
-                        aria-expanded={subOpen}
-                        className="peek-menu-row"
-                        onClick={() => setSubOpen(true)}
-                      >
-                        <span className="peek-menu-icon"><IconDefault /></span>
-                        <span className="peek-menu-label">编辑默认视图</span>
-                        <span className="peek-menu-check"><span className="peek-menu-chev" aria-hidden /></span>
-                      </button>
-                      {subOpen ? (
-                        <div className="peek-submenu" role="menu" aria-label="默认视图">
-                          {PEEK_MODES.map((m) => (
-                            <button
-                              key={m.id}
-                              type="button"
-                              role="menuitemradio"
-                              aria-checked={defaultView === m.id}
-                              data-peek-row="default-option"
-                              data-mode={m.id}
-                              className="peek-menu-row"
-                              title={`以后打开默认用「${m.label}」`}
-                              onClick={() => pickDefault(m.id)}
-                            >
-                              <span className="peek-menu-label">{m.label}</span>
-                              <span className="peek-menu-check">{defaultView === m.id ? <IconCheck /> : null}</span>
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
+                      {crumbEntry}
+                    </button>
+                    <span className="peek-crumb-sep" aria-hidden>›</span>
                   </>
                 ) : null}
+                <strong className="peek-crumb-field nowrap" title={typeof title === 'string' ? title : undefined}>{title}</strong>
               </div>
-            ) : null}
+              <span className="grow" />
+              <button type="button" className="btn small ghost peek-close" onClick={onClose} title="关闭（Esc）">关闭</button>
+            </div>
+            <div className="peek-head-row peek-head-bot">
+              {subtitle ? <span className="muted nowrap peek-sub" title={typeof subtitle === 'string' ? subtitle : undefined}>{subtitle}</span> : null}
+              {meta}
+              <span className="grow" />
+              {history ? (
+                <button
+                  type="button"
+                  className="btn small ghost icon-btn peek-hist-btn"
+                  onClick={history.onClick}
+                  disabled={!history.onClick}
+                  aria-label={`历史（${history.count} 轮）`}
+                  title={`历史（${history.count} 轮）`}
+                >
+                  <Icon name="history" size="sm" />
+                  {history.count > 0 ? <span className="peek-hist-count" aria-hidden>{history.count}</span> : null}
+                </button>
+              ) : null}
+              {fieldCopy ? (
+                <>
+                  <CopyFieldRefButton {...fieldCopy} />
+                  <CopyFieldScenarioButton {...fieldCopy} />
+                </>
+              ) : null}
+              <div className="peek-mode-wrap" ref={wrapRef}>
+                <button
+                  ref={triggerRef}
+                  type="button"
+                  className="peek-mode-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  aria-label={`打开方式（当前：${modeLabel(mode)}）`}
+                  title={`打开方式（当前：${modeLabel(mode)}）`}
+                  onClick={() => (menuOpen ? closeMenu() : setMenuOpen(true))}
+                >
+                  <ModeIcon mode={mode} />
+                  <span className="peek-mode-caret" aria-hidden />
+                </button>
+                {menuOpen ? (
+                  <div
+                    ref={menuRef}
+                    className="peek-menu"
+                    role="menu"
+                    aria-label="打开方式"
+                    onKeyDown={onMenuKey}
+                  >
+                    {PEEK_MODES.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={mode === m.id}
+                        data-peek-row={m.id}
+                        className="peek-menu-row"
+                        title={m.title}
+                        onClick={() => pickMode(m.id)}
+                      >
+                        <span className="peek-menu-icon"><ModeIcon mode={m.id} /></span>
+                        <span className="peek-menu-label">{m.label}</span>
+                        <span className="peek-menu-check">{mode === m.id ? <IconCheck /> : null}</span>
+                      </button>
+                    ))}
+                    {newTabHref ? (
+                      <a
+                        role="menuitem"
+                        data-peek-row="newtab"
+                        className="peek-menu-row"
+                        href={newTabHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="在新标签页打开这一条"
+                        onClick={() => closeMenu()}
+                      >
+                        <span className="peek-menu-icon"><IconNewTab /></span>
+                        <span className="peek-menu-label">新标签页</span>
+                        <span className="peek-menu-check" />
+                      </a>
+                    ) : null}
+                    {persistKey ? (
+                      <>
+                        <div className="peek-menu-sep" role="separator" />
+                        <div
+                          className="peek-menu-subwrap"
+                          onMouseEnter={() => setSubOpen(true)}
+                          onMouseLeave={() => setSubOpen(false)}
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            data-peek-row="default"
+                            aria-haspopup="menu"
+                            aria-expanded={subOpen}
+                            className="peek-menu-row"
+                            onClick={() => setSubOpen(true)}
+                          >
+                            <span className="peek-menu-icon"><IconDefault /></span>
+                            <span className="peek-menu-label">编辑默认视图</span>
+                            <span className="peek-menu-check"><span className="peek-menu-chev" aria-hidden /></span>
+                          </button>
+                          {subOpen ? (
+                            <div className="peek-submenu" role="menu" aria-label="默认视图">
+                              {PEEK_MODES.map((m) => (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  role="menuitemradio"
+                                  aria-checked={defaultView === m.id}
+                                  data-peek-row="default-option"
+                                  data-mode={m.id}
+                                  className="peek-menu-row"
+                                  title={`以后打开默认用「${m.label}」`}
+                                  onClick={() => pickDefault(m.id)}
+                                >
+                                  <span className="peek-menu-label">{m.label}</span>
+                                  <span className="peek-menu-check">{defaultView === m.id ? <IconCheck /> : null}</span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
           </div>
-          <button type="button" className="btn small ghost" onClick={onClose} title="关闭（Esc）">关闭</button>
-        </div>
         <div className="peek-body">{children}</div>
         </aside>
       </FlexPeekShell>

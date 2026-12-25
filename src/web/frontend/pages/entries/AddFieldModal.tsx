@@ -17,12 +17,17 @@ export interface FieldGroupOption {
  *
  * 任务 #156（用户原话「没filter」）：类型原先是一枚原生 `<select>`，20 多种类型挤在
  * 一条系统下拉里，既没有 filter、也看不出类型之间长什么样。现在：
- *   · 类型走 `FilterPicker`——顶部 filter、中间一列带 SVG 字形的类型、最后一行是「添加」；
+ *   · 类型走 `FilterPicker`——顶部 filter、中间一列带 SVG 字形的类型（只列「可选类型」）；
  *   · 分组同一个组件（组一多同样找不着），「正文（不归组）」是列表第一项；
  *   · 两块上下叠、各自的内层列表有上限高度（取行高的整数倍，不会切断半行）——
  *     弹窗不会被两条长列表撑到屏幕外。
  *   · 名称 / 初值补上 aria-label：测试与读屏都按名字定位，不再数第几个 input。
  *   · 常驻小字说明收进 InfoDot（全站口径：解释不进主界面）。
+ *
+ * 用户评审 N36（截图 08-add-field）：类型列表底部原来粘着一条 `.fpick-action`
+ * 「＋ 添加『未命名』」，看起来像第 22 个类型；它其实是「用当前名称 + 选中类型
+ * 创建字段」的提交动作，不是类型选项。现在动作行移出列表——提交只在弹窗底部
+ * 的主按钮「添加」上，列表里只剩真正的类型。
  */
 export default function AddFieldModal({
   af,
@@ -112,8 +117,8 @@ export default function AddFieldModal({
         </div>
 
         <div className="add-field-pickers">
-          {/* 类型：filter + 带字形的列表 + 最后一行「添加」。当前类型同时标在标题上，
-              列表里那一行再打勾——两处说的是同一件事，不靠占位文字解释。 */}
+          {/* 类型：filter + 带字形的列表。列表里只有类型；提交走弹窗底部的主按钮。
+              当前类型同时标在标题上，列表里那一行再打勾——两处说的是同一件事，不靠占位文字解释。 */}
           <div className="field add-field-block add-field-block--type">
             <div className="flabel">
               <span>类型</span>
@@ -127,12 +132,6 @@ export default function AddFieldModal({
                 placeholder="筛选字段类型…"
                 emptyText="没有匹配的类型"
                 onPick={(key) => onChange({ ...af, type: key })}
-                action={{
-                  label: afBusy ? '添加中…' : `添加「${af.name.trim() || '未命名'}」`,
-                  disabled: !canSubmit,
-                  title: canSubmit ? '用选中的类型创建字段' : '先填名称',
-                  onClick: onSubmit,
-                }}
               />
             </div>
           </div>

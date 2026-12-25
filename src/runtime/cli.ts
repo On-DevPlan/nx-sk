@@ -11,13 +11,13 @@ import { isEnvTruthy } from '../core/serve-port.ts';
 import { PROXY_DEBUG_ENV, proxyRun } from './cli-proxy.ts';
 import { ACTIONS, MODULES, MODULE_TITLES, commandEntry, type CommandEntry } from './registry.ts';
 import { applySpec, argSpecsOf, cliPathsOf, flagSpecsOf, usageOf } from './spec.ts';
-import type { Action, Ctx, ResolvedFlag } from './spec.ts';
+import type { Action, ActionContext, ResolvedFlag } from './spec.ts';
 
 // `--json` 需要被 serve 这类长驻命令看到，所以用一个模块级开关而不是往 meta 里塞字段
 // （meta 的契约只有 { transport }，别把两端形态差异以外的东西塞进去）。
 let OUTPUT_JSON = false;
 
-async function cmdServe(ctx: Ctx) {
+async function cmdServe(ctx: ActionContext) {
   const { startServer } = await import('./server.ts');
   const { openBrowser } = await import('../core/open.ts');
   const { loadStore, storePathInUse } = await import('../core/store.ts');
@@ -27,9 +27,9 @@ async function cmdServe(ctx: Ctx) {
   await loadStore(); // 触发首次播种：面板一打开就该有「求职」条目模板
   const host = '127.0.0.1';
   // --port 0 = 让 OS 挑一个空闲端口（测试用），所以这里不能用 DEFAULT_PORT 兜底
-  const desiredPort = ctx.port;
+  const desiredPort = ctx.port as number;
   // --no-open 与 NX_SERVE_NO_OPEN 走同一个开关：任一为真就不开浏览器
-  const canOpen = autoOpenEnabled(ctx['no-open']);
+  const canOpen = autoOpenEnabled(ctx['no-open'] === true);
   // --json 分支的字段形状：正常启动与复用旧实例共用一份，避免两条路径漂移
   const jsonLine = (u: string, p: number) => JSON.stringify({
     url: u, port: p, host, pid: process.pid,
@@ -340,7 +340,7 @@ const STATUS_NOTE = {
   blocked: '（被业务规则挡住：先去满足前置条件）',
 };
 
-async function emit(action: { render?: (data: unknown, ctx: Ctx) => unknown }, data: unknown, ctx: Ctx) {
+async function emit(action: { render?: (data: unknown, ctx: ActionContext) => unknown }, data: unknown, ctx: ActionContext) {
   if (OUTPUT_JSON) {
     process.stdout.write(JSON.stringify(data === undefined ? null : data) + '\n');
     return;

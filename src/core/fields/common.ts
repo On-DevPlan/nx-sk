@@ -3,30 +3,13 @@
 // 只放「多个类型完全一样」的实现，避免 14 个文件各写一遍；有差异的钩子绝不塞进这里。
 import { displaySensitive } from '../sensitive.ts';
 import { isPlainRow } from '../values.ts';
-import type { FieldDescribe, FieldSubcommand, FieldType, RevealOptions, SubFieldDef } from '../../shared/fields/types.ts';
-import { FIELD_LONG_DESC } from '../../shared/fieldDescriptions.generated.ts';
+import type { RevealOptions, SubFieldDef } from '../../shared/fields/types.ts';
 
 /** 是否按密文处理：字段显式 `sensitive`，或类型就是 `secret`。 */
 export const isSensitiveDef = (def: any): boolean => def?.sensitive === true || def?.type === 'secret';
 
 /** 标量字段没有子字段。 */
 export const noSubFields = (): SubFieldDef[] => [];
-
-/**
- * 字段自描述（任务 #169）：字段实现类在代码层面自带短描述、长描述与专属子命令。
- *
- * 短描述是一段话定位（放什么 / 值形状 / 与相邻字段边界），写在各字段的
- * `core/fields/<type>/index.ts`；长描述默认取随包手册 B 序列对应篇，
- * 标量字段取 scripts/field-long-descriptions.mjs 的完整手册（生成物：
- * shared/fieldDescriptions.generated.ts）；最低门槛见 registry.ts 的 DESCRIBE_MIN。
- */
-export function fieldDescribe(
-  type: FieldType,
-  short: string,
-  subcommands: FieldSubcommand[] = [],
-): FieldDescribe {
-  return { short, long: FIELD_LONG_DESC[type] ?? '', subcommands };
-}
 
 /** 不引用附件。 */
 export const noRefs = (): string[] => [];

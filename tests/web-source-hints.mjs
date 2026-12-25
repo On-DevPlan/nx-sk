@@ -74,7 +74,10 @@ test('条目底部提示：内置原始资料袋不单起「已标不填」大�
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
-    await page.locator('.src-composer').first().waitFor({ timeout: 15_000 });
+    await page.locator('.entry-title-input').waitFor({ timeout: 15_000 });
+    // 用户评审 N03：空 source 在卡片里默认折叠成一行（字段名 +「空」+ 写入），不再铺一台空输入框。
+    await page.locator('.source-collapsed').first().waitFor({ timeout: 15_000 });
+    assert.equal(await page.locator('.src-composer').count(), 0, '空 source 默认应收成一行，不渲染输入框');
     await page.waitForTimeout(300);
 
     // ① 只有原始资料袋时，底部不再出现「另有 1 项已标不填」的空旷提示块。

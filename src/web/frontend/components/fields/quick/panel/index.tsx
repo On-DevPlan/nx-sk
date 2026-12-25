@@ -59,7 +59,10 @@ export default function QuickWorkbench({
   const [error, setError] = useState(doc.error || '');
   const [showPrompt, setShowPrompt] = useState(!doc.prompt.trim());
   const [notice, setNotice] = useState('');
-  const [saved, setSaved] = useState(false);
+  /** 用户评审 N20：这一轮自动落盘成功后的 turn id（状态「已存为第 N 轮 · 查看」据此生成）。 */
+  const [savedTurnId, setSavedTurnId] = useState<string | null>(null);
+  /** 「· 查看」跳到下方历史：展开并滚到这一轮（tick 让同一条也能再次触发）。 */
+  const [focusTurn, setFocusTurn] = useState<{ id: string; tick: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const outRef = useRef<HTMLDivElement>(null);
   const workRef = useRef<HTMLDivElement>(null);
@@ -128,7 +131,7 @@ export default function QuickWorkbench({
     // 「右边完成 = 一轮完整输出」：完成即落盘，不等用户再点保存。
     // 失败也落盘（历史里保留错误，用户回头能看出哪一轮没成）。
     if (onCommit) {
-      void onCommit(defKey, next).then((ok) => { if (ok) setSaved(true); }).catch(() => { /* 落盘失败留给上层 toast */ });
+      void onCommit(defKey, next).then((ok) => { if (ok) setSavedTurnId(turn.id); }).catch(() => { /* 落盘失败留给上层 toast */ });
     }
   }, [input, rendered, buildDoc, onDoc, onCommit, defKey]);
 
@@ -141,6 +144,7 @@ export default function QuickWorkbench({
     setStatus('streaming');
     setError('');
     setNotice('');
+    setSavedTurnId(null);
     setOutput('');
     let acc = '';
     try {
@@ -208,18 +212,48 @@ export default function QuickWorkbench({
 
   const stop = () => { abortRef.current?.abort(); };
 
-  /** 手动「收进历史」：流式已结束后，若上一次自动落盘没成功（或没有 onCommit），再存一次。 */
-  const archive = async () => {
-    if (!output.trim()) { setNotice('右侧还没有结果'); return; }
-    if (onCommit) {
-      const next = buildDoc(makeTurn({ input, output, status: 'done', prompt: rendered, finishedAt: nowIso() }), 'done', output, '', input);
-      const ok = await onCommit(defKey, next);
-      setSaved(!!ok);
-      setNotice(ok ? '已保存到条目' : '保存失败：条目未改动');
-    } else {
-      setSaved(true);
-      setNotice('已收进历史（关面板时随条目保存）');
+  /**
+   * 用户评审 N20：手动留档改名「固定为版本 / 取消固定」，与自动记入历史**不同名**。
+   * 自动落盘已经成功 → 只给这一轮打/摘 pinned 标记（不再重复追加一条）；
+   * 当前输出还没落盘（失败 / 无 onCommit）→ 才补存成一轮并固定。
+   */
+  const pinVersion = async () => {
+    if (!output.trim() || streaming) return;
+    const base = parseQuick(doc);
+    const hit = savedTurnId ? base.turns.find((t) => t.id === savedTurnId) : undefined;
+    if (hit) {
+      const nextPinned = !hit.pinned;
+      const turns = base.turns.map((t) => {
+        if (t.id !== hit.id) return t;
+        if (!nextPinned) return { ...t, pinned: false };
+        return { ...t, pinned: true };
+      });
+      const next = parseQuick({ ...base, turns, updatedAt: nowIso() }) as QuickDoc;
+      onDoc(next);
+      if (onCommit) {
+        const ok = await onCommit(defKey, next);
+        if (!ok) { setNotice('固定失败：条目未改动'); return; }
+      }
+      const n = base.turns.findIndex((t) => t.id === hit.id) + 1;
+      setNotice(nextPinned ? `已固定为版本（第 ${n} 轮）` : '已取消固定');
+      return;
     }
+    const turn = makeTurn({ input, output, status: 'done', prompt: rendered, finishedAt: nowIso(), pinned: true });
+    const next = buildDoc(turn, 'done', output, '', input);
+    onDoc(next);
+    if (onCommit) {
+      const ok = await onCommit(defKey, next);
+      if (!ok) { setNotice('固定失败：条目未改动'); return; }
+    }
+    setSavedTurnId(turn.id);
+    setNotice(`已固定为版本（第 ${next.turns.length} 轮）`);
+  };
+
+  /** 「已存为第 N 轮 · 查看」：展开历史区并滚到这一轮（QuickHistory 会顺手展开全文）。 */
+  const revealSaved = () => {
+    if (!savedTurnId) return;
+    setCollapsed(false);
+    setFocusTurn((prev) => ({ id: savedTurnId, tick: (prev?.tick || 0) + 1 }));
   };
 
   const copy = async () => {
@@ -228,15 +262,17 @@ export default function QuickWorkbench({
   };
 
   const loadTurn = (t: QuickTurn) => {
+    setSavedTurnId(null);
     setInput(t.input);
     setOutput(t.output);
     setPrompt(t.prompt ?? prompt);
     setStatus(t.status === 'error' ? 'error' : 'done');
     setError(t.error || '');
-    setNotice('已载入这一轮（再点生成会覆盖右侧）');
+    setNotice(`已载入第 ${doc.turns.findIndex((x) => x.id === t.id) + 1} 轮（再点生成会覆盖右侧）`);
   };
 
   const clear = () => {
+    setSavedTurnId(null);
     setInput('');
     setOutput('');
     setStatus('idle');
@@ -247,6 +283,7 @@ export default function QuickWorkbench({
   /** 对调两栏：把右边结果放回左边当输入（改一改再生成是常见动作）。流式中禁用。 */
   const swap = () => {
     if (streaming) return;
+    setSavedTurnId(null);
     const nextInput = output;
     const nextOutput = input;
     setInput(nextInput);
@@ -258,6 +295,7 @@ export default function QuickWorkbench({
 
   /** 新一轮：清掉右边这一轮的输出，光标回到左栏（历史里的「＋ 新一轮」）。 */
   const newTurn = () => {
+    setSavedTurnId(null);
     setOutput('');
     setStatus('idle');
     setError('');
@@ -268,13 +306,20 @@ export default function QuickWorkbench({
   // 历史在值里是**从旧到新**，显示时最新的在上面（与之前一致）。
   // 拖拽换序发生在「显示顺序」里，落盘前再翻回「从旧到新」。
   const displayTurns = useMemo(() => [...doc.turns].reverse(), [doc.turns]);
+  const savedIdx = savedTurnId ? doc.turns.findIndex((t) => t.id === savedTurnId) : -1;
+  const savedTurn = savedIdx >= 0 ? doc.turns[savedIdx] : null;
+  const isPinned = savedTurn?.pinned === true;
+  const footHint = status === 'done' && output
+    ? '这一轮已完成，尚未记入历史'
+    : (streaming ? '生成中…完成后自动记入历史' : '完成后自动记入历史');
 
   return (
     <Peek
       ariaLabel={label}
       title={label}
-      subtitle={entryTitle ? `${entryTitle} · 快速响应` : '快速响应'}
-      meta={<span className="quick-meta">{doc.turns.length} 轮历史</span>}
+      entryTitle={entryTitle}
+      subtitle="快速响应"
+      history={{ count: doc.turns.length, onClick: () => { setCollapsed(false); } }}
       fieldCopy={entryId
         ? { def: { key: defKey, label, type: 'quick' } as any, entryId, entryTitle, value: doc }
         : undefined}
@@ -291,11 +336,10 @@ export default function QuickWorkbench({
         ref={workRef}
         style={{ '--quick-split': `${layout.split}%` } as React.CSSProperties}
       >
+        {/* 用户评审 N23：左栏的动作全收在底栏一条动作条里（提示词模板 ▾ ｜ 637 字 … 清空）。 */}
         <div className="quick-pane quick-pane-in">
           <div className="quick-pane-head">
             <span className="quick-pane-title">输入</span>
-            <span className="grow" />
-            <button type="button" className="btn small ghost" onClick={clear} disabled={streaming}>清空</button>
           </div>
           <textarea
             className="quick-input"
@@ -319,23 +363,30 @@ export default function QuickWorkbench({
               if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void run(); }
             }}
           />
-          <div className="quick-pane-foot">
+          <div className="quick-pane-foot quick-foot-in">
             <button
               type="button"
-              className="btn small"
+              className="btn small quick-prompt-toggle"
               onClick={() => setShowPrompt((v) => !v)}
               aria-expanded={showPrompt}
+              title={withPlaceholder ? '模板含 {{input}} 占位符' : '模板没写占位符：正文会接在后面'}
             >
-              {showPrompt ? '收起提示词' : '提示词模板'}
+              提示词模板
+              <span className={`quick-caret${showPrompt ? ' open' : ''}`} aria-hidden>▾</span>
             </button>
-            <span className="quick-hint">
-              {withPlaceholder ? '模板含 {{input}} 占位符' : '模板没写占位符：正文会接在后面'}
-            </span>
-            <span className="grow" />
+            <span className="quick-foot-sep" aria-hidden>｜</span>
             <span className="quick-count">{input.length} 字</span>
+            <span className="grow" />
+            <button type="button" className="btn small ghost quick-clear-btn" onClick={clear} disabled={streaming}>清空</button>
           </div>
           {showPrompt ? (
             <div className="quick-prompt">
+              <div className="quick-prompt-head">
+                <span className="quick-pane-title">提示词模板</span>
+                <span className="quick-hint">
+                  {withPlaceholder ? '模板含 {{input}} 占位符' : '模板没写占位符：正文会接在后面'}
+                </span>
+              </div>
               <textarea
                 className="quick-prompt-input"
                 value={prompt}
@@ -376,6 +427,8 @@ export default function QuickWorkbench({
           </button>
         </div>
 
+        {/* 用户评审 N20 / N23：右栏头只留标题与流式控件（停止 / 复制）；
+            底部一条动作条：「状态（已存为第 N 轮 · 查看）… 固定为版本 ｜ 再生成一次（主按钮）」。 */}
         <div className="quick-pane quick-pane-out">
           <div className="quick-pane-head">
             <span className="quick-pane-title">输出</span>
@@ -395,9 +448,6 @@ export default function QuickWorkbench({
                 <Icon name="copy" size="sm" />
               </button>
             )}
-            <button type="button" className="btn small ghost" onClick={() => void archive()} disabled={streaming || !output}>
-              {saved ? '已保存' : '收进历史'}
-            </button>
           </div>
           <div className={`quick-output${status === 'error' ? ' bad' : ''}`} ref={outRef}>
             {output ? <pre>{output}</pre> : (
@@ -407,12 +457,34 @@ export default function QuickWorkbench({
             )}
             {error ? <div className="quick-error">{error}</div> : null}
           </div>
-          <div className="quick-pane-foot">
-            <span className="quick-hint">
-              {notice || (status === 'done' ? '这一轮已完成，已收进历史' : '完成后自动收进历史')}
-            </span>
+          <div className="quick-pane-foot quick-foot-out">
+            {notice ? (
+              <span className="quick-hint quick-foot-hint">{notice}</span>
+            ) : savedTurnId && savedTurn ? (
+              <button
+                type="button"
+                className="quick-saved-link"
+                onClick={revealSaved}
+                title="在下方历史里展开并查看这一轮"
+              >
+                已存为第 {savedIdx + 1} 轮 · 查看
+              </button>
+            ) : (
+              <span className="quick-hint quick-foot-hint">{footHint}</span>
+            )}
             <span className="grow" />
-            <button type="button" className="btn small" onClick={() => void run()} disabled={!canRun}>
+            <button
+              type="button"
+              className="btn small ghost quick-pin-btn"
+              onClick={() => void pinVersion()}
+              disabled={streaming || !output}
+              aria-pressed={isPinned}
+              title={isPinned ? '取消固定这个版本' : '把这一轮固定为版本（与自动记入历史区分，不重复追加）'}
+            >
+              {isPinned ? '已固定' : '固定为版本'}
+            </button>
+            <span className="quick-foot-sep" aria-hidden>｜</span>
+            <button type="button" className="btn small quick-run-btn" onClick={() => void run()} disabled={!canRun}>
               {status === 'done' ? '再生成一次' : '生成'}
             </button>
           </div>
@@ -450,6 +522,7 @@ export default function QuickWorkbench({
             onLoad={loadTurn}
             onTurnsChange={(next) => applyTurns([...next].reverse())}
             onNewTurn={newTurn}
+            focus={focusTurn}
           />
         )}
       </div>

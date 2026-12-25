@@ -87,7 +87,7 @@
 }
 .sb .ant-tree-switcher-icon.sb-caret { display: inline-flex; align-items: center; }
 .sb .ant-tree-title { display: flex; align-items: center; min-width: 0; }
-.sb-row { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; }
+.sb-row { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; position: relative; }
 /* Notion 式拖拽落点：上/下缘一条 2px 墨线，行中央整行淡底 + 虚线框。 */
 .sb-tree .ant-tree-treenode { position: relative; }
 .sb-tree .ant-tree-treenode.notion-drop-before::before,
@@ -102,6 +102,10 @@
   box-shadow: inset 0 0 0 1px var(--mid);
   border-radius: 3px;
 }
+/* 用户评审 N04：两行文字（标题 + 区分信息），整块仍与图标垂直居中；长标题补 title 悬停出全名。 */
+.sb-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sb-text .sb-label { flex: none; line-height: 1.35; }
+.sb-sub { font-size: 10.5px; line-height: 1.25; color: var(--mid); opacity: .9; }
 .sb-label { flex: 1; min-width: 0; }
 .sb-icon { color: var(--mid); font-size: 12px; flex-shrink: 0; }
 .sb-icon-leaf { opacity: .75; }
@@ -133,12 +137,15 @@
 /* 拖拽线阶段配色（#34）：取代旧的整条 --sb-hover 底——悬停亮 accent 细线（nx-kv splitter
    hover 同义），吸附带琥珀（nx-kv --wait 同值）、越线收轨/隐藏 danger 红。 */
 .sb-resizer::after {
-  content: ""; position: absolute; top: 0; bottom: 0; right: 5px; width: 2px;
-  background: transparent;
+  content: ""; position: absolute; top: 10px; bottom: 10px; right: 3px; width: 6px;
+  border-radius: 3px;
+  background: var(--line-strong);
+  opacity: .55;
+  transition: background .12s ease, opacity .12s ease;
 }
-.sb-resizer:hover::after, .sb-resizer.active::after { background: var(--accent); }
-.sb-resizer.detent::after { background: #a86a12; }
-.sb-resizer.cross::after { background: var(--danger); }
+.sb-resizer:hover::after, .sb-resizer.active::after { background: var(--accent); opacity: 1; }
+.sb-resizer.detent::after { background: #a86a12; opacity: 1; }
+.sb-resizer.cross::after { background: var(--danger); opacity: 1; }
 
 /* ── 侧栏三态（#33 · V2 设计稿落地）：展开 / 52px icon 轨 / 完全隐藏 ──
    展开与轨与浮层共用同一棵树 DOM：aside 常挂，切态只翻 display 不重挂（nx-kv 闪屏教训）。
@@ -217,8 +224,19 @@
   background: var(--paper);
   white-space: nowrap;
 }
-/* 行尾动作组：＋ 新建子条目 / ⋯ 条目菜单（显形时机沿用 .sb-add 的悬停规则） */
-.sb-acts { display: inline-flex; align-items: center; gap: 1px; }
+/* 行尾动作组：＋ 新建子条目 / ⋯ 条目菜单（显形时机沿用 .sb-add 的悬停规则）。
+   用户评审 N04：静止时不占宽度（原来 3 枚 22px 图标白占 45px，把标题多截掉三四个字）；
+   悬停 / 聚焦才展开；已置顶的行（.sb-add.on）始终留出位置显示图钉。 */
+.sb-acts {
+  display: inline-flex; align-items: center; gap: 1px; flex-shrink: 0;
+  width: 0; opacity: 0; overflow: hidden; pointer-events: none;
+  transition: width .12s ease, opacity .12s ease;
+}
+.sb-row:hover .sb-acts,
+.sb-row:focus-within .sb-acts,
+.sb-row:has(.sb-add.on) .sb-acts {
+  width: auto; opacity: 1; overflow: visible; pointer-events: auto;
+}
 
 /* ── 条目模板属性编辑器（#15）：块式分组面板 + 字段行拖拽，Notion 无边框风 ── */
 .dict { padding: 0 14px 20px; max-width: 1080px; }
@@ -704,6 +722,72 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .add-field-bar { display: flex; align-items: flex-start; gap: 4px; }
 .add-field-bar > .btn { margin: 0 14px 8px; }
 
+/* ── 条目页 sticky 条目头（用户评审 N01 / N02 / N05）──────────────────────
+   48px 高、贴 main.body 顶部：左侧 面包屑 + 条目名，右侧 完整度胶囊 + 大纲 / 打码 / 更多。
+   列表统计（条目 · N 条）留在上面的 .toolbar；三个原本无文字的图标动作搬进这里并带状态。 */
+.entry-sticky-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 14px;
+  background: var(--paper);
+  border-bottom: var(--border);
+  transition: box-shadow .15s ease;
+}
+.entry-sticky-head.is-stuck { box-shadow: 0 2px 8px rgba(20, 22, 26, .06); }
+.esh-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--mid); }
+.esh-crumb-root { flex-shrink: 0; color: var(--mid); }
+.esh-sep { flex-shrink: 0; color: var(--mid); }
+.esh-crumb-anc {
+  flex-shrink: 1;
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--mid);
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 1px 3px;
+}
+.esh-crumb-anc:hover { color: var(--ink); background: var(--hover); text-decoration: underline; }
+.esh-title { min-width: 0; max-width: 46ch; font-size: 14px; font-weight: 600; color: var(--ink); }
+.esh-act { gap: 4px; height: 26px; padding: 0 8px; font-size: 12px; }
+.esh-act.on { background: var(--hover); border-color: var(--line-strong); color: var(--ink); }
+.esh-act-state {
+  font-size: 10px; line-height: 16px; padding: 0 5px; border-radius: 999px;
+  background: var(--soft-2); color: var(--mid);
+}
+.esh-act.on .esh-act-state { background: var(--accent-soft, var(--soft)); color: var(--accent-strong); }
+.more-menu-trigger { gap: 4px; height: 26px; padding: 0 8px; font-size: 12px; }
+
+/* 完整度胶囊（N05）：可点，popover 列出已填 / 共、被排除项与缺的字段（可点跳转） */
+.cmp-pill { cursor: pointer; font: inherit; font-size: 11px; gap: 4px; }
+.cmp-pill:hover { background: var(--hover); }
+.cmp-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cmp-pill-caret { font-size: 9px; opacity: .7; }
+.cmp-pop { width: 280px; max-width: 72vw; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.cmp-pop-head { display: flex; align-items: baseline; gap: 8px; }
+.cmp-pop-head strong { font-size: 13px; color: var(--ink); }
+.cmp-meter { margin: 0; }
+.cmp-pop-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-weight: 600; }
+.cmp-pop-sub { font-weight: 400; font-size: 11px; color: var(--mid); }
+.cmp-pop-list { display: flex; flex-direction: column; gap: 1px; max-height: 220px; overflow: auto; }
+.cmp-pop-item {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  min-height: 26px; padding: 2px 8px;
+  border: 0; border-radius: 6px; background: transparent;
+  color: var(--ink); font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+}
+.cmp-pop-item::before { content: '›'; color: var(--mid); }
+.cmp-pop-item:hover { background: var(--hover); color: var(--accent-strong); }
+.cmp-pop-excluded { font-size: 11px; color: var(--mid); border-top: var(--border); padding-top: 6px; }
+
+/* 脏状态的 sticky 保存条（.entry-dirty-bar）要让开上面的 48px 条目头，不能互相盖住。 */
+.cols > .col > .card > .colhead.sticky-head.entry-dirty-bar { top: 48px; }
+
 /* ── source 命令输入框（任务 #114 / #115）：source 字段的**第一层显示** ──
    「呼吸感」来自留白 + 大圆角 + 过渡，不靠渐变和色块（#111 口径）：
    静止时只有 1px 弱线，聚焦时整块亮起主题色浅阴影；输入区随内容长高（最多 6 行），
@@ -869,6 +953,34 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   border-bottom: var(--border);
 }
 .file-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+/* 用户评审 N50：引用状态 chip 骑在缩略图左上角（不再在卡片正文里逐字重复 18 字灰字）。 */
+.file-thumb-wrap { position: relative; }
+.file-thumb-wrap .file-thumb { width: 100%; }
+.file-ref-chip {
+  position: absolute; top: 6px; left: 6px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 7px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--paper);
+  font: inherit; font-size: 10.5px; line-height: 1; color: var(--mid);
+  box-shadow: var(--shadow-hover);
+}
+.file-ref-chip.none { cursor: default; }
+.file-ref-chip.used { color: var(--ink); cursor: pointer; }
+.file-ref-chip.used:hover { border-color: var(--accent); color: var(--accent); }
+.file-ref-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); flex: 0 0 auto; }
+.file-ref-chip.used .file-ref-dot { background: var(--accent); }
+.file-sub { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.file-time { font-family: var(--mono); }
+.file-refs-pop { min-width: 220px; max-width: 300px; display: flex; flex-direction: column; gap: 6px; }
+.file-refs-head { font-size: 12px; font-weight: 600; color: var(--ink); }
+.file-refs-list { display: flex; flex-direction: column; gap: 2px; max-height: 200px; overflow: auto; }
+.file-refs-item {
+  display: flex; align-items: baseline; gap: 6px; padding: 4px 6px; border-radius: 4px;
+  text-decoration: none; color: var(--ink); font-size: 12px;
+}
+.file-refs-item:hover { background: var(--hover); }
+.file-refs-item strong { font-weight: 600; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.file-refs-item .muted { font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ext-badge {
   font-size: 22px;
   font-weight: 700;
@@ -912,6 +1024,37 @@ a.file-name:hover { text-decoration: underline; }
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .file-preview .file-preview-name:hover { text-decoration: underline; }
+/* 用户评审 N07：行右侧动作组（下载 / ⋯ / 移除）只在行悬停或键盘聚焦时淡入（90ms）；
+   复制物理路径收进 ⋯；移除单独放最右，与前面的动作隔一条细线。触屏没有 hover，常显。 */
+.file-preview { position: relative; }
+.file-preview .file-row-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.file-row-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.file-kind {
+  font-size: 10px; line-height: 16px; padding: 0 5px; border-radius: 4px;
+  border: 1px solid var(--line-strong); color: var(--mid);
+  font-family: ui-monospace, Consolas, monospace; flex-shrink: 0;
+}
+.file-row-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; opacity: 0; transition: opacity .09s ease; }
+.file-preview:hover .file-row-acts,
+.file-preview:focus-within .file-row-acts,
+.file-row-acts:has(.ant-dropdown-open) { opacity: 1; }
+.file-row-sep { width: 1px; height: 14px; background: var(--line-strong); margin: 0 3px; flex-shrink: 0; }
+.file-row-remove { color: var(--mid); }
+.file-row-remove:hover { color: var(--danger); background: rgba(179, 38, 30, .08); }
+@media (hover: none) { .file-row-acts { opacity: 1; } }
+/* 用户评审 N12：字段内部唯一的选取入口——一个虚线落点（点击 = 选本机文件上传并关联）。 */
+.file-dropzone {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: 100%; min-height: 34px; padding: 4px 10px;
+  border: 1px dashed var(--line-strong); border-radius: 6px;
+  background: transparent; color: var(--mid);
+  font: inherit; font-size: 12px; cursor: pointer;
+  transition: background .12s ease, border-color .12s ease, color .12s ease;
+}
+.file-dropzone:hover:not(:disabled) { background: var(--hover); border-color: var(--accent); color: var(--ink); }
+.file-dropzone:disabled { opacity: .55; cursor: not-allowed; }
+.file-dropzone:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.file-picker.drag .file-dropzone { border-color: var(--accent); color: var(--accent-strong); background: var(--hover); }
 
 /* 附件库选择器：可搜索 + 未引用优先（不是原生下拉——库里几十个附件时没法挑） */
 .file-pick-panel {
@@ -1678,6 +1821,34 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   outline-offset: -2px;
 }
 
+/* 用户评审 N03：卡片模式下空 source 平时折叠成一行（字段名 + 空 + 写入）——
+   不再让一台空输入框白占一屏；点「写入」（或大纲开「只看空」）才展开成输入框。
+   右侧留出块头浮层（hover 出现的把手 / ⋯）的宽度，免得两个按钮叠在一起。 */
+.source-collapsed {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 32px; padding: 0 64px 0 8px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-btn);
+  color: var(--mid);
+  transition: background .12s ease, border-color .12s ease;
+}
+.source-collapsed:hover { background: var(--hover); border-color: var(--line-strong, var(--line)); }
+.source-collapsed-label { color: var(--ink); font-weight: 500; font-size: 12px; }
+.source-collapsed-state {
+  font-size: 11px; line-height: 18px; color: var(--mid);
+  padding: 0 6px; border-radius: 999px; background: var(--soft);
+}
+.source-collapsed-write {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-height: 24px; padding: 2px 8px;
+  border: 0; border-radius: var(--radius-btn);
+  background: transparent; color: var(--accent);
+  font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+  transition: background .12s ease;
+}
+.source-collapsed-write:hover { background: var(--soft-2, var(--soft)); }
+.source-collapsed-write:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 /* peek 外壳：同一种内容的三态呈现。
    - side：贴窗口右侧，**不遮不挡**——左边条目还能读、还能滚（默认，也是 source 迁移前的现状；
      宽度、900px 断点、动画与旧的 `.source-drawer.side` 逐值一致，视觉不回退）
@@ -1737,22 +1908,46 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   from { opacity: .6; }
   to { opacity: 1; }
 }
-.peek-head { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-bottom: var(--border); flex-shrink: 0; min-width: 0; }
-/* 右侧控件（定位复制 / 打开方式 / 关闭）不参与收缩：长标题只压左半边并省略号截断，
-   保证「关闭」与「打开方式」永远留在视口内（不被挤出右侧裁掉）。 */
-.peek-head > .peek-mode-wrap,
-.peek-head > button { flex: 0 0 auto; }
-
-/* 「打开方式」菜单（#6）。尺寸按 Notion 截图量取并换算到本项目的 12px 基准：
-   截图在 125% 缩放下菜单宽 270px、行距 40px、图标 17px、字号约 16px，
-   换算回 CSS px ≈ 216 / 32 / 16（视觉 14）/ 13。
-   颜色映射到本项目的 Notion 口径 token：
-   选中/悬停行 ≈ var(--hover)（#eeeceb），
-   分隔线 ≈ var(--line)。 */
+/* 用户评审 N19：52px 双层头部（原来 36px 一行把标题/副标题/计数/三颗裸图标/关闭全挤在一起）。
+   第一层「条目名 › 字段名」；第二层次要信息 + 带文字的动作 + 打开方式分段控件 + 历史(N) + ⋯。 */
+.peek-head {
+  display: flex; flex-direction: column; align-items: stretch; gap: 1px;
+  height: 52px; padding: 4px 12px; border-bottom: var(--border);
+  flex-shrink: 0; min-width: 0;
+}
+.peek-head-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.peek-head-top { height: 24px; }
+.peek-head-bot { height: 22px; gap: 6px; }
+.peek-head-bot > .peek-mode-wrap,
+.peek-head-bot > button { flex: 0 0 auto; }
+.peek-crumbs { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+.peek-crumb-entry {
+  border: 0; background: transparent; padding: 0 2px; border-radius: 3px;
+  font: inherit; font-size: 12px; color: var(--mid); cursor: pointer;
+  max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.peek-crumb-entry:hover { color: var(--accent); text-decoration: underline; }
+.peek-crumb-sep { color: var(--mid); font-size: 12px; flex: 0 0 auto; }
+.peek-crumb-field { font-size: 13px; font-weight: 650; color: var(--ink); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.peek-close { flex: 0 0 auto; }
+.peek-sub { font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.peek-head-bot .tag { flex: 0 0 auto; }
+/* 功能栏恢复 Notion 风格：定位复制 / 业务场景 / 历史都是 22×22 的 SVG 裸图标按钮
+   （.btn.small.ghost.icon-btn，文字说明放 title/aria-label），不再铺「定位复制 / 业务场景」文字，
+   也不再用文字分段控件。历史在图标右上角叠一枚小角标显示轮数。 */
+.peek-hist-btn { position: relative; }
+.peek-hist-count {
+  position: absolute; top: -5px; right: -5px;
+  min-width: 13px; height: 13px; padding: 0 3px; border-radius: 999px;
+  background: var(--soft-2); color: var(--mid);
+  font-size: 9px; line-height: 13px; text-align: center; font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+/* 打开方式：一颗图标按钮（当前形态的 SVG 字形）+ 小三角，点开 Notion 式菜单。 */
 .peek-mode-wrap { position: relative; }
 .peek-mode-trigger {
   display: inline-flex; align-items: center; gap: 2px;
-  height: 26px; padding: 0 4px; border: 1px solid transparent; border-radius: 4px;
+  height: 24px; padding: 0 4px; border: 1px solid transparent; border-radius: 4px;
   background: transparent; color: var(--mid); cursor: pointer;
 }
 .peek-mode-trigger:hover, .peek-mode-trigger[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
@@ -1762,6 +1957,13 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   border-left: 3px solid transparent; border-right: 3px solid transparent;
   border-top: 4px solid currentColor;
 }
+
+/* 「打开方式」菜单（#6）。尺寸按 Notion 截图量取并换算到本项目的 12px 基准：
+   截图在 125% 缩放下菜单宽 270px、行距 40px、图标 17px、字号约 16px，
+   换算回 CSS px ≈ 216 / 32 / 16（视觉 14）/ 13。
+   颜色映射到本项目的 Notion 口径 token：
+   选中/悬停行 ≈ var(--hover)（#eeeceb），
+   分隔线 ≈ var(--line)。 */
 .peek-menu {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
   width: 216px; padding: 5px; border: var(--border); border-radius: 6px;

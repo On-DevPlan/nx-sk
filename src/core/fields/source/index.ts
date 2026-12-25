@@ -1,16 +1,18 @@
+import { defineBehavior } from '../define.ts';
 import { badInput } from '../../errors.ts';
 import { mdImageIds } from '../md/images.ts';
 import { isCommandText, normalizeSourceItems, sourceItemSummary } from './normalize.ts';
 import { commandResult, commandStatus, commandText, COMMAND_STATUS_LABEL } from '../../../shared/fields/source/command.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityRemap, identityReveal, isSensitiveDef, noSubFields, fieldDescribe } from '../common.ts';
+import { identityRemap, identityReveal, isSensitiveDef, noSubFields } from '../common.ts';
 
 /**
  * 原始资料袋：值 = 一组 item（文字/附件/网址）。形状与归一规则见 core/source.js。
  * 三种入口都认：数组（面板/JSON）、JSON 串（--set）、一段普通文字（--set 随手记）。
  */
-export const behavior: FieldBehavior = {
-  describe: fieldDescribe("source", "原始资料袋：每个条目自带、先乱入后整理的暂存区。值是一条资料一项的数组（文字 / 文件 / 网址 + 整理留痕 mapped），不计完整度、不占分组；整理后应转成 md / file / reference 等正式字段，命令任务用它承载。", [{"cli":"source get","summary":"读原始资料袋（条目 / 状态 / 附件位置）"},{"cli":"source add","summary":"往资料袋里追加一条（文字 / 文件 / 网址）"}]),
+const defined = defineBehavior('source', {
+
+  
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {
@@ -76,5 +78,9 @@ export const behavior: FieldBehavior = {
   },
   sensitive: isSensitiveDef,
   subFields: noSubFields,
-};
+  seal: null,
+});
+
+export const behavior: FieldBehavior = defined.behavior;
+export const seal = defined.seal;
 

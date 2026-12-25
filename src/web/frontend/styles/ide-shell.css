@@ -27,7 +27,8 @@
   flex: 0 0 auto;
   align-self: stretch;
   position: sticky;
-  top: 0;
+  /* 用户评审 N01：正文上方多了 48px 的 sticky 条目头——右栏也吸在它下方，不互相盖住。 */
+  top: 48px;
   /* 高度上限跟着滚动区实测走（--rail-max-h 由 EntryOutlineRail 写入）：
      滚动区（main.body）可见高度 − 右栏当前在滚动区里的上偏移 − .cols 底部内边距。
      sticky 的 top:0 相对的是 main.body 而不是窗口顶，真正被顶栏占掉的只有面包屑

@@ -1,10 +1,12 @@
+import { defineBehavior } from '../define.ts';
 import { BOOL_FALSE, BOOL_TRUE } from '../../fields.ts';
 import { badInput } from '../../errors.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
+import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
 
-export const behavior: FieldBehavior = {
-  describe: fieldDescribe("bool", "是/否：是否启用、是否完成、是否确认这类两态开关。值是布尔值；CLI 认 是/否/true/false/1/0/yes/no（大小写不敏感），非法输入报错；面板是勾选框；需要「未知/是/否」三态时改用 select。", []),
+const defined = defineBehavior('bool', {
+
+  
   cell: true,
   normalizeDef: () => {},
   coerce(def, raw) {
@@ -21,5 +23,9 @@ export const behavior: FieldBehavior = {
   format: (_def, value) => (typeof value === 'boolean' ? [value ? '是' : '否'] : null),
   sensitive: isSensitiveDef,
   subFields: noSubFields,
-};
+  seal: null,
+});
+
+export const behavior: FieldBehavior = defined.behavior;
+export const seal = defined.seal;
 

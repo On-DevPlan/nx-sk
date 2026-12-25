@@ -1,6 +1,6 @@
 // html-hub 的 service 门面：把 core/hub-service 的算子绑定到 html-hub。
 //
-// action 的声明在 index.ts（走 core/hub-actions 工厂）；这里保留同名 service 供
+// action 声明在 actions/*.ts（ActionBase + @action 装饰器）；这里保留同名 service 供
 // 库入口 / 测试直接调用（与 mindmap / dbdesign 同一条约定）。
 import * as hub from '../../core/hub-service.ts';
 import type { HubCtx } from '../../core/hub-service.ts';
@@ -19,3 +19,18 @@ export const rmStyle = (ctx: HubCtx = {}) => hub.rmStyle(KIND, ctx);
 export const historyList = (ctx: HubCtx = {}) => hub.historyList(KIND, ctx);
 export const historyRead = (ctx: HubCtx = {}) => hub.historyRead(KIND, ctx);
 export const historyRestore = (ctx: HubCtx = {}) => hub.historyRestore(KIND, ctx);
+
+export {
+  renderList,
+  renderGet,
+  renderAdd,
+  renderPut,
+  renderRm,
+  renderUpdate,
+  renderAddStyle,
+  renderSwitchStyle,
+  renderRmStyle,
+  renderHistoryList,
+  renderHistoryRead,
+  renderHistoryRestore,
+} from '../../core/hub-service.ts';

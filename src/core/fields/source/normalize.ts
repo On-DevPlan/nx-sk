@@ -24,9 +24,10 @@
 import { newId, nowIso } from '../../ids.ts';
 import { mdImageIds } from '../md/images.ts';
 import { COMMAND_PREFIX, isCommandStatus } from '../../../shared/fields/source/command.ts';
+import { SOURCE_KINDS, isSourceItem, looksLikeSourceList } from '../../../shared/fields/source/detect.ts';
 import type { SourceItem } from '../../../shared/fields/types.ts';
 
-export const SOURCE_KINDS = ['text', 'file', 'url'];
+export { SOURCE_KINDS, isSourceItem, looksLikeSourceList };
 
 /** 单条上限：袋子是暂存区，不是仓库。真要存几百条就该分条目存，而不是把一个条目塞满。 */
 export const SOURCE_MAX_ITEMS = 500;
@@ -56,22 +57,9 @@ interface RawSourceItem {
   deletedAt?: unknown;
 }
 
-export function isSourceItem(x: unknown): boolean {
-  if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
-  return SOURCE_KINDS.includes((x as { kind?: string }).kind as string);
-}
-
 /** 这条是不是「命令条目」（任务 #114：text 以 `nx-sk ` 开头）。命令是队列，不是文档版本。 */
 export function isCommandText(text: unknown): boolean {
   return String(text || '').startsWith(COMMAND_PREFIX);
-}
-
-/** 这段数组像不像一袋 source（用于「没登记过的键自动推断类型」）。 */
-export function looksLikeSourceList(list: unknown): boolean {
-  if (!Array.isArray(list) || !list.length) return false;
-  if (!list.every(isSourceItem)) return false;
-  // 光有 kind 不够（entrylist 的列也可能叫 kind）——还得带内容字段之一
-  return list.some((x) => x.text || x.fileId || x.url);
 }
 
 /**

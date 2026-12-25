@@ -9,7 +9,8 @@
 // 模块之间不许互相 import，这里只依赖 shared 词汇表 + core 字段注册表。
 import { badInput } from '../../core/errors.ts';
 import { describeOf, FIELD_BEHAVIOR_HOOKS } from '../../core/fields/registry.ts';
-import { canonicalFieldType, FIELD_TYPES, FIELD_TYPE_LABELS } from '../../shared/fields/types.ts';
+import { canonicalFieldType, FIELD_TYPES } from '../../shared/fields/types.ts';
+import { FIELD_TYPE_LABELS } from '../../shared/fields/spec.ts';
 import type { FieldSubcommand, FieldType } from '../../shared/fields/types.ts';
 
 /** 字段系统的整体架构（`field describe` 不带类型时与带类型时都会给出一份）。 */
@@ -26,16 +27,15 @@ export function fieldArchitecture(): FieldArchitecture {
     model: '条目 = 结构树 + 字段值；字段 = 条目里的一格（字段定义 FieldDef + 值）。字段类型是封闭枚举 FIELD_TYPES（'
       + `${FIELD_TYPES.length} 种），顺序即面板下拉顺序；未知脏类型读时兜底到 text，不崩。`,
     layers: [
-      { layer: '规格 shared', path: 'src/shared/fields/<type>/', what: '零依赖的类型与纯函数（前后端共用，可省略）' },
-      { layer: '行为 core', path: 'src/core/fields/<type>/index.ts', what: '导出 behavior：8 个钩子 + describe（短/长描述与子命令）' },
-      { layer: '控件 web', path: 'src/web/frontend/components/fields/<type>/（控件）', what: '面板控件；内容多的字段通过 Peek 子页承载' },
+      { layer: '规格 shared', path: 'src/shared/fields/<type>/manifest.ts + description.generated.ts', what: '每类型 manifest：标签 / 短长描述 / 业务场景 / 专用读命令 / detector（零依赖，前后端共用）' },
+      { layer: '行为 core', path: 'src/core/fields/<type>/index.ts', what: 'defineBehavior 导出 behavior + seal：8 个钩子；describe 来自 shared manifest' },
+      { layer: '控件 web', path: 'src/web/frontend/components/fields/<type>/（控件 + UI manifest）', what: '面板控件 + UI manifest（控件 / 文档 / 能力 / 字形）；内容多的字段通过 Peek 子页承载' },
     ],
     registries: [
-      'FIELD_BEHAVIOR（core/fields/registry.ts）：8 钩子，带启动期自检',
-      'FIELD_SEAL（core/fields/seal.ts）：写入封装（密文 / 引用边界）',
-      'FIELD_CONTROLS（web/components/fields/index.ts）：面板控件',
-      'FIELD_CAPS（同上）：能力表（可添加 / 可转换 / 自带标题 / 列表计数 / Peek 子页）',
-      'FIELD_SCENARIOS（shared/fieldScenario.ts）：业务场景复制（SOP 文本）',
+      'FIELD_MANIFESTS（shared/fields/spec.ts）：每类型规格，机械聚合；FIELD_TYPE_LABELS / FIELD_DETECTORS 由它派生',
+      'FIELD_BEHAVIOR（core/fields/registry.ts）：每类型 behavior 机械聚合，8 钩子，带启动期自检',
+      'FIELD_SEAL（core/fields/registry.ts）：每类型 defineBehavior 里的 seal（null = 无类型级封装）',
+      'FIELD_UI（web/components/fields/uiManifest.ts）：每类型 UI manifest；FIELD_CONTROLS / FIELD_CAPS / FIELD_GLYPHS / 文档适配均由它机械派生',
     ],
     peek: '主页面（卡片 / 文档视图）只做呈现；多内容字段（grill / shortcut / source / artifact / quick / dbdesign / mindmap / visualize / svg-hub / html-hub）点开进入 Peek 子页，形态有侧边预览 / 居中预览 / 整页。',
     cli: '读写通用值：nx-sk entry fields 看台账 → nx-sk entry get <条目> --json 读值 → nx-sk entry update <条目> --set 字段=值（或 --data @file.json）写回；特殊字段另有自己的子命令（见各字段子命令表）。',

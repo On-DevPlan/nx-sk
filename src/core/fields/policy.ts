@@ -1,11 +1,14 @@
-// 字段策略与类型推断：填写策略、布尔词表、凭据键名启发式、新键类型推断。
+// 字段策略与类型推断：填写策略、凭据键名启发式、新键类型推断。
+//
+// 类型推断是「固定遍历骨架 + 每类型 detector」：各类型把 detector 写在自己的
+// shared/fields/<type>/manifest.ts 里（detect + detectRank），这里只按优先级逐个问，
+// 不再出现按类型分支的中央 looksLike* 大段。标量 / 布尔词表也由 manifest 派生。
 
-import { looksLikeSourceList } from './source/normalize.ts';
-import { GRILL_SCHEMA } from '../../shared/fields/grill/index.ts';
-import { QUICK_SCHEMA } from '../../shared/fields/quick/index.ts';
-import { DBDESIGN_SCHEMA } from '../../shared/fields/dbdesign/index.ts';
-import { MINDMAP_SCHEMA } from '../../shared/fields/mindmap/index.ts';
-import { HUB_SCHEMAS } from '../../shared/hub.ts';
+import { FIELD_DETECTORS, FIELD_MANIFESTS } from '../../shared/fields/spec.ts';
+import { FIELD_TYPES } from '../../shared/fields/types.ts';
+import { BOOL_FALSE, BOOL_TRUE } from '../../shared/fields/detect.ts';
+
+export { BOOL_FALSE, BOOL_TRUE };
 
 /**
  * 字段的**填写策略**——回答「这个字段值不值得填」，与 type 正交。
@@ -38,8 +41,6 @@ export function isExcludedField(def: FillPolicyInput | null | undefined): boolea
   return fillPolicy(def) !== 'normal';
 }
 
-export const BOOL_TRUE = ['是', 'true', '1', 'yes', 'y'];
-export const BOOL_FALSE = ['否', 'false', '0', 'no', 'n'];
 
 export function isSensitiveField(
   template: { fields?: Array<{ key: unknown; sensitive?: unknown; type?: unknown }> } | null | undefined,
@@ -77,107 +78,17 @@ export function looksSecretish(key: unknown): boolean {
 //
 // 原实现在 entries/service.ts；v3 里 transfer 也要用它（包 values 里不在字典的键
 // 要推断成伪 def 才能做 file 形态的 remap），所以收进 core——规则只此一份。
-
-// 值像不像附件 id（`f_xxxx`）。用来推断「写了一个没登记过的键」该登记成什么类型：
-// `--set 简历附件=f_abc` / `--set 简历附件=f_a,f_b` 应当登记成**附件字段**，
-// 而不是一个普通文本字段或 tags。
-const looksLikeFileId = (x: unknown) => typeof x === 'string' && /^f_[0-9a-z]+$/i.test(x.trim());
-const looksLikeRow = (x: unknown) => !!x && typeof x === 'object' && !Array.isArray(x);
-
-/** 值是不是一份 Grill & Ack 文档：认显式 schema，也认最简 `{questions:[…]}` 写法。 */
-function looksLikeGrill(x: unknown): boolean {
-  let v = x;
-  if (typeof v === 'string') {
-    const s = v.trim();
-    if (!s.startsWith('{')) return false;
-    try { v = JSON.parse(s); } catch { return false; }
-  }
-  if (!looksLikeRow(v)) return false;
-  const o = v as Record<string, unknown>;
-  return o.schema === GRILL_SCHEMA || Array.isArray(o.questions);
-}
-
-/**
- * 值是不是一份 quick 文档：认显式 schema，也认最简 `{turns:[…]}` / `{prompt:…}` 写法。
- *
- * 与 grill 同一条：`--set 翻译={…}` 这种「写了一个没登记过的键」要登记成**能渲染的字段**，
- * 而不是退化成一段 JSON 文本。判据刻意收窄——只看 schema 与 quick 的两个标志键，
- * 避免把普通对象字段（结构清单的一行）错认成 quick。
- */
-function looksLikeQuick(x: unknown): boolean {
-  let v = x;
-  if (typeof v === 'string') {
-    const s = v.trim();
-    if (!s.startsWith('{')) return false;
-    try { v = JSON.parse(s); } catch { return false; }
-  }
-  if (!looksLikeRow(v)) return false;
-  const o = v as Record<string, unknown>;
-  if (o.schema === QUICK_SCHEMA) return true;
-  return Array.isArray(o.turns) && typeof o.prompt === 'string';
-}
-
-/**
- * 值是不是一份数据库设计：认显式 schema，也认最简 `{tables:[…]}` 写法。
- *
- * 与 grill / quick 同一条：`--set 设计={…}` 写了一个没登记过的键时，要登记成**能画出来的字段**，
- * 而不是退化成一段 JSON 文本。判据只看 schema 与 tables 数组，不误伤结构清单的行数组。
- */
-function looksLikeDbDesign(x: unknown): boolean {
-  let v = x;
-  if (typeof v === 'string') {
-    const s = v.trim();
-    if (!s.startsWith('{')) return false;
-    try { v = JSON.parse(s); } catch { return false; }
-  }
-  if (!looksLikeRow(v)) return false;
-  const o = v as Record<string, unknown>;
-  if (o.schema === DBDESIGN_SCHEMA) return true;
-  return Array.isArray(o.tables) && o.tables.length > 0;
-}
-
-/**
- * 值是不是一份思维导图：认显式 schema，也认 MindElixirData（`{nodeData:{topic}}`）与
- * 单个根节点（`{topic, children}`）。判据刻意收窄：schema 优先；nodeData 要有 topic 字符串；
- * 单节点写法要求 topic 是字符串且有 children 数组，避免把普通行对象误认成导图。
- */
-function looksLikeMindMap(x: unknown): boolean {
-  let v = x;
-  if (typeof v === 'string') {
-    const s = v.trim();
-    if (!s.startsWith('{')) return false;
-    try { v = JSON.parse(s); } catch { return false; }
-  }
-  if (!looksLikeRow(v)) return false;
-  const o = v as Record<string, unknown>;
-  if (o.schema === MINDMAP_SCHEMA) return true;
-  const nd = o.nodeData;
-  if (looksLikeRow(nd) && typeof (nd as Record<string, unknown>).topic === 'string') return true;
-  if (looksLikeRow(o.root) && typeof (o.root as Record<string, unknown>).topic === 'string') return true;
-  return typeof o.topic === 'string' && Array.isArray(o.children);
-}
+//
+// 固定遍历骨架：各类型 manifest 提供 `detect(raw)`（以及 `detectRank`），
+// 这里只按 FIELD_DETECTORS 的优先级逐个问，命中即返回；text 的 detector 是兜底。
+// 加一种可推断类型不需要改本文件——在它自己的 manifest 里写 detector 即可。
 
 // 标量类型：值就是一个字符串/数字/布尔。能安全地改成密文字段（type: 'secret'）。
 // 数组类（file / entrylist / source / tags）有自己的形状，不在自动改型的范围里。
-export const SCALAR_FIELD_TYPES = new Set(['text', 'textarea', 'number', 'date', 'month', 'bool']);
-
-/**
- * 值是不是一份 hub 演示库（svg-hub / html-hub）：只认显式 schema，不猜形状——
- * `{demos:[…]}` 的普通行对象太容易误伤，写新键时宁可退成 text 也别认错类型。
- */
-function looksLikeHub(x: unknown): 'svg-hub' | 'html-hub' | null {
-  let v = x;
-  if (typeof v === 'string') {
-    const s = v.trim();
-    if (!s.startsWith('{')) return null;
-    try { v = JSON.parse(s); } catch { return null; }
-  }
-  if (!looksLikeRow(v)) return null;
-  const schema = (v as Record<string, unknown>).schema;
-  if (schema === HUB_SCHEMAS['html-hub']) return 'html-hub';
-  if (schema === HUB_SCHEMAS['svg-hub']) return 'svg-hub';
-  return null;
-}
+// 标量集合由各类型 manifest 的 `scalar: true` 派生，不再有第二份名单。
+export const SCALAR_FIELD_TYPES = new Set<string>(
+  FIELD_TYPES.filter((type) => FIELD_MANIFESTS[type].scalar === true),
+);
 
 /**
  * 新字段的类型推断。**刻意不推 number**：
@@ -185,29 +96,9 @@ function looksLikeHub(x: unknown): 'svg-hub' | 'html-hub' | null {
  * 值仍是字符串，所以「直接存 kv」不会因为类型推断损坏数据。
  */
 export function inferFieldType(raw: unknown): string {
-  const hub = looksLikeHub(raw);
-  if (hub) return hub;
-  if (looksLikeGrill(raw)) return 'grill';
-  if (looksLikeQuick(raw)) return 'quick';
-  if (looksLikeDbDesign(raw)) return 'dbdesign';
-  if (looksLikeMindMap(raw)) return 'mindmap';
-  if (Array.isArray(raw)) {
-    if (raw.length && raw.every(looksLikeFileId)) return 'file';
-    // 一袋 source（带 kind 且有内容）→ 登记成原始资料袋；判断比 entrylist 严，
-    // 因为 entrylist 的列也可能叫 kind —— 宁可登记成 entrylist 也不要错认成 source
-    if (looksLikeSourceList(raw)) return 'source';
-    // 行对象数组登记成结构清单——`--data '{"账号清单":[{…},{…}]}'` 自动建出能渲染的字段
-    if (raw.length && raw.every(looksLikeRow)) return 'entrylist';
-    return 'tags';
+  for (const detector of FIELD_DETECTORS) {
+    if (detector.detect(raw)) return detector.type;
   }
-  if (looksLikeFileId(raw)) return 'file';
-  if (typeof raw === 'string') {
-    const parts = raw.split(/[,，、;；]+/).map((x) => x.trim()).filter(Boolean);
-    if (parts.length && parts.every(looksLikeFileId)) return 'file';
-  }
-  if (typeof raw === 'boolean') return 'bool';
-  const s = String(raw).trim().toLowerCase();
-  if (BOOL_TRUE.includes(s) || BOOL_FALSE.includes(s)) return 'bool';
   return 'text';
 }
 

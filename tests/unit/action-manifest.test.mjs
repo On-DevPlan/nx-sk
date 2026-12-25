@@ -9,6 +9,8 @@
 // （consistency.test.mjs 另有全量断言；这里只守住这条新通道不漏字段）。
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -35,5 +37,27 @@ test('装饰式 action 收进注册表后形状与手写对象一致', async () 
     assert.equal(typeof a.run, 'function', `${id} 缺 run`);
     assert.equal(typeof a.render, 'function', `${id} 缺 render`);
     assert.equal(a.module, 'settings', `${id} 的 module 归属不对`);
+  }
+});
+
+test('全模块 action 都走「装饰器类 + 容器注入」：index.ts 不再手写 plain-object actions 数组', () => {
+  const dir = join(ROOT, 'src/modules');
+  const modules = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  let total = 0;
+  for (const id of modules) {
+    const index = readFileSync(join(dir, id, 'index.ts'), 'utf8');
+    assert.equal(/actions\s*:\s*\[/.test(index), false, `${id}/index.ts 仍手写 actions 数组（必须走装饰器类 + createActions）`);
+    assert.match(index, /new Container<[\w]+Deps>\(\)/, `${id}/index.ts 缺每模块依赖容器`);
+    assert.match(index, /actions:\s*createActions\(ACTIONS,\s*\w+Container\)/, `${id}/index.ts 应使用 createActions(ACTIONS, 容器)`);
+    const manifestPath = join(dir, id, 'actions/_manifest.generated.ts');
+    assert.ok(existsSync(manifestPath), `${id} 缺 actions/_manifest.generated.ts（先跑 pnpm gen）`);
+    const manifest = readFileSync(manifestPath, 'utf8');
+    const classes = [...manifest.matchAll(/^\s+(\w+Action),$/gm)].map((m) => m[1]);
+    assert.ok(classes.length > 0, `${id} 的 action 清单为空`);
+    total += classes.length;
+  }
+  assert.equal(total, 107, '全模块 action 类总数变了？确认后同步本断言');
+  for (const legacy of ['src/core/hub-actions.ts', 'src/modules/entries/task-actions.ts']) {
+    assert.equal(existsSync(join(ROOT, legacy)), false, `旧式手写 action 文件应已删除：${legacy}`);
   }
 });

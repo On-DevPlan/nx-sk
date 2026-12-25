@@ -8,7 +8,8 @@ import {
 import { behavior } from '../../src/core/fields/mindmap/index.ts';
 import { inferFieldType } from '../../src/core/fields/policy.ts';
 import { FIELD_BEHAVIOR } from '../../src/core/fields/registry.ts';
-import { FIELD_TYPE_LABELS, FIELD_TYPES } from '../../src/shared/fields/types.ts';
+import { FIELD_TYPES } from '../../src/shared/fields/types.ts';
+import { FIELD_TYPE_LABELS } from '../../src/shared/fields/spec.ts';
 
 const DEF = { key: 'f_mm', label: '导图', type: 'mindmap' };
 

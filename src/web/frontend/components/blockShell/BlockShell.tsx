@@ -122,6 +122,7 @@ function fieldMenuItems(actions: FieldActions, def: FieldDef): MoreMenuEntry[] {
     },
     { key: 'history', icon: 'history', label: '变化历史…', onClick: () => actions.history(def.key, def) },
     { key: 'edit', icon: 'pencil', label: '编辑字段属性…', onClick: () => actions.edit(def.key, def) },
+    ...(actions.extra ? actions.extra(def.key, def) : []),
     'divider',
     {
       key: 'remove', icon: 'x', danger: true,

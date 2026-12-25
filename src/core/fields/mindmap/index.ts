@@ -1,3 +1,4 @@
+import { defineBehavior } from '../define.ts';
 // mindmap（思维导图）：值是一份自描述的节点树 JSON（根节点 + 可选箭头 / 摘要）。
 //
 // 后端只做「形状归一 + 读出去 + 人读摘要」；可拖拽画布在 web（Mind Elixir），
@@ -10,7 +11,7 @@ import {
 } from '../../../shared/fields/mindmap/index.ts';
 import type { MindMapDirection } from '../../../shared/fields/mindmap/index.ts';
 import type { FieldBehavior, MindMapDoc } from '../../../shared/fields/types.ts';
-import { identityRemap, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
+import { identityRemap, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
 
 function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unknown) => string }): MindMapDoc | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -23,8 +24,9 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
   return parseMindMap(value);
 }
 
-export const behavior: FieldBehavior = {
-  describe: fieldDescribe("mindmap", "思维导图：Mind Elixir 的节点树 JSON（topic / children / note / tags 等），带标题与方向。主页只露入口卡，画布编辑在 Peek 子页；支持与 Markdown 大纲互转（`mindmap import / export`），改图先 get、保留 id 再整体 set。", [{"cli":"mindmap get","summary":"读节点树与规模摘要"},{"cli":"mindmap set","summary":"整份写入节点树 JSON"},{"cli":"mindmap import","summary":"从 Markdown 大纲导入"},{"cli":"mindmap export","summary":"导出成 Markdown 大纲"}]),
+const defined = defineBehavior('mindmap', {
+
+  
   cell: false,
   // 方向只是新建时的种子；节点树全在值里，字段定义没有要补的键。
   normalizeDef(_raw, def) {
@@ -60,4 +62,8 @@ export const behavior: FieldBehavior = {
   },
   sensitive: isSensitiveDef,
   subFields: noSubFields,
-};
+  seal: null,
+});
+
+export const behavior: FieldBehavior = defined.behavior;
+export const seal = defined.seal;

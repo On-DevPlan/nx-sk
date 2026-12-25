@@ -9,8 +9,8 @@
 // 模板方法：
 //   骨架（固定，本文件）：抬头「字段业务场景」→ 条目 → 定位符 → 读条目 / 读字段 →
 //                         [类型自己的业务场景段] → 通用写回口径 → 可选的当前值 JSON。
-//   可变步骤（类型自己实现）：FIELD_SCENARIOS[type] —— null = 这个类型没有专属场景，走通用写回口径。
-//   表是 Record<FieldType, …>：加字段类型时必须显式填一行（null 也是一行），漏了由 tsc 拦住。
+//   可变步骤（类型自己实现）：各类型 shared/fields/<type>/manifest.ts 的 `scenario` —— null = 这个类型没有专属场景，走通用写回口径。
+//   外围装配是 Record<FieldType, FieldSpec>（shared/fields/spec.ts 的 FIELD_MANIFESTS）：加字段类型时必须显式填一行（null 也是一行），漏了由 tsc 拦住。
 //
 // 为什么用模板方法而不是每个类型各写一份全文：抬头 / 定位符 / 读命令 / 密文纪律 / JSON 附带
 // 这些口径只能有一份——类型只回答「我这个字段有什么特殊含义」（source 的领取 SOP、
@@ -19,17 +19,25 @@
 // 密文字段不给业务场景：类型实现可能引用专用读口（如 source get 会直接打印明文），
 // 骨架退回定位复制的安全口径（通用解析 + 打码提示），也不附带原文 JSON。
 //
+// ✅ 字段扩展的**正确样板**（评审 N24 点名）：模板方法 + 每类型可变零件 + 穷举 Record。
+//    · 本文件只保留**固定骨架**（`fieldScenarioText`）：抬头 → 定位符 → 读命令 →
+//      [类型自己的业务场景段] → 通用写回口径 → 可选 JSON；
+//    · **每类型可变零件**：各类型的 `shared/fields/<type>/scenario.ts` 只回答
+//      「这个字段怎么干活」，并在自己的 `manifest.ts` 里登记为 `scenario`；
+//    · **穷举 Record**：中央只有 `shared/fields/spec.ts` 的 `FIELD_MANIFESTS:
+//      Record<FieldType, FieldSpec>`（漏一个类型 tsc 报缺属性），本文件不再维护
+//      `FIELD_SCENARIOS` 这类按类型分支的中央表。
+//    · 测试口径（tests/unit/field-scenario.test.mjs）钉住模板输出不变；
+//      以后新增字段扩展优先照抄这套「固定骨架 + 每类型 manifest 零件」。
+//
+// 以后新增字段类型时，scenario 组件在 manifest 里显式写 `scenario: null`（有专属场景就写 builder）；
+// 骨架与类型知识分开，避免每加一个类型就改模板方法。
+//
 // 本文件零依赖（浏览器与 CLI 共用）：只做字符串拼接，不做 IO。
 import { fieldRefHeadLines, fieldRefJsonLines } from './fieldRef.ts';
 import type { FieldRefContext, FieldRefOptions } from './fieldRef.ts';
 import { canonicalFieldType } from './fields/types.ts';
-import type { FieldType } from './fields/types.ts';
-import { scenario as sourceScenario } from './fields/source/scenario.ts';
-import { scenario as dbdesignScenario } from './fields/dbdesign/scenario.ts';
-import { scenario as mindmapScenario } from './fields/mindmap/scenario.ts';
-import { scenario as visualizeScenario } from './fields/visualize/scenario.ts';
-import { scenario as svgHubScenario } from './fields/svg-hub/scenario.ts';
-import { scenario as htmlHubScenario } from './fields/html-hub/scenario.ts';
+import { fieldSpecOf } from './fields/spec.ts';
 
 /** 字段类型实现业务场景时拿到的上下文（定位信息 + 当前值）。 */
 export interface FieldScenarioContext extends FieldRefContext {
@@ -47,42 +55,11 @@ export interface FieldScenarioParts {
 
 export type FieldScenarioBuilder = (ctx: FieldScenarioContext) => FieldScenarioParts | null;
 
-/**
- * 类型 → 业务场景实现。null = 没有专属场景（走通用写回口径）。
- * 只登记真有特殊含义的类型（当前：source / dbdesign）；其余类型不硬凑。
- */
-const FIELD_SCENARIOS: Record<FieldType, FieldScenarioBuilder | null> = {
-  text: null,
-  textarea: null,
-  number: null,
-  date: null,
-  month: null,
-  bool: null,
-  select: null,
-  tags: null,
-  entrylist: null,
-  table: null,
-  source: sourceScenario,
-  shortcut: null,
-  secret: null,
-  file: null,
-  md: null,
-  reference: null,
-  grill: null,
-  artifact: null,
-  quick: null,
-  dbdesign: dbdesignScenario,
-  mindmap: mindmapScenario,
-  // visualize：模型写卡片片段的写法契约与沙箱纪律（写错格式 = 卡片白屏）。
-  visualize: visualizeScenario,
-  // svg-hub / html-hub：多演示 × 多风格的资源库，操作 SOP 走各自的 hub 命令。
-  'svg-hub': svgHubScenario,
-  'html-hub': htmlHubScenario,
-};
-
-/** 取某类型的业务场景实现（未知类型 / 历史脏值 → null）。 */
+/** 取某类型的业务场景实现（未知类型 / 历史脏值 → null）。
+ *  实现住在各类型目录（source / dbdesign / mindmap / visualize / svg-hub / html-hub），
+ *  并由该类型的 manifest 声明；本函数只查聚合后的规格表。 */
 export function fieldScenarioOf(type: string): FieldScenarioBuilder | null {
-  return (FIELD_SCENARIOS as Record<string, FieldScenarioBuilder | null>)[canonicalFieldType(type)] ?? null;
+  return (fieldSpecOf(canonicalFieldType(type)).scenario as FieldScenarioBuilder | null) ?? null;
 }
 
 /** 这个类型有没有专属业务场景（壳 / 按钮问它，不写类型字面量）。 */

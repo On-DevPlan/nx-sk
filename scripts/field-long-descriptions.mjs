@@ -3,7 +3,7 @@
 // 为什么单独一份：16 种特殊字段的长描述直接取随包手册 B 序列（assets/nx-sk/references/B*.md），
 // 而 text / textarea / number / date / month / bool / select / tags 这 8 种标量字段
 // 没有独立 B 篇——它们的长描述写在这里，由 scripts/gen-field-describe.mjs 一并编进
-// src/shared/fieldDescriptions.generated.ts。
+// 各类型目录的 src/shared/fields/<type>/description.generated.ts（每类型一份，随 manifest 住）。
 //
 // 口径（任务 #170 反馈「短描述就一个词、长描述就一句话」后的收紧）：
 //   长描述必须是**完整手册**（几小节：值形状 / 什么时候用 / 写入 / 读取 / 面板 / 常见错），

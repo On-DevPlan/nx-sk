@@ -1,9 +1,11 @@
+import { defineBehavior } from '../define.ts';
+import { seal as fieldSeal } from './seal.ts';
 import { badInput } from '../../errors.ts';
 import { assertFieldKey } from '../../paths.ts';
 import { isBlank, isPlainRow } from '../../values.ts';
 import { isCipherBlob } from '../../crypto.ts';
 import type { FieldBehavior, SubFieldDef } from '../../../shared/fields/types.ts';
-import { displayRow, identityRemap, isSensitiveDef, fieldDescribe } from '../common.ts';
+import { displayRow, identityRemap, isSensitiveDef } from '../common.ts';
 
 /**
  * 结构清单的行归一：只留声明过的子字段（键写错当场报，不静默丢数据）；
@@ -52,8 +54,9 @@ export function normalizeRows(def: any, list: any[]): any {
   return rows.length ? rows : null;
 }
 
-export const behavior: FieldBehavior = {
-  describe: fieldDescribe("entrylist", "结构清单：列固定、行数不定的行对象数组（多组账号 / 链接 / 机器清单）。列声明在字段定义的 `fields` 里、标签即列名，敏感列密文落盘；每行列不同或要公式/合计用 table，简单的几个值用 tags。", []),
+const defined = defineBehavior('entrylist', {
+
+  
   cell: false,
   normalizeDef(raw, def) {
     // 结构清单的列就是它自己的小字典：不声明列就没法渲染、没法校验。
@@ -105,5 +108,9 @@ export const behavior: FieldBehavior = {
   },
   sensitive: isSensitiveDef,
   subFields: (def) => def?.fields || [],
-};
+  seal: fieldSeal,
+});
+
+export const behavior: FieldBehavior = defined.behavior;
+export const seal = defined.seal;
 

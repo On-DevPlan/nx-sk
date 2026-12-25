@@ -4,6 +4,7 @@
 // 字段类型只提供控件（components/fields/<type>/）。于是新增一种字段类型时，
 // 拖拽、并排、键盘编排**一行都不用写**。
 import type { FieldDef } from '../../../../shared/fields/types.ts';
+import type { MoreMenuEntry } from '../menu/index.tsx';
 
 /** 块头「⋯」菜单的动作。 */
 export interface FieldActions {
@@ -26,6 +27,11 @@ export interface FieldActions {
   edit: (key: string, def: FieldDef) => void;
   /** 删除 / 从本条目移除（语义由调用方按 template 判定）。 */
   remove: (key: string, def: FieldDef) => void;
+  /**
+   * 字段类型专属的追加菜单项（用户评审 N07 / N12：file 字段的「换一个文件」「打开附件中心」）。
+   * 由页面从字段注册表（fieldMenuExtrasOf）取，壳不认识任何具体类型。
+   */
+  extra?: (key: string, def: FieldDef) => MoreMenuEntry[];
 }
 
 /**

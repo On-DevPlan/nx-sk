@@ -18,7 +18,9 @@ import {
 import type { SbDragPhase, SbDragState } from './sbWidthDrag.ts';
 
 const SB_W_KEY = 'nx-sk-sidebar-w';
-const SB_W_DEFAULT = 264;
+// 用户评审 N04（note：左侧宽度没有充分利用）：默认宽 264 → 280，长条目标题少截一截；
+// 实际宽度仍以拖拽 / localStorage 为准（双击把手恢复到这个默认值）。
+const SB_W_DEFAULT = 280;
 const SB_W_MIN = 200;
 /** hidden 态热区：屏幕左缘这条宽度内 hover → 浮出目录面板（nx-kv HOT_PX 同值）。 */
 const SB_HOT_PX = 10;

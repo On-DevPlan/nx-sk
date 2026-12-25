@@ -1,7 +1,9 @@
+import { defineBehavior } from '../define.ts';
+import { seal as fieldSeal } from './seal.ts';
 import { parseLocator, LOCATOR_SCHEME } from '../../../shared/locator.ts';
 import { parseRefUrl, type RefUrl } from '../../../shared/ref.ts';
 import type { FieldBehavior, RefDoc } from '../../../shared/fields/types.ts';
-import { identityRemap, identityReveal, noSubFields, fieldDescribe } from '../common.ts';
+import { identityRemap, identityReveal, noSubFields } from '../common.ts';
 
 /**
  * reference（资源引用）：值 = **资源定位符**数组的**自描述文档** `{ v: 1, refs: string[] }`
@@ -26,8 +28,9 @@ import { identityRemap, identityReveal, noSubFields, fieldDescribe } from '../co
  *   - **只收规范形态**：内部定位必须是 `nx-sk://…` 规范串；外部 URL 只收
  *     三种白名单 scheme。复合串是磁盘旧格式，解析层兼容读它，新写入一律规范串。
  */
-export const behavior: FieldBehavior = {
-  describe: fieldDescribe("reference", "资源引用：指向条目 / 字段 / 附件（`nx-sk://…`）或外部 `http(s)://` / `file://` URL 的可点定位符数组。只引用位置、不持有文件（持有原件用 file）；面板把绑定值内联显示并支持悬浮实时预览，坏链会标灰。", []),
+const defined = defineBehavior('reference', {
+
+  
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {
@@ -108,4 +111,8 @@ export const behavior: FieldBehavior = {
   // 引用本身不敏感（预览内容才敏感，那条边界在 resolve/预览出口执行）。
   sensitive: () => false,
   subFields: noSubFields,
-};
+  seal: fieldSeal,
+});
+
+export const behavior: FieldBehavior = defined.behavior;
+export const seal = defined.seal;

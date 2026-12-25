@@ -337,7 +337,8 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
       'ALTER TABLE b ADD CONSTRAINT fk_b_a FOREIGN KEY (a_id) REFERENCES a (id) ON DELETE CASCADE;',
       "COMMENT ON TABLE a IS '甲';",
     ].join('\n'));
-    await page.getByRole('button', { name: '预览' }).click();
+    // 用户评审 N19：Peek 头部多了「侧边预览 / 居中预览」分段按钮（名字里也含「预览」），这里要精确匹配「预览」。
+    await page.getByRole('button', { name: '预览', exact: true }).click();
     await page.locator('.dbd-import-preview').waitFor({ timeout: 10_000 });
     assert.match(await page.locator('.dbd-import-preview').innerText(), /2 表 \/ 4 列 \/ 1 外键 \/ 1 注释/);
     assert.match(await page.locator('.dbd-import-preview').innerText(), /不覆盖/);

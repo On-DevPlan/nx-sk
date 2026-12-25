@@ -2,11 +2,12 @@
 //
 // 这里是加一种字段类型时**必须**改的第一处；漏改其它地方由 tsc 兜住。
 // 一个类型 = **三层同名目录**（约定与理由见 docs/field-architecture.md）：
-//   - 规格（本层）：`src/shared/fields/<type>/`（零依赖的类型/纯函数，可选）
-//   - 后端行为：`src/core/fields/<type>/index.ts` 导出 `behavior`，
-//     注册表在 `src/core/fields/registry.ts` 的 `FIELD_BEHAVIOR: Record<FieldType, FieldBehavior>`
-//   - 面板控件：`src/web/frontend/components/fields/<type>/index.tsx`，
-//     注册表在 `src/web/frontend/components/fields/index.ts` 的 `FIELD_CONTROLS: Record<FieldType, Control>`
+//   - 规格（本层）：`src/shared/fields/<type>/`：`manifest.ts`（标签/描述/场景/读命令/推断 detector）
+//     + `description.generated.ts`（手册长描述，`pnpm run gen:describe` 生成），中央 `spec.ts` 只做机械聚合；
+//   - 后端行为：`src/core/fields/<type>/index.ts` 用 `defineBehavior(type, overrides)` 导出 `{behavior, seal}`，
+//     注册表在 `src/core/fields/registry.ts` 从各类型机械聚合 `FIELD_BEHAVIOR` / `FIELD_SEAL`；
+//   - 面板控件：`src/web/frontend/components/fields/<type>/index.tsx` + `manifest.tsx`（Control/doc/caps/glyph），
+//     中央 `uiManifest.ts` 装配 `FIELD_UI`，`fields/index.ts` 与 `doc.ts` 从它机械派生。
 //
 // 本文件必须保持**零依赖**：浏览器会打包 `src/shared/**`（见 tsconfig.web.json），
 // 一旦 import 了 fs/crypto，面板就构建不出来。所以这里只有类型与常量。
@@ -46,39 +47,6 @@ export function canonicalFieldType(type: unknown): FieldType {
   return s as FieldType;
 }
 
-/**
- * 类型的人读标签 —— 只用于**面板下拉框**。
- *
- * 下拉框此前直接渲染 `md` / `tags` 这种内部 id，选类型的人得先知道内部分类。
- * 这里给中文名，渲染成「图文（可贴图）（md）」：既看得懂，也不丢 id（排查时用得上）。
- */
-export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
-  text: '单行文本',
-  textarea: '多行文本',
-  number: '数字',
-  date: '日期',
-  month: '月份',
-  bool: '是/否',
-  select: '单选',
-  tags: '多值标签',
-  entrylist: '结构清单（变长行）',
-  table: '表格（勾选/下拉/计算）',
-  source: '原始资料（乱入后整理）',
-  shortcut: '快捷键（分组）',
-  secret: '密文',
-  file: '附件',
-  md: '图文（可贴图）',
-  // 引用资源定位（不持有原始文件；老名 debug 仍兼容读取）。可检索条目/字段/附件，也可引用 http(s)/file URL。
-  reference: '资源引用（可检索）',
-  grill: 'Grill & Ack（对齐确认单）',
-  artifact: 'AI Artifact（字段化回答）',
-  quick: '快速响应（左贴右答）',
-  dbdesign: '数据库设计（可视化画布）',
-  mindmap: '思维导图（可拖拽画布）',
-  visualize: '可视化卡片（HTML 沙箱）',
-  'svg-hub': 'SVG 演示库（多风格切换）',
-  'html-hub': 'HTML 原型库（多风格切换）',
-};
 
 export type FillPolicy = 'normal' | 'optional' | 'avoid';
 
@@ -306,6 +274,8 @@ export interface QuickTurn {
   error?: string;
   startedAt?: string;
   finishedAt?: string;
+  /** 用户评审 N20：手动「固定为版本」的轮次（与自动记入历史区分，不重复追加）。 */
+  pinned?: boolean;
 }
 
 /** quick 字段的完整值。 */
@@ -584,8 +554,9 @@ export interface HtmlHubFieldDef extends FieldDefBase {
 //
 // 「字段的抽象父类接口」= FieldDescribe。长描述取自随包手册 B 序列对应篇；
 // 没有独立 B 篇的标量字段取自 scripts/field-long-descriptions.mjs 的完整手册
-// （scripts/gen-field-describe.mjs 生成到 shared/fieldDescriptions.generated.ts），
-// 所以 agent 想确认某个字段的定位时，只需 `nx-sk field describe <类型>`。
+// （scripts/gen-field-describe.mjs 生成到各类型 shared/fields/<type>/description.generated.ts），
+// 由该类型 manifest.ts 组装进 FieldSpec；所以 agent 想确认某个字段的定位时，
+// 只需 `nx-sk field describe <类型>`。
 //
 // 长度口径（任务 #170 反馈收紧）：短描述是一段话定位（不是一两个词），
 // 长描述是分小节的完整手册（不是一句话）；最低门槛见 core/fields/registry.ts 的 DESCRIBE_MIN。
@@ -605,6 +576,36 @@ export interface FieldDescribe {
   long: string;
   /** 这个字段专属的 CLI 子命令（没有则空数组）。 */
   subcommands: FieldSubcommand[];
+}
+
+/**
+ * 一个字段类型的**规格 manifest**（字段架构评审 N01）。
+ *
+ * 每类型自己的目录里声明一份（`src/shared/fields/<type>/manifest.ts`），只写这个
+ * 类型独有的知识：标签 / 自描述短文本与子命令 / 长描述（生成物）/ 业务场景 / 专用读命令 /
+ * 类型推断 detector。中央只在 `shared/fields/spec.ts` 做机械聚合（`Record<FieldType, FieldSpec>`），
+ * 不再维护按类型分支的中央大表。
+ */
+export interface FieldSpec {
+  type: FieldType;
+  /** 面板下拉框的人读标签（渲染成「图文（可贴图）（md）」）。 */
+  label: string;
+  /** 短描述：一段话定位（放什么 / 值形状 / 与相邻字段边界）。 */
+  short: string;
+  /** 长描述：完整手册（分小节，至少一个 `##`）。 */
+  long: string;
+  /** 这个字段专属的 CLI 子命令（没有则空数组）。 */
+  subcommands: FieldSubcommand[];
+  /** 「业务场景复制」的字段类型实现；null = 走通用写回口径。 */
+  scenario: ((ctx: any) => { locator: string; info: string[] } | null) | null;
+  /** 专用读命令构造器（比通用 resource resolve 读得更好时提供）；null = 走通用解析。 */
+  getCommand: ((ctx: { entryId: string; key: string }) => string) | null;
+  /** 新键类型推断 detector：命中返回 true；text 是兜底（永远命中）。 */
+  detect: ((raw: unknown) => boolean) | null;
+  /** detector 优先级，小的先跑；同 rank 按 FIELD_TYPES 顺序。 */
+  detectRank?: number;
+  /** 是否是「值就是一个字符串/数字/布尔」的标量类型（可安全自动改建成 secret）。 */
+  scalar?: boolean;
 }
 
 export interface VisualizeFieldDef extends FieldDefBase {

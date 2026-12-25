@@ -1,3 +1,4 @@
+import { defineBehavior } from '../define.ts';
 // quick（快速响应）字段：值是一份自描述 JSON（提示词模板 + 当前一轮 + 历史）。
 //
 // 后端只做「形状归一 + 读出去 + 摘要」；流式请求在 quick 模块的 action 里，
@@ -10,7 +11,7 @@ import {
   QUICK_MAX_PROMPT, formatQuick, parseQuick, quickHasContent,
 } from '../../../shared/fields/quick/index.ts';
 import type { FieldBehavior, QuickDoc } from '../../../shared/fields/types.ts';
-import { identityRemap, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
+import { identityRemap, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
 
 function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unknown) => string }): QuickDoc | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -23,8 +24,9 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
   return parseQuick(value);
 }
 
-export const behavior: FieldBehavior = {
-  describe: fieldDescribe("quick", "快速响应：左栏贴原文、右栏按提示词模板（`{{input}}` 占位）流式生成答案的小工作台。模板、当前输入输出与历史轮次全住在值里；模型连接配置走设置表而不是字段值；结构化多块回答用 artifact，长期正文用 md。", []),
+const defined = defineBehavior('quick', {
+
+  
   cell: false,
   // 提示词模板、历史都在**值**里；字段定义只有一个可选的种子 `prompt`。
   normalizeDef(_raw, def) {
@@ -57,7 +59,11 @@ export const behavior: FieldBehavior = {
   },
   sensitive: isSensitiveDef,
   subFields: noSubFields,
-};
+  seal: null,
+});
+
+export const behavior: FieldBehavior = defined.behavior;
+export const seal = defined.seal;
 
 /** 列表摘要用的一行：提示词 + 历史条数。 */
 export function quickBrief(value: unknown): string | null {

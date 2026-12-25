@@ -9,33 +9,33 @@
 // 加一种类型要改六处、漏一处不会报错。收成一张表之后，加类型只需要「加行为文件 + 加一行」，
 // 漏了由类型系统当场拦住。
 import { FIELD_TYPES, canonicalFieldType } from '../../shared/fields/types.ts';
-import type { FieldBehavior, FieldDescribe, FieldType } from '../../shared/fields/types.ts';
-// 一个字段类型一个目录（src/core/fields/<type>/index.ts），每个目录导出的面都是 `behavior`。
-// 这里用别名 import 保持下面那张表可读——表是「类型 → 行为」的对照，不该被同名符号淹没。
-import { behavior as textBehavior } from './text/index.ts';
-import { behavior as textareaBehavior } from './textarea/index.ts';
-import { behavior as numberBehavior } from './number/index.ts';
-import { behavior as dateBehavior } from './date/index.ts';
-import { behavior as monthBehavior } from './month/index.ts';
-import { behavior as boolBehavior } from './bool/index.ts';
-import { behavior as selectBehavior } from './select/index.ts';
-import { behavior as tagsBehavior } from './tags/index.ts';
-import { behavior as entrylistBehavior } from './entrylist/index.ts';
-import { behavior as tableBehavior } from './table/index.ts';
-import { behavior as sourceBehavior } from './source/index.ts';
-import { behavior as shortcutBehavior } from './shortcut/index.ts';
-import { behavior as secretBehavior } from './secret/index.ts';
-import { behavior as fileBehavior } from './file/index.ts';
-import { behavior as mdBehavior } from './md/index.ts';
-import { behavior as referenceBehavior } from './reference/index.ts';
-import { behavior as grillBehavior } from './grill/index.ts';
-import { behavior as artifactBehavior } from './artifact/index.ts';
-import { behavior as quickBehavior } from './quick/index.ts';
-import { behavior as dbDesignBehavior } from './dbdesign/index.ts';
-import { behavior as mindMapBehavior } from './mindmap/index.ts';
-import { behavior as visualizeBehavior } from './visualize/index.ts';
-import { behavior as svgHubBehavior } from './svg-hub/index.ts';
-import { behavior as htmlHubBehavior } from './html-hub/index.ts';
+import type { FieldBehavior, FieldDescribe, FieldType, SealHook } from '../../shared/fields/types.ts';
+// 一个字段类型一个目录（src/core/fields/<type>/index.ts），每个目录导出 behavior 与 seal；
+// 本文件只做机械聚合（不再有按类型的中央分支）。
+import { behavior as textBehavior, seal as textSeal } from './text/index.ts';
+import { behavior as textareaBehavior, seal as textareaSeal } from './textarea/index.ts';
+import { behavior as numberBehavior, seal as numberSeal } from './number/index.ts';
+import { behavior as dateBehavior, seal as dateSeal } from './date/index.ts';
+import { behavior as monthBehavior, seal as monthSeal } from './month/index.ts';
+import { behavior as boolBehavior, seal as boolSeal } from './bool/index.ts';
+import { behavior as selectBehavior, seal as selectSeal } from './select/index.ts';
+import { behavior as tagsBehavior, seal as tagsSeal } from './tags/index.ts';
+import { behavior as entrylistBehavior, seal as entrylistSeal } from './entrylist/index.ts';
+import { behavior as tableBehavior, seal as tableSeal } from './table/index.ts';
+import { behavior as sourceBehavior, seal as sourceSeal } from './source/index.ts';
+import { behavior as secretBehavior, seal as secretSeal } from './secret/index.ts';
+import { behavior as fileBehavior, seal as fileSeal } from './file/index.ts';
+import { behavior as mdBehavior, seal as mdSeal } from './md/index.ts';
+import { behavior as shortcutBehavior, seal as shortcutSeal } from './shortcut/index.ts';
+import { behavior as referenceBehavior, seal as referenceSeal } from './reference/index.ts';
+import { behavior as grillBehavior, seal as grillSeal } from './grill/index.ts';
+import { behavior as artifactBehavior, seal as artifactSeal } from './artifact/index.ts';
+import { behavior as quickBehavior, seal as quickSeal } from './quick/index.ts';
+import { behavior as dbdesignBehavior, seal as dbdesignSeal } from './dbdesign/index.ts';
+import { behavior as mindmapBehavior, seal as mindmapSeal } from './mindmap/index.ts';
+import { behavior as visualizeBehavior, seal as visualizeSeal } from './visualize/index.ts';
+import { behavior as svgHubBehavior, seal as svgHubSeal } from './svg-hub/index.ts';
+import { behavior as htmlHubBehavior, seal as htmlHubSeal } from './html-hub/index.ts';
 
 export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   text: textBehavior,
@@ -49,20 +49,55 @@ export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   entrylist: entrylistBehavior,
   table: tableBehavior,
   source: sourceBehavior,
-  shortcut: shortcutBehavior,
   secret: secretBehavior,
   file: fileBehavior,
   md: mdBehavior,
+  shortcut: shortcutBehavior,
   reference: referenceBehavior,
   grill: grillBehavior,
   artifact: artifactBehavior,
   quick: quickBehavior,
-  dbdesign: dbDesignBehavior,
-  mindmap: mindMapBehavior,
+  dbdesign: dbdesignBehavior,
+  mindmap: mindmapBehavior,
   visualize: visualizeBehavior,
   'svg-hub': svgHubBehavior,
   'html-hub': htmlHubBehavior,
 };
+
+/** 写入封装的机械聚合（每类型在 defineBehavior 里声明 seal；不再有中央手写表）。 */
+export const FIELD_SEAL: Record<FieldType, SealHook | null> = {
+  text: textSeal,
+  textarea: textareaSeal,
+  number: numberSeal,
+  date: dateSeal,
+  month: monthSeal,
+  bool: boolSeal,
+  select: selectSeal,
+  tags: tagsSeal,
+  entrylist: entrylistSeal,
+  table: tableSeal,
+  source: sourceSeal,
+  secret: secretSeal,
+  file: fileSeal,
+  md: mdSeal,
+  shortcut: shortcutSeal,
+  reference: referenceSeal,
+  grill: grillSeal,
+  artifact: artifactSeal,
+  quick: quickSeal,
+  dbdesign: dbdesignSeal,
+  mindmap: mindmapSeal,
+  visualize: visualizeSeal,
+  'svg-hub': svgHubSeal,
+  'html-hub': htmlHubSeal,
+};
+
+/** 取某类型的写入封装；没有类型级逻辑时返回 null（调用方再走敏感标量分支）。
+ *  旧名 `debug` 经 canonicalFieldType 收口到 `reference`（#124）。 */
+export function sealOf(type: string): SealHook | null {
+  const key = canonicalFieldType(type);
+  return (FIELD_SEAL as Record<string, SealHook | null>)[key] ?? null;
+}
 
 /**
  * 字段自描述的最低门槛（任务 #170 反馈：短描述不能是一个词、长描述不能是一句话）。

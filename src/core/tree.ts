@@ -92,6 +92,7 @@ export function buildTree(store: Store): TreeNode[] {
         tags: e.tags || [],
         childCount: kids.length,
         hasChildren: kids.length > 0,
+        updatedAt: e.updatedAt || null,
       });
       walk(e.id, depth + 1);
     }

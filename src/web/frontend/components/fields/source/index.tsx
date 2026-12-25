@@ -380,7 +380,8 @@ function SourceDrawer({
       <Peek
         ariaLabel="原始资料（侧边栏）"
         title="原始资料"
-        subtitle={title || ''}
+        entryTitle={title || undefined}
+        subtitle="资料袋"
         meta={(
           <>
             <span className="tag">{items.length} 条</span>
@@ -649,6 +650,8 @@ interface SourceFieldControlProps {
   def: any;
   value: any;
   onChange: (value: any) => void;
+  /** 条目上下文（entryId / entryTitle / onCommitField）：Peek 深链需要原始 ctx，不能用合并后的 def 代替。 */
+  ctx?: Record<string, unknown>;
 }
 
 /**
@@ -657,15 +660,20 @@ interface SourceFieldControlProps {
  * 工具栏左边是资料袋（点开 Peek），右边箭头就地展开只读清单——
  * 入口只有一个，不再在输入框下面另挂一条折叠条（任务 #116）。
  */
-function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldControlProps & {
+function SourceFieldControl({ def, value, onChange, ctx, onCommit, onlyEmpty }: SourceFieldControlProps & {
   /** 任务 #114：命令状态立刻落盘（外部 AI 从库里读）。 */
   onCommit?: (items: any[]) => Promise<boolean | undefined> | undefined;
+  /** 大纲「只看空」开着：空 source 不折叠，直接露出输入框（用户评审 N03）。 */
+  onlyEmpty?: boolean;
 }) {
   const items = Array.isArray(value) ? value : [];
   // Peek 子页开关走地址栏路由（`?entry=<id>&peek=<字段 key>`）：刷新后直达同一字段的 Peek 子页。
-  const [open, setOpen] = useFieldPeek(String(def.key), def);
+  // 第二参必须是条目上下文（FieldPeekContext），不能把合并后的 def 当成 ctx（N13）。
+  const [open, setOpen] = useFieldPeek(String(def.key), ctx);
   // 箭头 ▸/▾ 管的是**就地展开**（袋里有什么），不是抽屉：画了折叠符就得真的能展开、收起。
   const [expanded, setExpanded] = useState(false);
+  // 用户评审 N03：卡片模式下空 source 平时只占一行（label + 空 + 写入），点「写入」才展开输入框。
+  const [writing, setWriting] = useState(false);
   // 从就地清单点某一条进来时，资料袋打开后选中它（null = 默认第一条）。
   const [openSelId, setOpenSelId] = useState<string | null>(null);
   // 「选中这一条」的请求：n 每次不同，袋已经开着时再点另一条也能触发切换。
@@ -692,6 +700,9 @@ function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldContr
     setOpenSelId(id ?? null);
     setOpen(true);
   };
+
+  // 卡片模式下的空 source：没在写、没展开清单、大纲也没开「只看空」→ 折叠成一行。
+  const collapsed = def.doc !== true && items.length === 0 && !writing && !expanded && onlyEmpty !== true;
 
   return (
     <div className={`source-field${expanded ? ' expanded' : ''}${items.length ? '' : ' empty'}`}>
@@ -724,6 +735,22 @@ function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldContr
             <span className="grow" />
           </button>
         </div>
+      ) : collapsed ? (
+        /* 用户评审 N03：空 source 在卡片里原来也是一台大输入框，一条条目挂两个空 source
+           就白占两屏。空的时候收成一行：字段名 + 「空」+ 写入——点「写入」就地展开输入框
+           （或者右边大纲开着「只看空」时直接展开）。 */
+        <div className="source-collapsed">
+          <span className="source-collapsed-label">{def.label || '原始资料'}</span>
+          <span className="source-collapsed-state">空</span>
+          <button
+            type="button"
+            className="source-collapsed-write"
+            onClick={() => setWriting(true)}
+            title="写入一条命令或资料到原始资料袋"
+          >
+            <Icon name="pencil" size="sm" /> 写入
+          </button>
+        </div>
       ) : (
         /* 卡片模式：输入框是 source 的**唯一**第一层——资料袋入口、条数、
            就地清单开关都在它的工具栏里；清单/正文/命令执行仍在 Peek（第二层）。
@@ -747,6 +774,7 @@ function SourceFieldControl({ def, value, onChange, onCommit }: SourceFieldContr
           onToggleList={() => setExpanded((v) => !v)}
           expanded={expanded}
           bagRef={stripRef}
+          autoFocus={writing}
         />
       )}
 
@@ -785,8 +813,10 @@ export function SourceControl({ def, value, onChange, ctx }: ControlProps) {
   return (
     <SourceFieldControl
       def={{ ...def, ...(ctx || {}) }}
+      ctx={ctx}
       value={value}
       onChange={onChange}
+      onlyEmpty={ctx?.onlyEmpty === true}
       onCommit={commitField ? (items: any[]) => commitField(String(def.key), items) : undefined}
     />
   );

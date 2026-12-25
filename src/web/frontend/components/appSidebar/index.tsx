@@ -83,6 +83,15 @@ function loadExpanded(): Key[] {
 
 const fullUrl = (hash: string) => `${window.location.origin}${window.location.pathname}${hash}`;
 
+/** 侧栏第二行的更新时间：ISO → 本地 YYYY-MM-DD（无效/缺失返回空串）。 */
+function fmtUpdated(iso: unknown): string {
+  if (!iso) return '';
+  const d = new Date(String(iso));
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (x: number) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 function withCtx(items: MenuProps['items'], row: ReactNode) {
   if (!items || items.length === 0) return row;
   return (
@@ -355,6 +364,27 @@ export default function AppSidebar({
     }
     for (const list of children.values()) list.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.id.localeCompare(b.id));
 
+    // 用户评审 N04：长标题被截成「资阳农村商…」时，同前缀的几条分不出谁是谁。
+    // 给「会被截断 / 同父级下有同前缀兄弟」的条目在第二行补区分信息：所属路径 + 更新时间。
+    const prefixCount = new Map<string, number>();
+    for (const n of tree) {
+      const prefix = `${n.parent ?? ''}|${String(n.title || '（无标题）').slice(0, 4)}`;
+      prefixCount.set(prefix, (prefixCount.get(prefix) || 0) + 1);
+    }
+    const pathOf = new Map<string, string>();
+    const byId = new Map(tree.map((x) => [x.id, x]));
+    for (const n of tree) {
+      const names: string[] = [];
+      const seen = new Set<string>([n.id]);
+      let cur = n.parent ? byId.get(n.parent) : undefined;
+      while (cur && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        names.unshift(cur.title || '（无标题）');
+        cur = cur.parent ? byId.get(cur.parent) : undefined;
+      }
+      pathOf.set(n.id, names.join(' › '));
+    }
+
     const matches = (n: TreeNode) => {
       if (!needle) return true;
       return [n.title, ...(n.tags || [])].some((x) => String(x || '').toLowerCase().includes(needle));
@@ -376,16 +406,38 @@ export default function AppSidebar({
       .filter((n) => !needle || keep.has(n.id))
       .map((n) => {
         const visibleKids = build(n.id);
+        const fullTitle = n.title || '（无标题）';
+        // 第二行区分信息：标题长（侧栏里会被截断）或同父级下有同前缀兄弟时才显示。
+        const sharedPrefix = (prefixCount.get(`${n.parent ?? ''}|${fullTitle.slice(0, 4)}`) || 0) > 1;
+        const longTitle = fullTitle.length > 9;
+        let sub = '';
+        if (sharedPrefix || longTitle) {
+          const path = pathOf.get(n.id) || '';
+          const when = fmtUpdated(n.updatedAt);
+          const parts: string[] = [];
+          if (path) parts.push(path);
+          if (when) parts.push(when);
+          if (!parts.length) {
+            const tags = (n.tags || []).map((t) => `#${t}`);
+            if (tags.length) parts.push(tags.slice(0, 2).join(' '));
+            else if (n.childCount) parts.push(`${n.childCount} 个子条目`);
+            else parts.push('根条目');
+          }
+          sub = parts.join(' · ');
+        }
         const label = (
           <span
             className="sb-row"
             data-entry-id={n.id}
-            title={n.title}
+            title={fullTitle}
           >
             {n.hasChildren
               ? <FolderOpenOutlined className="sb-icon" />
               : <FileTextOutlined className="sb-icon sb-icon-leaf" />}
-            <span className="sb-label nowrap">{n.title || '（无标题）'}</span>
+            <span className="sb-text">
+              <span className="sb-label nowrap" title={fullTitle}>{fullTitle}</span>
+              {sub ? <span className="sb-sub nowrap" title={sub}>{sub}</span> : null}
+            </span>
             {typeof n.childCount === 'number' && n.childCount > 0 ? <span className="count">{n.childCount}</span> : null}
             <span className="sb-acts">
               <button
@@ -424,7 +476,7 @@ export default function AppSidebar({
       });
 
     return build(null);
-  }, [tree, needle, nodeMenu, onAddEntry, floatOpen, onFloatOpen]);
+  }, [tree, needle, nodeMenu, onAddEntry, floatOpen, onFloatOpen, defaultEntryId, toggleDefault]);
 
   const searchExpanded = useMemo<Key[] | null>(() => {
     if (!needle) return null;

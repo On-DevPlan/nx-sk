@@ -3,8 +3,9 @@
 // v15 起「条目模板」概念退役——字段结构长在条目自己的 entry_fields 行上，
 // 这里只剩字段类型相关的跨类型基建。
 
-// 类型清单与标签的**唯一来源**在 src/shared/fields/types.ts（前后端共用）。
-export { FIELD_TYPES, FIELD_TYPE_LABELS } from '../shared/fields/types.ts';
+// 类型清单在 src/shared/fields/types.ts（词汇表）；标签/规格在各类型 manifest，由 spec.ts 聚合。
+export { FIELD_TYPES } from '../shared/fields/types.ts';
+export { FIELD_TYPE_LABELS, FIELD_MANIFESTS } from '../shared/fields/spec.ts';
 
 export {
   FILL_POLICIES,

@@ -188,7 +188,7 @@ test('quick 工作台：filter / 拽线 / 展开收起 / 图标操作 / 可撤�
 
     // 7. 风格：按钮透明底、无渐变；toast 不拦点击。
     const style = await page.evaluate(() => {
-      const btn = document.querySelector('.quick-pane-head .btn');
+      const btn = document.querySelector('.quick-pane-foot .btn');
       const all = Array.from(document.querySelectorAll('.quick-peek *'));
       return {
         bg: btn ? getComputedStyle(btn).backgroundColor : '',

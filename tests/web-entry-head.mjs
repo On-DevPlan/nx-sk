@@ -82,16 +82,29 @@ test('条目头收口：干净时没有空白顶栏，更多菜单在工具栏�
     // ① 干净状态：条目卡片里没有常驻的 sticky 顶栏，工具栏与条目标题之间不再有一整条空白带。
     assert.equal(await page.locator('.entry-card .sticky-head').count(), 0, '干净时不该渲染条目头空白顶栏');
     assert.equal(await page.locator('.entry-card .entry-dirty-bar').count(), 0, '干净时不该渲染保存条');
-    const gap = await page.evaluate(() => {
+    // 用户评审 N01：工具栏下方多了一条 48px 的 sticky 条目头（面包屑 / 完整度 / 大纲 / 打码 / 更多）。
+    // 它紧贴工具栏，条目卡片从它下面开始——中间仍不该出现没来由的空白带。
+    const layout = await page.evaluate(() => {
       const toolbar = document.querySelector('.template-wrap > .toolbar');
+      const head = document.querySelector('.template-wrap > .entry-sticky-head');
       const title = document.querySelector('.entry-card .entry-title');
-      if (!toolbar || !title) return NaN;
-      return title.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom;
+      if (!toolbar || !title) return null;
+      const tr = toolbar.getBoundingClientRect();
+      const hr = head ? head.getBoundingClientRect() : null;
+      const tt = title.getBoundingClientRect();
+      return {
+        headH: hr ? hr.height : 0,
+        gapToolbarHead: hr ? hr.top - tr.bottom : 0,
+        gapHeadTitle: hr ? tt.top - hr.bottom : tt.top - tr.bottom,
+      };
     });
-    assert.ok(Number.isFinite(gap) && gap >= 0 && gap <= 8, `工具栏与条目标题之间不该有空白带，实际间距 ${gap}px`);
+    assert.ok(layout, '应有工具栏与条目标题');
+    assert.ok(Math.abs(layout.headH - 48) <= 1, `sticky 条目头应为 48px，实际 ${layout.headH}px`);
+    assert.ok(layout.gapToolbarHead >= -1 && layout.gapToolbarHead <= 4, `工具栏与条目头之间不该有空隙，实际 ${layout.gapToolbarHead}px`);
+    assert.ok(layout.gapHeadTitle >= 0 && layout.gapHeadTitle <= 8, `条目头与条目标题之间不该有空白带，实际 ${layout.gapHeadTitle}px`);
 
-    // ② 条目「更多」按钮在页面工具栏里，菜单动作仍完整可用。
-    const moreBtn = page.locator('.toolbar').getByRole('button', { name: '更多条目操作' });
+    // ② 条目「更多」按钮在 sticky 条目头里（N02：三个动作都搬进来了），菜单动作仍完整可用。
+    const moreBtn = page.locator('.entry-sticky-head').getByRole('button', { name: '更多条目操作' });
     await moreBtn.waitFor({ timeout: 5_000 });
     await moreBtn.click();
     const menu = page.locator('.more-menu');
@@ -122,12 +135,12 @@ test('条目头收口：干净时没有空白顶栏，更多菜单在工具栏�
     const saved = await api(`/api/entries/${created.id}`);
     assert.equal(saved.values[key], '保存下来的内容', '保存条没把值落盘');
 
-    // ⑤ 文档模式同样没有空白顶栏，条目菜单仍在工具栏里可切回卡片。
-    await page.locator('.toolbar').getByRole('button', { name: '更多条目操作' }).click();
+    // ⑤ 文档模式同样没有空白顶栏，条目菜单仍在 sticky 条目头里可切回卡片。
+    await page.locator('.entry-sticky-head').getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '切换为文档视图' }).click();
     await page.locator('.board-doc').waitFor({ timeout: 10_000 });
     assert.equal(await page.locator('.entry-doc .sticky-head').count(), 0, '文档模式干净时也不该有空白顶栏');
-    await page.locator('.toolbar').getByRole('button', { name: '更多条目操作' }).click();
+    await page.locator('.entry-sticky-head').getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '切换为卡片视图' }).click();
     await page.locator('.board-doc').waitFor({ state: 'detached', timeout: 10_000 });
 

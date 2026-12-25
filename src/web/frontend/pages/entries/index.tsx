@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EyeInvisibleOutlined, EyeOutlined, MenuOutlined } from '@ant-design/icons';
 import { api } from '../../api/client.ts';
 import { useStore, REFRESH_EVENT, useSaveShortcut } from '../../store.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
@@ -11,10 +10,10 @@ import type { BlockMove } from '../../components/blockBoard/index.tsx';
 import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import type { ViewProps } from '../../route/registry.ts';
 import { Tag } from '../../components/ui/index.tsx';
-import { capsOf } from '../../components/fields/index.ts';
+import { capsOf, fieldMenuExtrasOf } from '../../components/fields/index.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
-import { MoreMenu } from '../../components/menu/index.tsx';
+import EntryStickyHead from './EntryStickyHead.tsx';
 import AddFieldModal from './AddFieldModal.tsx';
 import DetachedFieldsModal from './DetachedFieldsModal.tsx';
 import GroupFieldsModal, { type GroupFieldOption } from './GroupFieldsModal.tsx';
@@ -61,6 +60,9 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   const mask = !!ui.mask;
   // 右栏（大纲 / 属性）是视图偏好：折叠状态落 localStorage，不进 ui 选择、不进数据。
   const [railCollapsed, setRailCollapsed] = useState(loadRailCollapsed);
+  // 用户评审 N03：右栏的「只看空」筛选上提到页面——正文里空 source 要跟着它展开成可写形态。
+  const [onlyEmpty, setOnlyEmpty] = useState(false);
+  // 用户评审 N01：sticky 条目头（面包屑 / 完整度 / 大纲 / 打码 / 更多）单独一个组件。
   const toggleRail = useCallback(() => {
     setRailCollapsed((prev) => {
       const next = !prev;
@@ -512,6 +514,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     history: (_key: string, def: FieldDef) => setFieldHistory({ def }),
     edit: (_key: string, def: FieldDef) => setFieldEdit({ def }),
     remove: (key: string, def: FieldDef) => { void removeField(key, def); },
+    extra: (key: string, def: FieldDef) => fieldMenuExtrasOf({ type: String(def.type), key }),
   };
 
   const restoreField = guard(async (key: string, label: string) => {
@@ -591,39 +594,30 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
 
   return (
     <div className="template-wrap" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+      {/* 用户评审 N02：这行只留「条目视图 · 共 N 条」的列表统计；当前条目的
+          大纲 / 打码 / 更多三个动作搬进下面的 sticky 条目头（带状态）。 */}
       <div className="toolbar rowgap pad">
         <strong>条目</strong>
         <Tag>{list.length} 条</Tag>
         <span className="grow" />
-        <button
-          type="button"
-          className={`btn small ghost icon-btn rail-toggle-btn${railCollapsed ? '' : ' active'}`}
-          onClick={toggleRail}
-          title={railCollapsed ? '显示右侧大纲' : '收起右侧大纲'}
-          aria-label={railCollapsed ? '显示右侧大纲' : '收起右侧大纲'}
-          aria-pressed={!railCollapsed}
-        >
-          <MenuOutlined />
-        </button>
-        <button
-          type="button"
-          className={`btn small ghost icon-btn${mask ? ' active' : ''}`}
-          onClick={() => patchUi({ mask: !mask })}
-          title={mask ? '取消打码显示' : '打码显示（投屏/截图时用）'}
-          aria-label={mask ? '取消打码显示' : '打码显示'}
-        >
-          {mask ? <EyeInvisibleOutlined /> : <EyeOutlined />}
-        </button>
-        {draft ? (
-          <MoreMenu
-            label="更多条目操作"
-            searchable
-            searchPlaceholder="搜索操作…"
-            items={entryMenu}
-          />
-        ) : null}
         {sidebarCollapsed ? <button className="btn small" onClick={addEntry}>新建条目</button> : null}
       </div>
+
+      {/* 用户评审 N01/N05：48px sticky 条目头——左侧名称 + 面包屑，右侧完整度（可点开
+          看缺哪些字段）+ 大纲 / 打码 / 更多三个动作。长条目滚到第 8 屏也知道「这是哪条」。 */}
+      {draft ? (
+        <EntryStickyHead
+          entryId={draft.id}
+          title={draft.title}
+          current={current}
+          railCollapsed={railCollapsed}
+          mask={mask}
+          entryMenu={entryMenu}
+          onJump={jumpToBlock}
+          onToggleRail={toggleRail}
+          onToggleMask={() => patchUi({ mask: !mask })}
+        />
+      ) : null}
 
       <div className="cols">
         <EntryDetailColumn
@@ -656,6 +650,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           convertBlockTypes={convertTypes}
           onCommitField={commitField}
           onDiscard={discardChanges}
+          onlyEmpty={!railCollapsed && onlyEmpty}
         />
 
         {/* 大纲是「正文的索引」：用 renderStructure——doc 模式里容器已被拍平，
@@ -674,6 +669,8 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
             onCopyRef={() => { void copyEntryRef(current || draft); }}
             onClose={toggleRail}
             menuItems={entryMenu}
+            onlyEmpty={onlyEmpty}
+            onOnlyEmptyChange={setOnlyEmpty}
           />
         )}
       </div>

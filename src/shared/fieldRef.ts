@@ -17,8 +17,8 @@
 //
 // 本文件零依赖（浏览器与 CLI 共用）：只做字符串拼接，不做 IO。
 import { formatLocator } from './locator.ts';
-import { FIELD_TYPE_LABELS, canonicalFieldType } from './fields/types.ts';
-import type { FieldType } from './fields/types.ts';
+import { canonicalFieldType } from './fields/types.ts';
+import { FIELD_TYPE_LABELS, fieldSpecOf } from './fields/spec.ts';
 
 /** 拼一段定位文本需要的上下文（都来自面板手里的 def / 条目 / 草稿）。 */
 export interface FieldRefContext {
@@ -35,47 +35,6 @@ export interface FieldRefContext {
 
 /** 附加 JSON 的上限：定位文本是「短消息」，一份失控的大表格不该把剪贴板撑爆。 */
 export const FIELD_REF_JSON_MAX = 20_000;
-
-/** 一种类型的「读字段」命令；null = 走通用定位符解析。 */
-type GetCommandBuilder = (ctx: FieldRefContext) => string;
-
-/**
- * 类型 → 专用读命令。
- *
- * 只登记**比通用解析读得更好**的那几种：
- *   · dbdesign —— `dbdesign get` 给的是「图 + 问题 + 评论」，resolve 只给原始 JSON；
- *   · source   —— `source get` 给的是「袋里有什么 + 附件在哪」，并标出命令条目状态；
- *   · table    —— `entry table` 现算公式列与统计行，resolve 给的是没算过的原始文档。
- * 其余类型（含 quick / grill / artifact / shortcut）用 `resource resolve` 就够，
- * 不为它们发明第二套读口。
- */
-const FIELD_GET_COMMANDS: Record<FieldType, GetCommandBuilder | null> = {
-  text: null,
-  textarea: null,
-  number: null,
-  date: null,
-  month: null,
-  bool: null,
-  select: null,
-  tags: null,
-  entrylist: null,
-  table: (c) => `nx-sk entry table ${c.entryId} --field ${c.key} --json`,
-  source: (c) => `nx-sk source get ${c.entryId} --json`,
-  shortcut: null,
-  secret: null,
-  file: null,
-  md: null,
-  reference: null,
-  grill: null,
-  artifact: null,
-  quick: null,
-  dbdesign: (c) => `nx-sk dbdesign get --entry ${c.entryId} --field ${c.key} --json`,
-  mindmap: (c) => `nx-sk mindmap get --entry ${c.entryId} --field ${c.key} --json`,
-  // visualize 没有专用读口：片段整份存在字段值里，通用 resolve 读得出来。
-  visualize: null,
-  'svg-hub': (c) => `nx-sk svg-hub get --entry ${c.entryId} --field ${c.key} --json`,
-  'html-hub': (c) => `nx-sk html-hub get --entry ${c.entryId} --field ${c.key} --json`,
-};
 
 /** 通用读字段命令：解析定位符（字段值默认打码；密文字段不自动加 --reveal）。 */
 function resolveCommand(locator: string): string {
@@ -98,8 +57,9 @@ export function fieldLocator(ctx: FieldRefContext): string {
 export function fieldGetCommand(ctx: FieldRefContext): string {
   const locator = fieldLocator(ctx);
   if (!ctx.sensitive) {
-    const type = canonicalFieldType(ctx.type);
-    const build = FIELD_GET_COMMANDS[type];
+    // 「读字段」命令是类型自己的知识：只登记比通用解析读得更好的类型
+    // （如 table 现算统计行 / dbdesign 图+评论 / source 袋+附件），其余为 null 走通用解析。
+    const build = fieldSpecOf(ctx.type).getCommand;
     if (build) return build(ctx);
   }
   return resolveCommand(locator || `nx-sk://field/${ctx.entryId}/${ctx.key}`);

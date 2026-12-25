@@ -1,15 +1,17 @@
+import { defineBehavior } from '../define.ts';
 import { badInput } from '../../errors.ts';
 import { fileIdsOf } from '../../attachments.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityReveal, isSensitiveDef, noSubFields, fieldDescribe } from '../common.ts';
+import { identityReveal, isSensitiveDef, noSubFields } from '../common.ts';
 
 /**
  * 值 = 附件 id（或唯一文件名）的**列表**：一个字段可以挂多个附件。
  * **新写入统一存数组**（哪怕只有一个）；历史数据里的字符串单值由 fileIdsOf 按单元素处理。
  * 不校验存在性——附件可能被还原/删掉，前端按「引用的附件不存在」展示。
  */
-export const behavior: FieldBehavior = {
-  describe: fieldDescribe("file", "附件：简历、证书、扫描件等二进制原件的引用。值是附件 id（`f_…`）数组，物理文件存在 `~/nx-sk/files/`、按 sha256 去重；正文里嵌图用 md 的 `![](f_xxx)`，还没整理的杂乱原件先入 source 袋。", []),
+const defined = defineBehavior('file', {
+
+  
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {
@@ -38,5 +40,9 @@ export const behavior: FieldBehavior = {
   },
   sensitive: isSensitiveDef,
   subFields: noSubFields,
-};
+  seal: null,
+});
+
+export const behavior: FieldBehavior = defined.behavior;
+export const seal = defined.seal;
 

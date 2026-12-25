@@ -102,12 +102,13 @@ test('添加字段：类型与分组都是带 filter 的列表，最后一行是
     const glyphs = await typeList.locator('.fpick-row .fpick-row-icon svg').count();
     assert.equal(glyphs, allRows, '每个类型行都该有一颗 SVG 字形');
 
-    // ② 列表最后一行是「添加」动作，不是又一个选项。
-    // 动作是列表的**兄弟**（不进 listbox，否则读屏会把它念成一个可选项），
-    // 所以按「类型那一块的最后一个子元素」断言。
-    const lastChild = dlg.locator('.add-field-block--type .fpick > *').last();
-    assert.match((await lastChild.getAttribute('class')) || '', /fpick-action/, '列表最后一行应是「添加」动作行');
-    assert.equal(await typeList.locator('.fpick-action').count(), 0, '动作行不该混进 listbox');
+    // ② 用户评审 N36：类型列表里只剩真正的类型，不再粘一条「＋ 添加『未命名』」动作行；
+    //    提交只在弹窗底部的主按钮「添加」上。
+    assert.equal(await typeList.locator('.fpick-row').count(), allRows, '列表里的每一行都应是类型选项');
+    assert.equal(await dlg.locator('.add-field-block--type .fpick-action').count(), 0, '类型块里不该再有 fpick-action 动作行');
+    assert.equal(await dlg.locator('.add-field-block--type .fpick').getByText(/添加「?未命名」?/).count(), 0,
+      '类型列表底部不该再出现「添加『未命名』」');
+    assert.ok(await dlg.getByRole('button', { name: '添加', exact: true }).isVisible(), '提交动作应走弹窗底部主按钮');
 
     // ① filter 真的筛：打两个字只剩匹配项，且英文 id 也能搜到
     await typeFilter.fill('表格');

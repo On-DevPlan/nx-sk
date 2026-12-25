@@ -63,13 +63,37 @@ test('三个 fields 目录下只允许类型目录（注册表文件显式登记
   // 注册表/契约文件是允许的，但白名单要写死——新增要在这里显式登记一次。
   const coreFiles = files('src/core/fields').sort();
   assert.deepEqual(coreFiles, [
-    'common.ts', 'policy.ts', 'registry.ts',
+    'common.ts', 'define.ts', 'policy.ts', 'registry.ts',
     'seal-common.ts', 'seal.ts',
   ], 'core/fields 顶层的非类型文件变了：请同步 docs/field-architecture.md 与这条白名单');
-  assert.deepEqual(files('src/web/frontend/components/fields').sort(), ['doc.ts', 'index.ts', 'types.ts'],
-    'components/fields 顶层只留控件注册表与控件契约');
-  assert.deepEqual(files('src/shared/fields').sort(), ['types.ts'],
-    'shared/fields 顶层只留词汇表');
+  assert.deepEqual(files('src/web/frontend/components/fields').sort(), ['doc.ts', 'index.ts', 'manifest.ts', 'types.ts', 'uiManifest.ts'],
+    'components/fields 顶层只留 UI manifest 契约 + 机械聚合与控件契约');
+  assert.deepEqual(files('src/shared/fields').sort(), ['detect.ts', 'spec.ts', 'types.ts'],
+    'shared/fields 顶层只留词汇表 / 探测小零件 / manifest 机械聚合');
+});
+
+test('字段类型 manifest 收口：shared/core/web 三层每类型各有一份 manifest 且聚合表一一对应', async () => {
+  const { FIELD_MANIFESTS } = await import('../../src/shared/fields/spec.ts');
+  assert.deepEqual(Object.keys(FIELD_MANIFESTS).sort(), [...FIELD_TYPES].sort(), 'FIELD_MANIFESTS 必须覆盖全部类型');
+  for (const type of FIELD_TYPES) {
+    const shared = await import(`../../src/shared/fields/${type}/manifest.ts`);
+    assert.equal(FIELD_MANIFESTS[type], shared.manifest, `${type}：共享规格应直接使用该类型目录的 manifest`);
+    for (const key of ['type', 'label', 'short', 'long', 'subcommands', 'scenario', 'getCommand', 'detect']) {
+      assert.ok(key in shared.manifest, `${type} manifest 缺字段 ${key}`);
+    }
+    assert.ok(existsSync(join(ROOT, 'src/shared/fields', type, 'manifest.ts')), `shared 层缺 ${type}/manifest.ts`);
+    assert.ok(existsSync(join(ROOT, 'src/shared/fields', type, 'description.generated.ts')), `shared 层缺 ${type}/description.generated.ts`);
+    assert.ok(existsSync(join(ROOT, 'src/web/frontend/components/fields', type, 'manifest.tsx')), `web 层缺 ${type}/manifest.tsx`);
+    const webManifest = readFileSync(join(ROOT, 'src/web/frontend/components/fields', type, 'manifest.tsx'), 'utf8');
+    for (const key of ['Control:', 'doc:', 'caps:', 'glyph:']) {
+      assert.ok(webManifest.includes(key), `${type} 的 web manifest 缺 ${key}`);
+    }
+  }
+  // 中央不再有按类型手写的 getCommand / scenario 表
+  assert.equal(/(?:^|\n)\s*(?:export\s+)?const FIELD_GET_COMMANDS\b/.test(readFileSync(join(ROOT, 'src/shared/fieldRef.ts'), 'utf8')), false,
+    '专用读命令必须归各类型 manifest，不能再写中央 FIELD_GET_COMMANDS 表');
+  assert.equal(/(?:^|\n)\s*(?:export\s+)?const FIELD_SCENARIOS\b/.test(readFileSync(join(ROOT, 'src/shared/fieldScenario.ts'), 'utf8')), false,
+    '业务场景必须归各类型 manifest，不能再写中央 FIELD_SCENARIOS 表');
 });
 
 test('曾经散落各处的字段实现已归位（不许以旧路径长回来）', () => {
@@ -109,16 +133,18 @@ test('shared 层的字段目录零 Node 依赖（浏览器要打包它）', () =
   assert.deepEqual(offenders, [], 'shared 里出现了 Node / 后端依赖，面板会打包失败');
 });
 
-test('core 层的类型目录导出的 behavior 都带齐八个钩子', async () => {
+test('core 层的类型目录导出的 behavior / seal 都带齐八个钩子，且注册表就是目录导出的那个对象', async () => {
   for (const type of FIELD_TYPES) {
     const mod = await import(`../../src/core/fields/${type}/index.ts`);
     assert.ok(mod.behavior, `${type}/index.ts 必须导出 behavior`);
+    assert.ok('seal' in mod, `${type}/index.ts 必须导出 seal（null = 无类型级封装）`);
     for (const hook of FIELD_BEHAVIOR_HOOKS) {
       assert.equal(typeof mod.behavior[hook], 'function', `${type}.${hook} 必须是函数`);
     }
     assert.equal(typeof mod.behavior.cell, 'boolean', `${type}.cell 必须是布尔值`);
     // 注册表里那一项必须就是目录导出的那个对象（不是第二份拷贝）
     assert.equal(FIELD_BEHAVIOR[type], mod.behavior, `${type}：注册表应直接用目录导出的 behavior`);
+    assert.equal(FIELD_SEAL[type], mod.seal, `${type}：注册表应直接用目录导出的 seal`);
   }
 });
 

@@ -11,7 +11,7 @@
 //
 // 换序落盘口径：拖拽换的是 `turns` 数组的顺序（值里的历史），经面板的 onTurnsChange
 // 走同一条落盘链（与「完成一轮」同一入口），所以换完刷新还在。
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { QuickTurn } from '../../../../../../shared/fields/types.ts';
 import { Icon } from '../../../../asset/icon/index.tsx';
 import { useStore } from '../../../../store.tsx';
@@ -39,6 +39,7 @@ export default function QuickHistory({
   onLoad,
   onTurnsChange,
   onNewTurn,
+  focus,
 }: {
   turns: QuickTurn[];
   /** 点一条：把这一轮载回左栏。 */
@@ -47,6 +48,8 @@ export default function QuickHistory({
   onTurnsChange: (turns: QuickTurn[]) => void;
   /** 列表最后一个元素：加一轮新的。 */
   onNewTurn: () => void;
+  /** 用户评审 N20：从「已存为第 N 轮 · 查看」跳过来时展开并滚到这一轮（tick 让同一条也能重复触发）。 */
+  focus?: { id: string; tick: number } | null;
 }) {
   const { toast } = useStore();
   const [query, setQuery] = useState('');
@@ -59,6 +62,16 @@ export default function QuickHistory({
   /** 最新的 turns 镜像：撤回时按「当前」的状态还原，不按删除那一刻的快照。 */
   const turnsRef = useRef(turns);
   turnsRef.current = turns;
+
+  useEffect(() => {
+    if (!focus) return undefined;
+    setExpanded((prev) => (prev[focus.id] ? prev : { ...prev, [focus.id]: true }));
+    const timer = requestAnimationFrame(() => {
+      document.querySelector(`.quick-turn[data-turn-id="${CSS.escape(focus.id)}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(timer);
+  }, [focus]);
 
   // 过滤：关键词（输入 / 输出 / 错误 / 模型）+ 状态。
   const { filtered, filteredIdx } = useMemo(() => {
@@ -156,9 +169,11 @@ export default function QuickHistory({
           return (
             <li
               key={t.id}
+              data-turn-id={t.id}
               className={[
                 'quick-turn',
                 t.status === 'error' ? 'bad' : '',
+                t.pinned ? 'pinned' : '',
                 dragFrom === i ? 'dragging' : '',
                 dragOver === i && dragFrom !== null && dragFrom !== i ? 'drop' : '',
               ].filter(Boolean).join(' ')}
@@ -206,6 +221,7 @@ export default function QuickHistory({
                 </div>
               ) : null}
               <span className="quick-turn-meta">
+                {t.pinned ? <span className="quick-turn-pin" title="已固定为版本">已固定</span> : null}
                 {t.model ? <span>{t.model}</span> : null}
                 {t.finishedAt ? <span>{new Date(t.finishedAt).toLocaleTimeString('zh-CN', { hour12: false })}</span> : null}
               </span>

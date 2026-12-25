@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react';
 import { TagsOutlined } from '@ant-design/icons';
-import { Empty, Tag } from '../../components/ui/index.tsx';
+import { Empty } from '../../components/ui/index.tsx';
 import { AutoTextarea } from '../../components/ui/autoTextarea.tsx';
 import { capsOf } from '../../components/fields/index.ts';
 import BlockBoard from '../../components/blockBoard/index.tsx';
@@ -42,6 +42,7 @@ export default function EntryDetailColumn({
   convertBlockTypes,
   onCommitField,
   onDiscard,
+  onlyEmpty,
 }: {
   draft: Draft | null;
   current: SerializedEntry | null;
@@ -84,6 +85,8 @@ export default function EntryDetailColumn({
   /** 字段级直接回写（grill 确认按钮用；保存整份草稿）。 */
   onCommitField: (key: string, value: unknown) => Promise<boolean | undefined>;
   onDiscard: () => void;
+  /** 右侧大纲「只看空」开着：空字段展开成可写的形态（用户评审 N03）。 */
+  onlyEmpty?: boolean;
 }) {
   return (
     <div className="col">
@@ -121,7 +124,7 @@ export default function EntryDetailColumn({
               }}
               aria-label={'名称'}
             />
-            {current ? <Tag kind={current.missing.length ? '' : 'strong'}>完整度 {current.completeness.ratio}%</Tag> : null}
+            {/* 用户评审 N05：完整度胶囊从名称行搬到 sticky 条目头，并改成可点开看明细。 */}
             {current?.tags?.length ? (
               <span className="tag-row" aria-label="条目标签">
                 {current.tags.map((t) => <span key={t} className="tag chip-tag">#{t}</span>)}
@@ -183,6 +186,7 @@ export default function EntryDetailColumn({
             entryTitle={current?.title || draft.title}
             entryId={draft.id}
             onCommitField={onCommitField}
+            onlyEmpty={onlyEmpty}
             fieldActions={fieldActions}
             onMove={onMoveBlock}
             onSetBlock={onSetBlock}

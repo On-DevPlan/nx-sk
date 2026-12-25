@@ -18,7 +18,8 @@ import { useTempHome } from '../helpers.mjs';
 await useTempHome('nx-sk-fielddesc-');
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const { FIELD_TYPES, FIELD_TYPE_LABELS } = await import('../../src/shared/fields/types.ts');
+const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
+const { FIELD_TYPE_LABELS } = await import('../../src/shared/fields/spec.ts');
 const { FIELD_BEHAVIOR, DESCRIBE_MIN } = await import('../../src/core/fields/registry.ts');
 const { ACTIONS } = await import('../../src/runtime/registry.ts');
 const { cliPathsOf } = await import('../../src/runtime/spec.ts');

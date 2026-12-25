@@ -1,0 +1,15 @@
+import type { FieldSpec } from '../types.ts';
+import { description } from './description.generated.ts';
+
+// artifact 的共享规格 manifest：类型独有的标签 / 描述 / 业务场景 / 专用读命令 / 推断 detector。
+// 中央只在 shared/fields/spec.ts 做机械聚合；这里不再有第二个真相。
+export const manifest: FieldSpec = {
+  type: "artifact",
+  label: "AI Artifact（字段化回答）",
+  short: "AI 回答：一段受约束的结构化 block 数组（标题 / 指标 / 表格 / 时间线等），带 title / summary / tags 元信息。主页只露摘要卡，正文在 Peek 按块渲染器展示，未知块类型自动降级成文本；自由形状或要交互的卡片用 visualize。",
+  long: description,
+  subcommands: [],
+  scenario: null,
+  getCommand: null,
+  detect: null,
+};

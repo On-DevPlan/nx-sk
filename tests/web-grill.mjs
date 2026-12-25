@@ -122,7 +122,8 @@ test('web grill SOP：JSON → 小按钮 → 三态子页面 → 确认回写 �
     await chip.click();
     await page.locator('.grill-panel').waitFor();
 
-    // 三种面板形态：侧边 → 居中 → 整页；最后在整页里继续填
+    // 三种面板形态：侧边 → 居中 → 整页；最后在整页里继续填。
+    // 功能栏恢复 Notion 风格：打开方式是「当前形态 SVG 图标 + 小三角」的菜单按钮，三项菜单里选。
     await page.locator('.peek-mode-trigger').click();
     await page.getByRole('menuitemradio', { name: /侧边预览/ }).click();
     await page.locator('.peek-side').waitFor();

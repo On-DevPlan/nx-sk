@@ -9,7 +9,7 @@
 //
 // 与模板的差异（刻意的）：nx-sk 的入参契约是 flags 表（含 kv / json / array 的
 // 逗号切分与 @file 展开），没有引入 zod——换契约是一次大迁移，不该混在「加一层」里。
-import type { Action, Ctx } from './spec.ts';
+import type { Action, ActionContext } from './spec.ts';
 import type { Container } from './container.ts';
 
 /** run 的第二参：传输通道标记（'cli' / 'http'）。 */
@@ -17,8 +17,28 @@ export interface ActionRunMeta {
   transport?: string;
 }
 
+/** render / serveRaw 的声明形状：方法双变（bivariance）让子类能声明具体 data / ctx 类型。 */
+type BivariantRender = { bivarianceHack(data: unknown, ctx: ActionContext): unknown }['bivarianceHack'];
+type BivariantServeRaw = {
+  bivarianceHack(
+    ctx: ActionContext,
+    meta: { req: unknown; res: unknown; url: URL; transport: 'http' },
+  ): unknown;
+}['bivarianceHack'];
+
 /** 装饰式 action 的声明（`run` 由被标注的方法本身提供）。 */
-export type ActionDecl = Omit<Action, 'run' | 'module'>;
+export type ActionDecl = Omit<Action, 'run' | 'module' | 'render' | 'serveRaw'> & {
+  render?: BivariantRender;
+  serveRaw?: BivariantServeRaw;
+};
+
+/**
+ * 声明一个 action 规格并保留字面量类型，供 `@action(spec)` 与
+ * `run(ctx: CtxOf<typeof spec>)` 共用（同一份 args/flags 既做运行时校验，也做编译期 ctx 推导）。
+ */
+export function actionSpec<const S extends ActionDecl>(spec: S): S {
+  return spec;
+}
 
 /**
  * 全部 action 类的基类。
@@ -33,8 +53,8 @@ export abstract class ActionBase<Deps extends object = object> {
     this.deps = deps;
   }
 
-  /** 唯一的执行入口；子类 override 并加 `@action(...)`。 */
-  abstract run(ctx: Ctx, meta?: ActionRunMeta): unknown;
+  /** 唯一的执行入口；子类 override 并加 `@action(...)`，ctx 用 `CtxOf<typeof spec>` 精确推导。 */
+  abstract run(ctx: ActionContext, meta?: ActionRunMeta): unknown;
 }
 
 /**

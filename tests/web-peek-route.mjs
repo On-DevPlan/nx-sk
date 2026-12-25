@@ -103,8 +103,11 @@ test('web Peek 深链：点击写 URL、刷新直达、关闭清参数（8 类 P
     await page.locator('.blk').first().waitFor({ timeout: 20_000 });
 
     for (const c of cases) {
-      if (c.type === 'source') await page.getByRole('button', { name: /打开资料袋/ }).click();
-      else await page.locator(c.openBtn).first().click();
+      if (c.type === 'source') {
+        // 用户评审 N03：空 source 折叠成一行，点「写入」展开后才露出「打开资料袋」。
+        await page.locator('.source-collapsed-write').first().click();
+        await page.getByRole('button', { name: /打开资料袋/ }).click();
+      } else await page.locator(c.openBtn).first().click();
       await page.locator(c.peekSel).waitFor({ timeout: 15_000 });
       const openedHash = await page.evaluate(() => location.hash);
       assert.ok(openedHash.includes(`entry=${id}`), `${c.type} 打开后地址丢了 entry：${openedHash}`);
@@ -137,13 +140,13 @@ test('web Peek 深链：点击写 URL、刷新直达、关闭清参数（8 类 P
     await page.goto(`${base}/#/entries?entry=${id}&peek=${encodeURIComponent(shortcutKey)}`, { waitUntil: 'networkidle' });
     await page.locator('.shortcut-panel').waitFor({ timeout: 20_000 });
 
-    // Peek「打开方式」菜单里的「新标签页」也应带 peek 深链（打开同一字段的 Peek 子页）。
+    // 「打开方式」菜单（功能栏当前形态图标 + 小三角）里的「新标签页」也应带 peek 深链（打开同一字段的 Peek 子页）。
     await page.locator('.peek-mode-trigger').click();
     const href = await page.getByRole('menuitem', { name: '新标签页' }).getAttribute('href');
     assert.ok(href && href.includes(`peek=${encodeURIComponent(shortcutKey)}`), `新标签页链接应带 peek：${href}`);
 
     // dbdesign 检查器：右侧不溢出视口；窄容器（side 分栏被拖窄）也不把检查器甩出右侧裁掉。
-    // 第一次 Esc 只关「打开方式」菜单，第二次才关 Peek 子页。
+    // 第一次 Esc 只关「更多打开方式」菜单，第二次才关 Peek 子页。
     await page.keyboard.press('Escape');
     await page.waitForTimeout(120);
     await page.keyboard.press('Escape');
@@ -158,7 +161,8 @@ test('web Peek 深链：点击写 URL、刷新直达、关闭清参数（8 类 P
         innerW: window.innerWidth,
         docW: document.documentElement.scrollWidth,
         peek: rect('.dbd-peek'), head: rect('.peek-head'), close: (() => {
-          const b = [...document.querySelectorAll('.peek-head > button')].pop();
+          const b = document.querySelector('.dbd-peek .peek-head .peek-close');
+          if (!b) return { right: NaN, left: NaN };
           const r = b.getBoundingClientRect();
           return { right: r.right, left: r.left };
         })(),

@@ -21,5 +21,14 @@
   "warn": 600,
   "approve": 800,
   "hard": 1000,
-  "registry": []
+  "registry": [
+    {
+      "path": "src/web/frontend/components/fields/source/index.tsx",
+      "lines": 820,
+      "max": 880,
+      "reason": "source 字段控件与资料袋抽屉 SourceDrawer 仍在同一文件；用户评审 N03（空 source 折叠成一行）与 N19（Peek 双层面包屑）各加了十几行。后续把 SourceDrawer 拆到同目录 Drawer.tsx 后即可销掉本登记。",
+      "by": "ai-agent",
+      "at": "2026-12-25"
+    }
+  ]
 }

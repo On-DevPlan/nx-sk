@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs';
 import { basename, resolve as resolvePath } from 'node:path';
 import { AppError, external } from '../core/errors.ts';
-import type { Action, Ctx } from './spec.ts';
+import type { Action, ActionContext } from './spec.ts';
 
 /** 代理请求的应答窗口：本地环回 + 本地计算，60s 用不完；真用不完说明面板卡死，报错比干等诚实。 */
 export const PROXY_TIMEOUT_MS = 60_000;
@@ -25,7 +25,7 @@ export const PROXY_DEBUG_ENV = 'NX_SK_CLI_PROXY_DEBUG';
  * 代理执行一个 action，返回与 `action.run` 直跑**同形状**的 data。
  * 错误以 AppError 抛出（code/message 与面板返回一致），由 runCli 的统一 catch 出口渲染。
  */
-export async function proxyRun(action: Action, ctx: Ctx, port: number): Promise<unknown> {
+export async function proxyRun(action: Action, ctx: ActionContext, port: number): Promise<unknown> {
   const body: Record<string, unknown> = { actionId: action.id, ctx };
   if (action.binaryBody && typeof ctx.file === 'string' && ctx.file) {
     try {

@@ -51,7 +51,7 @@ function tidyDividers(items: MoreMenuEntry[]): MoreMenuEntry[] {
 }
 
 export function MoreMenu({
-  items, label = '更多操作', ariaLabel, title, buttonClass, searchable = false, searchPlaceholder = '搜索操作…',
+  items, label = '更多操作', ariaLabel, title, buttonClass, searchable = false, searchPlaceholder = '搜索操作…', text,
 }: {
   /** 菜单项（含 'divider'）。空数组时按钮不渲染。 */
   items: MoreMenuEntry[];
@@ -65,6 +65,8 @@ export function MoreMenu({
   /** 菜单顶部给一条搜索框（动作多时用；Notion 的 Search actions）。 */
   searchable?: boolean;
   searchPlaceholder?: string;
+  /** 给触发钮配一段可见文字（用户评审 N02：条目头里「更多」带字，不再是无标签图标）。 */
+  text?: string;
 }) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
@@ -152,12 +154,12 @@ export function MoreMenu({
     >
       <button
         type="button"
-        className={`btn small ghost icon-btn${buttonClass ? ` ${buttonClass}` : ''}`}
+        className={`btn small ghost${text ? ' more-menu-trigger' : ' icon-btn'}${buttonClass ? ` ${buttonClass}` : ''}`}
         title={title ?? label}
         aria-label={ariaLabel ?? label}
         aria-haspopup="menu"
         onClick={(e) => e.stopPropagation()}
-      ><Icon name="dots" size="sm" /></button>
+      ><Icon name="dots" size="sm" />{text ? <span>{text}</span> : null}</button>
     </Dropdown>
   );
 }

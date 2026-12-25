@@ -28,6 +28,11 @@ export type BoardContext = {
   entryId?: string;
   /** v14：doc 模式（控件可据此换多行排版）。 */
   doc?: boolean;
+  /**
+   * 右侧大纲开着「只看空」筛选：空字段一律展开成可写的形态
+   * （用户评审 N03：否则只看空时点进一条空 source，看到的还是一行折叠条）。
+   */
+  onlyEmpty?: boolean;
   onCommitField?: (key: string, value: unknown) => Promise<boolean | undefined>;
 };
 
@@ -51,6 +56,8 @@ export interface BlockBoardProps {
   entryTitle?: string;
   entryId?: string;
   onCommitField?: (key: string, value: unknown) => Promise<boolean | undefined>;
+  /** 大纲「只看空」开着：空字段展开成可写形态（见 BoardContext.onlyEmpty）。 */
+  onlyEmpty?: boolean;
   fieldActions?: FieldActions;
   onMove: (key: string, target: BlockMove) => void;
   onSetBlock: (key: string, patch: { collapsed?: boolean; title?: string; ratios?: number[] }) => void;
@@ -81,15 +88,15 @@ export default function BlockBoard(props: BlockBoardProps) {
 }
 
 function BlockBoardInner({
-  structure, fieldDefs, draft, onPatch, entryTitle, entryId, onCommitField,
+  structure, fieldDefs, draft, onPatch, entryTitle, entryId, onCommitField, onlyEmpty,
   fieldActions, onMove, onSetBlock, onRemoveBlock, notice,
   variant = 'card', onAddAfter, addTypes, onConvertBlock, convertTypes, onCreateGroup,
   onPickGroupFields,
 }: BlockBoardProps) {
   const { payload } = useDragState();
   const ctx = useMemo<BoardContext>(
-    () => ({ entryTitle, entryId, doc: variant === 'doc', onCommitField }),
-    [entryTitle, entryId, variant, onCommitField],
+    () => ({ entryTitle, entryId, doc: variant === 'doc', onlyEmpty: onlyEmpty === true, onCommitField }),
+    [entryTitle, entryId, variant, onlyEmpty, onCommitField],
   );
   const defByKey = useMemo(() => new Map(fieldDefs.map((f) => [String(f.key), f])), [fieldDefs]);
   const isBlankValue = (v: unknown) => v === undefined || v === null || v === ''

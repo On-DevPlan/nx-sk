@@ -1,3 +1,4 @@
+import { defineBehavior } from '../define.ts';
 // artifact（AI 回答的字段化呈现）：值是一份自描述 JSON，渲染完全在 web。
 //
 // 后端只做「形状归一 + 读出去 + 摘要」；不把 block 拆成表、不做 schema 级联。
@@ -6,7 +7,7 @@ import { isCipherBlob } from '../../crypto.ts';
 import { displaySensitive } from '../../sensitive.ts';
 import { artifactHasContent, formatArtifact, parseArtifact } from '../../../shared/fields/artifact/index.ts';
 import type { ArtifactDoc, FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityRemap, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
+import { identityRemap, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
 
 function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unknown) => string }): ArtifactDoc | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -19,8 +20,9 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
   return parseArtifact(value);
 }
 
-export const behavior: FieldBehavior = {
-  describe: fieldDescribe("artifact", "AI 回答：一段受约束的结构化 block 数组（标题 / 指标 / 表格 / 时间线等），带 title / summary / tags 元信息。主页只露摘要卡，正文在 Peek 按块渲染器展示，未知块类型自动降级成文本；自由形状或要交互的卡片用 visualize。", []),
+const defined = defineBehavior('artifact', {
+
+  
   cell: false,
   // block 的形状在值里，字段定义没有要补的键；未知 block 由前端 renderer 兜底。
   normalizeDef: () => {},
@@ -39,4 +41,8 @@ export const behavior: FieldBehavior = {
   },
   sensitive: isSensitiveDef,
   subFields: noSubFields,
-};
+  seal: null,
+});
+
+export const behavior: FieldBehavior = defined.behavior;
+export const seal = defined.seal;

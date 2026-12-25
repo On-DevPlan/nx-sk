@@ -69,6 +69,7 @@ function parseTurn(raw: unknown, index: number): QuickTurn | null {
     ...(error ? { error } : {}),
     ...(isoOrEmpty(o.startedAt) ? { startedAt: isoOrEmpty(o.startedAt) } : {}),
     ...(isoOrEmpty(o.finishedAt) ? { finishedAt: isoOrEmpty(o.finishedAt) } : {}),
+    ...(o.pinned === true ? { pinned: true } : {}),
   };
 }
 

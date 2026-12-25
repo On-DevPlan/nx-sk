@@ -17,10 +17,22 @@ export { peekHash } from '../../util/entryRef.ts';
 export type FieldPeekSetter = (open: boolean) => void;
 
 /**
+ * `useFieldPeek` 需要的字段上下文（最小契约）：只要有 `entryId` 就能把
+ * Peek 开关写回地址栏；其余键由字段控件自己按需取用。
+ *
+ * 之前写成 `Record<string, unknown>` 时，把 `def`（字段定义）当上下文传进来
+ * 也能通过类型检查——但 `def` 不是条目上下文，深链会静默失效。
+ */
+export interface FieldPeekContext {
+  entryId?: unknown;
+  [k: string]: unknown;
+}
+
+/**
  * 字段 Peek 子页的开关状态 = 地址栏里的 `?peek=<字段 key>`。
  * 只在有 Peek 子页的 10 类字段控件（grill / shortcut / source / artifact / quick / dbdesign / mindmap / visualize / svg-hub / html-hub）里调用。
  */
-export function useFieldPeek(fieldKey: string, ctx?: Record<string, unknown>): [boolean, FieldPeekSetter] {
+export function useFieldPeek(fieldKey: string, ctx?: FieldPeekContext): [boolean, FieldPeekSetter] {
   const key = String(fieldKey || '');
   const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
   const matched = useCallback(() => {

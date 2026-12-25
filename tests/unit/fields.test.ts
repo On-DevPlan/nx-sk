@@ -6,7 +6,8 @@
 //   3. 几个「现状就是如此、P2 明确不修」的语义有没有被顺手改掉（select 不校验、cell 文案顺序）。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIELD_TYPE_LABELS, FIELD_TYPES } from '../../src/shared/fields/types.ts';
+import { FIELD_TYPES } from '../../src/shared/fields/types.ts';
+import { FIELD_TYPE_LABELS } from '../../src/shared/fields/spec.ts';
 import {
   FIELD_BEHAVIOR, FIELD_BEHAVIOR_HOOKS, assertFieldRegistry, behaviorOf,
 } from '../../src/core/fields/registry.ts';

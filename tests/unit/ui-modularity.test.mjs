@@ -17,15 +17,18 @@ const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
 const src = (p) => readFileSync(join(ROOT, p), 'utf8');
 const has = (p) => existsSync(join(ROOT, p));
 
-test('每个字段类型：控件一个目录 + 注册表一行（新增类型 = 加文件，不改旧文件）', () => {
-  const registry = src('src/web/frontend/components/fields/index.ts');
+test('每个字段类型：控件一个目录 + UI manifest 一行（新增类型 = 加文件，不改旧文件）', () => {
+  const aggregate = src('src/web/frontend/components/fields/uiManifest.ts');
   for (const type of FIELD_TYPES) {
     assert.ok(has(`src/web/frontend/components/fields/${type}/index.tsx`), `缺控件目录：${type}`);
+    assert.ok(has(`src/web/frontend/components/fields/${type}/manifest.tsx`), `缺 UI manifest：${type}`);
+    const manifest = src(`src/web/frontend/components/fields/${type}/manifest.tsx`);
+    assert.match(manifest, /\bControl:\s*\w+Control\b/, `${type}/manifest.tsx 没把 Control 指向本目录控件`);
     const key = type.includes('-') ? `'${type}'` : type;
-    assert.match(registry, new RegExp(`${key}:\\s*\\w+Control`), `注册表里缺 ${type}`);
+    assert.match(aggregate, new RegExp(`^\\s{2}${key}:\\s*\\w+,$`, 'm'), `FIELD_UI 装配里缺 ${type}`);
   }
-  // 反过来：注册表里不许有 FIELD_TYPES 之外的类型
-  const keys = [...registry.matchAll(/^\s{2}(?:'([\w-]+)'|(\w+)):\s*\w+Control/gm)].map((m) => m[1] || m[2]);
+  // 反过来：FIELD_UI 里不许有 FIELD_TYPES 之外的类型
+  const keys = [...aggregate.matchAll(/^\s{2}(?:'([\w-]+)'|(\w+)):\s*\w+,$/gm)].map((m) => m[1] || m[2]);
   assert.deepEqual([...keys].sort(), [...FIELD_TYPES].sort());
 });
 

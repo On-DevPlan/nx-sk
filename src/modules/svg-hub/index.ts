@@ -1,12 +1,18 @@
-// svg-hub 模块：SVG 演示库的 CLI / HTTP 同源入口。
+// svg-hub 模块装配：模块元信息 + 从 action 清单建实例。
 //
-// 命令面由 core/hub-actions.ts 的工厂按 kind 生成（与 html-hub 同构）；
-// 字段值住在条目字段里（type: 'svg-hub'），本模块只做「这个字段怎么读写」。
-import { makeHubActions } from '../../core/hub-actions.ts';
+// action 声明与实现都在 actions/*.ts（ActionBase + @action 装饰器），
+// 清单由 `pnpm gen` 生成（actions/_manifest.generated.ts）。
+import { Container } from '../../runtime/container.ts';
+import { createActions } from '../../runtime/action-decorator.ts';
+import { ACTIONS } from './actions/_manifest.generated.ts';
+import type { SvgHubDeps } from './actions/deps.ts';
+import * as service from './service.ts';
+
+export const svgHubContainer = new Container<SvgHubDeps>().register('service', service);
 
 export default {
   id: 'svg-hub',
   title: 'SVG 演示库',
   order: 671,
-  actions: makeHubActions('svg-hub'),
+  actions: createActions(ACTIONS, svgHubContainer),
 };

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent } from 'react';
+import { Popover } from 'antd';
 import { api } from '../../api/client.ts';
 import { fileToDataUrl, refreshAttachments } from '../../api/files.ts';
 import { useStore } from '../../store.tsx';
 import { MoreMenu } from '../../components/menu/index.tsx';
 import type { MoreMenuEntry } from '../../components/menu/index.tsx';
-import { Copyable, Empty, InfoDot, Modal, Tag, copyText } from '../../components/ui/index.tsx';
+import { Copyable, Empty, InfoDot, Modal, copyText } from '../../components/ui/index.tsx';
 import type { Attachment } from '../../../../shared/model.ts';
 
 /** 反向引用的一条（`describeFile` 的 usedBy）。 */
@@ -60,10 +61,73 @@ function fmtBytes(n: number) {
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-const refText = (u: FileRefRow) => `${u.entryTitle || '（无名）'} / ${u.fieldLabel}`;
+function fmtTime(v?: unknown): string {
+  if (!v) return '';
+  const d = new Date(String(v));
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (x: number) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 
-// 附件库可能上千个文件：一次渲染全部卡片会把所有图片拉进内存（OOM）。
-// 面板每页 24 个；CLI 不传 limit，仍是全量。
+/**
+ * 用户评审 N50：引用状态做成缩略图左上角的小 chip，不再在卡片正文里写 18 字灰字说明。
+ *   · 未引用 = 灰点「未引用」（title 里保留怎么链接的提示）；
+ *   · 已引用 = 「被引用 N 处」，点开列出引用了它的条目 / 字段，点一条跳到对应条目。
+ */
+function FileRefChip({ file }: { file: FileRow }) {
+  const [open, setOpen] = useState(false);
+  const usedBy = file.usedBy || [];
+  if (!usedBy.length) {
+    return (
+      <span className="file-ref-chip none" title="未被任何条目引用：到条目里选它即可链接">
+        <span className="file-ref-dot" aria-hidden />
+        未引用
+      </span>
+    );
+  }
+  const content = (
+    <div className="file-refs-pop">
+      <div className="file-refs-head">被引用 {usedBy.length} 处</div>
+      <div className="file-refs-list">
+        {usedBy.map((u, i) => (
+          <a
+            key={`${u.entryId}-${u.fieldKey}-${i}`}
+            className="file-refs-item"
+            href={`#/entries?entry=${encodeURIComponent(u.entryId)}`}
+            onClick={() => setOpen(false)}
+            title={`打开条目「${u.entryTitle || '（无名）'}」`}
+          >
+            <strong className="nowrap">{u.entryTitle || '（无名）'}</strong>
+            <span className="muted nowrap">{u.fieldLabel || u.fieldKey}</span>
+          </a>
+        ))}
+      </div>
+      <div className="hint">点一条跳到对应条目</div>
+    </div>
+  );
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger="click"
+      placement="bottomLeft"
+      arrow={false}
+      content={content}
+    >
+      <button
+        type="button"
+        className="file-ref-chip used"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title={`被引用 ${usedBy.length} 处：点击查看引用它的条目`}
+      >
+        <span className="file-ref-dot" aria-hidden />
+        被引用 {usedBy.length} 处
+      </button>
+    </Popover>
+  );
+}
+
 const PAGE_SIZE = 24;
 
 /** 深链 `#/files?file=<id>`：reference 的附件定位符直接定位到某一条附件。 */
@@ -371,22 +435,24 @@ export default function FilesView() {
 
       {data.files.length ? (
         <div className="file-grid pad">
-          {data.files.map((file) => (
+          {data.files.map((file) => {
+            const when = fmtTime(file.updatedAt || file.createdAt);
+            return (
             <div key={file.id} className="file-card" data-file-id={file.id}>
-              <a className="file-thumb" href={file.url} target="_blank" rel="noreferrer" title="在浏览器中预览">
-                {file.isImage
-                  ? <img src={file.url} alt={file.name} loading="lazy" />
-                  : <span className="ext-badge">{file.ext ? file.ext.slice(1).toUpperCase() : 'FILE'}</span>}
-              </a>
+              <div className="file-thumb-wrap">
+                <a className="file-thumb" href={file.url} target="_blank" rel="noreferrer" title="在浏览器中预览">
+                  {file.isImage
+                    ? <img src={file.url} alt={file.name} loading="lazy" />
+                    : <span className="ext-badge">{file.ext ? file.ext.slice(1).toUpperCase() : 'FILE'}</span>}
+                </a>
+                <FileRefChip file={file} />
+              </div>
               <div className="file-meta">
                 <a className="file-name" href={file.url} target="_blank" rel="noreferrer" title={file.name}>{file.name}</a>
-                <div className="rowgap" style={{ gap: 4 }}>
+                <div className="file-sub">
                   <span className="hint">{fmtBytes(file.bytes)}</span>
-                  {file.mode === 'move' ? <Tag>移动导入</Tag> : null}
+                  {when ? <span className="hint file-time" title={`最近更新：${when}`}>{when}</span> : null}
                 </div>
-                {file.usedBy?.length
-                  ? <div className="hint" title="条目的 file 字段或 md 正文图片引用了本附件">被引用：{file.usedBy.map(refText).join('、')}</div>
-                  : <div className="hint">未被任何条目引用（到条目里选它即可链接）</div>}
               </div>
               <div className="file-acts">
                 <a className="btn small ghost" href={file.downloadUrl}>下载</a>
@@ -394,7 +460,8 @@ export default function FilesView() {
                 <MoreMenu label={`更多操作：${file.name}`} items={fileItems(file)} />
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="pad">

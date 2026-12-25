@@ -8,9 +8,13 @@ import { APP_NAME } from '../core/paths.ts';
 import { badInput } from '../core/errors.ts';
 import { BOOL_FALSE, BOOL_TRUE } from '../core/fields.ts';
 
-/** action 运行期上下文：键由各 action 的 args/flags 自行声明，无统一 schema。 */
-// TODO(P4): 无统一 schema 导致只能以索引签名表达；P5 收口时再按 action 泛型化
-export type Ctx = Record<string, any>;
+/**
+ * action 运行期上下文：键由各 action 的 args/flags 声明，经 `applySpec` 强转后注入。
+ *
+ * 边界层用 `unknown` 的键值表（不再用 `Record<string, any>`）；每条 action 的
+ * 业务处理器用 `CtxOf<typeof spec>` 从自己的声明推导出精确键类型（见 actionSpec）。
+ */
+export type ActionContext = Record<string, unknown>;
 
 export type FlagType = 'string' | 'number' | 'boolean' | 'array' | 'json' | 'kv';
 
@@ -49,7 +53,7 @@ export interface Action {
   module?: string;
   cli?: string[] | string[][];
   http?: string[] | null;
-  args?: (string | ArgDecl)[];
+  args?: readonly (string | ArgDecl)[];
   flags?: Record<string, FlagDecl>;
   summary?: string;
   binaryBody?: boolean;
@@ -57,10 +61,48 @@ export interface Action {
   raw?: boolean;
   /** 只读聚合出口却走 POST（批量入参塞不进 query）：豁免「写命令必须声明 --dry-run」的一致性检查。 */
   readOnly?: boolean;
-  serveRaw?: (ctx: Ctx, meta: { req: unknown; res: unknown; url: URL; transport: 'http' }) => unknown;
-  run: (ctx: Ctx, meta: { transport: 'cli' | 'http' }) => unknown;
-  render?: (data: unknown, ctx: Ctx) => unknown;
+  serveRaw?: (ctx: ActionContext, meta: { req: unknown; res: unknown; url: URL; transport: 'http' }) => unknown;
+  run: (ctx: ActionContext, meta: { transport: 'cli' | 'http' }) => unknown;
+  render?: (data: unknown, ctx: ActionContext) => unknown;
 }
+
+/** 一个 flag 声明在 run(ctx) 里对应的值类型。 */
+export type FlagValue<F> =
+  F extends { type: 'number' } ? number :
+  F extends { type: 'boolean' } ? boolean :
+  F extends { type: 'array' } ? string[] :
+  F extends { type: 'kv' } ? Record<string, string> :
+  F extends { type: 'json' } ? unknown :
+  string;
+
+type FlagProps<F extends Record<string, FlagDecl>> = {
+  [K in keyof F as F[K] extends { required: true } ? K : never]: FlagValue<F[K]>;
+} & {
+  [K in keyof F as F[K] extends { required: true } ? never : K]?: FlagValue<F[K]>;
+};
+
+type ArgOne<A> =
+  A extends string ? { [K in A]: string } :
+  A extends { name: infer N extends string; required?: infer R }
+    ? (R extends false ? { [K in N]?: string } : { [K in N]: string })
+    : {};
+
+type ArgProps<A extends readonly (string | ArgDecl)[]> =
+  A extends readonly [infer H, ...infer R]
+    ? ArgOne<H> & ArgProps<Extract<R, readonly (string | ArgDecl)[]>>
+    : {};
+
+/**
+ * 从 action 声明推导 run(ctx) 的精确入参类型：
+ *   - 位置参数（args）按名字必填 / 可选（required:false 才可选）；
+ *   - flags 按 type 映射值类型（number → number / boolean → boolean / array → string[] /
+ *     kv → Record<string,string> / json → unknown / 缺省 → string），required:true 的键必填。
+ *
+ * 有了它，action 处理器不必再手写 `ctx: {...}`，也不会退化成 `Record<string, any>`。
+ */
+export type CtxOf<S extends { args?: readonly (string | ArgDecl)[]; flags?: Record<string, FlagDecl> }> =
+  (S extends { args: infer A extends readonly (string | ArgDecl)[] } ? ArgProps<A> : {}) &
+  (S extends { flags: infer F extends Record<string, FlagDecl> } ? FlagProps<F> : {});
 
 export interface RouteShape {
   method: string;
@@ -172,9 +214,9 @@ function readFileTextSync(p: string, flagName: string): unknown {
  * 把「两端拼出来的扁平对象」变成 ctx：只保留声明的键，做 required 校验与强转。
  * 严格过滤是有意的——HTTP body 里的多余字段不该悄悄流进 service。
  */
-export function applySpec(action: Action, raw: Record<string, unknown> = {}): Ctx {
+export function applySpec(action: Action, raw: Record<string, unknown> = {}): ActionContext {
   const usage = usageOf(action);
-  const ctx: Ctx = {};
+  const ctx: ActionContext = {};
   for (const a of argSpecsOf(action)) {
     const v = raw[a.name];
     if (v === undefined || v === null || v === '') {

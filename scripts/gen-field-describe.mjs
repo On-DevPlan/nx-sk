@@ -1,4 +1,4 @@
-// 生成字段长描述表（`src/shared/fieldDescriptions.generated.ts`）：
+// 生成各字段类型的长描述模块（`src/shared/fields/<type>/description.generated.ts`）：
 //   node scripts/gen-field-describe.mjs          # 写入
 //   node scripts/gen-field-describe.mjs --check  # 只对账（单测 / CI 用），过期即退出 1
 //
@@ -7,16 +7,19 @@
 //   - 随包手册 B 序列（assets/nx-sk/references/B*.md）是**唯一**的一份长描述来源，
 //     生成物只是它的机读副本；新鲜度由 tests/unit/field-describe.test.mjs 兜底。
 //
+// 收口（字段架构评审 N01）：生成物**按类型各落一份**（与每类型的 manifest.ts 同目录），
+// 不再有一张中央 `FIELD_LONG_DESC` 大表——一个字段类型的知识只住在它自己的目录里。
+//
 // 映射：特殊字段 → 对应的 B 篇；标量字段没有独立 B 篇，完整手册写在
 // scripts/field-long-descriptions.mjs（同样是多小节 Markdown，不是一句话）。
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SCALAR_LONG_DESC } from './field-long-descriptions.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\/\\]$/, '');
 const REF_DIR = join(ROOT, 'assets', 'nx-sk', 'references');
-const TARGET = join(ROOT, 'src', 'shared', 'fieldDescriptions.generated.ts');
+const FIELDS_DIR = join(ROOT, 'src', 'shared', 'fields');
 const CHECK = process.argv.includes('--check');
 
 /** 字段类型 → B 篇文件名（不含 .md）。 */
@@ -39,7 +42,7 @@ const MAP = {
   'html-hub': 'B19-HTML原型库',
 };
 
-const fieldTypesSrc = readFileSync(join(ROOT, 'src', 'shared', 'fields', 'types.ts'), 'utf8');
+const fieldTypesSrc = readFileSync(join(FIELDS_DIR, 'types.ts'), 'utf8');
 const block = /export const FIELD_TYPES = \[([\s\S]*?)\] as const;/.exec(fieldTypesSrc);
 if (!block) {
   console.error('gen:field-describe — 在 src/shared/fields/types.ts 里找不到 FIELD_TYPES');
@@ -57,7 +60,7 @@ for (const type of fieldTypes) {
       problems.push(`${type} 映射的 B 篇不存在：references/${ref}.md`);
       continue;
     }
-    longDesc[type] = readFileSync(file, 'utf8').trim();
+    longDesc[type] = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').trim();
   } else if (SCALAR_LONG_DESC[type]) {
     longDesc[type] = SCALAR_LONG_DESC[type].trim();
   } else {
@@ -69,31 +72,39 @@ if (problems.length) {
   process.exit(1);
 }
 
-const entries = Object.entries(longDesc)
-  .map(([type, text]) => `  ${JSON.stringify(type)}: ${JSON.stringify(text)},`)
-  .join('\n');
-
-const body = `// AUTO-GENERATED —— 由 scripts/gen-field-describe.mjs 生成，勿手改。
+const bodyFor = (type) => `// AUTO-GENERATED —— 由 scripts/gen-field-describe.mjs 生成，勿手改。
 //
-// 字段的**长描述**（FieldDescribe.long）：特殊字段直接取自随包手册 B 序列对应篇
+// ${type} 的**长描述**（FieldDescribe.long）：特殊字段直接取自随包手册 B 序列对应篇
 // （assets/nx-sk/references/B*.md）；没有独立 B 篇的标量字段取自
 // scripts/field-long-descriptions.mjs 的完整手册（同样分小节，不是一句话）。
 // 改 B 篇后跑 \`node scripts/gen-field-describe.mjs\` 重新生成；新鲜度由
 // tests/unit/field-describe.test.mjs 对账。
 
-export const FIELD_LONG_DESC: Record<string, string> = {
-${entries}
-};
+export const description = ${JSON.stringify(longDesc[type])};
 `;
 
-const prev = existsSync(TARGET) ? readFileSync(TARGET, 'utf8') : '';
-if (prev !== body) {
+const stale = [];
+let updated = 0;
+for (const type of fieldTypes) {
+  const target = join(FIELDS_DIR, type, 'description.generated.ts');
+  const body = bodyFor(type);
+  const prev = existsSync(target) ? readFileSync(target, 'utf8') : '';
+  if (prev === body) continue;
   if (CHECK) {
-    console.error('gen:field-describe — 生成物过期（改了 B 篇或 FIELD_TYPES 却忘了生成）');
-    process.exit(1);
+    stale.push(type);
+    continue;
   }
-  writeFileSync(TARGET, body, 'utf8');
-  console.log(`gen:field-describe — 已更新 ${TARGET.replace(ROOT, '').replace(/\\/g, '/')}（${Object.keys(longDesc).length} 种字段）`);
-} else {
-  console.log(`gen:field-describe — 无变化（${Object.keys(longDesc).length} 种字段）`);
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, body, 'utf8');
+  updated++;
+}
+
+if (stale.length) {
+  console.error(`gen:field-describe — 生成物过期：${stale.join(', ')}（改了 B 篇或 FIELD_TYPES 却忘了生成）`);
+  process.exit(1);
+}
+if (!CHECK) {
+  console.log(updated
+    ? `gen:field-describe — 已更新 ${updated} 种字段的 description.generated.ts（共 ${fieldTypes.length} 种）`
+    : `gen:field-describe — 无变化（${fieldTypes.length} 种字段）`);
 }

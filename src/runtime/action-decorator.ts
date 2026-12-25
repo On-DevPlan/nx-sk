@@ -1,9 +1,10 @@
 // `@action` 装饰器：把一条 action 的**声明**挂到类的 `run` 方法上。
 //
 // 单一形状：装饰式与手写对象产出同一个 `runtime/spec.ts` 的 `Action`——Registry /
-// CliApp / ApiRouter / help / 一致性测试对通道无感。于是「加一层」不需要动任何
-// 现有链路：`zodActionsOf` 的等价物 `bindActions(instance)` 把类实例收成 actions 数组，
-// 模块 index 里 `actions: bindActions(new XxxActions(container))` 即可。
+// CliApp / ApiRouter / help / 一致性测试对通道无感。模块 index 统一写成
+// `actions: createActions(ACTIONS, xxxContainer)`：清单 `ACTIONS` 来自 pnpm gen 扫出的
+// `actions/_manifest.generated.ts`，容器按构造签名 `deps.create(Cls)` 建实例。
+// （所有业务模块的 action 已统一为「actions/<name>.ts 类 + @action 装饰器 + 容器注入」。）
 //
 // 三条实测结论（改前先读）：
 //
@@ -17,7 +18,7 @@
 // (c) Node 原生**不做装饰器转换**（`--experimental-strip-types` 直接 SyntaxError），
 //     所以「直接跑 .ts」的入口（单测 / scripts）必须带 `--import tsx`；
 //     发布产物走 tsc emit，装饰器由 TS 自己降级，不需要 tsx。
-import type { Action, Ctx } from './spec.ts';
+import type { Action, ActionContext } from './spec.ts';
 import { ActionBase, type ActionClass, type ActionDecl, type ActionRunMeta } from './action-base.ts';
 import type { Container } from './container.ts';
 
@@ -28,10 +29,13 @@ const META = new WeakMap<object, ActionDecl>();
  * 标注一个 action 方法。用法：
  *
  * ```ts
+ * const spec = actionSpec({
+ *   id: 'setting.get', cli: ['setting', 'get'], http: ['GET', '/api/settings'],
+ *   summary: '读取全部设置项',
+ * });
  * export class SettingsGet extends ActionBase<SettingsDeps> {
- *   @action({ id: 'setting.get', cli: ['setting', 'get'], http: ['GET', '/api/settings'],
- *             summary: '读取全部设置项' })
- *   override run() { return this.deps.get('settings').getSettings(); }
+ *   @action(spec)
+ *   override run(_ctx: CtxOf<typeof spec>) { return this.deps.get('settings').getSettings(); }
  * }
  * ```
  */
@@ -68,10 +72,10 @@ export function bindActions(instance: ActionBase<object> | ActionBase<never>): A
     const method = Object.getOwnPropertyDescriptor(proto, name)?.value;
     const decl = metaOf(method);
     if (!decl) continue;
-    const bound = method as (this: object, ctx: Ctx, meta?: ActionRunMeta) => unknown;
+    const bound = method as (this: object, ctx: ActionContext, meta?: ActionRunMeta) => unknown;
     out.push({
       ...decl,
-      run: (ctx: Ctx, meta?: ActionRunMeta) => bound.call(instance, ctx, meta),
+      run: (ctx: ActionContext, meta?: ActionRunMeta) => bound.call(instance, ctx, meta),
     });
   }
   const seen = new Set<string>();

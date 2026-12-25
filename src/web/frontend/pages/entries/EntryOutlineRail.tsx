@@ -78,6 +78,8 @@ export default function EntryOutlineRail({
   onCopyRef,
   onClose,
   menuItems,
+  onlyEmpty,
+  onOnlyEmptyChange,
 }: {
   draft: { id: string; title: string; desc: string; values: Record<string, unknown> } | null;
   current: SerializedEntry | null;
@@ -93,6 +95,12 @@ export default function EntryOutlineRail({
   onClose: () => void;
   /** 右栏头部的「更多」菜单（与页面工具栏条目「更多」同一份动作，任务 #94：功能列表 + 更多按钮 + filter）。 */
   menuItems: MoreMenuEntry[];
+  /**
+   * 「只看空」筛选（用户评审 N03）：状态上提到条目页——正文里空 source 要跟着它
+   * 从折叠条展开成可写形态，所以不再由本组件自己藏一份 useState。
+   */
+  onlyEmpty: boolean;
+  onOnlyEmptyChange: (v: boolean) => void;
 }) {
   // —— 左缘拖宽：与左右栏同一条纪律（拖动只改本地预览，松手才落盘） ——
   // 宽度按「右栏自己的右边缘 - 指针 x」算，不用 window.innerWidth：
@@ -102,9 +110,8 @@ export default function EntryOutlineRail({
   const [w, setW] = useState(loadRailW);
   const wRef = useRef(w);
   const [dragging, setDragging] = useState(false);
-  // 大纲的筛选：搜索 + 「只看空字段」开关（Notion 的 filter）。纯视图状态，不落盘。
+  // 大纲的筛选：搜索（本地） + 「只看空字段」开关（状态由条目页持有，见 props 注释）。
   const [q, setQ] = useState('');
-  const [onlyEmpty, setOnlyEmpty] = useState(false);
   const startDrag = (e: ReactMouseEvent) => {
     e.preventDefault();
     rightEdge.current = asideRef.current?.getBoundingClientRect().right ?? window.innerWidth;
@@ -154,12 +161,17 @@ export default function EntryOutlineRail({
     window.addEventListener('resize', sync);
     const ro = new ResizeObserver(sync);
     ro.observe(scroller);
+    // 条目头（48px sticky）只在 draft 到达后才出现：它一插进来，右栏整体下移，
+    // 但滚动区高度没变，光盯 scroller 不会触发重算（首屏慢时实测上限会少算 48px）。
+    // 盯住滚动内容的第一层，任何顶部高度变化都能让上限跟着重算。
+    const wrap = scroller.firstElementChild;
+    if (wrap) ro.observe(wrap);
     return () => {
       scroller.removeEventListener('scroll', sync);
       window.removeEventListener('resize', sync);
       ro.disconnect();
     };
-  }, []);
+  }, [draft?.id]);
 
   const resetW = useCallback(() => {
     wRef.current = RAIL_W_DEFAULT;
@@ -307,7 +319,7 @@ export default function EntryOutlineRail({
                   className={`rail-filter-toggle${onlyEmpty ? ' on' : ''}`}
                   title={onlyEmpty ? '显示全部字段' : '只看还没填的字段'}
                   aria-pressed={onlyEmpty}
-                  onClick={() => setOnlyEmpty((v) => !v)}
+                  onClick={() => onOnlyEmptyChange(!onlyEmpty)}
                 >
                   <FilterOutlined /> 只看空
                 </button>

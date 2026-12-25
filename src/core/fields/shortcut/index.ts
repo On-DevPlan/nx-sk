@@ -1,7 +1,8 @@
+import { defineBehavior } from '../define.ts';
 import { badInput } from '../../errors.ts';
 import { normalizeShortcutGroups, comboLabel } from '../../../shared/fields/shortcut/index.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
-import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
+import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
 
 /**
  * 快捷键（分组）：值 = [{ name, shortcuts: [{ combo, description, condition? }] }]。
@@ -10,8 +11,9 @@ import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields, fie
  * 面板要按组渲染、点击条目高亮键盘图；字符串数组撑不起这些。
  * combo 支持 `"Ctrl+R"`、`["Ctrl","R"]` 和 `[{code,label}]` 三种写法（见 shared/shortcut.ts）。
  */
-export const behavior: FieldBehavior = {
-  describe: fieldDescribe("shortcut", "快捷键：某个软件或场景的键位表，值按「组 → 条目 → 物理键位」三层组织（`combo` 存 KeyboardEvent.code，换布局不错位）。键位库在 Peek 子页可视化录入与查看；普通多值标签用 tags，不要拿它存键位。", []),
+const defined = defineBehavior('shortcut', {
+
+  
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {
@@ -39,5 +41,9 @@ export const behavior: FieldBehavior = {
   },
   sensitive: isSensitiveDef,
   subFields: noSubFields,
-};
+  seal: null,
+});
+
+export const behavior: FieldBehavior = defined.behavior;
+export const seal = defined.seal;
 

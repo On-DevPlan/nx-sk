@@ -1,0 +1,35 @@
+// svg-hub.add：svg-hub 的装饰式 action。
+import { ActionBase, actionSpec, type ActionRunMeta } from '../../../runtime/action-base.ts';
+import { action } from '../../../runtime/action-decorator.ts';
+import type { CtxOf } from '../../../runtime/spec.ts';
+import type { SvgHubDeps } from './deps.ts';
+import * as service from '../service.ts';
+
+const spec = actionSpec({
+  id: 'svg-hub.add',
+  cli: ['svg-hub', 'add'],
+  http: ['POST', '/api/svg-hub/demos'],
+  summary: '新建SVG 演示库的演示（带第一套风格与源码；--dry-run 先演练）',
+  flags: {
+    'entry': { type: 'string', hint: '条目（省略 = 默认条目）' },
+    'field': { type: 'string', hint: 'hub 字段的 id 或名称（条目里只有一个时可省略）' },
+    'demo': { type: 'string', hint: '演示名（name 或 label）' },
+    'style': { type: 'string', hint: '风格名（可省略 = 当前风格）' },
+    'label': { type: 'string', hint: '展示名（不给则用 --demo）' },
+    'desc': { type: 'string', hint: '演示描述（一句话）' },
+    'tags': { type: 'array', hint: '标签，逗号分隔或重复给' },
+    'style-desc': { type: 'string', hint: '首套风格的描述' },
+    'code-svg': { type: 'string', file: true, hint: 'SVG 源码（长内容写 @文件，或 - 读标准输入）' },
+    'code-css': { type: 'string', file: true, hint: 'CSS 源码（长内容写 @文件，或 - 读标准输入）' },
+    'code-js': { type: 'string', file: true, hint: 'JS 源码（长内容写 @文件，或 - 读标准输入）' },
+    'dry-run': { type: 'boolean', hint: '试运行：只报告将发生什么，不落盘' },
+  },
+  render: (d: unknown) => service.renderAdd(d as Parameters<typeof service.renderAdd>[0]),
+});
+
+export class SvgHubAddAction extends ActionBase<SvgHubDeps> {
+  @action(spec)
+  override run(ctx: CtxOf<typeof spec>, _meta?: ActionRunMeta) {
+    return this.deps.get('service').addDemo(ctx);
+  }
+}

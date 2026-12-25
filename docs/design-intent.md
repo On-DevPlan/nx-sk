@@ -154,17 +154,21 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 
 ### 3.3 加一种字段类型的清单
 
-1. `src/shared/fields/types.ts` 的 `FIELD_TYPES` 加一项（同时更新 `FieldDef` 判别联合与 `FieldValue`）；
-2. `src/core/fields/<type>/index.ts` 写行为体，导出 `behavior`（8 个钩子一个都不能少）；
-3. 在 `src/core/fields/registry.ts` 的 `FIELD_BEHAVIOR` 注册一行（`import { behavior as <type>Behavior }`）；
-4. 若需要密钥/文件系统，写 `src/core/fields/<type>/seal.ts` 导出 `seal` 并在 `FIELD_SEAL` 注册（否则显式 `null`）；
-5. `src/web/frontend/components/fields/<type>/index.tsx` 写控件并在 `FIELD_CONTROLS` 注册；
-6. `src/shared/blockLayout.ts` 的 `WIDE_TYPES` / `DEFAULT_PX`（两处都要改）；
+1. `src/shared/fields/types.ts` 的 `FIELD_TYPES` 加一项（同时更新 `FieldDef` 判别联合与 `FieldValue` 与 `FieldSpec`）；
+2. `src/shared/fields/<type>/manifest.ts` + `description.generated.ts` 写每类型规格（标签 / 短长描述 / scenario / 读命令 / detect / detectRank；标量写 `scalar: true`），
+   长描述按 B*.md 或 `scripts/field-long-descriptions.mjs` 写后跑 `pnpm run gen:describe`；
+   在 `shared/fields/spec.ts` 的 `FIELD_MANIFESTS` 显式 import + 加一行（有专属场景才写 `scenario.ts`，否则 `scenario: null`）；
+3. `src/core/fields/<type>/index.ts` 用 `defineBehavior('<type>', { …差异钩子, seal })` 导出 `behavior` 与 `seal`（8 个钩子默认值由 `defineBehavior` 补齐）；
+   需要密钥/文件系统就写 `seal.ts` 并作为 `seal` 传入；在 `core/fields/registry.ts` 机械加一行；
+4. `src/web/frontend/components/fields/<type>/` 写 `index.tsx` 控件 + `manifest.tsx`（`ui: FieldUiManifest`：Control / doc / caps / glyph / listCount? / menuExtras?）；
+   在 `uiManifest.ts` 的 `FIELD_UI` 显式 import + 加一行；非自定义 `doc.ts` 直接 import 自己目录控件；
+5. `src/shared/blockLayout.ts` 的 `WIDE_TYPES` / `DEFAULT_PX`（两处都要改）；
    **容器例外**：`kind='container'` 的行不渲染控件（它只排子块），所以不进这两处清单；
-7. demo 种子（`src/core/fields.ts`）补一条样例值，契约测试会遍历全部类型；
-8. 在 `tests/unit/fields.test.ts` 补 `coerce` / `format` 断言，按 B03 同步三份文档。
+6. demo 种子（`src/core/fields.ts`）补一条样例值，契约测试会遍历全部类型；
+7. 在 `tests/unit/fields.test.ts` 补 `coerce` / `format` 断言，按 B03 同步三份文档。
 
-第 1 步加完，第 3/4/5 步不补就**编译不过**。这是设计目标，不是副作用。
+第 1 步加完，第 2/3/4 步少写任何一层 manifest 都**编译不过**（`FIELD_MANIFESTS` / `FIELD_BEHAVIOR` / `FIELD_SEAL` / `FIELD_UI` 都是 `Record<FieldType, …>`）。
+这是设计目标，不是副作用；代价只有编译期静态检查多一点，运行时不变。
 「三层同名目录」的完整约定（含文件命名与可用零件）见 [`docs/field-architecture.md`](./field-architecture.md)；
 `tests/unit/field-structure.test.mjs` 会把「目录缺层 / 目录外散件 / shared 混入 Node 依赖」判红。
 
@@ -205,12 +209,19 @@ src/web/frontend/registry.ts  # VIEWS：视图侧声明（与后端模块是否�
 
 ### 4.3 加一个模块的清单
 
-1. 建 `src/modules/<id>/`，写 `index.ts`（`id` 跟目录同名，`title / order / actions`）——**仅此一步**，
-   注册表自动发现；eslint 的模块互依禁列也从 `src/modules` 派生，不需要手改。
-2. 需要面板：`src/web/frontend/modules/<id>/view.tsx` + `VIEWS` 登记一行。
-3. 需要给 agent 用：更新 `assets/nx-sk/` 的命令文档。
+1. 建 `src/modules/<id>/`，写 `index.ts`（`id` 跟目录同名，`title / order`，用 `new Container<XxxDeps>()`
+   注册依赖 + `actions: createActions(ACTIONS, xxxContainer)` 从 `actions/_manifest.generated.ts` 装配）——
+   **仅此一步**，注册表自动发现；eslint 的模块互依禁列也从 `src/modules` 派生，不需要手改。
+2. 每条 action 写成 `actions/<name>.ts` 的类：继承 `ActionBase<XxxDeps>`，字段用
+   `const spec = actionSpec({ id, cli, http, summary, args, flags, render })`（`CtxOf<typeof spec>` 自动推导 `run(ctx)` 类型），
+   方法加 `@action(spec)` 装饰器，依赖从 `this.deps.get('service')` 取；新增/删除 action 文件后跑 `pnpm run gen`
+   刷新 `actions/_manifest.generated.ts`（`pnpm run gen:check` / `action-manifest.test.mjs` 对账）。
+   模块 `index.ts` **不再手写 plain-object `actions: [...]` 数组**，全模块统一装饰器模式
+   （评审 N23，2026-12-26 完成 14 模块 107 条 action 迁移）。
+3. 需要面板：`src/web/frontend/modules/<id>/view.tsx` + `VIEWS` 登记一行。
+4. 需要给 agent 用：更新 `assets/nx-sk/` 的命令文档。
 
-漏第 1 步（目录在、`index.ts` 不在）→ 启动即抛；第 2 步是**显式决定**，不是遗忘——后端模块可以没有面板。
+漏第 1 步（目录在、`index.ts` 不在）→ 启动即抛；第 3 步是**显式决定**，不是遗忘——后端模块可以没有面板。
 
 ---
 

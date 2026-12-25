@@ -12,4 +12,9 @@ export interface TreeNode {
   childCount: number;
   /** 有子条目时就是文件夹；没有子条目也可以是空条目。 */
   hasChildren: boolean;
+  /**
+   * 最近更新时间（ISO 字符串）。用户评审 N04：侧栏里同前缀的条目要在第二行给区分信息
+   * （所属路径 / 更新时间），否则「资阳农村商…」两条分不出谁是谁。历史数据可能没有。
+   */
+  updatedAt?: string | null;
 }

@@ -1,3 +1,4 @@
+import { defineBehavior } from '../define.ts';
 // grill（Grill & Ack）字段：值是一份 JSON 表单，AI 写问题、用户写答案、面板写 ack。
 //
 // 这里只做「形状归一 + 读出去」；提问/回答的 UI 在 web，不在这里。
@@ -9,7 +10,7 @@ import {
   formatGrill, grillSummary, parseGrill,
 } from '../../../shared/fields/grill/index.ts';
 import type { FieldBehavior, GrillDoc } from '../../../shared/fields/types.ts';
-import { identityRemap, isSensitiveDef, noRefs, noSubFields, fieldDescribe } from '../common.ts';
+import { identityRemap, isSensitiveDef, noRefs, noSubFields } from '../common.ts';
 
 function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unknown) => string }): GrillDoc | null {
   if (raw === null || raw === undefined || raw === '') return null;
@@ -27,8 +28,9 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
   }
 }
 
-export const behavior: FieldBehavior = {
-  describe: fieldDescribe("grill", "对齐确认单：把需要用户拍板的问题（single / multi / text / confirm 四种题型）写成字段，用户在 Peek 逐题作答并确认。问题、答案与 `ack` 全都在值里，agent 只认 `ack.status === acknowledged`；别拿它藏背景说明或替用户答题。", []),
+const defined = defineBehavior('grill', {
+
+  
   cell: false,
   // 问题、候选、标题都在**值**里，字段定义不复制一份结构；没有需要校验的定义键。
   normalizeDef: () => {},
@@ -57,7 +59,11 @@ export const behavior: FieldBehavior = {
   },
   sensitive: isSensitiveDef,
   subFields: noSubFields,
-};
+  seal: null,
+});
+
+export const behavior: FieldBehavior = defined.behavior;
+export const seal = defined.seal;
 
 /** template dump / 列表摘要用的一行：确认状态 + 必答进度。 */
 export function grillBrief(value: unknown): string | null {

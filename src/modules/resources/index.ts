@@ -1,52 +1,19 @@
+// resources 模块装配：模块元信息 + 从 action 清单建实例。
+//
+// action 声明与实现都在 actions/*.ts（ActionBase + @action 装饰器），
+// 清单由 `pnpm gen` 生成（actions/_manifest.generated.ts）；加一条 action 不用改本文件。
+import { Container } from '../../runtime/container.ts';
+import { createActions } from '../../runtime/action-decorator.ts';
+import { ACTIONS } from './actions/_manifest.generated.ts';
+import type { ResourcesDeps } from './actions/deps.ts';
 import * as service from './service.ts';
+
+export const resourcesContainer = new Container<ResourcesDeps>()
+  .register('service', service);
 
 export default {
   id: 'resources',
   title: '资源定位',
   order: 660,
-  // 只读聚合出口：不是 CRUD 资源（检索/解析是「跨资源的链接性」，不是又一族实体）。
-  actions: [
-    {
-      id: 'resource.search',
-      cli: ['resource', 'search'],
-      http: ['GET', '/api/resources/search'],
-      summary: '跨全部内部资源搜（条目/字段/附件），每项返回 locator 与摘要——reference 引用字段与面板搜索的共用后端',
-      flags: {
-        q: { type: 'string', hint: '关键字（条目/字段/附件的名称类文本）' },
-        kind: { type: 'string', enum: ['entry', 'field', 'file'], hint: '只看某一类' },
-        scope: { type: 'string', enum: ['reference', 'debug'], hint: 'reference 引用面板口径：只出条目/条目-字段/附件（debug 为旧名，仍收）' },
-      },
-      run: (ctx: { q?: string; kind?: string; scope?: string } = {}) => service.searchResources(ctx),
-      render: (d: Parameters<typeof service.renderResourceSearch>[0]) => service.renderResourceSearch(d),
-    },
-    {
-      id: 'resource.resolve',
-      cli: ['resource', 'resolve'],
-      http: ['GET', '/api/resources/resolve'],
-      summary: '解析一个定位符（nx-sk://entry|field|file/… 或 http(s)://… / file://…）：返回指向资源的存在性与摘要；字段值默认打码，--reveal 出原文',
-      args: ['loc'],
-      flags: { reveal: { type: 'boolean', hint: '密文值解密出原文（默认打码）' } },
-      run: (ctx: { loc?: string; reveal?: boolean } = {}) => service.resolveLocator(ctx.loc, ctx),
-      render: (d: Parameters<typeof service.renderResourceResolve>[0]) => service.renderResourceResolve(d),
-    },
-    {
-      id: 'resource.resolveBatch',
-      cli: ['resource', 'resolve-batch'],
-      http: ['POST', '/api/resources/resolve-batch'],
-      // 批量入参（locator 串可以很长）塞不进 query，走 POST；语义仍是只读。
-      readOnly: true,
-      summary: '批量解析定位符（面板内联数据板一次取回全部实时值）：每项 {locator, ok, info|error}，坏链不抛；值一律打码口径（无 --reveal）',
-      flags: { refs: { type: 'json', hint: 'locator 数组（JSON，如 --refs \'["nx-sk://entry/e_1"]\'）' } },
-      run: (ctx: { refs?: unknown } = {}) => service.resolveBatch(ctx),
-      render: (d: Awaited<ReturnType<typeof service.resolveBatch>>) => {
-        if (!d.count) return '没有可解析的引用（refs 为空）';
-        const lines: string[] = [`批量解析：${d.count} 项`];
-        for (const x of d.items) {
-          lines.push('', x.ok && x.info ? service.renderResourceResolve(x.info) : `${x.locator}\n  × ${x.error}`);
-        }
-        return lines.join('\n');
-      },
-    },
-  ],
+  actions: createActions(ACTIONS, resourcesContainer),
 };
-
