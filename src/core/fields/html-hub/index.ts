@@ -23,7 +23,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 export const behavior: FieldBehavior = {
   describe: fieldDescribe(
     'html-hub',
-    'HTML 原型库：一个字段管理多个 HTML 原型演示，每个演示可切换多套原型风格并保留最近 5 条编辑历史；CLI 与面板同源。',
+    'HTML 原型库：一个字段管理多个 HTML 原型演示（登录按钮、定价卡片…），每个演示可并存多套原型风格（slots: html / css / js）做横向对比并保留最近 5 条编辑历史。CLI `html-hub ...` 与面板 Peek 工作台同源；单张卡片用 visualize。',
     hubSubcommands('html-hub'),
   ),
   cell: false,

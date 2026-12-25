@@ -20,7 +20,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 }
 
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("artifact", "AI 回答：受约束的 block 数组；主页摘要卡，正文在 Peek 按 renderer 渲染。", []),
+  describe: fieldDescribe("artifact", "AI 回答：一段受约束的结构化 block 数组（标题 / 指标 / 表格 / 时间线等），带 title / summary / tags 元信息。主页只露摘要卡，正文在 Peek 按块渲染器展示，未知块类型自动降级成文本；自由形状或要交互的卡片用 visualize。", []),
   cell: false,
   // block 的形状在值里，字段定义没有要补的键；未知 block 由前端 renderer 兜底。
   normalizeDef: () => {},

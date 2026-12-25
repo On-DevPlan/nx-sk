@@ -448,7 +448,8 @@ Playwright（本机 Chrome，1440×950）真实点击 / 拖动。`tests/web-dbde
 
 ### 0.49.x 字段自描述 + 演示库字段（2026-12-25，任务 #169）
 
-- **字段抽象父类接口**：`FieldBehavior` 新增必填 `describe`（`short` 短描述 / `long` 长描述 / `subcommands` 专属子命令）；每个字段实现类在 `core/fields/<type>/index.ts` 用 `fieldDescribe()` 提供，启动自检校验非空，漏写编译期即红。长描述由 `scripts/gen-field-describe.mjs` 从随包手册 B 序列生成到 `shared/fieldDescriptions.generated.ts`。
-- **`describe` 命令**：新增模块 `fields` → `nx-sk field list`（全部短描述 + 架构总览）与 `nx-sk field describe [类型]`（短描述 + 长描述 + 子命令 + 三层落点），CLI 与 HTTP 同源。A 序列新增 `A04-字段使用SOP`。
+- **字段抽象父类接口**：`FieldBehavior` 新增必填 `describe`（`short` 短描述 / `long` 长描述 / `subcommands` 专属子命令）；每个字段实现类在 `core/fields/<type>/index.ts` 用 `fieldDescribe()` 提供，启动自检校验非空 + 长度门槛（`DESCRIBE_MIN`：short ≥ 40 字、long ≥ 300 字且含 `##` 小节），漏写或写太薄都会被拦住，漏写编译期即红。长描述由 `scripts/gen-field-describe.mjs` 从随包手册 B 序列与 `scripts/field-long-descriptions.mjs`（8 种标量字段的完整手册）生成到 `shared/fieldDescriptions.generated.ts`。
+- **`describe` 命令**：新增模块 `fields` → `nx-sk field list`（全部定位短描述 + 架构总览）与 `nx-sk field describe [类型]`（短描述 + 长描述 + 子命令 + 三层落点），CLI 与 HTTP 同源。A 序列新增 `A04-字段使用SOP`。
+- **内容厚度（任务 #170 反馈）**：短描述一律是一段话定位（放什么 / 值形状 / 与相邻字段边界），不是一两个词的标签；8 种标量字段（text / textarea / number / date / month / bool / select / tags）补上与 B 篇同构的完整手册（值形状 / 什么时候用 / 写入 / 读取 / 面板 / 常见错）。`field describe` 长描述段标题改为「完整字段手册」。
 - **新字段 `svg-hub` / `html-hub`**：把 nx-ft 的 SVG / HTML demo 案例管理迁进字段值（多演示 × 多套风格 × 最近 5 条编辑历史）；CLI 模块 `svg-hub` / `html-hub` 共 12 条同构命令（list/get/add/put/rm/update/style/history）；面板在 Peek 子页复刻 nx-ft 布局（画廊：搜索/标签/卡片网格；工作台：左三槽位编辑 + 右实时预览 + 风格切换 + 历史回滚 + Ctrl+S 保存）。
 - 文档同步：`B18-SVG演示库`、`B19-HTML原型库`、`A04-字段使用SOP`、SKILL.md、README、`docs/field-notion-ux.md` §23–24、`docs/field-architecture.md`、本文件、CHANGELOG。

@@ -3,7 +3,7 @@
 // 每个字段实现类在代码层面自带 `behavior.describe`（短描述 / 长描述 / 专属子命令）；
 // 这里把它们收成一条 CLI 命令 `nx-sk field describe [类型]`：
 //   · 不带类型：字段系统的整体架构 + 所有字段的短描述（帮助 agent 确认「该用哪个字段」）；
-//   · 带类型：该字段的短描述 + 长描述（B 序列手册正文）+ 专属子命令 + 三层落点。
+//   · 带类型：该字段的短描述 + 长描述（完整字段手册）+ 专属子命令 + 三层落点。
 //
 // 为什么单独成模块而不是塞进 entries：描述是「字段类型」这一层的元信息，不读写任何条目；
 // 模块之间不许互相 import，这里只依赖 shared 词汇表 + core 字段注册表。
@@ -112,8 +112,11 @@ function renderArchitecture(a: FieldArchitecture): string[] {
 export function renderFieldList(d: ReturnType<typeof listFields>) {
   const lines = renderArchitecture(d.architecture);
   lines.push('', `字段类型（${d.count} 种，短描述）：`);
+  // 短描述是一段话定位（不是一两个词）——每种字段占两行：类型 + 显示名一行，短描述另起一行缩进，
+  // 避免 24 条长句挤成一行读不完。
   for (const f of d.fields) {
-    lines.push(`  ${f.type.padEnd(11)} ${f.label}  —  ${f.short}`);
+    lines.push(`  ${f.type.padEnd(11)} ${f.label}`);
+    lines.push(`      ${f.short}`);
   }
   lines.push('', '看某一类的长描述与子命令：nx-sk field describe <类型>（如 nx-sk field describe visualize）');
   return lines.join('\n');
@@ -131,7 +134,7 @@ export function renderFieldDescribe(d: ReturnType<typeof describeField>) {
     `  web    控件  ${d.layers.control}`,
     `  面板入口     ${d.layers.snapshot}`,
     '',
-    '—— 长描述（B 序列手册正文）——',
+    '—— 长描述（完整字段手册）——',
     d.long.trim(),
   ];
   return lines.join('\n');

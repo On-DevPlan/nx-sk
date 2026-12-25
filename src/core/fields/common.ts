@@ -15,9 +15,10 @@ export const noSubFields = (): SubFieldDef[] => [];
 /**
  * 字段自描述（任务 #169）：字段实现类在代码层面自带短描述、长描述与专属子命令。
  *
- * 长描述默认取随包手册 B 序列对应篇（生成物：shared/fieldDescriptions.generated.ts）；
- * 每个字段的 `core/fields/<type>/index.ts` 必须传 `describe: fieldDescribe(...)`，
- * 由 `FieldBehavior.describe` 必填 + 启动自检兜住「漏写」。
+ * 短描述是一段话定位（放什么 / 值形状 / 与相邻字段边界），写在各字段的
+ * `core/fields/<type>/index.ts`；长描述默认取随包手册 B 序列对应篇，
+ * 标量字段取 scripts/field-long-descriptions.mjs 的完整手册（生成物：
+ * shared/fieldDescriptions.generated.ts）；最低门槛见 registry.ts 的 DESCRIBE_MIN。
  */
 export function fieldDescribe(
   type: FieldType,

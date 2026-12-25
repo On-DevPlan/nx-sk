@@ -27,7 +27,7 @@ import { identityRemap, identityReveal, noSubFields, fieldDescribe } from '../co
  *     三种白名单 scheme。复合串是磁盘旧格式，解析层兼容读它，新写入一律规范串。
  */
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("reference", "资源引用：定位符数组（条目 / 字段 / 附件 / 外部 URL）；只引用位置，不持有文件。", []),
+  describe: fieldDescribe("reference", "资源引用：指向条目 / 字段 / 附件（`nx-sk://…`）或外部 `http(s)://` / `file://` URL 的可点定位符数组。只引用位置、不持有文件（持有原件用 file）；面板把绑定值内联显示并支持悬浮实时预览，坏链会标灰。", []),
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {

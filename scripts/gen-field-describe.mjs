@@ -7,10 +7,12 @@
 //   - 随包手册 B 序列（assets/nx-sk/references/B*.md）是**唯一**的一份长描述来源，
 //     生成物只是它的机读副本；新鲜度由 tests/unit/field-describe.test.mjs 兜底。
 //
-// 映射：特殊字段 → 对应的 B 篇；其余标量字段没有独立 B 篇，用下面的 FALLBACK 短长描述。
+// 映射：特殊字段 → 对应的 B 篇；标量字段没有独立 B 篇，完整手册写在
+// scripts/field-long-descriptions.mjs（同样是多小节 Markdown，不是一句话）。
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SCALAR_LONG_DESC } from './field-long-descriptions.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\/\\]$/, '');
 const REF_DIR = join(ROOT, 'assets', 'nx-sk', 'references');
@@ -37,18 +39,6 @@ const MAP = {
   'html-hub': 'B19-HTML原型库',
 };
 
-/** 没有独立 B 篇的标量字段：长描述直接写在这里（短小、讲清值与边界）。 */
-const FALLBACK = {
-  text: '单行文本：姓名、标题、编号、链接等标量。值是一个字符串；没有换行/格式语义。写入用 `nx-sk entry update <条目> --set 字段=值`，读用 `nx-sk entry get <条目> --json`。',
-  textarea: '多行文本：长说明、备注、多行片段。值是一个字符串；**不解析 Markdown**（要图文混排、待办、图片用 md 字段）。面板里自动增高。',
-  number: '数字：工时、数量、金额等。值按数字读写并强转，非法输入（如「两小时」）会报错拒绝；不推大整数时请用 text 避免精度丢失。',
-  date: '日期：值形如 `YYYY-MM-DD` 的字符串标量；适合开始/到期/出生日期。',
-  month: '月份：值形如 `YYYY-MM` 的字符串标量；适合账单月、入职月。',
-  bool: '是/否：布尔标量。CLI 认 `是/否/true/false/1/0`；面板是勾选框。',
-  select: '单选：字符串标量；`options` 是**候选不是白名单**——不在候选里的真实值也允许写入。',
-  tags: '多值标签：字符串数组；CLI 用 `、` 或 `,` 分隔；`maxItems` 可限制上限。横切分类用 tag，这一条自己的说明用 desc。',
-};
-
 const fieldTypesSrc = readFileSync(join(ROOT, 'src', 'shared', 'fields', 'types.ts'), 'utf8');
 const block = /export const FIELD_TYPES = \[([\s\S]*?)\] as const;/.exec(fieldTypesSrc);
 if (!block) {
@@ -68,10 +58,10 @@ for (const type of fieldTypes) {
       continue;
     }
     longDesc[type] = readFileSync(file, 'utf8').trim();
-  } else if (FALLBACK[type]) {
-    longDesc[type] = FALLBACK[type];
+  } else if (SCALAR_LONG_DESC[type]) {
+    longDesc[type] = SCALAR_LONG_DESC[type].trim();
   } else {
-    problems.push(`${type} 既没有 B 篇映射也没有 fallback 长描述——请在 scripts/gen-field-describe.mjs 里补一条`);
+    problems.push(`${type} 既没有 B 篇映射也没有标量长描述——请在 scripts/field-long-descriptions.mjs 里补一条`);
   }
 }
 if (problems.length) {
@@ -85,8 +75,9 @@ const entries = Object.entries(longDesc)
 
 const body = `// AUTO-GENERATED —— 由 scripts/gen-field-describe.mjs 生成，勿手改。
 //
-// 字段的**长描述**（FieldDescribe.long）：直接取自随包手册 B 序列对应篇
-// （assets/nx-sk/references/B*.md）；没有独立 B 篇的标量字段用脚本里的简短说明。
+// 字段的**长描述**（FieldDescribe.long）：特殊字段直接取自随包手册 B 序列对应篇
+// （assets/nx-sk/references/B*.md）；没有独立 B 篇的标量字段取自
+// scripts/field-long-descriptions.mjs 的完整手册（同样分小节，不是一句话）。
 // 改 B 篇后跑 \`node scripts/gen-field-describe.mjs\` 重新生成；新鲜度由
 // tests/unit/field-describe.test.mjs 对账。
 

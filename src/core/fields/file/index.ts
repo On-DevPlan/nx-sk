@@ -9,7 +9,7 @@ import { identityReveal, isSensitiveDef, noSubFields, fieldDescribe } from '../c
  * 不校验存在性——附件可能被还原/删掉，前端按「引用的附件不存在」展示。
  */
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("file", "附件：值是附件 id 数组；物理文件在 ~/nx-sk/files/，同 sha256 去重。", []),
+  describe: fieldDescribe("file", "附件：简历、证书、扫描件等二进制原件的引用。值是附件 id（`f_…`）数组，物理文件存在 `~/nx-sk/files/`、按 sha256 去重；正文里嵌图用 md 的 `![](f_xxx)`，还没整理的杂乱原件先入 source 袋。", []),
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {

@@ -24,7 +24,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 }
 
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("quick", "快速响应：左贴原文、右按模板流式出答案；历史轮次全在值里。", []),
+  describe: fieldDescribe("quick", "快速响应：左栏贴原文、右栏按提示词模板（`{{input}}` 占位）流式生成答案的小工作台。模板、当前输入输出与历史轮次全住在值里；模型连接配置走设置表而不是字段值；结构化多块回答用 artifact，长期正文用 md。", []),
   cell: false,
   // 提示词模板、历史都在**值**里；字段定义只有一个可选的种子 `prompt`。
   normalizeDef(_raw, def) {

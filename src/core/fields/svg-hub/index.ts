@@ -23,7 +23,7 @@ function parseForRead(raw: unknown, opts: { mask?: boolean; decrypt?: (blob: unk
 export const behavior: FieldBehavior = {
   describe: fieldDescribe(
     'svg-hub',
-    'SVG 演示库：一个字段管理多枚 SVG 演示，每个演示可并存多套风格并保留最近 5 条编辑历史；CLI 与面板同源。',
+    'SVG 演示库：一个字段管理多枚 SVG 演示（图标 / 品牌标 / 带动画图形），每个演示可并存多套风格（slots: svg / css / js）并保留最近 5 条编辑历史。CLI `svg-hub list/get/add/put/style/history` 与面板 Peek 工作台同源；单张 HTML 卡片用 visualize。',
     hubSubcommands('svg-hub'),
   ),
   cell: false,

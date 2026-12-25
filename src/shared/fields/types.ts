@@ -582,9 +582,13 @@ export interface HtmlHubFieldDef extends FieldDefBase {
 // ---------------------------------------------------------------------------
 // 字段自描述（任务 #169）：每个字段实现类在代码层面自带短描述 + 长描述 + 子命令。
 //
-// 「字段的抽象父类接口」= FieldDescribe。长描述默认取随包手册 B 序列对应篇
+// 「字段的抽象父类接口」= FieldDescribe。长描述取自随包手册 B 序列对应篇；
+// 没有独立 B 篇的标量字段取自 scripts/field-long-descriptions.mjs 的完整手册
 // （scripts/gen-field-describe.mjs 生成到 shared/fieldDescriptions.generated.ts），
 // 所以 agent 想确认某个字段的定位时，只需 `nx-sk field describe <类型>`。
+//
+// 长度口径（任务 #170 反馈收紧）：短描述是一段话定位（不是一两个词），
+// 长描述是分小节的完整手册（不是一句话）；最低门槛见 core/fields/registry.ts 的 DESCRIBE_MIN。
 // ---------------------------------------------------------------------------
 
 /** 字段专属的 CLI 子命令（`cli` 是命令路径，如 `entry table`；没有专属命令给空数组）。 */
@@ -593,11 +597,11 @@ export interface FieldSubcommand {
   summary: string;
 }
 
-/** 字段自描述：短描述（一句话定位）+ 长描述（完整使用手册）+ 子命令。 */
+/** 字段自描述：短描述（一段话定位）+ 长描述（分小节的完整手册）+ 子命令。 */
 export interface FieldDescribe {
-  /** 短描述：一句话说清这个字段适合放什么（field list / 面板 / 业务场景共用）。 */
+  /** 短描述：一段话说清这个字段放什么、值什么形状、和相邻类型差在哪（field list / field describe 共用）。 */
   short: string;
-  /** 长描述：完整手册（默认是 B 序列对应篇的正文）。 */
+  /** 长描述：完整手册（B 序列对应篇，或标量字段的 scripts/field-long-descriptions.mjs；至少一个 `##` 小节）。 */
   long: string;
   /** 这个字段专属的 CLI 子命令（没有则空数组）。 */
   subcommands: FieldSubcommand[];

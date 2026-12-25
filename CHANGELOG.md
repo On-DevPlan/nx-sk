@@ -2,6 +2,19 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-25 字段自描述内容补厚：短描述成段、长描述成手册（任务 #170）
+
+### Fixed
+
+- **字段短描述从「一两个词的标签」改为一段话定位**：24 种字段的 `describe.short` 全部重写——讲清这个字段放什么、值是什么形状、和相邻字段差在哪（例：`date` 写清 `YYYY-MM-DD`、顶层不校验格式、只记年月用 `month`；`select` 写清 `options` 是候选不是白名单、强校验用 `table` 的 select 列）。`nx-sk field list` 改为每种字段「类型 + 显示名」一行、短描述另起一行缩进，长句不再挤成一行。
+- **8 种标量字段补上完整长描述手册**：`text` / `textarea` / `number` / `date` / `month` / `bool` / `select` / `tags` 此前只有生成脚本里的一句 fallback（例：`date` 只有「日期：值形如 `YYYY-MM-DD` 的字符串标量」）；现在每种都有分小节的完整手册（值形状 / 什么时候用 / 写入 / 读取 / 面板 / 常见错），写在 `scripts/field-long-descriptions.mjs`，由 `scripts/gen-field-describe.mjs` 与 B 序列一起编进 `src/shared/fieldDescriptions.generated.ts`。
+- **防回归门槛**：`assertFieldRegistry` 与单测共用 `DESCRIBE_MIN`（`short ≥ 40 字`、`long ≥ 300 字` 且必须含 `##` 小节），短描述不得只是类型标签复述；标量手册额外要求六个小节齐全且有可执行 `bash` 命令块。`field describe` 的长描述段标题改为「—— 长描述（完整字段手册）——」。
+- 文档同步：`A04-字段使用SOP`、`docs/behavior-parity.md`、`docs/field-architecture.md`、CHANGELOG。
+
+### Tests
+
+- `tests/unit/field-describe.test.mjs`：短/长描述门槛改为 `DESCRIBE_MIN` + 小节结构断言；新增「标量字段的长描述是完整手册（值形状 / 什么时候用 / 写入 / 读取 / 面板 / 常见错 + 命令块）」。
+
 ## [Unreleased] - 2026-12-25 字段自描述 + 演示库字段 svg-hub / html-hub（任务 #169）
 
 ### Added

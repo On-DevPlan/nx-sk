@@ -8,7 +8,7 @@ import {
 } from '../common.ts';
 
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("date", "日期：YYYY-MM-DD 标量。", []),
+  describe: fieldDescribe("date", "日期：开始日、到期日、出生日期、入职日期等「某一天」。值是 `YYYY-MM-DD` 形式的字符串；顶层不校验格式（严格校验只在 table 的 date 列上），只记年月用 month，要时分秒用 text 存时间串。", []),
   cell: true,
   normalizeDef: () => {},
   coerce: coerceText,

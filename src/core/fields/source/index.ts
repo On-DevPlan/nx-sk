@@ -10,7 +10,7 @@ import { identityRemap, identityReveal, isSensitiveDef, noSubFields, fieldDescri
  * 三种入口都认：数组（面板/JSON）、JSON 串（--set）、一段普通文字（--set 随手记）。
  */
 export const behavior: FieldBehavior = {
-  describe: fieldDescribe("source", "原始资料袋：每个条目自带、先乱入后整理的资料条目数组；不计完整度。", [{"cli":"source get","summary":"读原始资料袋（条目 / 状态 / 附件位置）"},{"cli":"source add","summary":"往资料袋里追加一条（文字 / 文件 / 网址）"}]),
+  describe: fieldDescribe("source", "原始资料袋：每个条目自带、先乱入后整理的暂存区。值是一条资料一项的数组（文字 / 文件 / 网址 + 整理留痕 mapped），不计完整度、不占分组；整理后应转成 md / file / reference 等正式字段，命令任务用它承载。", [{"cli":"source get","summary":"读原始资料袋（条目 / 状态 / 附件位置）"},{"cli":"source add","summary":"往资料袋里追加一条（文字 / 文件 / 网址）"}]),
   cell: false,
   normalizeDef: () => {},
   coerce(def, raw) {
