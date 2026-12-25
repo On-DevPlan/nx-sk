@@ -28,6 +28,7 @@ import { Copyable } from '../ui/index.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
 import { useStore } from '../../store.tsx';
 import { api } from '../../api/client.ts';
+import { useDefaultEntry } from '../../util/useDefaultEntry.ts';
 import { copyText, entryHash, entryRefText } from '../../util/entryRef.ts';
 import { useSidebarShell } from './useSidebarShell.ts';
 import type { Boot } from '../../../../shared/model.ts';
@@ -129,7 +130,7 @@ export default function AppSidebar({
 }: AppSidebarProps) {
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState<Key[]>(loadExpanded);
-  const { toast, reload } = useStore();
+  const { toast } = useStore();
 
   // —— 三态壳交互（三段拖拽 / 左缘热区浮层 / Esc / Ctrl+K）：见 useSidebarShell.ts ——
   const { sbW, dragSb, dragPhase, startSbDrag, resetSbW, searchRef, floatRef } = useSidebarShell({
@@ -187,7 +188,7 @@ export default function AppSidebar({
       else if (r.kind === 'entry') entryHits.push(r);
     }
     return { ownFields, globalFields, entryHits };
-  }, [hits, currentId, entryId]);
+  }, [hits, entryId]);
 
   const openHit = useCallback((r: ResourceHit) => {
     if (floatOpen) onFloatOpen(false); // 浮层里点搜索结果：跳走后顺手收层
@@ -196,7 +197,7 @@ export default function AppSidebar({
     } else if (r.kind === 'entry') {
       onOpenEntry(r.entryId || '');
     }
-  }, [onGo, onOpenEntry, entryId, floatOpen, onFloatOpen]);
+  }, [onOpenEntry, entryId, floatOpen, onFloatOpen]);
 
   // 节点 key 就是条目 id。
   const parseKey = useCallback((key: string): { id: string } | null => (key ? { id: key } : null), []);
@@ -303,13 +304,8 @@ export default function AppSidebar({
   // 顶置是目录栏里的功能：条目行尾图钉（常显 accent 表示已置顶）+ 右键菜单都能置顶 / 取消；
   // 正文视图不再出现置顶条（用户原话「正文视图不该出现顶置，应该在目录栏当中出现条目的顶置功能pin」）。
   // 置顶范围（默认条目 + 子条目，按 entryScopeLimit 截断）仍由 `/api/status` 与 CLI 共用，不改口径。
-  const defaultEntryId = String((boot?.settings as { defaultEntry?: unknown } | undefined)?.defaultEntry ?? '').trim();
-  const toggleDefault = useCallback(async (id: string) => {
-    const next = defaultEntryId === id ? '' : id;
-    await api('/api/settings', { method: 'PATCH', body: { set: { defaultEntry: next } } });
-    toast(next ? '已置顶（设为默认条目）' : '已取消置顶（清除默认条目）');
-    await reload();
-  }, [defaultEntryId, reload, toast]);
+  // #57：读值与切换收进 util/useDefaultEntry——与条目页共用同一份实现（切换失败 guard 弹 toast）。
+  const { defaultEntryId, toggle: toggleDefault } = useDefaultEntry();
 
   const nodeMenu = useCallback((n: TreeNode): MenuProps['items'] => [
     { key: 'open', label: '打开条目', onClick: () => onOpenEntry(n.id) },
@@ -353,6 +349,21 @@ export default function AppSidebar({
       onClick: () => { void onRemoveEntry(n.id, n.title || n.id); },
     },
   ], [onOpenEntry, onAddEntry, toast, toggleExpand, defaultEntryId, toggleDefault, onRemoveEntry]);
+
+  // #53：选中条目的父目录链（nx-kv 同款层次感）——点开一个条目，它上面那条路径
+  // （父 / 祖父…到根）整体晕一层，目录树立刻有「层次」。用 Set 承接，build 里 O(1) 查。
+  const ancestorIds = useMemo(() => {
+    const out = new Set<string>();
+    if (!entryId) return out;
+    let cur = tree.find((n) => n.id === entryId);
+    const seen = new Set<string>();
+    while (cur?.parent && !seen.has(cur.parent)) {
+      seen.add(cur.parent);
+      out.add(cur.parent);
+      cur = tree.find((n) => n.id === cur!.parent);
+    }
+    return out;
+  }, [tree, entryId]);
 
   const treeData = useMemo<DataNode[]>(() => {
     const children = new Map<string | null, TreeNode[]>();
@@ -467,16 +478,22 @@ export default function AppSidebar({
             </span>
           </span>
         );
+        // #53：父目录链上的节点带 sb-ancestor 类（rc-tree 会把 treeData 节点的
+        // className 透传到 .ant-tree-treenode 包裹层），底色走 --sb-ancestor。
+        // 搜索过滤时不高亮——过滤树里路径不完整，晕了反而误导。
         return {
           key: entryKey(n.id),
           isLeaf: visibleKids.length === 0,
           children: visibleKids.length ? visibleKids : undefined,
+          className: (!needle && ancestorIds.has(n.id)) ? 'sb-ancestor' : undefined,
           title: withCtx(nodeMenu(n), label),
         } as DataNode;
       });
 
     return build(null);
-  }, [tree, needle, nodeMenu, onAddEntry, floatOpen, onFloatOpen, defaultEntryId, toggleDefault]);
+    // #57：defaultEntryId / toggleDefault 直接进了行内 label（图钉常显态与点击），
+    // 依赖要如实列出——此前靠 nodeMenu 间接兜住，exhaustive-deps 一直报缺。
+  }, [tree, needle, nodeMenu, onAddEntry, floatOpen, onFloatOpen, ancestorIds, defaultEntryId, toggleDefault]);
 
   const searchExpanded = useMemo<Key[] | null>(() => {
     if (!needle) return null;
@@ -498,7 +515,7 @@ export default function AppSidebar({
   const selectedKeys = useMemo(() => {
     if (entryId) return [entryKey(entryId)];
     return [];
-  }, [entryId, currentId]);
+  }, [entryId]);
 
   const onSelect = useCallback((keys: Key[], info: { node: DataNode }) => {
     const parsed = parseKey(String(info.node.key));

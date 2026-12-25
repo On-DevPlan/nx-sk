@@ -63,13 +63,24 @@
 .sb-store { display: inline-block; max-width: 100%; }
 /* 树行：图标 + 名称 + 计数；单色线性图标，与文字同灰阶 */
 .sb .ant-tree { background: transparent; font-size: var(--fs-core); }
-.sb .ant-tree-treenode { padding: 1px 0; border-radius: 6px; }
+/* #53 质感：底色变化带一拍过渡（hover / 父目录 / 选中切换不生硬），圆角与全局统一 */
+.sb .ant-tree-treenode { padding: 1px 0; border-radius: 6px; transition: background-color .12s ease; }
+/* 任务 #55：删掉 antd 默认的 treenode 行距（marginBottom = paddingXS/2 = 4px）——
+   父目录链底色本来靠连续成带表达层次，行间被掏出缝隙就断成虚线了。antd 选择器
+   带 :where(hash) 零特异性但 cssinjs 后注入，平特异性打不过，这里提满前缀压掉。 */
+.sb .ant-tree .ant-tree-treenode { margin: 0; }
 /* 任务 #41：悬浮高亮整行——缩进空档、展开箭头、标题一段全亮，不再只亮标题段。
    antd 默认给标题与箭头各亮一块（nodeHoverBg / switcher 自家 :before 小圆底），
    全部压成透明只留行级一整条。与 cssinjs 平特异性时 antd 会赢，所以覆盖规则都带满前缀。 */
 .sb .ant-tree-treenode:not(.ant-tree-treenode-selected):hover { background: var(--sb-hover); }
 /* 选中底同样铺整行（箭头与缩进也在「在这」的带子里）；悬停选中行不另换色（VS Code / Notion 同款）。 */
 .sb .ant-tree-treenode.ant-tree-treenode-selected { background: var(--sb-selected); }
+/* #53 父目录链：选中条目的上级（父 / 祖父…到根）晕一层 accent 微底，层次感由它表达。
+   类从 treeData 节点 className 透传到包裹层；hover / 选中 / 拖拽落点 / 搜索命中
+   各有自己的表态，全部盖过这一层（:where() 零特异性让任何状态规则都赢）。 */
+.sb .ant-tree-treenode:where(.sb-ancestor) { background: var(--sb-ancestor); }
+.sb .ant-tree-treenode:where(.sb-ancestor):not(.ant-tree-treenode-selected):hover { background: var(--sb-hover); }
+.sb .ant-tree-treenode:where(.sb-ancestor).ant-tree-treenode-selected { background: var(--sb-selected); }
 .sb .ant-tree-node-content-wrapper { border-radius: 6px; padding: 0 4px; }
 .sb .ant-tree .ant-tree-node-content-wrapper:not(.ant-tree-node-selected):hover,
 .sb .ant-tree .ant-tree-switcher:not(.ant-tree-switcher-noop):hover::before { background: transparent; }
@@ -236,6 +247,26 @@
 .sb-row:focus-within .sb-acts,
 .sb-row:has(.sb-add.on) .sb-acts {
   width: auto; opacity: 1; overflow: visible; pointer-events: auto;
+}
+
+/* ── #53 键盘焦点：侧栏行 / 钮 / 页都给 accent 焦点环（质感的一部分——键盘可达
+   且落点看得见）。悬停只换底色不出环，focus-visible 才出：鼠标党零打扰。 ── */
+.sb-tool:focus-visible,
+.sb-act:focus-visible,
+.sb-add:focus-visible,
+.sb-result-row:focus-visible,
+.sb-rail-act:focus-visible,
+.sb-rail-main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* 树行本体（antd 包裹层）：行内一颗 focusable 的图钉 / ＋ / ⋯ 已有环，整行再给一层
+   rc-tree 自身的 :focus-within 环会双层嵌套——这里只在整行获得焦点（键盘遍历树）
+   时亮，且压掉 antd 的 colorPrimary 描边（genFocusOutline）。 */
+.sb .ant-tree-treenode:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  transition: none;
 }
 
 /* ── 条目模板属性编辑器（#15）：块式分组面板 + 字段行拖拽，Notion 无边框风 ── */

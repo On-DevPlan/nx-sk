@@ -2,6 +2,25 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-25 侧栏置顶实现收口：一份 hook、失败可见、依赖如实（任务 #57 第 2 轮）
+
+### Changed
+
+- **置顶（= 默认条目）的前端切换逻辑收成一份 `util/useDefaultEntry.ts`**：侧栏行尾图钉 / 右键菜单（appSidebar）与条目页「更多」菜单（pages/entries）此前各写一份「读 defaultEntryId → PATCH → toast → reload」，取值表达式也各带一遍 cast；现在统一走同一 hook，真相来源仍是落盘的 `settings.defaultEntry`（CLI / status 同一份），行为与文案不变。
+- **侧栏置顶失败不再静默**：此前侧栏的切换是裸 async，PATCH 失败成为未处理的 rejection、界面零反馈；收进 hook 后统一经 guard 弹错误 toast（条目页原本就有此保护，现两处一致）。
+- **侧栏四个 react-hooks/exhaustive-deps 依赖修正**：`treeData` memo 补上直接使用的 `defaultEntryId` / `toggleDefault`（此前靠 `nodeMenu` 间接兜住、一直报缺依赖）；`hitGroups` / `selectedKeys` / `openHit` 移除未使用的 `currentId` / `onGo`。lint 全仓 0 error，剩余 11 条均为既有的行数提醒档。
+
+## [Unreleased] - 2026-12-25 侧栏树行距清零 + 父目录链加深一档（任务 #55）
+
+### Fixed
+
+- **删掉侧栏树行之间的 4px 间隔**：antd 5 默认给 `.ant-tree-treenode` 一个 `margin-bottom: 4px`（`treeNodePadding = paddingXS/2`），父目录链底色本来靠连续成带表达层次，行间被掏出缝隙就断成虚线了。覆盖规则 `.sb .ant-tree .ant-tree-treenode { margin: 0 }`——antd 的 hash 类在 `:where()` 里零特异性但 cssinjs 后注入，平特异性打不过，故带满前缀压掉。
+- **选中条目的父目录（祖先链）背景加深一档**：`--sb-ancestor` 由 `#edefef`（accent 7% 晕，与侧栏底只差 9 个亮度单位，反馈「没有层次」）加深为 `#e8eaec`（accent 10% 晕，与 nx-kv `.trow.active` 的 `color-mix(accent 10%, paper)` 同一套口径），明显深过侧栏底、又不追平选中（`--sb-selected` accent 12%），层次链「背景 → 父目录 → 悬浮 → 选中」恢复单调。
+
+### Tests
+
+- `pnpm run lint` / `typecheck` / `build` 全绿；`tests/unit/ui-readability.test.mjs` 通过（`--mid` 在加深后的父目录底上 5.25:1 ≥ 4.5 AA）。
+
 ## [Unreleased] - 2026-12-25 字段自描述内容补厚：短描述成段、长描述成手册（任务 #170）
 
 ### Fixed
