@@ -94,7 +94,16 @@ export class StoreTooNewError extends AppError {
   constructor(found: number, current: number) {
     super(
       CODES.CONFLICT,
-      `存储版本 ${found} 比当前程序支持的 ${current} 新，请升级 nx-sk（本次不做任何写入）`,
+      `存储版本 ${found} 比当前程序支持的 ${current} 新，本次不做任何写入。\n` +
+        // npx 陷阱：npm 上的 latest 可能是旧构建（DB 由本地更新的构建写成），此时
+        // 「升级 nx-sk」救不了——升到发布版还是旧的。典型场景：
+        //   本地构建（schema 16）写过库 → 换个目录 `npx nx-sk` → npx 装发布版
+        //   （schema 15）→ 报这个错。发布版追上本地 schema 之前，提示必须指向
+        //   本地构建，而不是笼统的「升级」。
+        `常见原因：当前跑的是 npm 发布版（如 npx 缓存里的旧构建），而存储由本地更新的构建写成。请改用本地构建：\n` +
+        `  1. 在 nx-sk 仓库目录运行：node bin/nx-sk.mjs <命令>\n` +
+        `  2. 或执行 pnpm run link:local 把 nx-sk 命令指向本地构建\n` +
+        `  3. 并清理 npx 旧缓存：npm config get cache 查到缓存根，删 _npx 下含 nx-sk 的旧条目`,
       { found, current },
     );
     this.name = 'StoreTooNewError';
