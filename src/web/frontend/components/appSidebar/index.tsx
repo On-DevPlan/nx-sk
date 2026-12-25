@@ -345,6 +345,21 @@ export default function AppSidebar({
     },
   ], [onOpenEntry, onAddEntry, toast, toggleExpand, defaultEntryId, toggleDefault, onRemoveEntry]);
 
+  // #53：选中条目的父目录链（nx-kv 同款层次感）——点开一个条目，它上面那条路径
+  // （父 / 祖父…到根）整体晕一层，目录树立刻有「层次」。用 Set 承接，build 里 O(1) 查。
+  const ancestorIds = useMemo(() => {
+    const out = new Set<string>();
+    if (!entryId) return out;
+    let cur = tree.find((n) => n.id === entryId);
+    const seen = new Set<string>();
+    while (cur?.parent && !seen.has(cur.parent)) {
+      seen.add(cur.parent);
+      out.add(cur.parent);
+      cur = tree.find((n) => n.id === cur!.parent);
+    }
+    return out;
+  }, [tree, entryId]);
+
   const treeData = useMemo<DataNode[]>(() => {
     const children = new Map<string | null, TreeNode[]>();
     for (const n of tree) {
@@ -415,16 +430,20 @@ export default function AppSidebar({
             </span>
           </span>
         );
+        // #53：父目录链上的节点带 sb-ancestor 类（rc-tree 会把 treeData 节点的
+        // className 透传到 .ant-tree-treenode 包裹层），底色走 --sb-ancestor。
+        // 搜索过滤时不高亮——过滤树里路径不完整，晕了反而误导。
         return {
           key: entryKey(n.id),
           isLeaf: visibleKids.length === 0,
           children: visibleKids.length ? visibleKids : undefined,
+          className: (!needle && ancestorIds.has(n.id)) ? 'sb-ancestor' : undefined,
           title: withCtx(nodeMenu(n), label),
         } as DataNode;
       });
 
     return build(null);
-  }, [tree, needle, nodeMenu, onAddEntry, floatOpen, onFloatOpen]);
+  }, [tree, needle, nodeMenu, onAddEntry, floatOpen, onFloatOpen, ancestorIds]);
 
   const searchExpanded = useMemo<Key[] | null>(() => {
     if (!needle) return null;
