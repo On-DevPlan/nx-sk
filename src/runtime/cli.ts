@@ -21,8 +21,16 @@ async function cmdServe(ctx: Ctx) {
   const { startServer } = await import('./server.ts');
   const { openBrowser } = await import('../core/open.ts');
   const { loadStore, storePathInUse } = await import('../core/store.ts');
-  const { appHome, displayPath } = await import('../core/paths.ts');
+  const { appHome, displayPath, PROJECT_ROOT } = await import('../core/paths.ts');
+  const { CURRENT_SCHEMA_VERSION } = await import('../core/db/version.ts');
   const { autoOpenEnabled, resolvePortConflict, describeOccupant } = await import('../core/serve-port.ts');
+
+  // 自报家门要放在 loadStore() **之前**：npx 缓存错位（跑的是旧发布版、库却是新构建写的）
+  // 会在 loadStore 这里被拒，用户第一眼必须能看到「本进程到底是哪份代码」——
+  // 真实复发场景：D:\DevCache\npm-cache\_npx 里的发布版 dist（schema 15）撞上本地构建的库（schema 16）。
+  const selfLine = `程序:   ${PROJECT_ROOT}（schema v${CURRENT_SCHEMA_VERSION}）`;
+  const banner = (s: string) => (OUTPUT_JSON ? process.stderr : process.stdout).write(s + '\n');
+  banner(selfLine);
 
   await loadStore(); // 触发首次播种：面板一打开就该有「求职」条目模板
   const host = '127.0.0.1';
