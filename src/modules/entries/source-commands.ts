@@ -242,6 +242,53 @@ export async function markSourceCommand(ctx: {
   return { entry: { id: entry.id, title: entry.title }, command: viewOf(nextItem), ack };
 }
 
+/** `task update`：显式修改一条命令任务的原文（人点了保存才改；状态回写仍不改原文）。 */
+export async function updateSourceCommand(ctx: {
+  ref?: string;
+  item?: unknown;
+  command?: unknown;
+  'dry-run'?: boolean;
+} = {}) {
+  const { entry, key, label, items } = await sourceOf(ctx.ref);
+  const id = String(ctx.item || '').trim();
+  if (!id) throw badInput('用法: nx-sk task update <条目> <itemId> --command "entry add-field <条目> --name 项目名称 --type text"');
+  const idx = items.findIndex((it) => String(it.id) === id);
+  if (idx < 0) throw notFound(`原始资料里没有 id 为 ${id} 的条目`);
+  const cur = items[idx];
+  if (!isCommandItem(cur)) throw badInput(`条目 ${id} 不是命令条目（正文不以 nx-sk 开头）`);
+  const command = normalizeCommandInput(String(ctx.command ?? ''));
+  if (!command || command === 'nx-sk') {
+    throw badInput('要给新命令：nx-sk task update <条目> <itemId> --command "entry add-field <条目> --name 项目名称 --type text"');
+  }
+  const before = commandText(cur);
+  const nextCommand = commandText({ text: command } as SourceItem);
+  const ackOfNext = (item: SourceItem) => ackOf(entry, { key, label }, item);
+  if (nextCommand === before) {
+    return {
+      status: 'skipped' as const, reason: '命令原文无变化', entry: { id: entry.id, title: entry.title },
+      command: viewOf(cur), resetFrom: '', ack: ackOfNext(cur),
+    };
+  }
+  const from = commandStatus(cur);
+  // 改一条已执行 / 失败 / 软删的任务 = 重新提交：回到待领取并清掉旧结果，避免旧产出挂在新命令上。
+  const reset = from === 'done' || from === 'failed' || from === 'deleted';
+  const firstLine = command.split('\n').find((l) => l.trim())?.trim().slice(0, 40) || '命令';
+  const nextItem: SourceItem = {
+    ...cur,
+    text: command,
+    name: firstLine,
+    ...(reset ? { status: 'pending' as const, result: '', executedAt: '', deletedAt: '' } : {}),
+  };
+  const ack = ackOfNext(nextItem);
+  const resetFrom = reset ? COMMAND_STATUS_LABEL[from] : '';
+  if (ctx['dry-run']) {
+    return { status: 'skipped' as const, dryRun: true, wouldChange: viewOf(nextItem), command: viewOf(nextItem), resetFrom, ack };
+  }
+  const next = items.map((it, i) => (i === idx ? nextItem : it));
+  await updateEntry(entry.id, { set: { [key]: next } });
+  return { status: 'ok' as const, entry: { id: entry.id, title: entry.title }, command: viewOf(nextItem), resetFrom, ack };
+}
+
 // ---------------------------------------------------------------------------
 // 全局队列：`task list`（快速查还需要完成的命令 + 自动提示词）
 // ---------------------------------------------------------------------------
@@ -339,7 +386,7 @@ export function commandPrompt(tasks: CommandTaskView[]): string {
 // ---------------------------------------------------------------------------
 
 export interface CommandTaskEvent {
-  kind: 'submit' | 'status' | 'result' | 'removed';
+  kind: 'submit' | 'status' | 'result' | 'edit' | 'removed';
   at: string;
   rev: number;
   from: string;
@@ -423,6 +470,14 @@ export async function getCommandHistory(ctx: { ref?: string; limit?: number } = 
         });
         continue;
       }
+      const cmd = commandText(item);
+      if (cmd !== task.command) {
+        task.events.push({
+          kind: 'edit', at: snap.at || '', rev: snap.rev,
+          from: st, to: st, label: '修改任务', note: cmd.slice(0, 80),
+        });
+        task.command = cmd;
+      }
       if (task.status !== st) {
         task.events.push({
           kind: 'status', at: snap.at || executedAt || deletedAt || addedAt, rev: snap.rev,
@@ -469,6 +524,13 @@ export async function getCommandHistory(ctx: { ref?: string; limit?: number } = 
         events: [{ kind: 'submit', at: ackAt || addedAt, rev: 0, from: '', to: st, label: `入袋 · ${COMMAND_STATUS_LABEL[st]}`, note: '' }],
       });
       continue;
+    }
+    const liveCmd = commandText(item);
+    if (liveCmd !== task.command) {
+      task.events.push({
+        kind: 'edit', at: executedAt || addedAt || '', rev: 0,
+        from: st, to: st, label: '修改任务', note: liveCmd.slice(0, 80),
+      });
     }
     Object.assign(task, {
       command: commandText(item), status: st, statusLabel: COMMAND_STATUS_LABEL[st],
@@ -528,6 +590,21 @@ export function renderSourceMark(d: Awaited<ReturnType<typeof markSourceCommand>
     `  命令：${d.command.command}`,
     `  回执：${d.ack.locate}（${d.ack.at}）`,
   ];
+}
+
+/** CLI 渲染：修改任务原文的结果。 */
+export function renderTaskUpdate(d: Awaited<ReturnType<typeof updateSourceCommand>>): string[] {
+  if (d.status === 'skipped') {
+    if ('dryRun' in d && d.dryRun) {
+      return [`试运行（未落盘）：将把 ${d.wouldChange?.id} 改为「${d.wouldChange?.command}」`,
+        ...(d.resetFrom ? [`  原状态「${d.resetFrom}」会回到待领取（结果清空）`] : [])];
+    }
+    return [`未修改：${d.reason || '命令原文无变化'}（${d.command.id}）`];
+  }
+  const lines = [`已更新任务 ${d.command.id}：${d.command.command}`];
+  if (d.resetFrom) lines.push(`  原状态「${d.resetFrom}」→ 已回到待领取（旧结果清空）`);
+  lines.push(`  回执：${d.ack.locate}`);
+  return lines;
 }
 
 /** CLI 渲染：入袋回执。 */

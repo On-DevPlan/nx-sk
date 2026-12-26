@@ -30,6 +30,7 @@ import { EntryTableAction } from './entry-table.ts';
 import { EntryTaskAddAction } from './entry-task-add.ts';
 import { EntryTaskHistoryAction } from './entry-task-history.ts';
 import { EntryTaskListAction } from './entry-task-list.ts';
+import { EntryTaskUpdateAction } from './entry-task-update.ts';
 import { EntryUpdateAction } from './entry-update.ts';
 import { KeyConsolidateAction } from './key-consolidate.ts';
 import { KeyGetAction } from './key-get.ts';
@@ -70,6 +71,7 @@ export const ACTIONS: readonly ActionClass[] = [
   EntryTaskAddAction,
   EntryTaskHistoryAction,
   EntryTaskListAction,
+  EntryTaskUpdateAction,
   EntryUpdateAction,
   KeyConsolidateAction,
   KeyGetAction,
@@ -110,6 +112,7 @@ export { EntryTableAction };
 export { EntryTaskAddAction };
 export { EntryTaskHistoryAction };
 export { EntryTaskListAction };
+export { EntryTaskUpdateAction };
 export { EntryUpdateAction };
 export { KeyConsolidateAction };
 export { KeyGetAction };

@@ -21,9 +21,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/client.ts';
 import { fileToDataUrl, listAttachments } from '../../../api/files.ts';
-import { toggleTaskAtLine } from '../../../../../shared/fields/md/source.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
-import { Copyable, copyText, InfoDot } from '../../ui/index.tsx';
+import { Copyable, copyText } from '../../ui/index.tsx';
 import { Lightbox } from '../../lightbox/index.tsx';
 import { MdView } from '../../mdView/index.tsx';
 import { Peek, peekDefault } from '../../peek/index.tsx';
@@ -35,8 +34,10 @@ import SourceInlineList from './InlineList.tsx';
 import SourceComposer from './Composer.tsx';
 import CommandPanel from './CommandPanel.tsx';
 import TaskHistory from './TaskHistory.tsx';
-import { commandStatus, isCommandItem, makeCommandItem } from '../../../../../shared/fields/source/command.ts';
+import { COMMAND_STATUS_LABEL, commandStatus, isCommandItem, makeCommandItem, normalizeCommandInput } from '../../../../../shared/fields/source/command.ts';
 import { KIND_LABEL, KIND_TAG, fmtTime, titleOf } from './meta.ts';
+import { applyTaskEdit } from './taskEdit.ts';
+import SourcePastePane from './PastePane.tsx';
 
 // —— 清单 / 预览之间的拖拽线 ——
 // 与侧栏、条目列表同一种手感：拖动只改本地 state（不落盘），松手写 localStorage，
@@ -93,6 +94,8 @@ function SourceDrawer({
   // 原文不改写的纪律没有破——改动永远是人显式点了「保存」才发生。
   const [editId, setEditId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  // 左侧收集框的两种提交物：text = 普通文字/图文资料；task = 命令任务（nx-sk CLI，待领取）。
+  const [composeMode, setComposeMode] = useState<'text' | 'task'>('text');
   const [uploading, setUploading] = useState(0);
   // 清单节点：ref 给「已挂载」之后才能做的事（聚焦）用，state 只为触发下面那个 effect。
   // 不能只在挂载 effect 里读 ref——Peek 的面板内容由 flexlayout 渲染，比本组件的 effect 晚提交，
@@ -317,7 +320,7 @@ function SourceDrawer({
   });
 
   /** text 的底层是 markdown：标题从第一条非空行推断，图片语法压掉（`![截图](f_x)` 当不了标题）。 */
-  const commitText = () => {
+  const commitText = async () => {
     const text = draft.trim();
     if (!text) return;
     const name = text.split('\n').find((l) => l.trim())?.replace(/!\[([^\]]*)\]\(\s*[^)\s]+\s*\)/g, '').trim().slice(0, 40) || '一段文字';
@@ -329,6 +332,24 @@ function SourceDrawer({
       toast('已保存（原条就地更新——是你自己点的保存）');
       return;
     }
+    if (composeMode === 'task') {
+      // Peek 里也能提交命令任务（与主页面输入框同一条形状：nx-sk 前缀 + 待领取 + 回执 id）。
+      const command = normalizeCommandInput(text);
+      if (!command || command === 'nx-sk') {
+        toast('要给一条命令（例如 entry add-field 本条目 --name 项目名称 --type text）', 'bad');
+        return;
+      }
+      const item = makeCommandItem(command, {
+        id: `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+      });
+      const next = [...items, item];
+      onChange(next);
+      setSelId(String(item.id));
+      setDraft('');
+      if (onCommit) await onCommit(next);
+      toast(`已提交任务 · 待领取 · ${item.id}`);
+      return;
+    }
     addItems([...items, {
       id: `s_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
       kind: 'text',
@@ -338,6 +359,18 @@ function SourceDrawer({
     }]);
     setDraft('');
   };
+
+  /** 显式修改一条命令任务的原文（面板「编辑任务」）：保存即落盘；已执行/失败/软删回到待领取。 */
+  const editCommandItem = useCallback(async (id: string, rawText: string): Promise<boolean> => {
+    const res = applyTaskEdit(items, id, rawText);
+    if (!res.ok) { toast(res.message || '修改失败', 'bad'); return false; }
+    if (res.unchanged) { toast('命令原文没有变化'); return true; }
+    const next = res.next!;
+    onChange(next);
+    if (onCommit) await onCommit(next);
+    toast(res.message || '已保存修改');
+    return true;
+  }, [items, onChange, onCommit, toast]);
 
   const startEdit = (item: any) => {
     setEditId(item.id);
@@ -420,81 +453,28 @@ function SourceDrawer({
             onDragLeave={() => { dragDepth.current -= 1; if (dragDepth.current <= 0) { dragDepth.current = 0; setDragOver(false); } }}
             onDrop={onDrop}
           >
-            <div
-              className={`source-paste${editorOver ? ' drag' : ''}`}
-              onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); editorDepth.current += 1; setEditorOver(true); }}
-              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
-              onDragLeave={() => { editorDepth.current -= 1; if (editorDepth.current <= 0) { editorDepth.current = 0; setEditorOver(false); } }}
-              onDrop={onEditorDrop}
-            >
-              <div className="source-paste-head">
-                {editing ? <span className="source-paste-label">正在编辑这条文字</span> : null}
-                <span className="grow" />
-                {uploading ? <span className="hint nowrap">上传中 {uploading}…</span> : null}
-                <button type="button" className="btn small ghost icon-btn" onClick={() => fileRef.current?.click()} title="选择文件入袋（也可直接拖入这一栏）" aria-label="选择文件入袋"><Icon name="upload" size="sm" /></button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  multiple
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    const list = [...(e.target.files || [])];
-                    e.target.value = '';
-                    if (list.length) upload(list);
-                  }}
-                />
-                <button type="button" className="btn small ghost icon-btn" onClick={() => imgRef.current?.click()} title="选图片/文件插进正文" aria-label="插入图片"><Icon name="image" size="sm" /></button>
-                <input
-                  ref={imgRef}
-                  type="file"
-                  multiple
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    const list = [...(e.target.files || [])];
-                    e.target.value = '';
-                    if (list.length) uploadIntoDraft(list);
-                  }}
-                />
-                {editing ? (
-                  <button type="button" className="btn small ghost icon-btn" onClick={() => { setEditId(null); setDraft(''); }} title="取消编辑" aria-label="取消编辑"><Icon name="x" size="sm" /></button>
-                ) : null}
-              </div>
-              <textarea
-                ref={taRef}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) commitText(); }}
-                onPaste={onEditorPaste}
-                placeholder="直接粘贴，图片 Ctrl+V / 拖入"
-                title="markdown 文本；图片 Ctrl+V / 拖入会插进正文"
-                rows={5}
-              />
-              {/* 实时预览：贴的是聊天记录，图文混排成什么样**打字的时候就要看得见**，
-                  等入袋再看等于盲写。图片用同一张附件表（刚上传的记录已就地并入），
-                  勾选待办直接改草稿本身——预览与入袋后是同一台渲染机器。 */}
-              {draft.trim() ? (
-                <div className="source-draft-preview">
-                  <div className="md-preview reading source-draft-md">
-                    <MdView
-                      text={draft}
-                      byId={byId}
-                      onOpenImage={setZoom}
-                      onToggleTask={(line: number) => setDraft(toggleTaskAtLine(draft, line))}
-                      onCopy={async (value: string) => {
-                        const ok = await copyText(value);
-                        toast(ok ? `已复制 ${value}` : '复制失败：浏览器拒绝了剪贴板访问', ok ? 'ok' : 'bad');
-                      }}
-                    />
-                  </div>
-                </div>
-              ) : null}
-              <div className="rowgap">
-                <button type="button" className="btn source-paste-add" onClick={commitText} disabled={!draft.trim()} title="加入（Ctrl+Enter）">
-                  {editing ? '保存修改' : '加入'}
-                </button>
-                <InfoDot text="图和文存在同一条里，不会分开；Ctrl+Enter 也能加入。" />
-              </div>
-            </div>
+            <SourcePastePane
+              editing={editing}
+              composeMode={composeMode}
+              onComposeMode={setComposeMode}
+              draft={draft}
+              onDraft={setDraft}
+              textareaRef={taRef}
+              editorOver={editorOver}
+              editorDepth={editorDepth}
+              onEditorOverChange={setEditorOver}
+              uploading={uploading}
+              fileRef={fileRef}
+              imgRef={imgRef}
+              onUpload={(files) => void upload(files)}
+              onUploadIntoDraft={(files) => void uploadIntoDraft(files)}
+              onPaste={(e) => void onEditorPaste(e)}
+              onDrop={(e) => void onEditorDrop(e)}
+              onCancelEdit={() => { setEditId(null); setDraft(''); }}
+              onCommit={commitText}
+              byId={byId}
+              onOpenImage={setZoom}
+            />
 
             <div className="source-items" ref={setListRef}>
               {current.length ? current.map((it) => (
@@ -508,7 +488,7 @@ function SourceDrawer({
                   <span className="source-item-name">{titleOf(it)}</span>
                   {isCommandItem(it) ? (
                     <span className={`tag cmd-status ${commandStatus(it)}`}>
-                      {commandStatus(it) === 'done' ? '已执行' : commandStatus(it) === 'failed' ? '执行失败' : '待领取'}
+                      {COMMAND_STATUS_LABEL[commandStatus(it)]}
                     </span>
                   ) : null}
                   {it.at || it.addedAt ? <span className="source-item-time">{fmtTime(it.at || it.addedAt)}</span> : null}
@@ -568,7 +548,9 @@ function SourceDrawer({
                   {selected.kind === 'text' ? (
                     <>
                       <Copyable className="tag" text={selected.text || ''} title="点击复制 markdown 原文"><Icon name="copy" size="sm" /></Copyable>
-                      <button type="button" className="btn small ghost icon-btn" onClick={() => startEdit(selected)} title="编辑这条文字" aria-label="编辑"><Icon name="pencil" size="sm" /></button>
+                      {!isCommandItem(selected) ? (
+                        <button type="button" className="btn small ghost icon-btn" onClick={() => startEdit(selected)} title="编辑这条文字" aria-label="编辑文字"><Icon name="pencil" size="sm" /></button>
+                      ) : null}
                     </>
                   ) : null}
                   <button type="button" className="btn small ghost icon-btn" onClick={removeSel} title="从袋里移除" aria-label="移除"><Icon name="x" size="sm" /></button>
@@ -580,6 +562,7 @@ function SourceDrawer({
                     <CommandPanel
                       item={selected}
                       onPatch={(patch) => patchCommandItem(String(selected.id || ''), patch)}
+                      onEdit={(text) => editCommandItem(String(selected.id || ''), text)}
                     />
                   ) : null}
                   {/* 任务 #121：命令条目的原文只由 CommandPanel 显示一次（原来下面又按
@@ -660,11 +643,9 @@ interface SourceFieldControlProps {
  * 工具栏左边是资料袋（点开 Peek），右边箭头就地展开只读清单——
  * 入口只有一个，不再在输入框下面另挂一条折叠条（任务 #116）。
  */
-function SourceFieldControl({ def, value, onChange, ctx, onCommit, onlyEmpty }: SourceFieldControlProps & {
+function SourceFieldControl({ def, value, onChange, ctx, onCommit }: SourceFieldControlProps & {
   /** 任务 #114：命令状态立刻落盘（外部 AI 从库里读）。 */
   onCommit?: (items: any[]) => Promise<boolean | undefined> | undefined;
-  /** 大纲「只看空」开着：空 source 不折叠，直接露出输入框（用户评审 N03）。 */
-  onlyEmpty?: boolean;
 }) {
   const items = Array.isArray(value) ? value : [];
   // Peek 子页开关走地址栏路由（`?entry=<id>&peek=<字段 key>`）：刷新后直达同一字段的 Peek 子页。
@@ -672,8 +653,6 @@ function SourceFieldControl({ def, value, onChange, ctx, onCommit, onlyEmpty }: 
   const [open, setOpen] = useFieldPeek(String(def.key), ctx);
   // 箭头 ▸/▾ 管的是**就地展开**（袋里有什么），不是抽屉：画了折叠符就得真的能展开、收起。
   const [expanded, setExpanded] = useState(false);
-  // 用户评审 N03：卡片模式下空 source 平时只占一行（label + 空 + 写入），点「写入」才展开输入框。
-  const [writing, setWriting] = useState(false);
   // 从就地清单点某一条进来时，资料袋打开后选中它（null = 默认第一条）。
   const [openSelId, setOpenSelId] = useState<string | null>(null);
   // 「选中这一条」的请求：n 每次不同，袋已经开着时再点另一条也能触发切换。
@@ -700,9 +679,6 @@ function SourceFieldControl({ def, value, onChange, ctx, onCommit, onlyEmpty }: 
     setOpenSelId(id ?? null);
     setOpen(true);
   };
-
-  // 卡片模式下的空 source：没在写、没展开清单、大纲也没开「只看空」→ 折叠成一行。
-  const collapsed = def.doc !== true && items.length === 0 && !writing && !expanded && onlyEmpty !== true;
 
   return (
     <div className={`source-field${expanded ? ' expanded' : ''}${items.length ? '' : ' empty'}`}>
@@ -735,27 +711,9 @@ function SourceFieldControl({ def, value, onChange, ctx, onCommit, onlyEmpty }: 
             <span className="grow" />
           </button>
         </div>
-      ) : collapsed ? (
-        /* 用户评审 N03：空 source 在卡片里原来也是一台大输入框，一条条目挂两个空 source
-           就白占两屏。空的时候收成一行：字段名 + 「空」+ 写入——点「写入」就地展开输入框
-           （或者右边大纲开着「只看空」时直接展开）。 */
-        <div className="source-collapsed">
-          <span className="source-collapsed-label">{def.label || '原始资料'}</span>
-          <span className="source-collapsed-state">空</span>
-          <button
-            type="button"
-            className="source-collapsed-write"
-            onClick={() => setWriting(true)}
-            title="写入一条命令或资料到原始资料袋"
-          >
-            <Icon name="pencil" size="sm" /> 写入
-          </button>
-        </div>
       ) : (
-        /* 卡片模式：输入框是 source 的**唯一**第一层——资料袋入口、条数、
-           就地清单开关都在它的工具栏里；清单/正文/命令执行仍在 Peek（第二层）。
-           原来输入框下面还挂着一条「资料袋 · N 条（空）」入口行，三套入口叠在一起，
-           现在删掉了：同一个「空」不再说三遍。 */
+        /* 卡片模式：输入框是 source 的**唯一**第一层——始终展开（不再折叠成一行等点「写入」），
+           资料袋入口、条数、就地清单开关都在它的工具栏里；清单/正文/命令执行仍在 Peek（第二层）。 */
         <SourceComposer
           label={def.label || '原始资料'}
           total={items.length}
@@ -774,7 +732,6 @@ function SourceFieldControl({ def, value, onChange, ctx, onCommit, onlyEmpty }: 
           onToggleList={() => setExpanded((v) => !v)}
           expanded={expanded}
           bagRef={stripRef}
-          autoFocus={writing}
         />
       )}
 
@@ -816,7 +773,6 @@ export function SourceControl({ def, value, onChange, ctx }: ControlProps) {
       ctx={ctx}
       value={value}
       onChange={onChange}
-      onlyEmpty={ctx?.onlyEmpty === true}
       onCommit={commitField ? (items: any[]) => commitField(String(def.key), items) : undefined}
     />
   );

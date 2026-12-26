@@ -86,8 +86,7 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     await page.goto(`${base}/#/entries?entry=${encodeURIComponent(id)}`, { waitUntil: 'networkidle' });
 
     // ① source 字段的第一层就是输入框；输入一条白名单命令 → 入袋（待领取）。
-    // 用户评审 N03：空 source 默认折叠成一行，点「写入」展开输入框。
-    await page.locator('.source-collapsed-write').first().click();
+    // 任务 #178：空 source 也始终展开成输入框，不用先点「写入」。
     const bar = page.locator('.src-composer-input');
     await bar.waitFor({ timeout: 15_000 });
     const cmd = `entry add-field ${id} --name 项目名称 --type text`;
@@ -132,6 +131,12 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
       assert.equal(w, 16, `标记图标宽应是 16px（lg 1:1），实际 ${w}`);
       assert.equal(h, 16, `标记图标高应是 16px（lg 1:1），实际 ${h}`);
     }
+    // 任务 #178：标记按钮带文字标签（不再是一排只有图标、语义难分的按钮）；编辑任务是独立的明确按钮。
+    const markLabels = (await page.locator('.cmd-panel-marks .cmd-mark-btn').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+    assert.ok(markLabels.some((t) => t.includes('已执行')), `标记按钮应带「已执行」文字：${markLabels.join(' | ')}`);
+    assert.ok(markLabels.some((t) => t.includes('执行失败')), `标记按钮应带「执行失败」文字：${markLabels.join(' | ')}`);
+    assert.ok(markLabels.some((t) => t.includes('删除')), `标记按钮应带「删除」文字：${markLabels.join(' | ')}`);
+    assert.equal(await page.getByRole('button', { name: '编辑任务' }).count(), 1, '任务面板应有明确的「编辑任务」按钮');
 
     // ②a Peek 的「历史」：任务数 / 完成进度 / 入袋事件都能看见。
     await page.getByRole('button', { name: '命令任务历史' }).click();
@@ -156,13 +161,46 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     assert.equal(src.items.find((x) => x.id === cmdId).text, `nx-sk ${cmd}`, '原文不改');
     assert.ok((src.entry.entryFields || []).some((f) => f.label === '项目名称'), '白名单命令应真把字段建出来');
 
+    // ②b 任务 #178：Peek 左栏也能提交任务（不只是文字），并且能编辑当前任务。
+    await page.getByRole('tab', { name: '任务' }).click();
+    const peekInput = page.locator('.source-paste textarea');
+    const peekCmd = `entry update ${id} --desc 来自 Peek 的任务`;
+    await peekInput.fill(peekCmd);
+    await peekInput.press('Enter');
+    await page.waitForFunction(() => document.querySelectorAll('.source-items .source-item').length === 2, null, { timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelector('.cmd-panel-text')?.textContent?.includes('来自 Peek 的任务'), null, { timeout: 10_000 });
+    src = await readSource(base, id);
+    const peekItem = src.items.find((x) => x.text === `nx-sk ${peekCmd}`);
+    assert.ok(peekItem, 'Peek 提交的任务应入袋（补 nx-sk 前缀）');
+    assert.equal(peekItem.status, 'pending', 'Peek 提交的任务应为待领取');
+    assert.ok(peekItem.ackAt, 'Peek 提交的任务也要记回执时间');
+    // 编辑当前任务：点「编辑任务」→ 改原文 → 保存 → 落盘 + 面板更新
+    await page.getByRole('button', { name: '编辑任务' }).click();
+    const taskEdit = page.locator('.cmd-panel-edit');
+    await taskEdit.waitFor({ timeout: 5_000 });
+    assert.equal(await taskEdit.inputValue(), peekCmd);
+    const editedCmd = `entry update ${id} --desc 修改后的 Peek 任务`;
+    await taskEdit.fill(editedCmd);
+    await page.getByRole('button', { name: '保存修改', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('.cmd-panel-text')?.textContent?.includes('修改后的 Peek 任务'), null, { timeout: 10_000 });
+    let edited = null;
+    for (let i = 0; i < 40; i += 1) {
+      src = await readSource(base, id);
+      edited = src.items.find((x) => x.id === peekItem.id);
+      if (edited && edited.text === `nx-sk ${editedCmd}`) break;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    assert.equal(edited.text, `nx-sk ${editedCmd}`, '编辑任务要落盘新原文');
+    assert.equal(edited.status, 'pending', '改 pending 任务仍保持待领取');
+
     // ③ 白名单外命令：被拒、写原因、标失败，原文不变。
     //    先关掉资料袋（Peek 的「关闭」），回到主视图输入。
     await page.getByRole('button', { name: '关闭', exact: true }).click();
     await bar.waitFor({ timeout: 10_000 });
     await bar.fill('file cleanup');
     await bar.press('Enter');
-    await page.waitForFunction(() => document.querySelector('.src-composer-pending')?.textContent?.includes('1'), null, { timeout: 10_000 });
+    // 此时待领取 = Peek 提交的那条 + 刚入袋的 file cleanup = 2。
+    await page.waitForFunction(() => document.querySelector('.src-composer-pending')?.textContent?.includes('2'), null, { timeout: 10_000 });
     src = await readSource(base, id);
     const bad = src.items.find((x) => x.text === 'nx-sk file cleanup');
     assert.ok(bad, '白名单外的命令也要能先入袋（由执行方拒绝）');

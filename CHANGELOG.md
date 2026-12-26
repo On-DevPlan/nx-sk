@@ -2,6 +2,25 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 source 始终展开 + Peek 页提交/编辑任务 + 命令面板按钮去歧义（任务 #178）
+
+### Changed
+
+- **source 字段卡片模式始终展开**：去掉「空 source 折叠成一行 + 点『写入』才出现输入框」的折叠态，输入框（含「原始资料」入口 / 清单箭头 / 发送）始终可见，直接就能输入。
+- **命令面板按钮不再是一排难懂的纯图标**：人工标记改为带文字标签的按钮（已执行 / 执行失败 / 待领取 / 草稿 / 删除）；「编辑任务」是独立的明确按钮；`source-view-head` 的铅笔不再与任务标记的铅笔混淆（命令条目编辑统一走命令面板的「编辑任务」）。
+- **Peek 页可提交任务**：资料袋 Peek 左栏写作区新增「文字 / 任务」切换——任务模式回车即提交一条命令任务（自动补 `nx-sk ` 前缀、状态待领取、记 `ackAt`、立刻落盘并选中），不再只能提交普通文本；左侧清单的状态标覆盖全部状态（草稿 / 待领取 / 已执行 / 执行失败 / 已删除）。
+- **Peek 页可修改当前任务**：命令面板「编辑任务」进入内联编辑（保存即落盘；已执行 / 失败 / 软删的任务改原文后回到待领取并清空旧结果）；新增 CLI `task update <条目> <itemId> --command "..."`（HTTP `PATCH /api/entries/:ref/source-commands/:item`，含 `--dry-run`）；任务历史新增「修改任务」事件。
+
+### Refactor
+
+- `source/index.tsx` 写作区拆到 `PastePane.tsx`、任务编辑纯函数抽到 `taskEdit.ts`，主文件回到 800 行以下，并从 `eslint-line-budget.json` 移除该文件的登记。
+
+### Tests
+
+- `tests/unit/source-task.test.mjs` 补 `task update`：pending 保状态、done/failed/deleted 回到待领取并清结果、无变化 skipped、dry-run 不落盘、非命令/不存在/空命令报错、历史记修改事件。
+- `tests/web-source-command.mjs` 补 Peek 提交任务（文字/任务 tab）与「编辑任务」落盘断言，并更新标记按钮文字标签断言；`web-source-hints` / `web-field-ref` / `web-peek-route` 同步改为始终展开（不再点折叠条「写入」）。
+- `tests/unit/action-manifest.test.mjs` action 总数 132 → 133；`field-scenario` 锁定 source 场景含 `task update`。
+
 ## [Unreleased] - 2026-12-26 html-hub 支持文件链接模式（任务 #177）
 
 ### Added

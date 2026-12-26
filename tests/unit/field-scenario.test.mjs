@@ -37,6 +37,7 @@ test('source：业务场景带「领取命令」SOP + 当前袋摘要；脏值�
   assert.ok(text.includes('读字段：nx-sk source get e_abc --json'), 'source 的定位字符串应是专用读口');
   assert.match(text, /nx-sk task list --entry e_abc --json/);
   assert.match(text, /nx-sk task mark e_abc <资料id> --status done --result/);
+  assert.match(text, /nx-sk task update e_abc <资料id> --command/);
   assert.match(text, /defaultEntry=e_abc/);
   assert.match(text, /原文不改/);
   assert.match(text, /当前袋里 2 条资料/);

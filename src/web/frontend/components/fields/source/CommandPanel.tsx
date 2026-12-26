@@ -1,20 +1,21 @@
-// 命令条目的**执行面板**（任务 #114 / #117）：在原始资料袋里选中一条命令时显示。
+// 命令条目的**执行面板**（任务 #114 / #117 / #178）：在原始资料袋里选中一条命令时显示。
 //
 // 口径（协调者确认）：
 //   · 「领取并执行」走 POST /api/cli（actionId + ctx）**真跑**，但只认白名单
 //     （shared/fields/source/command.ts）；白名单外 / 参数不全 / 有歧义 → **不执行**，
 //     把原因写进 result、状态标「执行失败」，不猜参数、不静默跳过。
-//   · 原文一个字都不改；执行结果单独记（status / result / executedAt / deletedAt）。
+//   · 状态回写不改原文；但人显式点「编辑任务」保存时允许改任务原文（任务 #178）：
+//     保存即落盘；已执行 / 失败 / 软删的任务会回到待领取并清掉旧结果。
 //   · 状态机：草稿 → 待领取 → 已执行 / 执行失败 → 已删除（软删，可找回）。
-//     面板只给**合法转移**的按钮（shared 的 canTransition 是唯一判据）。
-//   · 保留**人工标记**兜底：外部 AI 拿 CLI 跑完，也能回来把状态勾掉。
-import { useState } from 'react';
+//     只给**合法转移**的按钮（shared 的 canTransition 是唯一判据）；按钮带文字标签
+//     （不再是一排只有图标、语义难分的人工标记钮）。
+import { useEffect, useState } from 'react';
 import { api } from '../../../api/client.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { useStore } from '../../../store.tsx';
 import {
   COMMAND_STATUS_LABEL, canTransition, commandResult, commandStatus,
-  commandText, parseCommand,
+  commandText, normalizeCommandInput, parseCommand,
 } from '../../../../../shared/fields/source/command.ts';
 import type { SourceCommandStatus } from '../../../../../shared/fields/source/command.ts';
 import type { SourceItem } from '../../../../../shared/fields/types.ts';
@@ -35,18 +36,24 @@ function successSummary(actionId: string, data: any): string {
   return '已执行';
 }
 
-/** 合法的人工状态按钮（当前状态除外；顺序 = 常见操作优先级）。 */
-const MARK_BUTTONS: Array<{ to: SourceCommandStatus; icon: 'check' | 'x' | 'reload' | 'pencil' | 'trash'; label: string }> = [
-  { to: 'done', icon: 'check', label: '标记已执行' },
-  { to: 'failed', icon: 'x', label: '标记执行失败' },
-  { to: 'pending', icon: 'reload', label: '改回待领取' },
-  { to: 'draft', icon: 'pencil', label: '退回草稿' },
-  { to: 'deleted', icon: 'trash', label: '删除（软删，可找回）' },
+/** 合法的人工标记按钮（当前状态除外；顺序 = 常见操作优先级）。带文字标签，避免图标歧义。 */
+const MARK_BUTTONS: Array<{
+  to: SourceCommandStatus;
+  icon: 'check' | 'x' | 'reload' | 'pencil' | 'trash';
+  label: string;
+  text: string;
+}> = [
+  { to: 'done', icon: 'check', label: '标记已执行', text: '已执行' },
+  { to: 'failed', icon: 'x', label: '标记执行失败', text: '执行失败' },
+  { to: 'pending', icon: 'reload', label: '改回待领取', text: '待领取' },
+  { to: 'draft', icon: 'pencil', label: '退回草稿', text: '草稿' },
+  { to: 'deleted', icon: 'trash', label: '删除（软删，可找回）', text: '删除' },
 ];
 
 export default function CommandPanel({
   item,
   onPatch,
+  onEdit,
 }: {
   item: SourceItem;
   /** 把状态/结果写回这条 item（父组件负责落盘；原文不动）。 */
@@ -56,12 +63,47 @@ export default function CommandPanel({
     executedAt?: string;
     deletedAt?: string;
   }) => Promise<void> | void;
+  /** 显式修改任务原文（父组件负责落盘；返回 false = 没改/非法，编辑态保留）。 */
+  onEdit: (text: string) => Promise<boolean | void> | boolean | void;
 }) {
   const { toast } = useStore();
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
   const status = commandStatus(item);
   const result = commandResult(item);
   const now = () => new Date().toISOString();
+
+  // 切到另一条任务时退出编辑态（草稿不带过去）。
+  useEffect(() => {
+    setEditing(false);
+    setDraft('');
+  }, [item.id]);
+
+  const startEdit = () => {
+    setDraft(commandText(item));
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    if (saving) return;
+    const next = normalizeCommandInput(draft);
+    if (!next || next === 'nx-sk') {
+      toast('任务命令不能为空（例如 entry add-field 本条目 --name 项目名称 --type text）', 'bad');
+      return;
+    }
+    setSaving(true);
+    try {
+      const ok = await onEdit(next);
+      if (ok !== false) {
+        setEditing(false);
+        setDraft('');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const exec = async () => {
     if (busy) return;
@@ -100,10 +142,7 @@ export default function CommandPanel({
   };
 
   const canExec = status === 'pending' || status === 'failed';
-  // 任务 #121：状态只在这一处（右侧正文头部）出现；小字说明收进 InfoDot，
-  // 主操作「领取并执行」用常规按钮（其余标记按钮退成一排图标）。
-  // 任务 #163：标记图标用 lg（16px，与 viewBox 1:1）渲染——sm 档 12px 会把 16 格线稿
-  // 缩到 0.75×，描边掉到 1px 以下被抗锯齿糊成浅灰；按钮同步放大到 28px 与主按钮同高。
+  const marks = MARK_BUTTONS.filter((b) => b.to !== status && canTransition(status, b.to));
   return (
     <div className="cmd-panel">
       <div className="cmd-panel-head">
@@ -112,37 +151,81 @@ export default function CommandPanel({
           label="命令任务说明"
           text={(
             <>
-              原文不改；状态与结果单独记。外部 AI 也可以直接 <code>nx-sk task list</code> 领取、
-              用 <code>task mark</code> 回写状态。
+              状态回写不改原文；改任务原文用「编辑任务」（已执行 / 失败 / 软删会回到待领取）。
+              外部 AI 也可以直接 <code>nx-sk task list</code> 领取、用 <code>task mark</code> 回写状态。
             </>
           )}
         />
         <span className="grow" />
+        {!editing ? (
+          <button
+            type="button"
+            className="btn small ghost cmd-panel-edit-btn"
+            onClick={startEdit}
+            title="修改这条任务的命令原文（保存即落盘）"
+          >
+            <Icon name="pencil" size="sm" /> 编辑任务
+          </button>
+        ) : null}
         <button
           type="button"
           className="btn cmd-panel-run"
           onClick={() => void exec()}
-          disabled={busy || !canExec}
+          disabled={busy || !canExec || editing}
           title={canExec ? '按白名单执行这条命令（结果写回这一条，原文不改）' : '只有待领取 / 执行失败的命令才能领取执行'}
         >
           {busy ? '执行中…' : '领取并执行'}
         </button>
-        <span className="cmd-panel-marks">
-          {MARK_BUTTONS.filter((b) => b.to !== status && canTransition(status, b.to)).map((b) => (
+      </div>
+
+      {editing ? (
+        <div className="cmd-panel-edit-wrap">
+          <textarea
+            className="cmd-panel-edit"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void saveEdit(); }
+              if (e.key === 'Escape') { e.preventDefault(); setEditing(false); setDraft(''); }
+            }}
+            aria-label="任务命令原文"
+            spellCheck={false}
+            rows={4}
+            autoFocus
+          />
+          <div className="cmd-panel-edit-actions">
+            <button type="button" className="btn small" onClick={() => void saveEdit()} disabled={saving || !draft.trim()}>
+              {saving ? '保存中…' : '保存修改'}
+            </button>
+            <button type="button" className="btn small ghost" onClick={() => { setEditing(false); setDraft(''); }} disabled={saving}>
+              取消
+            </button>
+            <span className="cmd-panel-edit-hint">nx-sk 前缀会自动补齐；Ctrl+Enter 保存</span>
+          </div>
+        </div>
+      ) : (
+        <pre className="cmd-panel-text">{commandText(item)}</pre>
+      )}
+
+      {marks.length ? (
+        <div className="cmd-panel-marks" role="group" aria-label="人工标记状态">
+          <span className="cmd-panel-marks-label">标记为</span>
+          {marks.map((b) => (
             <button
               key={b.to}
               type="button"
-              className="btn ghost icon-btn cmd-mark-btn"
+              className="btn ghost cmd-mark-btn"
               onClick={() => void mark(b.to)}
               title={b.label}
               aria-label={b.label}
             >
               <Icon name={b.icon} size="lg" />
+              <span>{b.text}</span>
             </button>
           ))}
-        </span>
-      </div>
-      <pre className="cmd-panel-text">{commandText(item)}</pre>
+        </div>
+      ) : null}
+
       {result ? <div className="cmd-panel-result">结果：{result}</div> : null}
     </div>
   );

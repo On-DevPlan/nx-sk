@@ -29,7 +29,6 @@ export default function SourceComposer({
   expanded,
   disabled,
   bagRef,
-  autoFocus,
 }: {
   /** 资料袋的名字（字段标签，默认「原始资料」）。 */
   label: string;
@@ -50,8 +49,6 @@ export default function SourceComposer({
   disabled?: boolean;
   /** 资料袋按钮的 ref：Peek 关掉后焦点还给它（可访问性）。 */
   bagRef?: Ref<HTMLButtonElement>;
-  /** 从折叠条点「写入」展开时，把光标直接放进输入框（用户评审 N03）。 */
-  autoFocus?: boolean;
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -61,11 +58,6 @@ export default function SourceComposer({
 
   // 回执不是常驻文字：它是「刚才那次输入被收下了」的确认，过几秒就该退场。
   useEffect(() => () => { if (ackTimer.current) clearTimeout(ackTimer.current); }, []);
-
-  // 从折叠条点「写入」展开：光标直接落进输入框，不用再点一次。
-  useEffect(() => {
-    if (autoFocus) taRef.current?.focus();
-  }, [autoFocus]);
 
   // 自适应高度（最多 6 行）：输入一行时也是一台「输入框」，不是一条细线。
   useLayoutEffect(() => {

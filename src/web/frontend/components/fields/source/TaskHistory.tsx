@@ -13,7 +13,7 @@ import { COMMAND_STATUS_LABEL } from '../../../../../shared/fields/source/comman
 import type { SourceCommandStatus } from '../../../../../shared/fields/source/command.ts';
 
 interface TaskEvent {
-  kind: 'submit' | 'status' | 'result' | 'removed';
+  kind: 'submit' | 'status' | 'result' | 'edit' | 'removed';
   at: string;
   rev: number;
   from: string;

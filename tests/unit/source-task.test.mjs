@@ -187,3 +187,62 @@ test('source add --text "nx-sk …"：输入命令也走同一条回执与待领
   const item = got.values[SOURCE_FIELD.key].find((x) => x.id === out.added.id);
   assert.equal(item.text, `${COMMAND_PREFIX}entry add --title 子条目`);
 });
+
+test('task update：显式修改任务原文；已执行/失败/软删回到待领取并清掉旧结果；历史记修改事件', async () => {
+  const id = await makeEntry('修改任务');
+  const added = await tasks.addSourceCommand({ ref: id, command: 'entry update 修改任务 --desc 旧说明' });
+  const itemId = added.command.id;
+
+  // pending：只改原文与 name，状态保持待领取
+  const pendingEdit = await tasks.updateSourceCommand({ ref: id, item: itemId, command: 'entry update 修改任务 --desc 新说明' });
+  assert.equal(pendingEdit.status, 'ok');
+  assert.equal(pendingEdit.command.command, 'entry update 修改任务 --desc 新说明');
+  assert.equal(pendingEdit.resetFrom, '');
+  let got = await crud.getEntry(id);
+  let raw = got.values[SOURCE_FIELD.key].find((x) => x.id === itemId);
+  assert.equal(raw.text, `${COMMAND_PREFIX}entry update 修改任务 --desc 新说明`, '原文显式改成新命令（补前缀）');
+  assert.equal(raw.name, 'nx-sk entry update 修改任务 --desc 新说明');
+  assert.equal(raw.status, 'pending');
+  assert.ok(pendingEdit.ack.locate.includes(itemId));
+
+  // 原文无变化 → skipped（不写盘）
+  const same = await tasks.updateSourceCommand({ ref: id, item: itemId, command: 'entry update 修改任务 --desc 新说明' });
+  assert.equal(same.status, 'skipped');
+  assert.match(same.reason, /无变化/);
+
+  // done：改原文 = 重新提交 → 回到待领取，旧结果清空
+  await tasks.markSourceCommand({ ref: id, item: itemId, status: 'done', result: '已更新条目' });
+  const doneEdit = await tasks.updateSourceCommand({ ref: id, item: itemId, command: 'entry update 修改任务 --desc 再改一次' });
+  assert.equal(doneEdit.status, 'ok');
+  assert.equal(doneEdit.resetFrom, '已执行');
+  assert.equal(doneEdit.command.status, 'pending');
+  got = await crud.getEntry(id);
+  raw = got.values[SOURCE_FIELD.key].find((x) => x.id === itemId);
+  assert.equal(raw.status, 'pending', '改完已执行任务应回到待领取');
+  assert.equal(raw.result, undefined, '旧结果应清空');
+  assert.equal(raw.executedAt, undefined, '旧执行时间应清空');
+
+  // dry-run 不落盘
+  const dry = await tasks.updateSourceCommand({ ref: id, item: itemId, command: 'entry add --title 不会落盘', 'dry-run': true });
+  assert.equal(dry.status, 'skipped');
+  assert.equal(dry.dryRun, true);
+  got = await crud.getEntry(id);
+  assert.equal(got.values[SOURCE_FIELD.key].find((x) => x.id === itemId).text, `${COMMAND_PREFIX}entry update 修改任务 --desc 再改一次`);
+
+  // 非命令条目 / 不存在 / 空命令 → 可读报错
+  await tasks.addSourceCommand({ ref: id, command: 'entry add-field 修改任务 --name 名称 --type text' });
+  await crud.updateEntry(id, { set: { [SOURCE_FIELD.key]: [
+    ...got.values[SOURCE_FIELD.key],
+    { id: 's_plain', kind: 'text', text: '普通文字', addedAt: '2026-12-18T06:00:00.000Z' },
+  ] } });
+  await assert.rejects(() => tasks.updateSourceCommand({ ref: id, item: 's_plain', command: 'entry update x --desc y' }), /不是命令条目/);
+  await assert.rejects(() => tasks.updateSourceCommand({ ref: id, item: 'nope', command: 'entry update x --desc y' }), /没有 id 为 nope/);
+  await assert.rejects(() => tasks.updateSourceCommand({ ref: id, item: itemId, command: '   ' }), /要给新命令/);
+
+  // 历史：能看到「修改任务」事件
+  const h = await tasks.getCommandHistory({ ref: id });
+  const row = h.tasks.find((t) => t.id === itemId);
+  assert.ok(row, '历史里要有这条任务');
+  assert.ok(row.events.some((e) => e.kind === 'edit'), '任务历史应记录修改事件');
+  assert.equal(row.command, 'entry update 修改任务 --desc 再改一次', '历史里的命令应是最新原文');
+});

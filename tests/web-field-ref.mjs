@@ -105,11 +105,9 @@ test('web 复制字段定位：块头通用动作 + 偏好附带 JSON + source /
     assert.match(withJson, /一段备注/, '附带 JSON 里应是当前值');
 
     // ④ source：正文在 Peek 里，Peek 头部也要能复制（否则得先关面板再找块头）。
-    // 用户评审 N03：空 source 折叠成一行，先点「写入」把它展开成输入框（带资料袋入口）。
-    await page.locator('.source-collapsed-write').first().waitFor({ timeout: 10_000 });
-    await page.locator('.source-collapsed-write').first().click();
-    await page.locator('.src-composer').waitFor({ timeout: 10_000 });
-    await page.getByRole('button', { name: /打开资料袋/ }).click();
+    // 任务 #178：空 source 也始终展开成输入框（带资料袋入口），不再先点「写入」。
+    await page.locator('.src-composer').first().waitFor({ timeout: 10_000 });
+    await page.getByRole('button', { name: /打开资料袋/ }).first().click();
     await page.locator('.source-drawer').waitFor({ timeout: 10_000 });
     await page.getByRole('button', { name: '定位复制：原始资料' }).click();
     await page.waitForTimeout(120);

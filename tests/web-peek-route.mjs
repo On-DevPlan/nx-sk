@@ -104,9 +104,8 @@ test('web Peek 深链：点击写 URL、刷新直达、关闭清参数（8 类 P
 
     for (const c of cases) {
       if (c.type === 'source') {
-        // 用户评审 N03：空 source 折叠成一行，点「写入」展开后才露出「打开资料袋」。
-        await page.locator('.source-collapsed-write').first().click();
-        await page.getByRole('button', { name: /打开资料袋/ }).click();
+        // 任务 #178：空 source 也始终展开成输入框，资料袋入口直接可见。
+        await page.getByRole('button', { name: /打开资料袋/ }).first().click();
       } else await page.locator(c.openBtn).first().click();
       await page.locator(c.peekSel).waitFor({ timeout: 15_000 });
       const openedHash = await page.evaluate(() => location.hash);

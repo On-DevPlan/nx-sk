@@ -75,10 +75,11 @@ export function scenario(ctx: FieldScenarioContext): FieldScenarioParts {
     '   · 网址（kind:url）→ reference 字段（或写进 md / text）；',
     '   写值：nx-sk entry update 条目id --set "<字段key>=<值>" --dry-run（确认后去掉 --dry-run；md 多行用 --data @body.json）；敏感值走 secret 字段，袋里只留「见〈某字段〉」。',
     `6. 整理留痕：整理进字段后 nx-sk source update ${id} --id <资料id> --mapped <字段key>（袋里原件保留不删）。`,
+    `   要改任务原文：nx-sk task update ${id} <资料id> --command "<新命令>"（显式编辑；已执行 / 失败 / 软删的任务会回到待领取并清掉旧结果）。`,
     `7. 收尾自检：nx-sk task list --entry ${id} --json 应无待领取任务（pending=0）。`,
     '纪律：',
     `- 默认作用域 = 袋所在的条目：先 nx-sk setting set --set defaultEntry=${id}，之后省略 <ref> 的命令都落在它上。`,
-    '- 原文不改：text 一个字都不动，状态与结果写在 status / result 上。',
+    '- 原文不改（状态回写）：text 一个字都不动，状态与结果写在 status / result 上；改任务原文只用 task update 显式编辑。',
     '- 袋是明文：密码 / token 等敏感值进密文字段（secret），袋里只写「见〈某字段〉」。',
   );
 

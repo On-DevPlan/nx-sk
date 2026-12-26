@@ -446,6 +446,13 @@ Playwright（本机 Chrome，1440×950）真实点击 / 拖动。`tests/web-dbde
 - 真机回归 `tests/web-visualize.mjs`：断言 iframe 的 sandbox 属性、卡片脚本真的执行（滑块联动）、**卡片读不到宿主页面**（`window.parent.document` 抛错）、尺寸回传撑开 iframe、落盘与刷新重开；另起本地 https / http 站点断言嵌 https 网页能加载且嵌入页读不到宿主、http 被 CSP 拦下（零外部网络依赖）。
 - **图表子系统**：`<viz-chart>` 是 MiniMax GenUI 图表子系统的完整移植（model / colors / format / stats / chartjs / dom / plugins / element 共 9 个模块），21 种图型、逐系列配色、参考线与标注、数值标签、误差区间、箱线叠层、主题刷新都按原实现保留；Chart.js 由宿主**内联注入**沙箱（离线可画，不走 CDN）。卡片片段的写法契约（配置形状 + 图型清单）写在场景提示词与 `assets/nx-sk/references/B17-可视化卡片.md`。
 
+### 0.48.x source 始终展开 + Peek 提交/编辑任务（2026-12-26，任务 #178）
+
+- **source 第一层始终展开**：卡片模式不再把空 source 折叠成一行等点「写入」，始终渲染命令输入框（`SourceComposer`）。
+- **Peek 左栏可提交任务**：写作区新增「文字 / 任务」切换；任务模式回车提交一条待领取命令任务（补 `nx-sk ` 前缀、记 `ackAt`、立即落盘并选中）。
+- **可修改当前任务**：命令面板新增「编辑任务」内联编辑（保存即落盘）；人工标记按钮从纯图标改为一排带文字标签的按钮（已执行 / 执行失败 / 待领取 / 草稿 / 删除）；新增 CLI `task update`（`PATCH /api/entries/:ref/source-commands/:item`），改已执行 / 失败 / 软删任务会回到待领取并清空旧结果；任务历史记录「修改任务」事件。
+- 拆分：`source/index.tsx` 的写作区拆到 `PastePane.tsx`、任务编辑纯函数到 `taskEdit.ts`（行长回到 800 以下，移除原行数登记）。
+
 ### 0.48.x html-hub 文件链接模式（2026-12-26，任务 #177）
 
 - **两种源码模式并存**：内联模式维持原样（html/css/js 进 JSON `slots`）；新增文件链接模式——风格值可带 `link: {html, css?, js?}`（相对 `~/nx-sk/html-hub/`，与附件中心 `~/nx-sk/files/` 并列），一个演示 = 一个 `.html` 文件或一个目录组（`index.html` + css/js）。`slots` 在链接模式下留空，`get` 按链接读盘，`put` / `history restore` 写回本地文件，`--file` 与 `--code-*` 互斥。

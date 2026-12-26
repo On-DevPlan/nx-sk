@@ -10,7 +10,9 @@
    source 袋里——不是别的条目，也不是根。领到后先把工作位置切过去：
    `nx-sk setting set --set defaultEntry=<该条目id>`；之后省略 `<ref>` 的命令都落在它上，
    **后续会话也从这条条目开始**（`nx-sk status` 第一行就是它）。
-2. **原文不改**。`text` 一个字都不改；状态、结果、执行时间写在 `status` / `result` / `executedAt` 上。
+2. **原文不改（状态回写）**。`text` 一个字都不改；状态、结果、执行时间写在 `status` / `result` / `executedAt` 上。
+   要改任务原文走显式编辑 `nx-sk task update <条目> <资料id> --command "..."`（面板「编辑任务」同源）：
+   已执行 / 失败 / 软删的任务会回到待领取并清掉旧结果。
 3. **回写结果**。成功 `done`，失败 `failed` 并把原因写进 `--result`。
 4. **领取后立刻回写，不留待领取**。命令执行完马上 `task mark --status done --result "产出：做了什么 / 落到哪些字段"`
    （失败 `--status failed --result "原因"`）；`task list` 不应还挂着待领取。
