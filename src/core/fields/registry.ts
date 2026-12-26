@@ -36,6 +36,8 @@ import { behavior as mindmapBehavior, seal as mindmapSeal } from './mindmap/inde
 import { behavior as visualizeBehavior, seal as visualizeSeal } from './visualize/index.ts';
 import { behavior as svgHubBehavior, seal as svgHubSeal } from './svg-hub/index.ts';
 import { behavior as htmlHubBehavior, seal as htmlHubSeal } from './html-hub/index.ts';
+import { behavior as riveBehavior, seal as riveSeal } from './rive/index.ts';
+import { behavior as blenderBehavior, seal as blenderSeal } from './blender/index.ts';
 
 export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   text: textBehavior,
@@ -62,6 +64,8 @@ export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
   visualize: visualizeBehavior,
   'svg-hub': svgHubBehavior,
   'html-hub': htmlHubBehavior,
+  rive: riveBehavior,
+  blender: blenderBehavior,
 };
 
 /** 写入封装的机械聚合（每类型在 defineBehavior 里声明 seal；不再有中央手写表）。 */
@@ -90,6 +94,8 @@ export const FIELD_SEAL: Record<FieldType, SealHook | null> = {
   visualize: visualizeSeal,
   'svg-hub': svgHubSeal,
   'html-hub': htmlHubSeal,
+  rive: riveSeal,
+  blender: blenderSeal,
 };
 
 /** 取某类型的写入封装；没有类型级逻辑时返回 null（调用方再走敏感标量分支）。

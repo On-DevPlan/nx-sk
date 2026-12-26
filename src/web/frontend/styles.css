@@ -9,6 +9,7 @@
 @import './components/fields/mindmap/mindmap.css';
 @import './components/fields/visualize/visualize.css';
 @import './components/hub/hub.css';
+@import './components/binary-asset/binary-asset.css';
 
 /* ── 骨架（Notion 化）：左边是可收起的导航树，右边是「面包屑 + 内容」 ── */
 .app { display: flex; flex-direction: row; height: 100%; min-height: 0; }
@@ -76,14 +77,22 @@
    全部压成透明只留行级一整条。与 cssinjs 平特异性时 antd 会赢，所以覆盖规则都带满前缀。 */
 .sb .ant-tree-treenode:not(.ant-tree-treenode-selected):hover { background: var(--sb-hover); }
 /* #175：选中底色由 .sb-ind 高亮药丸承载（切换时滑过去），行走 transparent 让药丸透出来。
+   #60 的父/子两档选中色（--sb-selected / --sb-selected-leaf）改由药丸的 .sb-ind-leaf 承载。
    悬停仍按原口径（选中行悬停不换色）；父目录链的晕底照旧只晕未选中行。 */
 .sb .ant-tree-treenode.ant-tree-treenode-selected { background: transparent; }
+.sb .ant-tree-treenode.ant-tree-treenode-leaf.ant-tree-treenode-selected { background: transparent; }
 /* #53 父目录链：选中条目的上级（父 / 祖父…到根）晕一层 accent 微底，层次感由它表达。
    类从 treeData 节点 className 透传到包裹层；hover / 选中 / 拖拽落点 / 搜索命中
    各有自己的表态，全部盖过这一层（:where() 零特异性让任何状态规则都赢）。 */
 .sb .ant-tree-treenode:where(.sb-ancestor) { background: var(--sb-ancestor); }
 .sb .ant-tree-treenode:where(.sb-ancestor):not(.ant-tree-treenode-selected):hover { background: var(--sb-hover); }
 .sb .ant-tree-treenode:where(.sb-ancestor).ant-tree-treenode-selected { background: transparent; }
+/* #60 父/子行分层（nx-kv 树口径：父行更高、子行更矮，层次先从行高读出来）：
+   父目录行（switcher 非 noop 即有子条目，折叠时也有）padding 提到 3px——rc-tree 行高 =
+   antd titleHeight(24) + 行 padding，父行 ~30px；叶子行维持 1px ~26px，比父行矮一截。
+   只动 padding，行内图标 / 文字垂直居中不受影响。 */
+.sb .ant-tree-treenode:not(.ant-tree-treenode-leaf) { padding: 3px 0; }
+.sb .ant-tree-treenode.ant-tree-treenode-leaf { padding: 1px 0; }
 .sb .ant-tree-node-content-wrapper { border-radius: 6px; padding: 0 4px; }
 .sb .ant-tree .ant-tree-node-content-wrapper:not(.ant-tree-node-selected):hover,
 .sb .ant-tree .ant-tree-switcher:not(.ant-tree-switcher-noop):hover::before { background: transparent; }
@@ -151,15 +160,12 @@
 /* 拖拽线阶段配色（#34）：取代旧的整条 --sb-hover 底——悬停亮 accent 细线（nx-kv splitter
    hover 同义），吸附带琥珀（nx-kv --wait 同值）、越线收轨/隐藏 danger 红。 */
 .sb-resizer::after {
-  content: ""; position: absolute; top: 10px; bottom: 10px; right: 3px; width: 6px;
-  border-radius: 3px;
-  background: var(--line-strong);
-  opacity: .55;
-  transition: background .12s ease, opacity .12s ease;
+  content: ""; position: absolute; top: 0; bottom: 0; right: 5px; width: 2px;
+  background: transparent;
 }
-.sb-resizer:hover::after, .sb-resizer.active::after { background: var(--accent); opacity: 1; }
-.sb-resizer.detent::after { background: #a86a12; opacity: 1; }
-.sb-resizer.cross::after { background: var(--danger); opacity: 1; }
+.sb-resizer:hover::after, .sb-resizer.active::after { background: var(--accent); }
+.sb-resizer.detent::after { background: #a86a12; }
+.sb-resizer.cross::after { background: var(--danger); }
 
 /* ── 侧栏三态（#33 · V2 设计稿落地）：展开 / 52px icon 轨 / 完全隐藏 ──
    展开与轨与浮层共用同一棵树 DOM：aside 常挂，切态只翻 display 不重挂（nx-kv 闪屏教训）。
@@ -284,6 +290,8 @@
   transition: transform .24s cubic-bezier(.2, .8, .2, 1), width .24s cubic-bezier(.2, .8, .2, 1), height .24s cubic-bezier(.2, .8, .2, 1);
   will-change: transform;
 }
+/* #60 子条目（叶子行）选中色比父目录浅半档：药丸跟着行类型换底色 */
+.sb-ind.sb-ind-leaf { background: var(--sb-selected-leaf); }
 .sb-ind::before {
   content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 3px;
   border-radius: 2px; background: var(--accent);

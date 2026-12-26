@@ -23,6 +23,39 @@
 - 新增 `tests/unit/sb-drag-drop.test.mjs`（三区 / 越界 / 让位起点）、`tests/unit/sb-tree-data.test.mjs`（副标题判定与防环）、`tests/web-sidebar-motion.mjs`（真 Chrome：指示器对齐与过渡、折叠中途宽度与收轨、悬浮 / 点击轨道浮层、拖拽让位与落库重排），并加入 `test:web`。
 - `pnpm run lint` / `typecheck` / `build` / 单测 / `web-sidebar-motion` 与既有侧栏相关 web 套件（`web-sidebar-cursor` / `web-pin` / `web-no-entry-list` / `web-ide-shell`）全绿。
 
+## [Unreleased] - 2026-12-26 侧栏点击父目录行自动展开/折叠（任务 #63）
+
+### Changed
+
+- **点父目录行 = 展开/折叠切换**（此前点行只选中打开，展开得去点左边的小三角或右键菜单）：`onSelect` 里对 `hasChildren` 的节点走与 caret 同一套 `toggleExpand`——点已展开的目录行收起、点已折叠的目录行展开；条目本身仍同时被打开（选中、祖先链高亮、URL 跳转均不回归）。搜索过滤时跳过（此时 expandedKeys 由搜索接管，行点击不掺和）；叶子行不受影响。折叠时 antd 会对已选行做选中清空，打开条目的口径不受影响（再点已选节点仍重新打开）。
+
+### Tests
+
+- 新增 `tests/web-sidebar-expand.mjs`（真 serve + Playwright 隔离数据目录）：钉点父目录行折叠、再点展开、caret 单次 toggle 不被行点击双重触发、叶子行不碰展开态；`test:web` 清单收编。
+
+## [Unreleased] - 2026-12-26 迁移 nx-ft 的 rive / blender 为两种新字段（任务 #61）
+
+### Added
+
+- **新增 `rive`（Rive 动画）与 `blender`（Blender 建模）两种字段**，按 nx-sk 三层同名目录落地（shared / core / web），字段类型从 24 种扩到 26 种；值模型是迁移自 nx-ft 二进制资产域的自描述 JSON：多资产 × 多风格 × 编辑历史（最近 5 条），每套风格持一个 base64 资产引用（`format:'base64'` / `filename` / `mime` / `size` / `dataBase64`，base64 上限 16 MB）。
+  - `rive` 收 `.riv`，`blender` 收 `.glb` / `.blend`；面板画廊 + Peek 工作台复用 hub 风格，载入走文件选择器，绝不在文本域里编辑 MB 级 base64。
+  - 预览在 opaque-origin 沙箱 iframe 里从 CDN 加载 `@rive-app/canvas@2.61.0`（动画自动播放）与 `three@0.160.0`（`.glb` 用 GLTFLoader + OrbitControls 真 3D 渲染），`.blend` 如实降级为元信息 + 导出 `.glb` 指引；不往 nx-sk 引入 `@rive-app/canvas` / `three` 重依赖，离线时预览提示不影响存取。
+  - CLI / HTTP 同源 22 个装饰式 action（每字段 11 个）：`list / get / add / put / update / rm / style add|switch|rm / history list|restore`；`get --out` 导出原件，列表与 get 默认只出元信息，绝不打印 `dataBase64`。
+  - 新增用户手册 `B20-Rive动画`、`B21-Blender建模`，长描述由 `scripts/gen-field-describe.mjs` 生成；同步 SKILL.md、README、`docs/field-notion-ux.md` §25–26、`docs/field-architecture.md`、action 清单单测。
+  - 新增 `tests/unit/binary-asset-fields.test.mjs` 覆盖值形状、纯算子、预览文档、字段行为、CLI 全链路。
+
+## [Unreleased] - 2026-12-26 侧栏父/子目录行分层：父行更高、子行选中浅灰（任务 #60）
+
+### Changed
+
+- **父目录行加高、子条目行维持矮行**（参考 nx-kv 树的父/子分层，父行是主角）：rc-tree 给有子条目的行带 `ant-tree-treenode-switcher-open/-close`、叶子行带 `ant-tree-treenode-leaf`，据此拆分行的 padding——父行 `padding: 3px 0`（行高 ~30px），叶子行维持 `1px 0`（~26px），层次先从行高读出来；只动行 padding，行内图标 / 文字仍垂直居中。
+- **子条目行的选中背景拆出一档浅灰**：新增 `--sb-selected-leaf`（#ebe9e6 暖浅灰，`styles/tokens/sidebar.css`），叶子行选中不再沿用父目录选中的 accent 冷晕 `--sb-selected`（#e4e7ea）——消除「当前子目录比父目录更高、背景反而更深」的无层次观感；父目录行选中色不变（任务原话「父目录 focus 颜色不变」）。
+- **AA 门槛跟进**：`tests/unit/ui-readability.test.mjs` 的底色清单补 `--sb-selected-leaf`（--mid 在其上 5.23:1 ≥ 4.5）。
+
+### Tests
+
+- `pnpm run lint` / `typecheck` / `build` 全绿；`tests/unit/ui-readability.test.mjs` 通过。
+
 ## [Unreleased] - 2026-12-25 侧栏置顶实现收口：一份 hook、失败可见、依赖如实（任务 #57 第 2 轮）
 
 ### Changed

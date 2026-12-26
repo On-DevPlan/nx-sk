@@ -44,6 +44,8 @@ description: 本机个人资源管理器——条目化存储个人信息、场�
 | 界面各层的标准叫法：Peek 子页 | `B15-界面各层的标准叫法` | 主页面 / Peek 子页 / 三种形态（侧边预览·居中预览·整页）；别叫三视面板/次层 |
 | SVG 演示库：多枚 SVG × 多套风格对比 | `B18-SVG演示库` | `svg-hub list/get/add/put/style/history`；每条演示多套风格并存，保存自动进历史（最近 5 条） |
 | HTML 原型库：多个原型 × 多套风格对比 | `B19-HTML原型库` | `html-hub list/get/add/put/style/history`；三槽位 html/css/js，工作台在 Peek（编辑 + 实时预览） |
+| Rive 动画：多个 .riv 动画 × 多套风格对比 | `B20-Rive动画` | `rive list/get/add/put/style/history`；base64 资产引用，工作台在 Peek（沙箱里播放） |
+| Blender 建模：多个 .glb/.blend 模型 × 多套风格对比 | `B21-Blender建模` | `blender list/get/add/put/style/history`；.glb 真 3D 预览、.blend 降级元信息 |
 
 > A 引用 B、不复制 B：A 只说「做这步 → 见 B0x」。机械格式（值形状、公式、列定义）只在 B 序列各篇写一份。
 > 起名规矩：**A 一律是动作**（领 / 定位 / 存 / 认字段），
@@ -145,6 +147,8 @@ nx-sk entry route "一句需求" --json           # Jev 按需求定位（见 A0
 | artifact | block 数组 | AI 的结构化回答；主页摘要卡，正文在 Peek | `B08-AI回答` |
 | svg-hub | 演示库 JSON | 多枚 SVG 演示 × 多套风格（svg/css/js）对照；保存进历史；工作台在 Peek | `B18-SVG演示库` |
 | html-hub | 演示库 JSON | 多个 HTML 原型 × 多套风格（html/css/js）对照；保存进历史；工作台在 Peek | `B19-HTML原型库` |
+| rive | 资产库 JSON | 多个 .riv 动画 × 多套风格（base64 资产引用）对照；替换进历史；工作台在 Peek | `B20-Rive动画` |
+| blender | 资产库 JSON | 多个 .glb / .blend 模型 × 多套风格对照；.glb 真 3D 预览、.blend 降级元信息 | `B21-Blender建模` |
 | quick | `{prompt, turns[]}` | 左贴右答：模板 + 流式输出 + 历史；连接走设置表 | `B13-快速响应` |
 | （条目属性）| `entries.ext` 列 | **不是字段**：这一条自己的版式与字段顺序；面板拖块自动维护 | — |
 | group | 无值（容器） | 分组**就是字段**，且是**可选**的：`keys` 引用成员；字段默认平铺在正文里 | — |

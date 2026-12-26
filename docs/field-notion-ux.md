@@ -3,7 +3,7 @@
 > 任务 #90 追加要求：**每一个 field 都要考虑实际场景进行适配，并给出理由**。
 > 理由统一按这个句式写：**如果在 Notion 当中存在，应该的用户体验形态是……**
 >
-> 本文覆盖 `FIELD_TYPES` 的全部 24 种类型（`src/shared/fields/types.ts`）。
+> 本文覆盖 `FIELD_TYPES` 的全部 26 种类型（`src/shared/fields/types.ts`）。
 > 「卡片模式」= 结构化表单；「文档模式」= 一个条目当一篇页面写。两种模式共用同一份
 > `entry_fields` 结构与 `field_data` 值，只换组织方式，不换数据。
 
@@ -289,12 +289,28 @@
 - **两种模式**：card 是「一张原型库入口卡」，doc 是正文里的一条原型库引用（无边框）；点开都是同一个 Peek 工作台。
 - **适配理由**：与 `visualize` 的分工是「一张卡片」对「一个原型库」——visualize 只存一份 html 片段，html-hub 管多个场景 × 多套风格 × 编辑历史；这样「反复验证同一件事的多种做法」成为值模型的一等能力，而不是把多份 HTML 拼进一张卡片。
 
+## 25. `rive` Rive 动画（多动画 × 多风格）
+
+- **实际场景**：手里有一批 `.riv` 交互动效，想按场景（按钮 / 加载 / 吉祥物）收进条目，并为同一枚动画并存几套风格做对比；改坏了还能退回上一版，把整个库交给 agent 或搬去别的库时不丢原件。
+- **如果在 Notion 当中存在，应该的用户体验形态是**：一个画廊页，每张卡片是一个动画缩略预览，点开进工作台：顶部切风格、中间播放动效、旁边替换 `.riv` 文件、底部列出最近几次保存可回滚。
+- **nx-sk 的形态**：主页面只露入口卡（标题 + N 个动画 · M 套风格），点开进入 Peek 子页（默认整页）：画廊（搜索 / 标签 / 卡片预览 / 文件载入）↔ 工作台（沙箱 iframe 里用 `@rive-app/canvas` 播放、顶部风格切换与新增、右侧元信息与编辑历史最近 5 条）。AI 侧用 `rive list/get/add/put/style/history` 同源读写；`--file @动画.riv` 编码成 base64 资产引用写入，`--out` 导出原件；列表与 get 默认只出元信息，绝不打印 base64。
+- **两种模式**：card 是「一张动画库入口卡」，doc 是正文里的一条动画库引用（无边框）；点开都是同一个 Peek 工作台。
+- **适配理由**：值模型沿用 `svg-hub` / `html-hub` 的「多资产 × 多风格 × 编辑历史」自描述 JSON，差异只在每套风格持有一个 base64 资产引用（对应 nx-ft 的 `data` 槽），所以搬库 / 导出 / 交给 agent 仍只传这一个字段。预览运行时从 CDN 加载、跑在 opaque-origin 沙箱 iframe 里，不往 nx-sk 引入 `@rive-app/canvas` / `three` 重依赖；离线时预览给出明确提示，不影响字段存取。
+
+## 26. `blender` Blender 建模（多模型 × 多风格）
+
+- **实际场景**：把 `.glb` / `.blend` 三维模型按场景（角色 / 道具 / 场景件）收进条目，同一模型并存几种风格做对比，能直接在面板里转动看一眼，改坏了能回滚，也能让 agent 读元信息或导出原件。
+- **如果在 Notion 当中存在，应该的用户体验形态是**：一个素材画廊，每张卡片显示模型的当前预览，点开进工作台：顶部切风格、中间可拖拽旋转的 3D 视口、旁边换文件或看元信息、底部编辑历史可回滚。
+- **nx-sk 的形态**：主页面只露入口卡，点开进入 Peek 子页：画廊 ↔ 工作台（`.glb` 在沙箱 iframe 里用 three.js `GLTFLoader` + `OrbitControls` 真 3D 渲染；`.blend` 是 Blender 私有格式，如实降级为元信息 + 导出 `.glb` 指引）。AI 侧用 `blender list/get/add/put/style/history` 同源读写；`--file @模型.glb|.blend` 编码写入，`--out` 导出原件；列表与 get 默认只出元信息。
+- **两种模式**：card 是「一张模型库入口卡」，doc 是正文里的一条模型库引用（无边框）；点开都是同一个 Peek 工作台。
+- **适配理由**：与 `rive` 是同一套二进制资产值模型，差异只在允许的扩展名与预览器；`.blend` 不假装能渲染（浏览器没有 Blender 内核），保留原件与历史，需要 3D 预览时从 Blender 导出 `.glb` 存为新风格即可。运行时同样走 CDN + 沙箱 iframe，不给 nx-sk 增加重依赖。
+
 ---
 ## 与实现位置的对应
 
 | 类型 | doc 适配 | 控件 |
 | --- | --- | --- |
-| 全部 24 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
+| 全部 26 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
 | 注册表 / 兜底 | `src/web/frontend/components/fields/doc.ts` | `.../fields/index.ts` |
 | 文档模式样式 | `src/web/frontend/styles.css`（`.doc-field[...]` / `.entry-doc`） | — |
 

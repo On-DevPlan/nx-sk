@@ -18,6 +18,8 @@ export interface IndicatorGeom {
   left: number;
   width: number;
   height: number;
+  /** 选中行是叶子（文档）行：#60 子条目选中用更浅的 --sb-selected-leaf，药丸要跟着分档。 */
+  leaf: boolean;
 }
 
 /** 折叠动画尾随时长（ms）：antd motionDurationMid 0.2s + 余量。 */
@@ -52,10 +54,12 @@ export function useSlidingIndicator(
         left: Math.round(rr.left - br.left + box.scrollLeft - box.clientLeft),
         width: Math.round(rr.width),
         height: Math.round(rr.height),
+        leaf: row.classList.contains('ant-tree-treenode-leaf'),
       };
       setGeom((prev) => (
         prev && prev.top === next.top && prev.left === next.left
-        && prev.width === next.width && prev.height === next.height ? prev : next
+        && prev.width === next.width && prev.height === next.height
+        && prev.leaf === next.leaf ? prev : next
       ));
     };
     const until = performance.now() + FOLLOW_MS;
@@ -85,5 +89,5 @@ export function SlidingIndicator({ geom }: { geom: IndicatorGeom | null }) {
     width: geom.width,
     height: geom.height,
   };
-  return <span className="sb-ind" style={style} aria-hidden="true" />;
+  return <span className={`sb-ind${geom.leaf ? ' sb-ind-leaf' : ''}`} style={style} aria-hidden="true" />;
 }

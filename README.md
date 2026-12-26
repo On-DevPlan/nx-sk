@@ -108,7 +108,7 @@ CLI 与 API 同源，skill 驱动 agent**。落到具体功能上：
 - **敏感字段**落盘即密文；读出来默认原文，`--mask` 打码。数据只在本机 `~/nx-sk/`。
 
 > v15 起没有条目模板；新建条目 = 空白或从现有条目复制结构。完整迁移口径见
-> `docs/v15-template-removal.md`，文档模式见 `docs/doc-mode.md`，24 种字段的场景/Notion 对照
+> `docs/v15-template-removal.md`，文档模式见 `docs/doc-mode.md`，26 种字段的场景/Notion 对照
 > 见 [`docs/field-notion-ux.md`](./docs/field-notion-ux.md)；
 > 生成式 UI / artifact 调研见 [`docs/artifact-field-research.md`](./docs/artifact-field-research.md)。
 
@@ -516,6 +516,8 @@ nx-sk skill get nx-sk A01-领取source命令   # 裸名 → references/A01-….m
 | `B17-可视化卡片` | visualize 字段：HTML 片段在沙箱 iframe 里运行（可嵌 https 网页） |
 | `B18-SVG演示库` | svg-hub 字段：多枚 SVG 演示 × 多套风格对比 + 编辑历史（最近 5 条） |
 | `B19-HTML原型库` | html-hub 字段：多个 HTML 原型 × 多套风格对比 + 编辑历史（工作台在 Peek） |
+| `B20-Rive动画` | rive 字段：多个 .riv 动画 × 多套风格对比 + 编辑历史（Peek 沙箱播放） |
+| `B21-Blender建模` | blender 字段：多个 .glb / .blend 模型 × 多套风格对比 + 编辑历史（.glb 真 3D 预览） |
 
 ### 脚本与模板（都在这一个 skill 里）
 

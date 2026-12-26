@@ -1,9 +1,9 @@
 /* 带 filter 的选项列表（任务 #156）：`components/filterPicker/index.tsx` 的视觉。
  *
  * 口径（与全站一致）：
- *   · 不铺色块、不投影容器——区域只用 1px 线条表达；悬浮/选中只给主题色浅色阴影或一条左线；
+ *   · 不铺色块、不投影容器——区域只用 1px 线条表达；悬浮/键盘导航只给浅底色块；
  *   · 容器自适应高度，内层不裁切（最后一行「添加」必须始终可见）；
- *   · 图标与文字同灰阶，选中才吃主题色。
+ *   · 图标与文字同灰阶，悬浮/选中才吃主题色。
  * 单独成文件而不是往 styles.css 里加：那份已经是 2600 行，新组件的样式各归各的。 */
 
 .fpick { display: flex; flex-direction: column; min-height: 0; }
@@ -63,10 +63,11 @@
   font-size: var(--fs-core);
   text-align: left;
   cursor: pointer;
-  transition: box-shadow .12s, color .12s;
+  transition: background .12s, color .12s;
 }
+/* 悬浮与键盘导航都换成全站统一的浅底（--hover），不再用左侧 2px 竖条高亮 */
 .fpick-row:hover,
-.fpick-row.active { box-shadow: inset 2px 0 0 var(--accent); }
+.fpick-row.active { background: var(--hover); box-shadow: none; }
 .fpick-row.on { color: var(--accent-strong); font-weight: 600; }
 .fpick-row-icon { display: inline-flex; flex: 0 0 auto; color: var(--mid); }
 .fpick-row:hover .fpick-row-icon,

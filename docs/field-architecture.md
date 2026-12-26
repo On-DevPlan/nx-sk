@@ -52,7 +52,7 @@
 | 封装 | `src/core/fields/<type>/` | `seal.ts`（只有需要时） | `seal: SealHook \| null` | 同上；可以碰 vault 密钥 |
 | 控件 + 面板知识 | `src/web/frontend/components/fields/<type>/` | `index.tsx` + `manifest.tsx` | `Control`；`ui: FieldUiManifest`（Control/doc/caps/glyph/listCount/menuExtras） | **不得 import `core/**`、`node:*`**；只能走 HTTP |
 
-> 规格层现在**每个类型都有**（24 个同名目录）：标量字段也有 `manifest.ts`（标签 / 长描述 /
+> 规格层现在**每个类型都有**（26 个同名目录）：标量字段也有 `manifest.ts`（标签 / 长描述 /
 > 推断 detector / `scenario: null`），不再「可选省略」。
 > 跨端纯逻辑（表格计算、快捷键解析、grill 文档、md 行内解析、ext 版式归一）当然仍**必须**落在 shared ——
 > 两份实现必然漂移成「面板算出来的合计和 CLI 打出来的不一样」。
@@ -66,7 +66,7 @@
 | 概念 | 代码里的名字 | 一句话 | 住在哪 |
 | --- | --- | --- | --- |
 | 栏目 / 条目模板 | `Template`（旧称 section） | **结构**：持有字段台账与默认版式；只负责新建条目时的初始化，不拥有条目 | `store.templates` |
-| 字段类型 | `FieldType` / `FIELD_TYPES` | **词汇表**：24 种类型，顺序是可见行为（下拉框按它排） | `src/shared/fields/types.ts` |
+| 字段类型 | `FieldType` / `FIELD_TYPES` | **词汇表**：26 种类型，顺序是可见行为（下拉框按它排） | `src/shared/fields/types.ts` |
 | 字段定义 | `FieldDef` | 台账里的一条：key / label / type / hint / 敏感 / 填写策略 + 类型特有键 | 条目模板的 `fields[]`、条目的结构行 `spec` |
 | 字段台账 | 「字典」/ `entry fields` | 已知字段清单（模板建议 + 你实际写过什么）；**不拦写入**，没见过的键会自动登记 | 模板 + 各条目扩展行 |
 | 条目 | `Entry` | **值 + 身份**：id / 标题 / 一句话说明 desc / 标签 / 父子 / 值 | `store.entries` |
@@ -177,7 +177,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 
 | 表 | 键 | 值 | 声明处 | 漏一项的后果 |
 | --- | --- | --- | --- | --- |
-| `FIELD_TYPES` | — | 类型清单（唯一来源，当前 24 种） | `shared/fields/types.ts` | 其它表会编译不过（`Record<FieldType, …>`） |
+| `FIELD_TYPES` | — | 类型清单（唯一来源，当前 26 种） | `shared/fields/types.ts` | 其它表会编译不过（`Record<FieldType, …>`） |
 | `FIELD_MANIFESTS` | `FieldType` | `FieldSpec`：label / short / long / subcommands / scenario / getCommand / detect / detectRank / scalar | 每类型 `shared/fields/<type>/manifest.ts`，中央 `shared/fields/spec.ts` 装配 | `tsc` 报缺属性；`FIELD_TYPE_LABELS`、`FIELD_DETECTORS` 都从它派生 |
 | `FIELD_BEHAVIOR` | `FieldType` | 8 个钩子 + `describe`（来自 shared manifest）的行为体 | 每类型 `core/fields/<type>/index.ts` 用 `defineBehavior(...)` 产出 | `tsc` 报缺属性 |
 | `FIELD_SEAL` | `FieldType` | `SealHook \| null`（显式 null = 没有类型级封装） | 同上，`defineBehavior` 的 `seal` 字段；`sealOf(type)` 查询 | `tsc` 报缺属性 |
@@ -239,7 +239,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 | 位置 | 文件 | 是什么 |
 | --- | --- | --- |
 | `shared/fields/` | `types.ts` | 词汇表（FIELD_TYPES / FieldDef / FieldValue / FieldSpec 钩子契约） |
-| | `spec.ts` | 显式装配 24 个 `manifest` → `FIELD_MANIFESTS`、`fieldSpecOf`、`FIELD_DETECTORS`（按 detectRank 排序）、派生 `FIELD_TYPE_LABELS` |
+| | `spec.ts` | 显式装配 26 个 `manifest` → `FIELD_MANIFESTS`、`fieldSpecOf`、`FIELD_DETECTORS`（按 detectRank 排序）、派生 `FIELD_TYPE_LABELS` |
 | | `detect.ts` | 跨类型 share 的标量 detector 零件（BOOL_TRUE/FALSE、isPlainRow、jsonObject、isFileId…；source 单独的在 `shared/fields/source/detect.ts`） |
 | `shared/` | `defTree.ts` | 模板字典 ↔ 结构树（kind/parent/sort）与唯一归一入口 `normalizeDefTree` |
 | `core/fields/` | `define.ts` | `defineBehavior(type, overrides)`：默认钩子 + 各类型差异项，`describe` 自动读 shared manifest；返回 `{ behavior, seal }` |
@@ -273,7 +273,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 | `compute.ts` / `formula.ts` / `schema.ts` / `text.ts` | 表格内核的四块（纯函数） | `shared/fields/table/` |
 | `inline.ts` / `smart.ts` / `source.ts` | md 的三件事：只读解析 / 裸地址 / 改写正文 | `shared/fields/md/` |
 
-导出名只有两个：**行为叫 `behavior`，封装叫 `seal`**（24 个类型一个面孔，
+导出名只有两个：**行为叫 `behavior`，封装叫 `seal`**（26 个类型一个面孔，
 不再是 `textBehavior` / `sealEntryList` 各叫各的；注册表用别名 import 保持表可读）。
 
 ---
