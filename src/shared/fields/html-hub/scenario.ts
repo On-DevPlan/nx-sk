@@ -59,7 +59,7 @@ export function scenario(ctx: FieldScenarioContext): FieldScenarioParts {
     `8. 改坏了回滚：nx-sk html-hub history list ${fieldArg} --demo <演示名> --style minimal → nx-sk html-hub history restore ${fieldArg} --demo <演示名> --style minimal --snapshot <id>（文件链接模式会同时把快照写回本地文件）。`,
     `9. 删除：nx-sk html-hub style rm ${fieldArg} --demo <演示名> --style dark；nx-sk html-hub rm ${fieldArg} --demo <演示名>（写命令都可先加 --dry-run；文件保留在 ~/nx-sk/html-hub/，不自动删）。`,
     '',
-    '纪律：一个演示只讲一个场景（按钮 / 卡片 / 表单）；多套风格是同一场景的不同实现，别把不同场景塞进同一演示的多个风格里；',
+    '纪律：一个演示只讲一个场景（按钮 / 卡片 / 表单）；多套风格是同一场景的不同实现，别把不同场景塞进同一演示的多个风格里, 也不要把不同风格放在一个html里 不要html自包含多种风格；',
     '内联模式与文件链接模式互斥（--file 与 --code-* 不能同时给）；文件链接模式的风格在面板里是只读预览（源码请改本地文件或用 put 写回）；',
     '改完用第 2 条命令读回确认；面板在 Peek 子页里复刻 nx-ft 的「左三槽位编辑器 + 右实时预览 + 风格切换 + 历史回滚」布局；',
     '画廊只读卡片元数据与链接（卡片显示「点击打开查看预览」），点开某张卡片才按需取它的 long-data 整张内容（全部风格）；文件链接风格用 `~/nx-sk/html-hub/` 下的原样流按相对路径预览。',
