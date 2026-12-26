@@ -29,14 +29,6 @@
       "reason": "source 字段控件与资料袋抽屉 SourceDrawer 仍在同一文件；用户评审 N03（空 source 折叠成一行）与 N19（Peek 双层面包屑）各加了十几行。后续把 SourceDrawer 拆到同目录 Drawer.tsx 后即可销掉本登记。",
       "by": "ai-agent",
       "at": "2026-12-25"
-    },
-    {
-      "path": "src/web/frontend/components/appSidebar/index.tsx",
-      "lines": 801,
-      "max": 860,
-      "reason": "侧栏条目二行副标题（评审 N04：长标题/同前缀补路径与更新时间）与远端 #53/#55/#57 父链高亮、置顶合并后到 801 行；后续把副标题计算抽到同目录 util 后即可销掉本登记。",
-      "by": "ai-agent",
-      "at": "2026-12-26"
     }
   ]
 }

@@ -40,12 +40,13 @@
    悬浮底色已并入 #35 的侧栏 token（上一行 --sb-hover），这里只提字色。 */
 .btn.small.ghost.sb-new-btn { height: 26px; color: var(--mid); }
 .btn.small.ghost.sb-new-btn:hover:not(:disabled) { color: var(--ink); }
-.sb-tree { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; }
+.sb-tree { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; position: relative; }
 /* 侧栏底部工具区（#42）：与条目模板树分开，一条按钮一行，当前页高亮 */
 .sb-tools {
   display: flex; flex-direction: column; gap: 1px;
   padding: 6px 6px 4px;
   border-top: var(--border);
+  position: relative;
 }
 .sb-tool {
   display: flex; align-items: center; gap: 7px; width: 100%;
@@ -54,7 +55,8 @@
   text-align: left; cursor: pointer;
 }
 .sb-tool:hover { background: var(--sb-hover); }
-.sb-tool.on { background: var(--sb-selected); color: var(--ink); }
+/* #175：当前页底色不再逐行开关——交给 .sb-ind 高亮药丸滑过来（见下方滑动指示器） */
+.sb-tool.on { background: transparent; color: var(--ink); }
 .sb-foot {
   padding: 6px 12px 8px;
   border-top: var(--border);
@@ -74,17 +76,17 @@
    antd 默认给标题与箭头各亮一块（nodeHoverBg / switcher 自家 :before 小圆底），
    全部压成透明只留行级一整条。与 cssinjs 平特异性时 antd 会赢，所以覆盖规则都带满前缀。 */
 .sb .ant-tree-treenode:not(.ant-tree-treenode-selected):hover { background: var(--sb-hover); }
-/* 选中底同样铺整行（箭头与缩进也在「在这」的带子里）；悬停选中行不另换色（VS Code / Notion 同款）。
-   #60 拆父/子两档：父目录（有子条目，switcher 非 noop）保持 accent 冷晕最深——它是树的主角；
-   子条目（叶子）换浅灰 --sb-selected-leaf，不再与父目录同深（nx-kv 子行 is-current 用 --soft 灰同思路）。 */
-.sb .ant-tree-treenode.ant-tree-treenode-selected { background: var(--sb-selected); }
-.sb .ant-tree-treenode.ant-tree-treenode-leaf.ant-tree-treenode-selected { background: var(--sb-selected-leaf); }
+/* #175：选中底色由 .sb-ind 高亮药丸承载（切换时滑过去），行走 transparent 让药丸透出来。
+   #60 的父/子两档选中色（--sb-selected / --sb-selected-leaf）改由药丸的 .sb-ind-leaf 承载。
+   悬停仍按原口径（选中行悬停不换色）；父目录链的晕底照旧只晕未选中行。 */
+.sb .ant-tree-treenode.ant-tree-treenode-selected { background: transparent; }
+.sb .ant-tree-treenode.ant-tree-treenode-leaf.ant-tree-treenode-selected { background: transparent; }
 /* #53 父目录链：选中条目的上级（父 / 祖父…到根）晕一层 accent 微底，层次感由它表达。
    类从 treeData 节点 className 透传到包裹层；hover / 选中 / 拖拽落点 / 搜索命中
    各有自己的表态，全部盖过这一层（:where() 零特异性让任何状态规则都赢）。 */
 .sb .ant-tree-treenode:where(.sb-ancestor) { background: var(--sb-ancestor); }
 .sb .ant-tree-treenode:where(.sb-ancestor):not(.ant-tree-treenode-selected):hover { background: var(--sb-hover); }
-.sb .ant-tree-treenode:where(.sb-ancestor).ant-tree-treenode-selected { background: var(--sb-selected); }
+.sb .ant-tree-treenode:where(.sb-ancestor).ant-tree-treenode-selected { background: transparent; }
 /* #60 父/子行分层（nx-kv 树口径：父行更高、子行更矮，层次先从行高读出来）：
    父目录行（switcher 非 noop 即有子条目，折叠时也有）padding 提到 3px——rc-tree 行高 =
    antd titleHeight(24) + 行 padding，父行 ~30px；叶子行维持 1px ~26px，比父行矮一截。
@@ -274,6 +276,66 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   transition: none;
+}
+
+/* ── #175 侧栏交互质感（视频《同样是侧边栏，为什么差这么多？》六条）── */
+
+/* ① 滑动式选中指示器：选中行 / 当前工具页的高亮药丸。位置由 SbIndicator 量出写进
+   transform / width / height，这里只管外观与过渡——切选中时平滑滑过去。 */
+.sb-ind {
+  position: absolute; left: 0; top: 0; z-index: 0;
+  border-radius: 6px;
+  background: var(--sb-selected);
+  pointer-events: none;
+  transition: transform .24s cubic-bezier(.2, .8, .2, 1), width .24s cubic-bezier(.2, .8, .2, 1), height .24s cubic-bezier(.2, .8, .2, 1);
+  will-change: transform;
+}
+/* #60 子条目（叶子行）选中色比父目录浅半档：药丸跟着行类型换底色 */
+.sb-ind.sb-ind-leaf { background: var(--sb-selected-leaf); }
+.sb-ind::before {
+  content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 3px;
+  border-radius: 2px; background: var(--accent);
+}
+/* 药丸在流内内容之下：树 / 工具按钮各自提到药丸之上（行底色已改透明，见上） */
+.sb-tree > .ant-tree, .sb-tools > div { position: relative; z-index: 1; }
+
+/* ② 平滑折叠侧边栏：宽度过渡 + 内容淡出 / 淡入，右侧内容随宿主宽度同步伸缩 */
+.sb.sb-anim { overflow: hidden; transition: width .22s cubic-bezier(.22, 1, .36, 1); }
+.sb.sb-anim > * { pointer-events: none; }
+.sb.sb-collapsing > * { animation: sb-fade-out .16s ease both; }
+.sb.sb-opening > * { animation: sb-fade-in .2s ease .04s both; }
+@keyframes sb-fade-out { to { opacity: 0; } }
+@keyframes sb-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ③ 手风琴式导航：箭头旋转缓动化；展开的子行逐个错落淡入上浮
+   （高度仍由 antd 的 collapse motion 驱动，下方内容跟着自然让位）。 */
+.sb .ant-tree-switcher-icon svg { transition: transform .2s cubic-bezier(.22, 1, .36, 1); }
+.sb .ant-tree .ant-motion-collapse {
+  transition: height .2s cubic-bezier(.22, 1, .36, 1), opacity .16s ease !important;
+}
+@keyframes sb-acc-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.sb .ant-tree-treenode-motion .ant-tree-treenode { animation: sb-acc-in .18s ease both; }
+.sb .ant-tree-treenode-motion .ant-tree-treenode:nth-child(2) { animation-delay: .025s; }
+.sb .ant-tree-treenode-motion .ant-tree-treenode:nth-child(3) { animation-delay: .05s; }
+.sb .ant-tree-treenode-motion .ant-tree-treenode:nth-child(4) { animation-delay: .075s; }
+.sb .ant-tree-treenode-motion .ant-tree-treenode:nth-child(5) { animation-delay: .1s; }
+.sb .ant-tree-treenode-motion .ant-tree-treenode:nth-child(n+6) { animation-delay: .12s; }
+
+/* ④ 悬浮式二级菜单：轨与浮层的进出场（轻位移淡入；浮层本体 .sb-float 已有） */
+@keyframes sb-float-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+@keyframes sb-rail-in { from { opacity: 0; } to { opacity: 1; } }
+.sb.sb-float { animation: sb-float-in .16s ease-out; }
+.sb-rail { animation: sb-rail-in .18s ease-out; }
+
+/* ⑥ 拖拽排序让位：落点以下的行带过渡下移让出空位；拖起的源行半透明 */
+.sb-tree .ant-tree-treenode { transition: background-color .12s ease, transform .16s ease; }
+.sb-tree .ant-tree-treenode.sb-dragging { opacity: .35; }
+.sb-tree .ant-tree-treenode.sb-dragging .sb-acts { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sb.sb-anim, .sb-ind, .sb-tree .ant-tree-treenode { transition: none !important; }
+  .sb.sb-collapsing > *, .sb.sb-opening > *,
+  .sb.sb-float, .sb-rail, .sb .ant-tree-treenode-motion .ant-tree-treenode { animation: none !important; }
 }
 
 /* ── 条目模板属性编辑器（#15）：块式分组面板 + 字段行拖拽，Notion 无边框风 ── */
