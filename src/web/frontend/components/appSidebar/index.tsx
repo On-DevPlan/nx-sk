@@ -520,11 +520,15 @@ export default function AppSidebar({
   const onSelect = useCallback((keys: Key[], info: { node: DataNode }) => {
     const parsed = parseKey(String(info.node.key));
     if (!parsed) return;
+    // #63：点父目录行 = 顺手展开/折叠（此前只有选中，展开得去点左边那个小三角）。
+    // 与 caret 同一套 toggle；搜索过滤时跳过（此时 expandedKeys 由搜索接管，点了也不作数）。
+    const node = tree.find((n) => n.id === parsed.id);
+    if (!needle && node?.hasChildren) toggleExpand(entryKey(parsed.id));
     if (floatOpen) onFloatOpen(false); // 浮层里点条目：跳走后顺手收层
     // 再点已选节点也要重新打开（antd 会清空 keys，这里不受影响）
     onOpenEntry(parsed.id);
     void keys;
-  }, [onOpenEntry, parseKey, floatOpen, onFloatOpen]);
+  }, [onOpenEntry, parseKey, floatOpen, onFloatOpen, tree, needle, toggleExpand]);
 
   const floating = sbState === 'hidden' && floatOpen;
   const asideOff = !floating && sbState !== 'expanded';

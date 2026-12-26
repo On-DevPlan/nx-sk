@@ -2,6 +2,16 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 侧栏点击父目录行自动展开/折叠（任务 #63）
+
+### Changed
+
+- **点父目录行 = 展开/折叠切换**（此前点行只选中打开，展开得去点左边的小三角或右键菜单）：`onSelect` 里对 `hasChildren` 的节点走与 caret 同一套 `toggleExpand`——点已展开的目录行收起、点已折叠的目录行展开；条目本身仍同时被打开（选中、祖先链高亮、URL 跳转均不回归）。搜索过滤时跳过（此时 expandedKeys 由搜索接管，行点击不掺和）；叶子行不受影响。折叠时 antd 会对已选行做选中清空，打开条目的口径不受影响（再点已选节点仍重新打开）。
+
+### Tests
+
+- 新增 `tests/web-sidebar-expand.mjs`（真 serve + Playwright 隔离数据目录）：钉点父目录行折叠、再点展开、caret 单次 toggle 不被行点击双重触发、叶子行不碰展开态；`test:web` 清单收编。
+
 ## [Unreleased] - 2026-12-26 迁移 nx-ft 的 rive / blender 为两种新字段（任务 #61）
 
 ### Added
