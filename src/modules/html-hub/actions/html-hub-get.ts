@@ -9,12 +9,13 @@ const spec = actionSpec({
   id: 'html-hub.get',
   cli: ['html-hub', 'get'],
   http: ['GET', '/api/html-hub/demo'],
-  summary: '读HTML 原型库：整份字段 / 一个演示（--demo）/ 一套风格的源码（--demo + --style）',
+  summary: '读HTML 原型库：整份字段 / 一个演示（--demo）/ 一套风格的源码（--demo + --style）/ 整张卡片（--demo + --all-styles）',
   flags: {
     'entry': { type: 'string', hint: '条目（省略 = 默认条目）' },
     'field': { type: 'string', hint: 'hub 字段的 id 或名称（条目里只有一个时可省略）' },
     'demo': { type: 'string', hint: '演示名（name 或 label）' },
     'style': { type: 'string', hint: '风格名（可省略 = 当前风格）' },
+    'all-styles': { type: 'boolean', hint: '读整张入口卡片：该演示下全部风格的源码与历史快照（面板点卡片时用）' },
   },
   render: (d: unknown) => service.renderGet(d as Parameters<typeof service.renderGet>[0]),
 });

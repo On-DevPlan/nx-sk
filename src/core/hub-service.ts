@@ -122,6 +122,30 @@ export async function getHub(kind: HubKind, ctx: HubCtx = {}) {
   }
   const locH = hydrateLocStyle(kind, loc, ctx.demo, ctx.style);
   const demo = requireDemo(locH, ctx.demo);
+  if (ctx['all-styles']) {
+    // 读整张入口卡片：一次把该演示下全部风格的源码与历史快照带回（面板点卡片时用这条）。
+    const styles = [];
+    for (const s of demo.styles) {
+      const resolved = await resolveStyleSlots(s);
+      styles.push({
+        name: s.name,
+        desc: s.desc || '',
+        active: s.name === demo.activeStyle,
+        mode: s.link ? 'file' : 'inline',
+        link: s.link || null,
+        missing: resolved.missing,
+        slots: resolved.slots,
+        history: (s.history || []).map((h) => ({ id: h.id, at: h.at })),
+        snapshots: s.history || [],
+      });
+    }
+    return {
+      ...out,
+      demo: demoBrief(kind, demo),
+      styles,
+      fileRoot: kind === 'html-hub' ? displayPath(htmlHubDir()) : '',
+    };
+  }
   const style = requireStyle(demo, ctx.style);
   const resolved = await resolveStyleSlots(style);
   return {
@@ -142,7 +166,8 @@ export async function getHub(kind: HubKind, ctx: HubCtx = {}) {
 
 export function renderGet(d: Awaited<ReturnType<typeof getHub>>) {
   const r = d as Record<string, any>;
-  if (!('slots' in d)) {
+  // 整张入口卡片（--demo --all-styles）：没有 slots 字段但有 styles 数组，先于「整份字段」分支判。
+  if (!Array.isArray(r.styles) && !('slots' in d)) {
     const lines = [`${r.entryTitle} · 字段「${r.fieldLabel}」· ${r.summary}`];
     if (r.doc.title) lines.push(r.doc.title);
     if (r.doc.demos.length) {
@@ -155,6 +180,27 @@ export function renderGet(d: Awaited<ReturnType<typeof getHub>>) {
     return lines.join('\n');
   }
   const meta = HUB_META[r.kind as HubKind];
+  if (Array.isArray(r.styles)) {
+    const lines = [
+      `${r.entryTitle} · 字段「${r.fieldLabel}」· 演示「${r.demo.display}」（${r.demo.name}）· ${r.styles.length} 套风格`,
+    ];
+    if (r.demo.longData) lines.push(`长数据：${r.demo.longData}（整张入口卡片一条）`);
+    for (const st of r.styles as Array<Record<string, any>>) {
+      lines.push('', `══ 风格 ${st.name}${st.active ? '（当前）' : ''}${st.desc ? ` · ${st.desc}` : ''} ══`);
+      if (st.mode === 'file' && st.link) {
+        lines.push(`模式：${formatHubLink(st.link)}（根目录 ${r.fileRoot || HUB_LINK_ROOT_HINT}）`);
+        if (st.missing?.length) lines.push(`缺失文件：${st.missing.join('、')}`);
+      }
+      for (const slot of HUB_SLOTS[r.kind as HubKind]) {
+        const text = st.slots?.[slot] || '';
+        lines.push('', `—— ${meta.slotLabels[slot]}（${text.length} 字符）——`, text);
+      }
+      if (st.history?.length) {
+        lines.push('', `编辑历史（最近 ${st.history.length} 条）：${st.history.map((h: { id: string; at: string }) => `${h.id} @ ${h.at}`).join(' | ')}`);
+      }
+    }
+    return lines.join('\n');
+  }
   const lines = [
     `${r.entryTitle} · 字段「${r.fieldLabel}」· 演示「${r.demo.display}」（${r.demo.name}）· 风格 ${r.style}`,
   ];

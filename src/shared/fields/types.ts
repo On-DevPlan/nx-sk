@@ -492,9 +492,7 @@ export interface VisualizeDoc {
 
 // ---------------------------------------------------------------------------
 // svg-hub / html-hub（演示库：多演示 · 多风格 · 编辑历史）
-//
-// 两种 hub 是同一个值模型（HubDoc）：演示 → 风格（html-hub=html/css/js；svg-hub=svg/css/js）。
-// html-hub 值里只存元数据 + 长数据链接（data: long-data:<id>）；另支持文件链接模式（link）。
+// 同值模型 HubDoc：演示 → 风格；html-hub 演示带演示级 data: long-data:<id>（一张入口卡片一条，装全部风格的 slots + 历史）；另支持文件链接 link。
 // ---------------------------------------------------------------------------
 
 /** hub 里一次保存的历史快照（只保留最近 5 条）。 */
@@ -515,16 +513,14 @@ export interface HubStyle {
   link?: HubStyleLink;
   /** 编辑历史（最新在前，最多 5 条）。 */
   history: HubHistoryEntry[];
-  /** html-hub：slots / history 存进内置 field_data_long 后的定位 `long-data:<id>`。 */
-  data?: string;
-  /** 紧凑值里的历史条数 / 内容指纹（hydrate 后以 history.length 为准；指纹变了字段历史才感知内容变化）。 */
+  /** 紧凑值里的历史条数（hydrate 后以 history.length 为准）；data/sig 为 v17 第一版按风格分片的存量遗留。 */
   historyCount?: number;
+  data?: string;
   sig?: string;
   createdAt?: string;
   updatedAt?: string;
 }
-
-/** hub 里的一个演示（一个场景，如「登录按钮」）。 */
+/** hub 里的一个演示（一个场景，如「登录按钮」）＝ 画廊里的一张入口卡片。 */
 export interface HubDemo {
   id: string;
   /** 演示名（唯一，用于定位）。 */
@@ -535,6 +531,10 @@ export interface HubDemo {
   /** 面板默认预览哪套风格。 */
   activeStyle?: string;
   styles: HubStyle[];
+  /** html-hub：这张入口卡片（演示）的整条内容在 field_data_long 的定位 `long-data:<id>`（value = 全部风格的 slots + 历史）。 */
+  data?: string;
+  /** 紧凑值里的内容指纹（整张卡片 payload 的 sha1 前 12 位；内容变了字段历史才感知）。 */
+  sig?: string;
   updatedAt?: string;
 }
 

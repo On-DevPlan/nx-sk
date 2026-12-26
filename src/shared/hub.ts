@@ -5,7 +5,8 @@
 // 差异只在槽位：html-hub = html / css / js；svg-hub = svg / css / js。
 //
 // 迁移自 nx-ft 的 demo 案例管理（一场景多风格并存 + 每次保存把改动前推入历史 +
-// 预览外壳组装）。html-hub 的长内容住内置 field_data_long，字段 JSON 只留元数据 + 链接。
+// 预览外壳组装）。html-hub 里一个演示（= 画廊的一张入口卡片 / 一个展示入口页）的长内容
+// 住内置 field_data_long 一条记录，字段 JSON 只留元数据 + 演示级链接（demo.data）。
 //
 // 本文件只做形状归一、纯函数变更与预览外壳字符串拼装，不做 IO。
 import type {
@@ -116,6 +117,7 @@ function normalizeStyle(raw: unknown, kind: HubKind): HubStyle | null {
   // 文件链接模式只属于 html-hub；svg-hub 的脏值里出现 link 也忽略。
   const link = kind === 'html-hub' ? normalizeHubLink(o.link) : undefined;
   if (link) style.link = link;
+  // v17 第一版（按风格分片）的存量字段：读入保留，写时由 compact 折叠到演示级。
   const dataRef = kind === 'html-hub' ? normalizeLongDataRef(o.data) : null;
   if (dataRef) style.data = dataRef;
   const historyCount = Number(o.historyCount);
@@ -153,6 +155,11 @@ function normalizeDemo(raw: unknown, kind: HubKind): HubDemo | null {
   if (label) demo.label = label;
   const desc = clip(o.desc, MAX_TEXT).trim();
   if (desc) demo.desc = desc;
+  // html-hub：演示级 long-data 链接（一张入口卡片的整张内容）+ 内容指纹。
+  const dataRef = kind === 'html-hub' ? normalizeLongDataRef(o.data) : null;
+  if (dataRef) demo.data = dataRef;
+  const sig = clip(o.sig, 64).trim();
+  if (sig) demo.sig = sig;
   const updatedAt = clip(o.updatedAt, MAX_TEXT).trim();
   if (updatedAt) demo.updatedAt = updatedAt;
   return demo;
@@ -244,7 +251,8 @@ export function formatHubDoc(doc: HubDoc, kind: HubKind): string[] {
   }
   for (const demo of doc.demos) {
     const tags = demo.tags.length ? ` · #${demo.tags.join(' #')}` : '';
-    lines.push(`${hubDemoLabel(demo)}（${demo.name}）· ${demo.styles.length} 套风格${tags}`);
+    const longTag = demo.data ? `  [长数据 ${demo.data}]` : '';
+    lines.push(`${hubDemoLabel(demo)}（${demo.name}）· ${demo.styles.length} 套风格${tags}${longTag}`);
     for (const style of demo.styles) {
       const mark = style.name === demo.activeStyle ? '*' : ' ';
       const sizes = HUB_SLOTS[kind]
@@ -255,8 +263,8 @@ export function formatHubDoc(doc: HubDoc, kind: HubKind): string[] {
         ? `  [${formatHubLink(style.link)}]`
         : sizes
           ? `  [${sizes}${style.historyCount ? ` / 历史 ${style.historyCount}` : ''}]`
-          : style.data
-            ? `  [长数据 ${style.data}${style.historyCount ? ` / 历史 ${style.historyCount}` : ''}]`
+          : style.historyCount
+            ? `  [长数据 · 历史 ${style.historyCount}]`
             : '  [空]';
       lines.push(`  ${mark}${style.name}${style.desc ? `  ${style.desc}` : ''}${tail}`);
     }
@@ -574,7 +582,7 @@ export { buildHtmlPreview, buildSvgPreview, hubPreviewDocument } from './hub-pre
 export function hubSubcommands(kind: HubKind): FieldSubcommand[] {
   const list: FieldSubcommand[] = [
     { cli: `${kind} list`, summary: '列出演示（名称 / 标签 / 风格数）' },
-    { cli: `${kind} get`, summary: '读字段里的演示与源码（可指定 --demo / --style）' },
+    { cli: `${kind} get`, summary: '读字段里的演示与源码（可指定 --demo / --style；--demo --all-styles 读整张卡片）' },
     { cli: `${kind} add`, summary: '新建演示（带第一套风格与源码）' },
   ];
   if (kind === 'html-hub') {

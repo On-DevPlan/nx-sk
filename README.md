@@ -515,7 +515,7 @@ nx-sk skill get nx-sk A01-领取source命令   # 裸名 → references/A01-….m
 | `B16-思维导图` | mindmap 字段：Mind Elixir 画布 + Markdown 大纲互转 |
 | `B17-可视化卡片` | visualize 字段：HTML 片段在沙箱 iframe 里运行（可嵌 https 网页） |
 | `B18-SVG演示库` | svg-hub 字段：多枚 SVG 演示 × 多套风格对比 + 编辑历史（最近 5 条） |
-| `B19-HTML原型库` | html-hub 字段：多个 HTML 原型 × 多套风格对比 + 编辑历史；字段 JSON 只存元数据 + `long-data:<id>` 链接（长内容住内置长数据区），另支持文件链接（`~/nx-sk/html-hub/`） |
+| `B19-HTML原型库` | html-hub 字段：多个 HTML 原型 × 多套风格对比 + 编辑历史；字段 JSON 只存卡片 / 风格元数据 + 演示级 `long-data:<id>` 链接（一张入口卡片一条，长内容住内置长数据区），另支持文件链接（`~/nx-sk/html-hub/`） |
 | `B20-Rive动画` | rive 字段：多个 .riv 动画 × 多套风格对比 + 编辑历史（Peek 沙箱播放） |
 | `B21-Blender建模` | blender 字段：多个 .glb / .blend 模型 × 多套风格对比 + 编辑历史（.glb 真 3D 预览） |
 

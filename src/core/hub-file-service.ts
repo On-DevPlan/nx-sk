@@ -7,7 +7,7 @@ import { badInput, notFound } from './errors.ts';
 import { displayPath } from './paths.ts';
 import { locateHub, writeHubDoc, type HubLocated } from './hub-store.ts';
 import { storeDb } from './store.ts';
-import { hydrateHtmlHubDoc, hydrateHtmlHubStyle, styleLongMeta } from './hub-long.ts';
+import { hydrateHtmlHubDoc, hydrateHtmlHubStyle, demoLongMeta } from './hub-long.ts';
 import {
   hubFilesRoot, importHubFileGroup, inspectHubFileSource, readHubLinkSlots, writeHubLinkSlots,
 } from './hub-files.ts';
@@ -37,7 +37,7 @@ export function hydrateLocAll(kind: HubKind, loc: HubLocated): HubLocated {
   return { ...loc, doc: hydrateHtmlHubDoc(loc.doc, storeDb()) };
 }
 
-/** 只 hydrate 指定演示 / 风格（其它风格保持 long-data 链接）。 */
+/** 只 hydrate 指定演示（按这张入口卡片的 data 链接取整张内容；其它演示保持 long-data 链接）。 */
 export function hydrateLocStyle(kind: HubKind, loc: HubLocated, demo?: unknown, style?: unknown): HubLocated {
   if (kind !== 'html-hub') return loc;
   return { ...loc, doc: hydrateHtmlHubStyle(loc.doc, demo, style, storeDb()) };
@@ -53,6 +53,23 @@ export async function resolveStyleSlots(style: HubStyle): Promise<{ slots: Recor
 export async function enrichDemoBrief(kind: HubKind, demo: HubDemo) {
   const brief = demoBrief(kind, demo);
   if (!brief) return null;
+  // v17：紧凑字段值里一张入口卡片的整张内容存在一条 long-data（demo.data）；
+  // 列表简报只读它的 ext 元信息（各风格 sizes / historyCount），不读 value。
+  const longStyles = new Map<string, { sizes?: Record<string, number>; historyCount?: number }>();
+  if (kind === 'html-hub' && demo.data) {
+    try {
+      const meta = demoLongMeta(demo, storeDb());
+      const list = Array.isArray(meta?.ext?.styles) ? meta.ext.styles as Array<Record<string, unknown>> : [];
+      for (const item of list) {
+        const sizes = item.sizes && typeof item.sizes === 'object' && !Array.isArray(item.sizes)
+          ? item.sizes as Record<string, number> : undefined;
+        const hc = Number(item.historyCount);
+        longStyles.set(String(item.name ?? ''), {
+          sizes, historyCount: Number.isFinite(hc) ? hc : undefined,
+        });
+      }
+    } catch { /* 元信息读不到不影响简报 */ }
+  }
   for (let i = 0; i < demo.styles.length; i += 1) {
     const s = demo.styles[i];
     if (s.link) {
@@ -62,19 +79,13 @@ export async function enrichDemoBrief(kind: HubKind, demo: HubDemo) {
       } catch { /* 读盘失败不影响简报，保留空 sizes */ }
       continue;
     }
-    // v17：紧凑字段值里的风格把长内容存在 long-data；列表简报只读它的 ext 元信息（不读 value）。
-    if (kind === 'html-hub' && s.data) {
-      try {
-        const meta = styleLongMeta(s, storeDb());
-        const ext = meta?.ext || {};
-        const sizes = ext.sizes && typeof ext.sizes === 'object' ? ext.sizes as Record<string, number> : {};
-        const hc = Number(ext.historyCount);
-        brief.styles[i] = {
-          ...brief.styles[i],
-          historyCount: Number.isFinite(hc) ? hc : brief.styles[i].historyCount,
-          sizes: Object.keys(sizes).length ? sizes : brief.styles[i].sizes,
-        };
-      } catch { /* 元信息读不到不影响简报 */ }
+    const meta = longStyles.get(s.name);
+    if (meta) {
+      brief.styles[i] = {
+        ...brief.styles[i],
+        historyCount: meta.historyCount ?? brief.styles[i].historyCount,
+        sizes: meta.sizes && Object.keys(meta.sizes).length ? meta.sizes : brief.styles[i].sizes,
+      };
     }
   }
   return brief;

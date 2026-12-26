@@ -1,7 +1,7 @@
 // 系统内置「长键值对」区域（`field_data_long`）的定位与共用小工具（零依赖，前后端共用）。
 //
 // 一条 long-data 记录 = 一个长值（value）+ 该类型自己的附加元信息（ext JSON）；按
-// field_data_id 归组（一个字段值可以引用多条，如 html-hub 一套风格一条）。它像附件库一样
+// field_data_id 归组（一个字段值可以引用多条，如 html-hub 一张入口卡片一条）。它像附件库一样
 // 是程序内部的实体，字段 JSON 里只存定位符 `long-data:<id>`；不做版本管理，需要历史的
 // 字段自己管（如 html-hub 的 style.history）。
 

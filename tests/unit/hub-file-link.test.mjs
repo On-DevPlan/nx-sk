@@ -174,10 +174,11 @@ test('CLI service 全链路：单文件 add --file → 按链接读盘 → put �
   assert.equal(await readFile(join(home, 'html-hub', 'login', 'style.css'), 'utf8'), '#go{color:blue}');
   got = await htmlHub.getHub({ ...field, demo: 'login', style: 'minimal' });
   assert.equal(got.slots.css, '#go{color:blue}');
-  // JSON 仍不存 slots / 历史快照（v17：风格长内容在 long-data，字段里只留链接与计数）
+  // JSON 仍不存 slots / 历史快照（v17：整张卡片内容在 long-data，字段里只在演示上留链接与计数）
   const afterPut = Object.values((await getEntry(entry.id)).values).find((v) => v && v.schema === 'nx-sk/html-hub@1');
   assert.equal(afterPut.demos[0].styles[0].slots.css, '');
-  assert.match(afterPut.demos[0].styles[0].data, /^long-data:ld_/);
+  assert.match(afterPut.demos[0].data, /^long-data:ld_/);
+  assert.equal(afterPut.demos[0].styles[0].data, undefined, '风格不再持有 long-data 链接');
   assert.equal(afterPut.demos[0].styles[0].history.length, 0, '紧凑字段值不含历史快照');
   assert.equal(afterPut.demos[0].styles[0].historyCount, 1);
 
@@ -214,7 +215,7 @@ test('CLI service 全链路：单文件 add --file → 按链接读盘 → put �
   const unStyle = afterUn.demos[0].styles.find((s) => s.name === 'minimal');
   assert.equal(unStyle.link, undefined);
   assert.equal(unStyle.slots.css, '', '紧凑字段值不存源码（内容在 long-data）');
-  assert.match(unStyle.data, /^long-data:ld_/);
+  assert.match(afterUn.demos[0].data, /^long-data:ld_/);
   const unGot = await htmlHub.getHub({ ...field, demo: 'login', style: 'minimal' });
   assert.equal(unGot.mode, 'inline');
   assert.equal(unGot.slots.css, '#go{color:red}');

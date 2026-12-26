@@ -11,7 +11,7 @@ import type { PeekMode } from '../../peek/index.tsx';
 import { Peek } from '../../peek/index.tsx';
 import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import { HubWorkbench } from '../../hub/HubWorkbench.tsx';
-import { fetchHubStyleDetail, hubStyleKey, type HubStyleDetail } from '../../../api/hub.ts';
+import { fetchHubDemoDetail, type HubDemoDetail, type HubStyleDetail } from '../../../api/hub.ts';
 import type { ControlProps } from '../types.ts';
 
 function safeDoc(value: unknown): HubDoc {
@@ -22,9 +22,10 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
   const [open, setOpen] = useFieldPeek(String(def.key), ctx);
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('html-hub', 'fullpage'));
   const [doc, setDoc] = useState<HubDoc>(() => safeDoc(value));
-  // v17：字段 JSON 里只存元数据 + 风格长数据链接（data）；点击某套风格时才按需取它的内容。
-  const [styleDetails, setStyleDetails] = useState<Record<string, HubStyleDetail>>({});
-  const detailsRef = useRef<Record<string, HubStyleDetail>>({});
+  // v17：字段 JSON 里只存卡片 / 风格元数据 + 演示级长数据链接（demo.data）；
+  // 画廊只读元数据，点开某张入口卡片时才按需取它的整张内容（该演示下全部风格）。
+  const [demoDetails, setDemoDetails] = useState<Record<string, HubDemoDetail>>({});
+  const detailsRef = useRef<Record<string, HubDemoDetail>>({});
   const lastValue = useRef<unknown>(value);
   const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
   const entryTitle = typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined;
@@ -33,19 +34,18 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
     if (value === lastValue.current) return;
     lastValue.current = value;
     detailsRef.current = {};
-    setStyleDetails({});
+    setDemoDetails({});
     setDoc(safeDoc(value));
   }, [value]);
 
-  /** 按需加载某套风格的完整内容（slots + 历史快照）；同一次打开内缓存。 */
-  const loadStyle = useCallback(async (demoName: string, styleName: string): Promise<HubStyleDetail | null> => {
-    const key = hubStyleKey(demoName, styleName);
-    if (detailsRef.current[key]) return detailsRef.current[key];
-    if (!entryId) return null;
+  /** 按需加载某张入口卡片的整张内容（全部风格的 slots + 历史快照）；同一次打开内缓存。 */
+  const loadDemo = useCallback(async (demoName: string): Promise<HubDemoDetail | null> => {
+    if (detailsRef.current[demoName]) return detailsRef.current[demoName];
+    if (!entryId || !demoName) return null;
     try {
-      const detail = await fetchHubStyleDetail('html-hub', entryId, String(def.key), demoName, styleName);
-      detailsRef.current = { ...detailsRef.current, [key]: detail };
-      setStyleDetails(detailsRef.current);
+      const detail = await fetchHubDemoDetail('html-hub', entryId, String(def.key), demoName);
+      detailsRef.current = { ...detailsRef.current, [demoName]: detail };
+      setDemoDetails(detailsRef.current);
       return detail;
     } catch {
       return null;
@@ -54,21 +54,29 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
 
   const patch = (next: HubDoc) => {
     lastValue.current = next;
-    // 已加载风格的详情缓存跟着 next 对齐（保持「已加载」标记，避免再次按服务器旧内容回填）；
-    // 新加的风格没有 data 链接，直接在 doc 里带了 slots，不需要缓存。
+    // 已加载卡片的详情缓存跟着 next 对齐（保持「已加载」标记，避免再次按服务器旧内容回填）；
+    // 新加的演示没有 data 链接，直接在 doc 里带了 slots，不需要缓存。
     const prev = detailsRef.current;
-    const refreshed: Record<string, HubStyleDetail> = {};
-    for (const [key, detail] of Object.entries(prev)) {
-      const [demoName, styleName] = key.split('::');
-      const demo = next.demos.find((d) => d.name === demoName);
-      const style = demo?.styles.find((st) => st.name === styleName);
-      if (!style) continue;
-      refreshed[key] = style.data
-        ? { ...detail, slots: { ...style.slots }, snapshots: style.history, desc: style.desc || detail.desc, link: style.link || detail.link }
-        : detail;
+    const refreshed: Record<string, HubDemoDetail> = {};
+    for (const [name, detail] of Object.entries(prev)) {
+      const demo = next.demos.find((d) => d.name === name);
+      if (!demo || !demo.data) continue;
+      const styles: Record<string, HubStyleDetail> = {};
+      for (const style of demo.styles) {
+        const old = detail.styles[style.name];
+        styles[style.name] = {
+          name: style.name,
+          slots: { ...style.slots },
+          snapshots: style.history,
+          desc: style.desc || old?.desc || '',
+          link: style.link || old?.link || null,
+          mode: style.link ? 'file' : (old?.mode || 'inline'),
+        };
+      }
+      refreshed[name] = { demo: name, styles };
     }
     detailsRef.current = refreshed;
-    setStyleDetails(refreshed);
+    setDemoDetails(refreshed);
     setDoc(next);
     onChange(next);
   };
@@ -124,8 +132,8 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
             kind="html-hub"
             doc={doc}
             onChange={patch}
-            styleDetails={styleDetails}
-            loadStyle={loadStyle}
+            demoDetails={demoDetails}
+            loadDemo={loadDemo}
           />
         </Peek>
       ) : null}

@@ -48,6 +48,8 @@ export interface HubDemoBrief {
   desc: string;
   tags: string[];
   activeStyle: string;
+  /** html-hub 紧凑值里这张入口卡片的 long-data 定位（`long-data:<id>`）；无则空串。 */
+  longData: string;
   updatedAt: string;
   styles: ReturnType<typeof styleBrief>[];
 }
@@ -64,6 +66,7 @@ export function demoBrief(kind: HubKind, demo: HubDemo | undefined): HubDemoBrie
     desc: demo.desc || '',
     tags: demo.tags,
     activeStyle: demo.activeStyle || '',
+    longData: demo.data || '',
     updatedAt: demo.updatedAt || '',
     styles: demo.styles.map((s) => styleBrief(kind, s, demo.activeStyle)),
   };

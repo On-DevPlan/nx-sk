@@ -457,9 +457,9 @@ Playwright（本机 Chrome，1440×950）真实点击 / 拖动。`tests/web-dbde
 
 - **新增 schema v17 `field_data_long`**（内置长键值对区，`long-data:<id>` 定位；一条记录 = value + ext + 归属 field_data_id，不做版本管理；按 owner 支持 limit/offset 分页与批量取）。
 - **新增 `long-data` 模块**：CLI / HTTP 同源 `get/list/put/rm`（列表默认只出 ext / bytes；`--meta-only`）。
-- **html-hub 存储拆分**：字段 JSON 只留元数据 + 每风格 `data: "long-data:<id>"`（一套风格一条 long-data）、`historyCount`、`sig` 内容指纹；slots / history 进 long-data。`writeStore` 统一 compact；存量数据由 v17 迁移搬入。`entry get/list` 不回填长内容；`html-hub get/list` 按链接 hydrate / 只读 ext。
+- **html-hub 存储拆分**（任务 #181 反馈调整为卡片粒度）：字段 JSON 只留卡片 / 风格元数据 + 每个演示（= 画廊里一张入口卡片）的 `data: "long-data:<id>"`（**一张入口卡片一条 long-data**，value = 该演示下全部风格的 `{ name, slots, history }`）、`sig` 内容指纹；`historyCount` 留在风格元数据上。`writeStore` 统一 compact（有内联内容的风格以本次为准，否则沿用已存内容；删风格只改 payload、删演示删那一行）；存量数据由 v17 迁移搬入。`entry get/list` 不回填长内容；`html-hub get/list` 按链接 hydrate / 只读 ext；`html-hub get --demo --all-styles` 一次读整张卡片。
 - **字段历史**：hub 字段的 `field_history.value` 存完整水合快照；恢复时拆回 lite + 长行（历史版本仍可还原源码）。
-- **面板 Peek 按需加载**：画廊只读元数据（卡片显示「点击打开查看预览」）；点开风格才按需取 slots + 历史快照并合并本地视图；保存仍走同一条字段链。
+- **面板 Peek 按需加载**：画廊只读卡片元数据（卡片显示「点击打开查看预览」）；点开某张卡片才按需取整张卡片（该演示下全部风格的 slots + 历史快照）并合并本地视图，同卡片内切风格不再请求；保存仍走同一条字段链。
 
 ### 0.48.x html-hub 文件链接模式（2026-12-26，任务 #177）
 

@@ -65,19 +65,25 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
       'code-html': '<button id="hi" type="button">登录</button>',
       'code-css': '#hi{padding:8px 14px}',
     });
-    // v17：字段 JSON 只存元数据 + long-data 链接，源码不在 entry 值里
+    // v17：字段 JSON 只存卡片 / 风格元数据 + 演示级 long-data 链接，源码不在 entry 值里
     const entryBefore = await api(`/api/entries/${created.id}`);
     const hubKey = entryBefore.structure.find((n) => n.label === '原型库').key;
     assert.equal(JSON.stringify(entryBefore.values).includes('<button id="hi"'), false, '字段 JSON 不应含源码正文');
-    const compactStyle = entryBefore.values[hubKey].demos[0].styles[0];
-    assert.match(compactStyle.data, /^long-data:ld_/);
-    assert.equal(compactStyle.slots.html, '');
+    const compactDemo = entryBefore.values[hubKey].demos[0];
+    assert.match(compactDemo.data, /^long-data:ld_/, '一张入口卡片（演示）对应一条 long-data');
+    assert.equal(compactDemo.styles[0].data, undefined, '风格不再持有 long-data 链接');
+    assert.equal(compactDemo.styles[0].slots.html, '');
 
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
     const page = await context.newPage();
     const errors = [];
+    let cardLoads = 0;
+    page.on('request', (req) => {
+      const u = req.url();
+      if (u.includes('/api/html-hub/demo?') && u.includes('all-styles=1')) cardLoads += 1;
+    });
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => {
       // 画廊卡片预览故意 sandbox=""（不跑脚本）：文件链接页里带 <script> 时 Chrome 会报
@@ -99,14 +105,16 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
     assert.ok((await page.evaluate(() => location.hash)).includes(`peek=${encodeURIComponent(
       (await api(`/api/entries/${created.id}`)).structure.find((n) => n.label === '原型库').key,
     )}`), '打开后地址应带 peek 深链');
-    // v17：打开画廊只读元数据与风格链接，不批量取长内容；卡片显示「点击打开查看预览」占位
+    // v17：打开画廊只读卡片元数据与链接，不批量取长内容；卡片显示「点击打开查看预览」占位
     await page.locator('.hub-card-preview-placeholder').waitFor({ timeout: 10_000 });
     assert.match(await page.locator('.hub-card-preview-placeholder').innerText(), /点击打开查看预览/);
     assert.equal(await page.locator('.hub-card-preview iframe').count(), 0, '未点击加载前卡片不渲染预览 iframe');
+    assert.equal(cardLoads, 0, '画廊只读元数据，不提前取卡片内容');
 
-    // 进入工作台：点击风格时才按需取该风格内容（slots + 编辑历史）
+    // 进入工作台：点卡片时才按需取整张卡片（该演示下全部风格的 slots + 编辑历史）
     await page.locator('.hub-card-title').click();
     await page.locator('.hub-editor').waitFor({ timeout: 10_000 });
+    assert.equal(cardLoads, 1, '点开卡片应取一次整张卡片内容');
     assert.equal(await page.locator('.hub-slot-tab').count(), 3, 'HTML 原型应有三个槽位标签');
     assert.deepEqual(
       await page.locator('.hub-slot-tab').allInnerTexts().then((xs) => xs.map((x) => x.replace(/\d+$/, '').trim())),
@@ -144,6 +152,7 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
     // 切回 minimal → 历史回滚到最初版本
     await page.locator('.hub-style-bar .hub-pill', { hasText: 'minimal' }).click();
     await page.waitForFunction(() => document.querySelector('.hub-code-area')?.value.includes('登录中'), null, { timeout: 10_000 });
+    assert.equal(cardLoads, 1, '同一张卡片内切风格不再请求卡片内容（点卡片时已整张取回）');
     await page.locator('.hub-history-toggle').click();
     await page.locator('.hub-history-item').first().waitFor({ timeout: 10_000 });
     assert.equal(await page.locator('.hub-history-item').count(), 1);
@@ -242,7 +251,7 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
     const linkedKey = linkedEntry.structure.find((n) => n.label === '原型库').key;
     const linkedVal = linkedEntry.values[linkedKey];
     assert.equal(linkedVal.demos[0].styles[0].slots.html, '');
-    assert.match(linkedVal.demos[0].styles[0].data, /^long-data:ld_/);
+    assert.match(linkedVal.demos[0].data, /^long-data:ld_/);
     assert.equal(linkedVal.demos[0].styles[0].link.html, 'file-demo/index.html');
     // 原样流：css 能取到正确 MIME；越界路径被拒；缺失文件 404
     const rawCss = await fetch(`${base}/api/html-hub/files/file-demo/style.css`);

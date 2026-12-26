@@ -376,8 +376,8 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
       }
 
       // 值逐键落 field_data（undefined 跳过；null 落 JSON 'null'）。
-      // v17：html-hub 的值在落库前压成「元数据 + long-data 链接」，长内容（风格 slots / 历史）
-      // 搬进 field_data_long；紧凑值里只有 data 链接的风格不覆盖其长记录。
+      // v17：html-hub 的值在落库前压成「卡片 / 风格元数据 + 演示级 long-data 链接」，长内容
+      // （该演示下全部风格的 slots / 历史）搬进 field_data_long；只有链接的紧凑演示不覆盖其长记录。
       const typeByKey = new Map(rows.map((r) => [r.key, r.type]));
       for (const [key, value] of Object.entries(e.values || {})) {
         if (value === undefined || detachedKeys.has(key)) continue;
@@ -416,8 +416,8 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
           changes.push({ entryFieldId: id, prev, next: null });
         }
       }
-      // v17：hub 字段的 lite 值只有 long-data 链接；字段历史要能恢复源码，所以额外把完整水合快照
-      // 写进 historyValue（恢复时再 split 回 lite + 长行）。long-data 本身不做版本管理。
+      // v17：hub 字段的 lite 值只有演示级 long-data 链接（demo.data）；字段历史要能恢复源码，
+      // 所以额外把完整水合快照写进 historyValue（恢复时再 split 回 lite + 长行）。long-data 本身不做版本管理。
       for (const c of changes) {
         if (c.next === null || !hubKindOfField(typeByRowId.get(c.entryFieldId))) continue;
         let parsed: unknown = c.next;

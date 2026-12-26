@@ -2,8 +2,9 @@
 // 通过受控的 onChange 写回字段草稿（与其它字段同一条保存链）。
 //
 // 两种 hub（svg-hub / html-hub）共用这一份 UI：差异只在 kind（槽位与预览拼法）。
-// v17：html-hub 的字段值只带风格长数据链接（data: long-data:<id>）；点击某套风格时
-// 才按需加载它的内容（slots + 历史快照），合并进本地视图 doc，不落盘回填。
+// v17：html-hub 的字段值里一个演示（= 一张入口卡片）带一个卡片级长数据链接（demo.data），
+// 整张卡片的内容（该演示下全部风格的 slots + 历史快照）存在一条 long-data 里；
+// 点开某张卡片时才按需取它的整张内容，合并进本地视图 doc，不落盘回填。
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../store.tsx';
 import {
@@ -13,7 +14,7 @@ import {
 } from '../../../../shared/hub.ts';
 import { hubFileUrl } from '../../../../shared/hub-link.ts';
 import type { HubDemo, HubDoc, HubStyle } from '../../../../shared/fields/types.ts';
-import { hubStyleKey, type HubStyleDetail } from '../../api/hub.ts';
+import type { HubDemoDetail } from '../../api/hub.ts';
 import { mergeHubDetails } from './hubDetail.ts';
 import { HubEditor } from './HubEditor.tsx';
 import { HubGallery } from './HubGallery.tsx';
@@ -38,16 +39,16 @@ export function HubWorkbench({
   kind,
   doc,
   onChange,
-  styleDetails,
-  loadStyle,
+  demoDetails,
+  loadDemo,
 }: {
   kind: HubKind;
   doc: HubDoc;
   onChange: (next: HubDoc) => void;
-  /** 已按需取到的风格详情（slots / 历史快照），合并进本地视图但不回填字段值。 */
-  styleDetails?: Record<string, HubStyleDetail>;
-  /** 按需取某套风格的完整内容；没有 data 链接的风格直接返回 null。 */
-  loadStyle?: (demo: string, style: string) => Promise<HubStyleDetail | null>;
+  /** 已按需取到的入口卡片详情（整张卡片：全部风格的 slots / 历史快照），合并进本地视图但不回填字段值。 */
+  demoDetails?: Record<string, HubDemoDetail>;
+  /** 按需取某张入口卡片的整张内容；没有 data 链接的演示直接返回 null。 */
+  loadDemo?: (demo: string) => Promise<HubDemoDetail | null>;
 }) {
   const meta = HUB_META[kind];
   const { toast, dialog } = useStore();
@@ -60,23 +61,24 @@ export function HubWorkbench({
   const [search, setSearch] = useState('');
   const [activeTags, setActiveTags] = useState<string[]>([]);
 
-  const viewDoc = useMemo(() => mergeHubDetails(doc, styleDetails), [doc, styleDetails]);
+  const viewDoc = useMemo(() => mergeHubDetails(doc, demoDetails), [doc, demoDetails]);
   const demo = demoName ? hubFindDemo(viewDoc, demoName) : undefined;
   const style = demo ? (hubStyleOf(demo, styleName) || hubStyleOf(demo, demo.activeStyle)) : undefined;
-  const loadedKeys = styleDetails || {};
+  const loadedKeys = demoDetails || {};
 
-  /** 这套风格在面板里展示的源码：已加载详情 / 未压缩的内联文档直接用，否则为空（等待按需加载）。 */
-  const slotsFor = (targetDemo: HubDemo, targetStyle: HubStyle, detail?: HubStyleDetail | null): Record<string, string> => {
-    if (detail) return { ...detail.slots };
-    if (kind === 'html-hub' && targetStyle.data && !loadedKeys[hubStyleKey(targetDemo.name, targetStyle.name)]) return {};
+  /** 这套风格在面板里展示的源码：已加载卡片详情 / 未压缩的内联文档直接用，否则为空（等待按需加载）。 */
+  const slotsFor = (targetDemo: HubDemo, targetStyle: HubStyle, detail?: HubDemoDetail | null): Record<string, string> => {
+    const loadedStyle = detail?.styles[targetStyle.name];
+    if (loadedStyle) return { ...loadedStyle.slots };
+    if (kind === 'html-hub' && targetDemo.data && !loadedKeys[targetDemo.name]) return {};
     return { ...targetStyle.slots };
   };
 
-  const needsLoad = (targetDemo: HubDemo, targetStyle: HubStyle | undefined): boolean => (
+  const needsLoad = (targetDemo: HubDemo | undefined): boolean => (
     kind === 'html-hub'
-    && !!targetStyle?.data
-    && !loadedKeys[hubStyleKey(targetDemo.name, targetStyle.name)]
-    && typeof loadStyle === 'function'
+    && !!targetDemo?.data
+    && !loadedKeys[targetDemo.name]
+    && typeof loadDemo === 'function'
   );
 
   const flash = (text: string) => {
@@ -95,22 +97,27 @@ export function HubWorkbench({
     return !!ok;
   };
 
+  /** 取某张卡片的整张内容（若还没加载）；失败提示并返回 null。 */
+  const ensureDemoLoaded = async (targetDemo: HubDemo): Promise<{ detail: HubDemoDetail | null; baseDoc: HubDoc }> => {
+    if (!needsLoad(targetDemo)) return { detail: null, baseDoc: viewDoc };
+    const detail = await loadDemo!(targetDemo.name);
+    if (!detail) toast('加载卡片内容失败（长数据可能已丢失）', 'bad');
+    return { detail, baseDoc: detail ? mergeHubDetails(viewDoc, { [targetDemo.name]: detail }) : viewDoc };
+  };
+
   const openDemo = async (name: string, styleOverride?: string) => {
     if (!(await confirmDiscard())) return;
     const target = hubFindDemo(viewDoc, name);
     if (!target) { toast(`演示不存在：${name}`, 'bad'); return; }
-    const useStyle = (styleOverride && hubStyleOf(target, styleOverride))
+    const { detail, baseDoc } = await ensureDemoLoaded(target);
+    const merged = hubFindDemo(baseDoc, target.name) || target;
+    const useStyle = (styleOverride && hubStyleOf(merged, styleOverride))
       ? styleOverride
-      : (hubStyleOf(target, target.activeStyle)?.name || target.styles[0].name);
-    const st = hubStyleOf(target, useStyle) || target.styles[0];
-    let detail: HubStyleDetail | null = null;
-    if (needsLoad(target, st)) {
-      detail = await loadStyle!(target.name, st.name);
-      if (!detail) toast('加载风格内容失败（长数据可能已丢失）', 'bad');
-    }
-    setDemoName(target.name);
+      : (hubStyleOf(merged, merged.activeStyle)?.name || merged.styles[0].name);
+    const st = hubStyleOf(merged, useStyle) || merged.styles[0];
+    setDemoName(merged.name);
     setStyleName(st.name);
-    setSlots(slotsFor(target, st, detail));
+    setSlots(slotsFor(merged, st, detail));
     setDirty(false);
     setMessage('');
     setView('edit');
@@ -147,7 +154,7 @@ export function HubWorkbench({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, doc, styleDetails, demo, style, slots, dirty]);
+  }, [view, doc, demoDetails, demo, style, slots, dirty]);
 
   const backToGallery = async () => {
     if (!(await confirmDiscard())) return;
@@ -158,13 +165,8 @@ export function HubWorkbench({
   const switchStyle = async (name: string) => {
     if (!demo) return;
     if (!(await confirmDiscard())) return;
-    let baseDoc = viewDoc;
-    let detail: HubStyleDetail | null = null;
-    const targetStyle = hubStyleOf(demo, name);
-    if (targetStyle && needsLoad(demo, targetStyle)) {
-      detail = await loadStyle!(demo.name, name);
-      if (detail) baseDoc = mergeHubDetails(viewDoc, { [hubStyleKey(demo.name, name)]: detail });
-    }
+    // 同一张卡片的内容在点开卡片时已整张取回；这里保留保底加载（防止详情缺失）。
+    const { detail, baseDoc } = await ensureDemoLoaded(demo);
     const res = hubSwitchStyle(baseDoc, { demo: demo.name, style: name });
     if (res.status === 'blocked') { toast(res.reason || '切换失败', 'bad'); return; }
     const target = hubFindDemo(res.doc, demo.name);
@@ -179,12 +181,7 @@ export function HubWorkbench({
   const addStyle = async (name: string, copyFrom: string, desc: string) => {
     if (!demo) return;
     if (dirty) { toast('先保存当前改动，再新增风格（新风格会复制已保存的源码）', 'bad'); return; }
-    let baseDoc = viewDoc;
-    const source = copyFrom ? hubStyleOf(demo, copyFrom) : undefined;
-    if (source && needsLoad(demo, source)) {
-      const detail = await loadStyle!(demo.name, source.name);
-      if (detail) baseDoc = mergeHubDetails(viewDoc, { [hubStyleKey(demo.name, source.name)]: detail });
-    }
+    const { baseDoc } = await ensureDemoLoaded(demo);
     const res = hubAddStyle(baseDoc, {
       demo: demo.name, style: name,
       copyFrom: copyFrom || undefined,
@@ -314,7 +311,7 @@ export function HubWorkbench({
       <HubGallery
         kind={kind}
         doc={viewDoc}
-        styleDetails={styleDetails}
+        demoDetails={demoDetails}
         search={search}
         onSearch={setSearch}
         activeTags={activeTags}

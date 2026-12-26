@@ -2,6 +2,23 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 html-hub 长数据粒度改为「一张入口卡片一条」（任务 #181，反馈第 2 轮）
+
+### Changed
+
+- **html-hub 长数据分片粒度：一套风格一条 → 一张入口卡片（一个演示）一条**（`field_data_long`，`ext.kind = html-hub/demo`）：
+  - 字段 JSON 只在演示上留 `data: "long-data:<id>"` + `sig`（整张卡片 payload 的内容指纹）；风格只留元数据（`name` / `desc?` / `link?` / `historyCount`）。
+  - 一条 long-data 的 `value` = 该演示下全部风格的 `{ name, slots, history }`；`ext` = 卡片身份（`name` / `label` / `styleCount` / `historyCount`）+ 各风格的 `sizes` / `historyCount`（`html-hub list` 简报仍只读 ext，不读 value）。
+  - `compactHtmlHubValue` 合并纪律：有内联内容的风格以本次为准，否则沿用已存长记录里同名风格（纯紧凑回写不误清空）；payload 只列当前存在的风格（删风格只改 payload，删演示删那一行）；v17 第一版按风格分片的存量写入时折叠成卡片级一条、读时 hydrate 兜底。
+  - 新增 `html-hub get --demo --all-styles`（svg-hub 同构）：一次读整张卡片（该演示下全部风格源码 + 历史快照）。
+  - 面板 Peek：点开画廊卡片才按演示的 `data` 链接取整张卡片内容（全部风格），同卡片内切风格不再请求；编辑 / 保存链不变，落库仍由服务端压回紧凑值。
+- 同步 `docs/long-data.md`、`B19-HTML原型库`（并重新生成 describe 长描述）、html-hub scenario / manifest、README / SKILL / `docs/behavior-parity.md`。
+
+### Tests
+
+- `tests/unit/long-data.test.mjs` 改为卡片粒度契约：一个演示一条 long-data（`ext.kind = html-hub/demo`、演示级 `data` 链接、payload 含全部风格）、`--all-styles`、删风格只改 payload / 删演示删行、纯紧凑回写不覆盖、v17 第一版存量折叠不丢内容、字段历史完整快照恢复。
+- `tests/unit/hub-file-link.test.mjs`、`tests/web-hub.mjs` 同步改为演示级 `data` 链接与「点卡片加载整张卡片」断言。
+
 ## [Unreleased] - 2026-12-26 内置长数据区 field_data_long + html-hub 紧凑字段值（任务 #180）
 
 ### Added

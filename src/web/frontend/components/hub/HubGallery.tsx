@@ -5,13 +5,13 @@ import { useStore } from '../../store.tsx';
 import { HUB_META, hubActiveStyle, hubDemoLabel, hubDemoMatches, type HubKind } from '../../../../shared/hub.ts';
 import { hubFileUrl } from '../../../../shared/hub-link.ts';
 import type { HubDemo, HubDoc } from '../../../../shared/fields/types.ts';
-import type { HubStyleDetail } from '../../api/hub.ts';
+import type { HubDemoDetail } from '../../api/hub.ts';
 import { HubPreview } from './HubPreview.tsx';
 
 export function HubGallery({
   kind,
   doc,
-  styleDetails,
+  demoDetails,
   search,
   onSearch,
   activeTags,
@@ -22,7 +22,7 @@ export function HubGallery({
 }: {
   kind: HubKind;
   doc: HubDoc;
-  styleDetails?: Record<string, HubStyleDetail>;
+  demoDetails?: Record<string, HubDemoDetail>;
   search: string;
   onSearch: (v: string) => void;
   activeTags: string[];
@@ -107,11 +107,11 @@ export function HubGallery({
           {demos.map((demo) => {
             const active = hubActiveStyle(demo);
             const fileUrl = kind === 'html-hub' && active?.link ? hubFileUrl(active.link.html) : undefined;
-            // v17：紧凑字段值里的风格长内容在 long-data 里，打开画廊不批量取内容；
-            // 没点开加载前卡片只报元数据（点卡片才按需取该风格详情）。
+            // v17：紧凑字段值里一张入口卡片的内容在同一条 long-data（demo.data）里，打开画廊不批量取；
+            // 点开某张卡片才按需取它的整张内容（该演示下全部风格）。未加载前卡片只显示占位。
             const pendingDetail = kind === 'html-hub'
-              && !!active?.data
-              && !styleDetails?.[`${demo.name}::${active.name}`]
+              && !!demo.data
+              && !demoDetails?.[demo.name]
               && !(active?.slots?.html || active?.slots?.css || active?.slots?.js);
             return (
               <article key={demo.id} className="hub-card">
@@ -119,7 +119,7 @@ export function HubGallery({
                   {pendingDetail ? (
                     <div className="hub-card-preview-placeholder">
                       <span>点击打开查看预览</span>
-                      <small>{active?.name || '风格'} · 长内容按需加载</small>
+                      <small>{demo.styles.length} 套风格 · 长内容按需加载</small>
                     </div>
                   ) : (
                     <HubPreview
