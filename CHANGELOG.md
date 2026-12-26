@@ -2,6 +2,17 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 迁移 nx-ft 的 rive / blender 为两种新字段（任务 #61）
+
+### Added
+
+- **新增 `rive`（Rive 动画）与 `blender`（Blender 建模）两种字段**，按 nx-sk 三层同名目录落地（shared / core / web），字段类型从 24 种扩到 26 种；值模型是迁移自 nx-ft 二进制资产域的自描述 JSON：多资产 × 多风格 × 编辑历史（最近 5 条），每套风格持一个 base64 资产引用（`format:'base64'` / `filename` / `mime` / `size` / `dataBase64`，base64 上限 16 MB）。
+  - `rive` 收 `.riv`，`blender` 收 `.glb` / `.blend`；面板画廊 + Peek 工作台复用 hub 风格，载入走文件选择器，绝不在文本域里编辑 MB 级 base64。
+  - 预览在 opaque-origin 沙箱 iframe 里从 CDN 加载 `@rive-app/canvas@2.61.0`（动画自动播放）与 `three@0.160.0`（`.glb` 用 GLTFLoader + OrbitControls 真 3D 渲染），`.blend` 如实降级为元信息 + 导出 `.glb` 指引；不往 nx-sk 引入 `@rive-app/canvas` / `three` 重依赖，离线时预览提示不影响存取。
+  - CLI / HTTP 同源 22 个装饰式 action（每字段 11 个）：`list / get / add / put / update / rm / style add|switch|rm / history list|restore`；`get --out` 导出原件，列表与 get 默认只出元信息，绝不打印 `dataBase64`。
+  - 新增用户手册 `B20-Rive动画`、`B21-Blender建模`，长描述由 `scripts/gen-field-describe.mjs` 生成；同步 SKILL.md、README、`docs/field-notion-ux.md` §25–26、`docs/field-architecture.md`、action 清单单测。
+  - 新增 `tests/unit/binary-asset-fields.test.mjs` 覆盖值形状、纯算子、预览文档、字段行为、CLI 全链路。
+
 ## [Unreleased] - 2026-12-26 侧栏父/子目录行分层：父行更高、子行选中浅灰（任务 #60）
 
 ### Changed

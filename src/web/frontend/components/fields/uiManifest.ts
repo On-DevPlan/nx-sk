@@ -27,6 +27,8 @@ import { ui as mindmapUi } from './mindmap/manifest.tsx';
 import { ui as visualizeUi } from './visualize/manifest.tsx';
 import { ui as svgHubUi } from './svg-hub/manifest.tsx';
 import { ui as htmlHubUi } from './html-hub/manifest.tsx';
+import { ui as riveUi } from './rive/manifest.tsx';
+import { ui as blenderUi } from './blender/manifest.tsx';
 
 export const FIELD_UI: Record<FieldType, FieldUiManifest> = {
   text: textUi,
@@ -53,4 +55,6 @@ export const FIELD_UI: Record<FieldType, FieldUiManifest> = {
   visualize: visualizeUi,
   'svg-hub': svgHubUi,
   'html-hub': htmlHubUi,
+  rive: riveUi,
+  blender: blenderUi,
 };

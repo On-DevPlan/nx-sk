@@ -160,7 +160,7 @@ step('mindmap export 导出 Markdown 大纲', mmExport.markdown === '# 新中心
 const fdInfo = await json(['field', 'describe', 'html-hub']);
 step('field describe 给出短/长描述与子命令', fdInfo.type === 'html-hub' && fdInfo.short.includes('HTML 原型库') && fdInfo.long.includes('html-hub') && fdInfo.subcommands.some((x) => x.cli === 'html-hub put'));
 const fl = await json(['field', 'list']);
-step('field list 覆盖全部字段类型', fl.count === 24 && fl.fields.some((x) => x.type === 'svg-hub') && fl.fields.some((x) => x.type === 'html-hub'));
+step('field list 覆盖全部字段类型', fl.count === 26 && fl.fields.some((x) => x.type === 'svg-hub') && fl.fields.some((x) => x.type === 'html-hub') && fl.fields.some((x) => x.type === 'rive') && fl.fields.some((x) => x.type === 'blender'));
 const hubField = await json(['entry', 'block-add', created.id, '--type', 'html-hub', '--name', '原型库']);
 step('block-add 建出 html-hub 字段', hubField.structure.some((n) => n.label === '原型库'));
 const hubAdd = await json(['html-hub', 'add', '--entry', created.id, '--field', '原型库', '--demo', 'login-btn', '--label', '登录按钮', '--style', 'minimal', '--code-html', '<button>登录</button>']);

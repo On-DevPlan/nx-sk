@@ -40,6 +40,8 @@ const MAP = {
   visualize: 'B17-可视化卡片',
   'svg-hub': 'B18-SVG演示库',
   'html-hub': 'B19-HTML原型库',
+  rive: 'B20-Rive动画',
+  blender: 'B21-Blender建模',
 };
 
 const fieldTypesSrc = readFileSync(join(FIELDS_DIR, 'types.ts'), 'utf8');
