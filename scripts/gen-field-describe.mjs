@@ -91,7 +91,9 @@ for (const type of fieldTypes) {
   const target = join(FIELDS_DIR, type, 'description.generated.ts');
   const body = bodyFor(type);
   const prev = existsSync(target) ? readFileSync(target, 'utf8') : '';
-  if (prev === body) continue;
+  // 行尾不参与新鲜度判定：Windows（core.autocrlf=true）检出是 CRLF，新生成体是 LF，
+  // 逐字节比对会让「没改任何东西」的干净检出一进来就报过期。生成物真要重写时仍写 LF。
+  if (prev.replace(/\r\n/g, '\n') === body) continue;
   if (CHECK) {
     stale.push(type);
     continue;
