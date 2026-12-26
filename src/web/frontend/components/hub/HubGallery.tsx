@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useStore } from '../../store.tsx';
 import { HUB_META, hubActiveStyle, hubDemoLabel, hubDemoMatches, type HubKind } from '../../../../shared/hub.ts';
+import { hubFileUrl } from '../../../../shared/hub-link.ts';
 import type { HubDemo, HubDoc } from '../../../../shared/fields/types.ts';
 import { HubPreview } from './HubPreview.tsx';
 
@@ -102,6 +103,7 @@ export function HubGallery({
         <div className="hub-cards">
           {demos.map((demo) => {
             const active = hubActiveStyle(demo);
+            const fileUrl = kind === 'html-hub' && active?.link ? hubFileUrl(active.link.html) : undefined;
             return (
               <article key={demo.id} className="hub-card">
                 <button type="button" className="hub-card-preview" onClick={() => onOpen(demo.name)} title={`打开「${hubDemoLabel(demo)}」`}>
@@ -111,6 +113,7 @@ export function HubGallery({
                     title={`${hubDemoLabel(demo)} 预览`}
                     viewport="pc"
                     interactive={false}
+                    fileUrl={fileUrl}
                   />
                 </button>
                 <div className="hub-card-body">
@@ -124,6 +127,7 @@ export function HubGallery({
                   <div className="hub-card-meta">
                     <span>{demo.styles.length} 套风格</span>
                     <span>当前 {demo.activeStyle || active?.name || '无'}</span>
+                    {active?.link ? <span className="hub-tag-mini hub-file-badge" title={active.link.html}>文件链接</span> : null}
                     {demo.tags.map((t) => <span key={t} className="hub-tag-mini">#{t}</span>)}
                   </div>
                   <div className="hub-card-actions">

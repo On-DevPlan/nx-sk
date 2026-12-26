@@ -287,6 +287,7 @@
 - **如果在 Notion 当中存在，应该的用户体验形态是**：一个代码沙盒式的原型页——左边三栏 HTML / CSS / JS，右边是实时渲染的预览窗，顶部能在几套风格之间切换，每套风格留最近几次保存快照。
 - **nx-sk 的形态**：主页面只露入口卡，点开进入 Peek 子页：画廊（搜索 / 标签 / 卡片预览）↔ 工作台（左 HTML/CSS/JS 槽位编辑器、右隔离 iframe 实时预览可切手机/电脑视口、顶部风格切换与「新增风格」、底部编辑历史最近 5 条可恢复，Ctrl+S 保存）。AI 侧用 `html-hub list/get/add/put/style/history` 同源读写；预览壳在没有 `<html>` 时自动补壳居中，写了整页文档只补缺失的 style/script。
 - **两种模式**：card 是「一张原型库入口卡」，doc 是正文里的一条原型库引用（无边框）；点开都是同一个 Peek 工作台。
+- **两种源码模式**（任务 #177）：内联模式把 html/css/js 直接写进 JSON `slots`（简单场景）；文件链接模式在风格上记 `link`，指向 `~/nx-sk/html-hub/`（与附件中心 `~/nx-sk/files/` 并列）里的本地 `.html` 文件或 html/css/js 目录组（`html-hub add/link --file` 导入；`get` 按链接读盘、`put`/`history restore` 写回文件、`unlink` 转回内联）。文件链接风格在面板里只读预览：画廊卡片与工作台 iframe 直接加载原样文件流（同级 css/js/图片按相对路径解析，仍放 `sandbox="allow-scripts"` 隔离 iframe），源码区只读展示按链接读到的内容。
 - **适配理由**：与 `visualize` 的分工是「一张卡片」对「一个原型库」——visualize 只存一份 html 片段，html-hub 管多个场景 × 多套风格 × 编辑历史；这样「反复验证同一件事的多种做法」成为值模型的一等能力，而不是把多份 HTML 拼进一张卡片。
 
 ## 25. `rive` Rive 动画（多动画 × 多风格）

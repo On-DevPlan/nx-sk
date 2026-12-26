@@ -3,7 +3,7 @@
 // 新增风格、切换风格、历史回滚）→ 关闭保存 → 服务端值一致 → 刷新回读；另一条走空态新建演示。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -72,7 +72,11 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('console', (m) => {
+      // 画廊卡片预览故意 sandbox=""（不跑脚本）：文件链接页里带 <script> 时 Chrome 会报
+      // 一条「Blocked script execution ... sandboxed」——这是预期行为，不算页面报错。
+      if (m.type() === 'error' && !/Blocked script execution .*sandboxed/.test(m.text())) errors.push(m.text());
+    });
 
     await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
     await page.locator('.hub-chip').waitFor({ timeout: 15_000 });
@@ -209,6 +213,81 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
     assert.deepEqual(svgData.demos[0].tags, ['icon', 'nav']);
     const svgDoc = await api(`/api/svg-hub/demo?entry=${encodeURIComponent(created2.id)}&field=${encodeURIComponent('演示库')}&demo=search&style=minimal`);
     assert.ok((svgDoc.slots.svg || '').includes('<svg'), 'svg 槽位源码应落盘');
+
+    // ── 用例 3：html-hub 文件链接模式（任务 #177）──
+    // ~/nx-sk/html-hub/file-demo/ 放一份本地文件组（index.html + style.css + script.js + pic.svg），
+    // 字段只存 link（slots 空）；面板画廊/工作台按原样流 URL 预览（相对资源跟着解析），且只读。
+    const fileDir = join(home, 'html-hub', 'file-demo');
+    await mkdir(fileDir, { recursive: true });
+    await writeFile(join(fileDir, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body><button id="hi" type="button">文件链接按钮</button><img id="pic" src="pic.svg" width="16" height="16"><script src="script.js"></script></body></html>', 'utf8');
+    await writeFile(join(fileDir, 'style.css'), '#hi{color:rgb(1, 2, 3)}', 'utf8');
+    await writeFile(join(fileDir, 'script.js'), "document.body.dataset.ran = 'yes';", 'utf8');
+    await writeFile(join(fileDir, 'pic.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="rgb(1, 2, 3)"/></svg>', 'utf8');
+    const created3 = await api('/api/entries', 'POST', { title: 'HTML 文件链接用例', desc: 'html-hub 文件链接模式回归' });
+    await api(`/api/entries/${created3.id}/blocks`, 'POST', { name: '原型库', type: 'html-hub' });
+    const linked = await api('/api/html-hub/demos', 'POST', {
+      entry: created3.id, field: '原型库', demo: 'file-demo', label: '文件链接原型', style: 'minimal',
+      file: join(fileDir, 'index.html'),
+    });
+    assert.equal(linked.status, 'ok');
+    assert.deepEqual(linked.link, { html: 'file-demo/index.html', css: 'file-demo/style.css', js: 'file-demo/script.js' });
+    // 落盘 JSON 只有 link，slots 为空
+    const linkedEntry = await api(`/api/entries/${created3.id}`);
+    const linkedKey = linkedEntry.structure.find((n) => n.label === '原型库').key;
+    const linkedVal = linkedEntry.values[linkedKey];
+    assert.equal(linkedVal.demos[0].styles[0].slots.html, '');
+    assert.equal(linkedVal.demos[0].styles[0].link.html, 'file-demo/index.html');
+    // 原样流：css 能取到正确 MIME；越界路径被拒；缺失文件 404
+    const rawCss = await fetch(`${base}/api/html-hub/files/file-demo/style.css`);
+    assert.equal(rawCss.status, 200);
+    assert.match(rawCss.headers.get('content-type') || '', /text\/css/);
+    assert.ok((await rawCss.text()).includes('rgb(1, 2, 3)'));
+    const rawTrav = await fetch(`${base}/api/html-hub/files/..%2F..%2Fsecret.txt`);
+    assert.ok(rawTrav.status >= 400, `越界应被拒，实际 ${rawTrav.status}`);
+    assert.equal((await fetch(`${base}/api/html-hub/files/file-demo/nope.css`)).status, 404);
+
+    await page.goto(`${base}/#/entries?entry=${created3.id}`, { waitUntil: 'networkidle' });
+    await page.locator('.hub-chip').waitFor({ timeout: 15_000 });
+    assert.match(await page.locator('.hub-chip-text').innerText(), /1 个演示 · 1 套风格/);
+    await page.locator('.hub-chip').click();
+    await page.locator('.hub-gallery').waitFor({ timeout: 10_000 });
+    assert.ok((await page.locator('.hub-card-meta').innerText()).includes('文件链接'));
+    const fileCardFrameEl = page.locator('.hub-card-preview iframe');
+    assert.equal(await fileCardFrameEl.getAttribute('sandbox'), '');
+    assert.match(await fileCardFrameEl.getAttribute('src') || '', /\/api\/html-hub\/files\/file-demo\/index\.html$/);
+    const fileCardFrame = fileCardFrameEl.contentFrame();
+    await fileCardFrame.locator('#hi').waitFor({ timeout: 10_000 });
+    assert.equal(await fileCardFrame.locator('#hi').innerText(), '文件链接按钮');
+    assert.equal(await fileCardFrame.locator('body').getAttribute('data-ran'), null, '静态卡片不应执行脚本');
+
+    // 进入工作台：只读提示条 + 只读源码 + 保存禁用 + 预览原样流（会跑脚本、加载相对 css/图片）
+    await page.locator('.hub-card-title').click();
+    await page.locator('.hub-editor').waitFor({ timeout: 10_000 });
+    const banner = await page.locator('.hub-link-banner').innerText();
+    assert.ok(banner.includes('文件链接模式'));
+    assert.ok(banner.includes('file-demo/index.html'));
+    assert.ok(banner.includes('file-demo/style.css'));
+    assert.ok(banner.includes('~/nx-sk/html-hub/'));
+    await page.waitForFunction(() => (document.querySelector('.hub-code-area')?.value || '').includes('文件链接按钮'), null, { timeout: 10_000 });
+    assert.equal(await page.locator('.hub-code-area').evaluate((el) => el.readOnly), true, '文件链接风格源码只读');
+    const saveBtn = page.locator('.hub-editor-actions button.btn').first();
+    assert.equal(await saveBtn.isDisabled(), true);
+    assert.match(await saveBtn.innerText(), /文件链接/);
+    const filePreviewFrameEl = page.locator('.hub-preview-col .hub-preview iframe');
+    assert.equal(await filePreviewFrameEl.getAttribute('sandbox'), 'allow-scripts');
+    assert.match(await filePreviewFrameEl.getAttribute('src') || '', /\/api\/html-hub\/files\/file-demo\/index\.html$/);
+    const filePf = filePreviewFrameEl.contentFrame();
+    await filePf.locator('#hi').waitFor({ timeout: 10_000 });
+    assert.equal(await filePf.locator('#hi').innerText(), '文件链接按钮');
+    assert.equal(await filePf.locator('#hi').evaluate((el) => getComputedStyle(el).color), 'rgb(1, 2, 3)', '相对 style.css 应生效');
+    assert.equal(await filePf.locator('body').evaluate((el) => el.dataset.ran), 'yes', '相对 script.js 应执行');
+    let picLoaded = false;
+    for (let i = 0; i < 50; i += 1) {
+      picLoaded = await filePf.locator('#pic').evaluate((img) => img.complete && img.naturalWidth > 0).catch(() => false);
+      if (picLoaded) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(picLoaded, '相对 pic.svg 应加载成功');
 
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {

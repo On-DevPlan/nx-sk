@@ -9,7 +9,7 @@ const spec = actionSpec({
   id: 'html-hub.add',
   cli: ['html-hub', 'add'],
   http: ['POST', '/api/html-hub/demos'],
-  summary: '新建HTML 原型库的演示（带第一套风格与源码；--dry-run 先演练）',
+  summary: '新建HTML 原型库的演示（带第一套风格与源码；--file 走本地文件链接模式；--dry-run 先演练）',
   flags: {
     'entry': { type: 'string', hint: '条目（省略 = 默认条目）' },
     'field': { type: 'string', hint: 'hub 字段的 id 或名称（条目里只有一个时可省略）' },
@@ -19,6 +19,7 @@ const spec = actionSpec({
     'desc': { type: 'string', hint: '演示描述（一句话）' },
     'tags': { type: 'array', hint: '标签，逗号分隔或重复给' },
     'style-desc': { type: 'string', hint: '首套风格的描述' },
+    'file': { type: 'string', hint: '本地 html 文件或目录（文件链接模式：导入到 ~/nx-sk/html-hub/ 并链接；与 --code-* 互斥）' },
     'code-html': { type: 'string', file: true, hint: 'HTML 源码（长内容写 @文件，或 - 读标准输入）' },
     'code-css': { type: 'string', file: true, hint: 'CSS 源码（长内容写 @文件，或 - 读标准输入）' },
     'code-js': { type: 'string', file: true, hint: 'JS 源码（长内容写 @文件，或 - 读标准输入）' },

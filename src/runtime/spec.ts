@@ -243,11 +243,18 @@ export function applySpec(action: Action, raw: Record<string, unknown> = {}): Ac
   return ctx;
 }
 
-export function compileRoute(http: string[]): RouteShape {  const [method, path] = http;
+export function compileRoute(http: string[]): RouteShape {
+  const [method, path] = http;
   const segs = String(path).split('/').filter(Boolean);
   const keys: string[] = [];
   const parts = segs.map((s) => {
-    if (s.startsWith(':')) { keys.push(s.slice(1)); return '([^/]+)'; }
+    if (s.startsWith(':')) {
+      // `:name*` = 末尾通配（可跨段，捕获剩余整段）：html-hub 文件链接预览要按相对路径
+      // 加载 html/css/js 与同级资源；普通 `:name` 仍只匹配单段。
+      const splat = s.endsWith('*');
+      keys.push(s.slice(1, splat ? -1 : undefined));
+      return splat ? '(.+)' : '([^/]+)';
+    }
     return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   });
   return { method: String(method).toUpperCase(), path, segs, keys, regex: new RegExp(`^/${parts.join('/')}/?$`) };

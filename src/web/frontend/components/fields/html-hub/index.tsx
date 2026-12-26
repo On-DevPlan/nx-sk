@@ -11,6 +11,7 @@ import type { PeekMode } from '../../peek/index.tsx';
 import { Peek } from '../../peek/index.tsx';
 import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import { HubWorkbench } from '../../hub/HubWorkbench.tsx';
+import { fetchHubStyleSlots, hubStyleKey } from '../../../api/hub.ts';
 import type { ControlProps } from '../types.ts';
 
 function safeDoc(value: unknown): HubDoc {
@@ -21,13 +22,38 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
   const [open, setOpen] = useFieldPeek(String(def.key), ctx);
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('html-hub', 'fullpage'));
   const [doc, setDoc] = useState<HubDoc>(() => safeDoc(value));
+  const [fileSlots, setFileSlots] = useState<Record<string, Record<string, string>>>({});
   const lastValue = useRef<unknown>(value);
+  const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
+  const entryTitle = typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined;
 
   useEffect(() => {
     if (value === lastValue.current) return;
     lastValue.current = value;
     setDoc(safeDoc(value));
   }, [value]);
+
+  // 文件链接模式的风格：打开工作台时按链接向服务端取只读源码（编辑区展示 / 复制风格用；
+  // 预览本身走 iframe 原样流，相对资源也一并可用）。
+  useEffect(() => {
+    if (!open || !entryId) { setFileSlots({}); return undefined; }
+    const targets = doc.demos.flatMap((d) => d.styles
+      .filter((st) => st.link)
+      .map((st) => ({ demo: d.name, style: st.name })));
+    if (!targets.length) { setFileSlots({}); return undefined; }
+    let cancelled = false;
+    void Promise.all(targets.map(async (t) => {
+      try {
+        const slots = await fetchHubStyleSlots('html-hub', entryId, String(def.key), t.demo, t.style);
+        return [hubStyleKey(t.demo, t.style), slots] as const;
+      } catch {
+        return [hubStyleKey(t.demo, t.style), {}] as const;
+      }
+    })).then((pairs) => {
+      if (!cancelled) setFileSlots(Object.fromEntries(pairs));
+    });
+    return () => { cancelled = true; };
+  }, [open, entryId, def.key, doc]);
 
   const patch = (next: HubDoc) => {
     lastValue.current = next;
@@ -39,8 +65,6 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
   const hasContent = htmlHubHasContent(doc);
   const counts = hubCounts(doc);
   const summary = hasContent ? htmlHubSummary(doc) : '空';
-  const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
-  const entryTitle = typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined;
 
   if (!hasContent && !open) {
     return (
@@ -84,7 +108,7 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
           defaultMode="fullpage"
           newTabHref={entryId ? peekHash(entryId, String(def.key)) : undefined}
         >
-          <HubWorkbench kind="html-hub" doc={doc} onChange={patch} />
+          <HubWorkbench kind="html-hub" doc={doc} onChange={patch} fileSlots={fileSlots} />
         </Peek>
       ) : null}
     </div>

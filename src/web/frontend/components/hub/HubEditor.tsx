@@ -28,6 +28,7 @@ export function HubEditor({
   onRemoveStyle,
   onRestore,
   onRemoveDemo,
+  fileUrl,
 }: {
   kind: HubKind;
   demo: HubDemo;
@@ -44,9 +45,11 @@ export function HubEditor({
   onRemoveStyle: (name: string) => void;
   onRestore: (snapshotId: string) => void;
   onRemoveDemo: () => void;
+  fileUrl?: string;
 }) {
   const meta = HUB_META[kind];
   const slotList = HUB_SLOTS[kind];
+  const linked = !!style.link && kind === 'html-hub';
   const [tab, setTab] = useState<string>(slotList[0]);
   const [viewport, setViewport] = useState<HubViewport>('pc');
   const [adding, setAdding] = useState(false);
@@ -68,7 +71,7 @@ export function HubEditor({
   }, [style.name, slotList, tab]);
 
   const onAreaKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Tab') return;
+    if (linked || e.key !== 'Tab') return;
     e.preventDefault();
     const el = e.currentTarget;
     const start = el.selectionStart;
@@ -102,12 +105,30 @@ export function HubEditor({
           {dirty ? <span className="hub-dirty">未保存</span> : null}
         </div>
         <div className="hub-editor-actions">
-          <button type="button" className="btn small" onClick={onSave} disabled={!dirty} title="保存到字段（Ctrl+S）">
-            {dirty ? '保存 *' : '已保存'}
+          <button
+            type="button"
+            className="btn small"
+            onClick={onSave}
+            disabled={!dirty || linked}
+            title={linked ? '文件链接模式：改本地文件或用 nx-sk html-hub put 写回' : '保存到字段（Ctrl+S）'}
+          >
+            {linked ? '文件链接（只读）' : dirty ? '保存 *' : '已保存'}
           </button>
           <button type="button" className="btn small ghost" onClick={onRemoveDemo}>删除{meta.noun}</button>
         </div>
       </div>
+
+      {linked && style.link ? (
+        <div className="hub-link-banner" role="note">
+          <strong>文件链接模式</strong>
+          <span>
+            源码来自本地文件 <code>{style.link.html}</code>
+            {style.link.css ? <> · CSS <code>{style.link.css}</code></> : null}
+            {style.link.js ? <> · JS <code>{style.link.js}</code></> : null}
+            （根目录 ~/nx-sk/html-hub/，与附件中心并列）。面板只读预览；改源码请编辑本地文件，或用 <code>nx-sk html-hub put</code> 写回。
+          </span>
+        </div>
+      ) : null}
 
       <div className="hub-style-bar">
         <span className="hub-bar-label">风格</span>
@@ -168,10 +189,12 @@ export function HubEditor({
             className="hub-code-area"
             spellCheck={false}
             value={slots[tab] || ''}
-            onChange={(e) => onSlotChange(tab, e.target.value)}
+            onChange={(e) => { if (!linked) onSlotChange(tab, e.target.value); }}
             onKeyDown={onAreaKey}
+            readOnly={linked}
+            aria-readonly={linked || undefined}
             aria-label={`${meta.slotLabels[tab] || tab} 源码`}
-            placeholder={`在这里写 ${meta.slotLabels[tab] || tab} 源码…`}
+            placeholder={linked ? '文件链接模式：源码来自本地文件（只读）' : `在这里写 ${meta.slotLabels[tab] || tab} 源码…`}
           />
           <div className="hub-history">
             <button type="button" className="hub-history-toggle" onClick={() => setHistoryOpen((v) => !v)} aria-expanded={historyOpen}>
@@ -179,15 +202,20 @@ export function HubEditor({
             </button>
             {historyOpen ? (
               history.length ? (
-                <ul className="hub-history-list">
-                  {history.map((h) => (
-                    <li key={h.id} className="hub-history-item">
-                      <span className="hub-history-at">{timeLabel(h.at)}</span>
-                      <span className="hub-history-id">{h.id}</span>
-                      <button type="button" className="btn small ghost" onClick={() => onRestore(h.id)}>恢复</button>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  {linked ? (
+                    <p className="hub-history-empty">文件链接模式：历史回滚请用 <code>nx-sk html-hub history restore</code>（同时写回本地文件）。</p>
+                  ) : null}
+                  <ul className="hub-history-list">
+                    {history.map((h) => (
+                      <li key={h.id} className="hub-history-item">
+                        <span className="hub-history-at">{timeLabel(h.at)}</span>
+                        <span className="hub-history-id">{h.id}</span>
+                        <button type="button" className="btn small ghost" onClick={() => onRestore(h.id)} disabled={linked}>恢复</button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
               ) : (
                 <p className="hub-history-empty">暂无历史：保存改动时会把改动前自动推入这里（最多留最近 5 条）。</p>
               )
@@ -204,7 +232,7 @@ export function HubEditor({
             </div>
             {message ? <span className="hub-message" aria-live="polite">{message}</span> : null}
           </div>
-          <HubPreview kind={kind} slots={previewSlots} title={`${hubDemoLabel(demo)} 预览`} viewport={viewport} />
+          <HubPreview kind={kind} slots={previewSlots} title={`${hubDemoLabel(demo)} 预览`} viewport={viewport} fileUrl={linked ? fileUrl : undefined} />
         </div>
       </div>
     </div>

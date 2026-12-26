@@ -21,6 +21,7 @@ export const FIELD_TYPES = [
 ] as const;
 
 import type { BinaryAssetDoc } from '../binary-asset.ts';
+import type { HubStyleLink } from '../hub-link.ts';
 
 export type FieldType = (typeof FIELD_TYPES)[number];
 
@@ -495,9 +496,9 @@ export interface VisualizeDoc {
 // 两种 hub 是同一个值模型（HubDoc），差异只在使用哪个槽位：
 //   · html-hub：一个演示 = 一段 HTML 原型（slots: html / css / js）；
 //   · svg-hub ：一个演示 = 一枚 SVG（slots: svg / css / js）。
-// 一个演示可并存多套「风格」（整份实现，横向对比），每套风格保存时把改动前
-// 推入编辑历史（保留最近 5 条）——直接迁移自 nx-ft 的 demo 案例管理。
-// 值全部住在字段值里（自描述 JSON），没有旁路文件；后端只做形状归一。
+// 一个演示可并存多套「风格」，每套风格保存时把改动前推入编辑历史（最近 5 条）。
+// html-hub 另支持**文件链接模式**（link）：源码链接到 ~/nx-sk/html-hub/ 的本地文件组
+// （与附件中心 ~/nx-sk/files/ 并列）；两种模式并存：简单内联 slots，复杂用 link。
 // ---------------------------------------------------------------------------
 
 /** hub 里一次保存的历史快照（只保留最近 5 条）。 */
@@ -514,6 +515,8 @@ export interface HubStyle {
   desc?: string;
   /** 各槽位源码：html-hub = html/css/js；svg-hub = svg/css/js。 */
   slots: Record<string, string>;
+  /** 文件链接模式（仅 html-hub）：有它 = 源码从本地文件组加载；没有 = 内联 slots 模式。 */
+  link?: HubStyleLink;
   /** 编辑历史（最新在前，最多 5 条）。 */
   history: HubHistoryEntry[];
   createdAt?: string;

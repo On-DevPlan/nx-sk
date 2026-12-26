@@ -9,7 +9,9 @@ import {
   hubRestoreHistory, hubStyleOf, hubSwitchStyle, HUB_META, hubSummary,
   type HubKind,
 } from '../../../../shared/hub.ts';
-import type { HubDemo, HubDoc } from '../../../../shared/fields/types.ts';
+import { hubFileUrl } from '../../../../shared/hub-link.ts';
+import type { HubDemo, HubDoc, HubStyle } from '../../../../shared/fields/types.ts';
+import { hubStyleKey } from '../../api/hub.ts';
 import { HubEditor } from './HubEditor.tsx';
 import { HubGallery } from './HubGallery.tsx';
 
@@ -33,10 +35,13 @@ export function HubWorkbench({
   kind,
   doc,
   onChange,
+  fileSlots,
 }: {
   kind: HubKind;
   doc: HubDoc;
   onChange: (next: HubDoc) => void;
+  /** 文件链接风格的只读源码缓存（来自服务端按链接读盘；只用于显示 / 复制，不写回字段）。 */
+  fileSlots?: Record<string, Record<string, string>>;
 }) {
   const meta = HUB_META[kind];
   const { toast, dialog } = useStore();
@@ -51,6 +56,26 @@ export function HubWorkbench({
 
   const demo = demoName ? hubFindDemo(doc, demoName) : undefined;
   const style = demo ? (hubStyleOf(demo, styleName) || hubStyleOf(demo, demo.activeStyle)) : undefined;
+  const fileKey = demo && style && style.link ? hubStyleKey(demo.name, style.name) : '';
+
+  // 打开文件链接风格时可能还没取到只读源码：取到后补进编辑区（不影响预览，预览直接走原样流）。
+  useEffect(() => {
+    if (view !== 'edit' || !fileKey) return;
+    const cached = fileSlots?.[fileKey];
+    if (!cached) return;
+    setSlots((prev) => {
+      const same = ['html', 'css', 'js'].every((k) => (prev[k] || '') === (cached[k] || ''));
+      return same ? prev : { ...cached };
+    });
+  }, [view, fileKey, fileSlots]);
+
+  /** 这套风格在面板里展示的源码：内联用 slots，文件链接用按链接读到的缓存。 */
+  const slotsFor = (targetDemo: HubDemo, targetStyle: HubStyle): Record<string, string> => {
+    if (kind === 'html-hub' && targetStyle.link) {
+      return { ...(fileSlots?.[hubStyleKey(targetDemo.name, targetStyle.name)] || {}) };
+    }
+    return { ...targetStyle.slots };
+  };
 
   const flash = (text: string) => {
     setMessage(text);
@@ -78,7 +103,7 @@ export function HubWorkbench({
     const st = hubStyleOf(target, useStyle) || target.styles[0];
     setDemoName(target.name);
     setStyleName(st.name);
-    setSlots({ ...st.slots });
+    setSlots(slotsFor(target, st));
     setDirty(false);
     setMessage('');
     setView('edit');
@@ -91,6 +116,10 @@ export function HubWorkbench({
 
   const save = () => {
     if (!demo || !style) return;
+    if (kind === 'html-hub' && style.link) {
+      flash('文件链接模式：改本地文件，或用 nx-sk html-hub put 写回');
+      return;
+    }
     const res = hubPutSlots(doc, { demo: demo.name, style: style.name, slots }, kind);
     if (res.status === 'blocked') { toast(res.reason || '保存失败', 'bad'); return; }
     if (res.status === 'skipped') { setDirty(false); flash(res.reason || '内容无变化'); return; }
@@ -127,7 +156,7 @@ export function HubWorkbench({
     const target = hubFindDemo(res.doc, demo.name);
     const st = target ? hubStyleOf(target, name) : undefined;
     setStyleName(name);
-    setSlots({ ...(st?.slots || {}) });
+    setSlots(target && st ? slotsFor(target, st) : {});
     setDirty(false);
     if (res.status === 'skipped') flash('已是当前风格');
     else commit(res.doc, `当前风格：${name}`);
@@ -136,13 +165,21 @@ export function HubWorkbench({
   const addStyle = (name: string, copyFrom: string, desc: string) => {
     if (!demo) return;
     if (dirty) { toast('先保存当前改动，再新增风格（新风格会复制已保存的源码）', 'bad'); return; }
-    const res = hubAddStyle(doc, { demo: demo.name, style: name, copyFrom: copyFrom || undefined, desc }, kind);
+    const source = copyFrom ? hubStyleOf(demo, copyFrom) : undefined;
+    const fromFile = kind === 'html-hub' && !!source?.link;
+    const copySlots = fromFile ? (fileSlots?.[hubStyleKey(demo.name, source!.name)] || {}) : undefined;
+    const res = hubAddStyle(doc, {
+      demo: demo.name, style: name,
+      copyFrom: fromFile ? undefined : (copyFrom || undefined),
+      desc,
+      ...(copySlots ? { slots: copySlots } : {}),
+    }, kind);
     if (res.status === 'blocked') { toast(res.reason || '新增风格失败', 'bad'); return; }
     if (res.status === 'skipped') { toast(`风格已存在：${name}`, 'bad'); return; }
     const target = hubFindDemo(res.doc, demo.name);
     const st = target ? hubStyleOf(target, name) : undefined;
     setStyleName(name);
-    setSlots({ ...(st?.slots || {}) });
+    setSlots(target && st ? slotsFor(target, st) : {});
     setDirty(false);
     commit(res.doc, `已新增风格 ${name}`);
   };
@@ -162,13 +199,17 @@ export function HubWorkbench({
     const nextStyle = target?.activeStyle || target?.styles[0]?.name || '';
     const st = target && nextStyle ? hubStyleOf(target, nextStyle) : undefined;
     setStyleName(nextStyle);
-    setSlots({ ...(st?.slots || {}) });
+    setSlots(target && st ? slotsFor(target, st) : {});
     setDirty(false);
     commit(res.doc, `已删除风格 ${name}`);
   };
 
   const restoreHistory = async (snapshotId: string) => {
     if (!demo || !style) return;
+    if (kind === 'html-hub' && style.link) {
+      toast('文件链接模式：历史回滚用 nx-sk html-hub history restore（同时写回本地文件）', 'bad');
+      return;
+    }
     const ok = await dialog({
       title: '恢复历史快照？',
       message: '当前源码会先推入编辑历史，再把这份快照写回当前（可再次回滚）。',
@@ -240,6 +281,7 @@ export function HubWorkbench({
         onRemoveStyle={(name) => void removeStyle(name)}
         onRestore={(id) => void restoreHistory(id)}
         onRemoveDemo={() => void removeDemo(demo)}
+        fileUrl={kind === 'html-hub' && style.link ? hubFileUrl(style.link.html) : undefined}
       />
     );
   }

@@ -6,11 +6,19 @@ import { badInput, notFound } from './errors.ts';
 import {
   hubAddDemo, hubAddStyle, hubFindDemo, hubListHistory, hubPutSlots,
   hubReadHistory, hubRemoveDemo, hubRemoveStyle, hubRestoreHistory, hubStyleOf, hubSwitchStyle,
-  hubUpdateDemo, HUB_META, HUB_SLOTS, hubSummary, hubCounts, hubDemoLabel,
+  hubUpdateDemo, HUB_META, HUB_SLOTS, hubSummary, hubCounts,
   type HubKind, type HubOpResult,
 } from '../shared/hub.ts';
+import { formatHubLink, HUB_LINK_ROOT_HINT } from '../shared/hub-link.ts';
 import type { HubDemo, HubStyle } from '../shared/fields/types.ts';
 import { locateHub, slotsFromFlags, writeHubDoc, type HubLocated } from './hub-store.ts';
+import { displayPath, htmlHubDir } from './paths.ts';
+import { demoBrief, hubBase as base, type HubDemoBrief } from './hub-brief.ts';
+import {
+  addLinkedDemo, enrichDemoBrief, linkedStyleSlots, resolveStyleSlots, tryPutLinked, tryRestoreLinked,
+} from './hub-file-service.ts';
+
+export type { HubDemoBrief };
 
 export interface HubCtx {
   entry?: string;
@@ -26,64 +34,9 @@ export interface HubCtx {
   'copy-from'?: string;
   'style-desc'?: string;
   snapshot?: string;
+  file?: string;
   'dry-run'?: boolean;
   [key: string]: unknown;
-}
-
-function base(loc: HubLocated) {
-  return {
-    kind: loc.kind,
-    entry: loc.entryId,
-    entryTitle: loc.entryTitle,
-    field: loc.fieldKey,
-    fieldLabel: loc.fieldLabel,
-  };
-}
-
-function slotSizes(kind: HubKind, slots: Record<string, string>): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const slot of HUB_SLOTS[kind]) out[slot] = (slots[slot] || '').length;
-  return out;
-}
-
-function styleBrief(kind: HubKind, style: HubStyle, active: string | undefined) {
-  return {
-    name: style.name,
-    desc: style.desc || '',
-    active: style.name === active,
-    historyCount: (style.history || []).length,
-    sizes: slotSizes(kind, style.slots),
-    updatedAt: style.updatedAt || '',
-  };
-}
-
-export interface HubDemoBrief {
-  id: string;
-  name: string;
-  label: string;
-  display: string;
-  desc: string;
-  tags: string[];
-  activeStyle: string;
-  updatedAt: string;
-  styles: ReturnType<typeof styleBrief>[];
-}
-
-function demoBrief(kind: HubKind, demo: HubDemo): HubDemoBrief;
-function demoBrief(kind: HubKind, demo: HubDemo | undefined): HubDemoBrief | null;
-function demoBrief(kind: HubKind, demo: HubDemo | undefined): HubDemoBrief | null {
-  if (!demo) return null;
-  return {
-    id: demo.id,
-    name: demo.name,
-    label: demo.label || '',
-    display: hubDemoLabel(demo),
-    desc: demo.desc || '',
-    tags: demo.tags,
-    activeStyle: demo.activeStyle || '',
-    updatedAt: demo.updatedAt || '',
-    styles: demo.styles.map((s) => styleBrief(kind, s, demo.activeStyle)),
-  };
 }
 
 function requireDemo(loc: HubLocated, raw: unknown): HubDemo {
@@ -128,13 +81,14 @@ export async function listDemos(kind: HubKind, ctx: HubCtx = {}) {
     return [d.name, d.label || '', d.desc || '', ...d.tags].some((x) => String(x).toLowerCase().includes(search));
   };
   const demos = loc.doc.demos.filter(match);
+  const briefs = await Promise.all(demos.map(async (d) => (await enrichDemoBrief(kind, d))!));
   return {
     ...base(loc),
     title: loc.doc.title || '',
     summary: hubSummary(loc.doc),
     count: demos.length,
     total: loc.doc.demos.length,
-    demos: demos.map((d) => demoBrief(kind, d)),
+    demos: briefs,
   };
 }
 
@@ -155,24 +109,30 @@ export function renderList(d: Awaited<ReturnType<typeof listDemos>>) {
 /** 读：整份字段 / 一个演示 / 某个风格的源码。 */
 export async function getHub(kind: HubKind, ctx: HubCtx = {}) {
   const loc = await locateHub(kind, ctx.entry, ctx.field);
+  const briefs = await Promise.all(loc.doc.demos.map(async (d) => (await enrichDemoBrief(kind, d))!));
   const out = {
     ...base(loc),
     title: loc.doc.title || '',
     summary: hubSummary(loc.doc),
     counts: hubCounts(loc.doc),
-    demos: loc.doc.demos.map((d) => demoBrief(kind, d)),
+    demos: briefs,
   };
   if (!String(ctx.demo ?? '').trim()) {
     return { ...out, doc: loc.doc };
   }
   const demo = requireDemo(loc, ctx.demo);
   const style = requireStyle(demo, ctx.style);
+  const resolved = await resolveStyleSlots(style);
   return {
     ...out,
     demo: demoBrief(kind, demo),
     style: style.name,
     desc: style.desc || '',
-    slots: style.slots,
+    slots: resolved.slots,
+    mode: style.link ? 'file' : 'inline',
+    link: style.link || null,
+    missing: resolved.missing,
+    fileRoot: kind === 'html-hub' ? displayPath(htmlHubDir()) : '',
     history: (style.history || []).map((h) => ({ id: h.id, at: h.at })),
   };
 }
@@ -196,6 +156,10 @@ export function renderGet(d: Awaited<ReturnType<typeof getHub>>) {
     `${r.entryTitle} · 字段「${r.fieldLabel}」· 演示「${r.demo.display}」（${r.demo.name}）· 风格 ${r.style}`,
   ];
   if (r.desc) lines.push(`描述：${r.desc}`);
+  if (r.mode === 'file' && r.link) {
+    lines.push(`模式：${formatHubLink(r.link)}（根目录 ${r.fileRoot || HUB_LINK_ROOT_HINT}）`);
+    if (r.missing?.length) lines.push(`缺失文件：${r.missing.join('、')}`);
+  }
   for (const slot of HUB_SLOTS[r.kind as HubKind]) {
     const text = r.slots[slot] || '';
     lines.push('', `—— ${meta.slotLabels[slot]}（${text.length} 字符）——`, text);
@@ -212,6 +176,7 @@ export async function addDemo(kind: HubKind, ctx: HubCtx = {}) {
   if (!String(ctx.demo ?? '').trim()) {
     throw badInput(`缺少 --demo <演示名>（用法: nx-sk ${kind} add --demo 登录按钮 --style minimal --code-${HUB_SLOTS[kind][0]} '…'）`);
   }
+  if (ctx.file !== undefined) return addLinkedDemo(kind, loc, ctx);
   const slots = slotsFromFlags(kind, ctx);
   const res = hubAddDemo(loc.doc, {
     name: ctx.demo,
@@ -242,11 +207,13 @@ export async function addDemo(kind: HubKind, ctx: HubCtx = {}) {
 export function renderAdd(d: Awaited<ReturnType<typeof addDemo>>) {
   const r = d as Record<string, any>;
   if (r.dryRun) {
-    const w = r.wouldAdd as { name: string; style: string; slots: string[] };
-    return `试运行（未落盘）：将新建演示「${w.name}」，首套风格 ${w.style}（${w.slots.join(' / ') || '空源码'}）`;
+    const w = r.wouldAdd as { name: string; style: string; slots?: string[]; file?: string; fileType?: string };
+    if (w.file) return `试运行（未落盘）：将新建演示「${w.name}」，首套风格 ${w.style}（文件链接 ${w.fileType || 'file'}: ${w.file}）`;
+    return `试运行（未落盘）：将新建演示「${w.name}」，首套风格 ${w.style}（${(w.slots || []).join(' / ') || '空源码'}）`;
   }
   if (r.status === 'skipped') return `跳过：${r.reason}（${r.demo?.display || ''}）`;
-  return `已新建演示「${r.demo?.display || ''}」· ${r.summary}`;
+  const linkText = r.link?.html ? `（${formatHubLink(r.link)}；根目录 ${r.fileRoot || HUB_LINK_ROOT_HINT}）` : '';
+  return `已新建演示「${r.demo?.display || ''}」· ${r.summary}${linkText}`;
 }
 
 /** 保存某套风格的源码（自动建风格；有变化才进历史）。 */
@@ -260,6 +227,8 @@ export async function putSlots(kind: HubKind, ctx: HubCtx = {}) {
     throw badInput(`没有要保存的内容：请给 --code-${HUB_SLOTS[kind].join(' / --code-')}（长内容可写 @文件）`);
   }
   requireDemo(loc, demo);
+  const linked = await tryPutLinked(kind, loc, { demo, style, slots, dryRun: ctx['dry-run'] === true });
+  if (linked) return linked;
   const res = hubPutSlots(loc.doc, { demo, style, slots }, kind);
   if (res.status === 'blocked') blockedToError(res);
   if (res.status === 'skipped') {
@@ -282,7 +251,8 @@ export function renderPut(d: Awaited<ReturnType<typeof putSlots>>) {
   const r = d as Record<string, any>;
   if (r.dryRun) return `试运行（未落盘）：将保存 ${r.demo}@${r.style}（改动槽位：${(r.wouldChange || []).join(', ')}）`;
   if (r.status === 'skipped') return `无变化：${r.demo}@${r.style}（${r.reason}）`;
-  return `已保存：${r.demo}@${r.style}（${(r.changed || []).join(', ')}；历史 ${r.historyCount} 条）`;
+  const wrote = r.filesWritten?.length ? `；已写文件 ${r.filesWritten.join(', ')}` : '';
+  return `已保存：${r.demo}@${r.style}（${(r.changed || []).join(', ')}；历史 ${r.historyCount} 条${wrote}）`;
 }
 
 /** 删除演示。 */
@@ -331,8 +301,18 @@ export async function addStyle(kind: HubKind, ctx: HubCtx = {}) {
   const demo = requireDemo(loc, ctx.demo);
   const style = String(ctx.style ?? '').trim();
   if (!style) throw badInput('缺少 --style <风格名>（如 minimal / dark / duotone）');
+  let copyFrom = ctx['copy-from'];
+  let slots = slotsFromFlags(kind, ctx);
+  const linkedSlots = typeof copyFrom === 'string' && copyFrom.trim()
+    ? await linkedStyleSlots(kind, loc, demo.name, copyFrom)
+    : null;
+  if (linkedSlots) {
+    if (Object.keys(slots).length) throw badInput('--copy-from 与源码槽位互斥，只能给一个');
+    copyFrom = undefined;
+    slots = linkedSlots;
+  }
   const res = hubAddStyle(loc.doc, {
-    demo: demo.name, style, copyFrom: ctx['copy-from'], desc: ctx.desc, slots: slotsFromFlags(kind, ctx),
+    demo: demo.name, style, copyFrom, desc: ctx.desc, slots,
   }, kind);
   if (res.status === 'blocked') blockedToError(res);
   if (res.status === 'skipped') {
@@ -445,6 +425,10 @@ export async function historyRestore(kind: HubKind, ctx: HubCtx = {}) {
   const demo = requireDemo(loc, ctx.demo);
   const style = requireStyle(demo, ctx.style);
   if (!String(ctx.snapshot ?? '').trim()) throw badInput('缺少 --snapshot <历史快照 id>（先用 history list 看）');
+  const linked = await tryRestoreLinked(kind, loc, {
+    demo: demo.name, style: style.name, snapshot: ctx.snapshot, dryRun: ctx['dry-run'] === true,
+  });
+  if (linked) return linked;
   const res = hubRestoreHistory(loc.doc, { demo: demo.name, style: style.name, snapshot: ctx.snapshot }, kind);
   if (res.status === 'blocked') blockedToError(res);
   if (ctx['dry-run']) {
@@ -460,5 +444,6 @@ export async function historyRestore(kind: HubKind, ctx: HubCtx = {}) {
 export function renderHistoryRestore(d: Awaited<ReturnType<typeof historyRestore>>) {
   const r = d as Record<string, any>;
   if (r.dryRun) return `试运行（未落盘）：将把 ${r.wouldRestore} 恢复到 ${r.demo}@${r.style}`;
-  return `已恢复：${r.demo}@${r.style} ← ${r.restored}（历史 ${r.historyCount} 条）`;
+  const wrote = r.filesWritten?.length ? `；已写文件 ${r.filesWritten.join(', ')}` : '';
+  return `已恢复：${r.demo}@${r.style} ← ${r.restored}（历史 ${r.historyCount} 条${wrote}）`;
 }

@@ -162,3 +162,13 @@
 .hub-viewport { display: flex; gap: 4px; }
 .hub-message { color: var(--mid); font-size: 11.5px; margin-left: auto; }
 .hub-toast-line { color: var(--mid); font-size: 11.5px; }
+
+/* html-hub 文件链接模式：工作台只读提示条 + 画廊「文件链接」角标 */
+.hub-link-banner {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--soft);
+  color: var(--mid); font-size: 11.5px; line-height: 1.5;
+}
+.hub-link-banner strong { color: var(--ink); font-weight: 600; }
+.hub-link-banner code { font-family: var(--font-mono, ui-monospace, monospace); color: var(--ink); }
+.hub-file-badge { color: var(--accent); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }

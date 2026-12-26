@@ -446,6 +446,12 @@ Playwright（本机 Chrome，1440×950）真实点击 / 拖动。`tests/web-dbde
 - 真机回归 `tests/web-visualize.mjs`：断言 iframe 的 sandbox 属性、卡片脚本真的执行（滑块联动）、**卡片读不到宿主页面**（`window.parent.document` 抛错）、尺寸回传撑开 iframe、落盘与刷新重开；另起本地 https / http 站点断言嵌 https 网页能加载且嵌入页读不到宿主、http 被 CSP 拦下（零外部网络依赖）。
 - **图表子系统**：`<viz-chart>` 是 MiniMax GenUI 图表子系统的完整移植（model / colors / format / stats / chartjs / dom / plugins / element 共 9 个模块），21 种图型、逐系列配色、参考线与标注、数值标签、误差区间、箱线叠层、主题刷新都按原实现保留；Chart.js 由宿主**内联注入**沙箱（离线可画，不走 CDN）。卡片片段的写法契约（配置形状 + 图型清单）写在场景提示词与 `assets/nx-sk/references/B17-可视化卡片.md`。
 
+### 0.48.x html-hub 文件链接模式（2026-12-26，任务 #177）
+
+- **两种源码模式并存**：内联模式维持原样（html/css/js 进 JSON `slots`）；新增文件链接模式——风格值可带 `link: {html, css?, js?}`（相对 `~/nx-sk/html-hub/`，与附件中心 `~/nx-sk/files/` 并列），一个演示 = 一个 `.html` 文件或一个目录组（`index.html` + css/js）。`slots` 在链接模式下留空，`get` 按链接读盘，`put` / `history restore` 写回本地文件，`--file` 与 `--code-*` 互斥。
+- **新增命令与路由**：`html-hub add --file <html 或目录>` / `html-hub link` / `html-hub unlink` / `html-hub file`（预览原样流，路由通配 `:path*` 支持嵌套相对路径）；`list`/`get` 简报带 `mode` / `link`，`get` 带 `fileRoot` / `missing`。
+- **面板**：文件链接风格画廊卡片与工作台预览改用原样流 URL（相对 css/js/图片可加载；仍 `sandbox="allow-scripts"` 隔离），编辑区只读并显示链接提示条；`scenario` 与 `B19-HTML原型库` 明确两种模式与文件位置。
+
 ### 0.49.x 字段自描述 + 演示库字段（2026-12-25，任务 #169）
 
 - **字段抽象父类接口**：`FieldBehavior` 新增必填 `describe`（`short` 短描述 / `long` 长描述 / `subcommands` 专属子命令）；每个字段实现类在 `core/fields/<type>/index.ts` 用 `fieldDescribe()` 提供，启动自检校验非空 + 长度门槛（`DESCRIBE_MIN`：short ≥ 40 字、long ≥ 300 字且含 `##` 小节），漏写或写太薄都会被拦住，漏写编译期即红。长描述由 `scripts/gen-field-describe.mjs` 从随包手册 B 序列与 `scripts/field-long-descriptions.mjs`（8 种标量字段的完整手册）生成到 `shared/fieldDescriptions.generated.ts`。

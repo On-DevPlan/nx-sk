@@ -4,6 +4,9 @@
 // 库入口 / 测试直接调用（与 mindmap / dbdesign 同一条约定）。
 import * as hub from '../../core/hub-service.ts';
 import type { HubCtx } from '../../core/hub-service.ts';
+import * as fileSvc from '../../core/hub-file-service.ts';
+import * as hubFiles from '../../core/hub-files.ts';
+import type { ServerResponse } from 'node:http';
 
 export const KIND = 'html-hub' as const;
 
@@ -19,6 +22,10 @@ export const rmStyle = (ctx: HubCtx = {}) => hub.rmStyle(KIND, ctx);
 export const historyList = (ctx: HubCtx = {}) => hub.historyList(KIND, ctx);
 export const historyRead = (ctx: HubCtx = {}) => hub.historyRead(KIND, ctx);
 export const historyRestore = (ctx: HubCtx = {}) => hub.historyRestore(KIND, ctx);
+export const linkStyle = (ctx: HubCtx = {}) => fileSvc.linkStyle(KIND, ctx);
+export const unlinkStyle = (ctx: HubCtx = {}) => fileSvc.unlinkStyle(KIND, ctx);
+export const hubFileInfo = (path: unknown) => hubFiles.hubFileInfo(path);
+export const serveHubFile = (path: unknown, res: ServerResponse) => hubFiles.serveHubFile(path, res);
 
 export {
   renderList,
@@ -34,3 +41,5 @@ export {
   renderHistoryRead,
   renderHistoryRestore,
 } from '../../core/hub-service.ts';
+export { renderLink, renderUnlink } from '../../core/hub-file-service.ts';
+export { renderHubFile } from '../../core/hub-files.ts';

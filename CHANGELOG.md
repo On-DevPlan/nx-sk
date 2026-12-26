@@ -2,6 +2,24 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 html-hub 支持文件链接模式（任务 #177）
+
+### Added
+
+- **html-hub 两种源码模式并存**：
+  - **内联模式**（原有行为不变）：HTML / CSS / JS 直接写进字段 JSON 的 `styles[].slots`；
+  - **文件链接模式**（新增）：风格上记 `link: {html, css?, js?}`（相对 `~/nx-sk/html-hub/` 的路径，**与附件中心 `~/nx-sk/files/` 并列**的目录），一个演示 = 一个 `.html` 文件，复杂场景 = 一个目录组（`index.html` + css/js）；面板里可选单文件或整目录。
+- **新增命令**：`html-hub add --file <本地 html 或目录>`（导入到 `~/nx-sk/html-hub/<演示名>/` 并建链接演示；`--file` 与 `--code-*` 互斥）、`html-hub link`（已有演示/风格切到文件链接；已在根目录内的相对路径直接引用不复制）、`html-hub unlink`（文件内容落回 JSON slots 并去掉 link）、`html-hub file`（只读信息 + HTTP 原样流）。`get` 按链接读盘并返回 `mode` / `link` / `fileRoot` / `missing`；`put` 与 `history restore` 在文件链接模式下写回本地文件（照常进编辑历史）；`list` / 整份 `get` 的简报带 `mode` / `link` 与按链接算出的大小；`style add --copy-from` 可从文件链接风格复制成内联源码。
+- **预览原样流**：新增 `GET /api/html-hub/files/:path*`（路由 `:name*` 末尾通配支持嵌套路径），只服务 `~/nx-sk/html-hub/` 内文件（拒绝 `..`/盘符/符号链接逃逸），同级 css / js / 图片按相对路径解析；面板画廊与工作台的文件链接风格用该 URL 预览（仍 `sandbox="allow-scripts"`，不给 `allow-same-origin`），编辑区只读并显示链接提示条。
+- **业务场景与手册**：`html-hub` 的 scenario 明确指出两种模式、`--file` 工作流与 `~/nx-sk/html-hub/`（与附件中心并列）位置；同步 `B19-HTML原型库`、`field describe` 长描述（重新生成）、README、SKILL.md、`docs/field-notion-ux.md` §24、`docs/behavior-parity.md`。
+
+### Tests
+
+- 新增 `tests/unit/hub-file-link.test.mjs`：路径归一 / 越界拒绝 / link 解析、纯算子（内联↔链接与历史）、scenario 文案、单文件 `add --file`（连带引用的 css/js 导入、按链接读盘、`put` 写回文件进历史、`history restore` 写回、`unlink`、`--file` 与 `--code-*` 互斥）、目录组 `link --file`、根目录内已有文件直接引用、svg-hub 仍不支持 `--file`、预览通配路由解析。
+- `tests/web-hub.mjs` 增补文件链接用例：画廊/工作台 iframe 走原样流（相对 style.css / script.js / pic.svg 生效）、只读提示条与只读源码、越界/缺失流检查。
+- `tests/unit/action-manifest.test.mjs` action 总数 129 → 132（新增 link / unlink / file 三条）。
+- `pnpm run lint` / `typecheck` / `build` / `test:unit`（515 通过）/ `test:smoke`（53 项通过）/ `node --test tests/web-hub.mjs` 全绿。
+
 ## [Unreleased] - 2026-12-26 侧栏：去掉选中行左侧竖条 + 树顶「收起全部条目」竖排 >><< 图标（任务 #176）
 
 ### Changed

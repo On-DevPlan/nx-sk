@@ -81,6 +81,16 @@ export function filesDir(): string {
   return join(appHome(), 'files');
 }
 
+/**
+ * html-hub 文件链接模式的根目录：`~/nx-sk/html-hub/`。
+ *
+ * 与附件中心 `~/nx-sk/files/` **并列**（不是附件库的子目录）：html-hub 的
+ * 一个演示 = 一个 .html 文件（或一个 html/css/js 目录组），字段里只存相对这里的链接。
+ */
+export function htmlHubDir(): string {
+  return join(appHome(), 'html-hub');
+}
+
 /** 迁移时的原始文件副本目录。**不是备份目录**——本地备份功能已移除，
  *  这里只保留「store 版本升级前留一份原始文件」那一次性动作。 */
 export function migrationDir(): string {

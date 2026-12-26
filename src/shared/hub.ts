@@ -12,6 +12,7 @@
 import type {
   FieldSubcommand, HubDemo, HubDoc, HubHistoryEntry, HubStyle,
 } from './fields/types.ts';
+import { formatHubLink, normalizeHubLink } from './hub-link.ts';
 
 export type HubKind = 'svg-hub' | 'html-hub';
 
@@ -112,6 +113,9 @@ function normalizeStyle(raw: unknown, kind: HubKind): HubStyle | null {
     slots: normalizeSlots(o.slots, kind),
     history,
   };
+  // 文件链接模式只属于 html-hub；svg-hub 的脏值里出现 link 也忽略。
+  const link = kind === 'html-hub' ? normalizeHubLink(o.link) : undefined;
+  if (link) style.link = link;
   const desc = clip(o.desc, MAX_TEXT).trim();
   if (desc) style.desc = desc;
   const createdAt = clip(o.createdAt, MAX_TEXT).trim();
@@ -241,7 +245,8 @@ export function formatHubDoc(doc: HubDoc, kind: HubKind): string[] {
         .filter((slot) => (style.slots[slot] || '').trim())
         .map((slot) => `${meta.slotLabels[slot]} ${(style.slots[slot] || '').length}`)
         .join(' / ');
-      lines.push(`  ${mark}${style.name}${style.desc ? `  ${style.desc}` : ''}${sizes ? `  [${sizes}]` : '  [空]'}`);
+      const tail = style.link ? `  [${formatHubLink(style.link)}]` : sizes ? `  [${sizes}]` : '  [空]';
+      lines.push(`  ${mark}${style.name}${style.desc ? `  ${style.desc}` : ''}${tail}`);
     }
   }
   return lines;
@@ -289,6 +294,8 @@ export interface HubDemoInput {
   style?: unknown;
   descStyle?: unknown;
   slots?: Record<string, unknown>;
+  /** 文件链接模式（仅 html-hub）：给了就清空内联 slots，只存相对链接。 */
+  link?: unknown;
 }
 
 /** 新建演示（带第一套风格，默认 default）。 */
@@ -299,13 +306,15 @@ export function hubAddDemo(doc: HubDoc, input: HubDemoInput, kind: HubKind): Hub
   const styleName = normalizeDemoName(input.style) || 'default';
   if (/[\\/\u0000-\u001f]/.test(styleName)) return fail(doc, `风格名不合法：${styleName}`);
   const next = cloneDoc(doc);
+  const link = kind === 'html-hub' ? normalizeHubLink(input.link) : undefined;
   const style: HubStyle = {
     name: styleName,
-    slots: normalizeSlots(input.slots, kind),
+    slots: link ? normalizeSlots(null, kind) : normalizeSlots(input.slots, kind),
     history: [],
     createdAt: nowIso(),
     updatedAt: nowIso(),
   };
+  if (link) style.link = link;
   const styleDesc = clip(input.descStyle, MAX_TEXT).trim();
   if (styleDesc) style.desc = styleDesc;
   const demo: HubDemo = {
@@ -549,12 +558,21 @@ export function hubRestoreHistory(doc: HubDoc, input: { demo?: unknown; style?: 
 // 预览外壳组装拆到 ./hub-preview.ts；这里只做转出，保持既有 import 路径不变。
 export { buildHtmlPreview, buildSvgPreview, hubPreviewDocument } from './hub-preview.ts';
 
-/** 字段自描述的子命令表（两种 hub 的命令集完全相同，只换命令前缀）。 */
+/** 字段自描述的子命令表（两种 hub 的命令集相同；html-hub 另有文件链接两条）。 */
 export function hubSubcommands(kind: HubKind): FieldSubcommand[] {
-  return [
+  const list: FieldSubcommand[] = [
     { cli: `${kind} list`, summary: '列出演示（名称 / 标签 / 风格数）' },
     { cli: `${kind} get`, summary: '读字段里的演示与源码（可指定 --demo / --style）' },
     { cli: `${kind} add`, summary: '新建演示（带第一套风格与源码）' },
+  ];
+  if (kind === 'html-hub') {
+    list.push(
+      { cli: 'html-hub link', summary: '把演示/风格链接到本地文件组（导入到 ~/nx-sk/html-hub/）' },
+      { cli: 'html-hub unlink', summary: '文件链接模式的风格转回内联（源码落回 JSON）' },
+      { cli: 'html-hub file', summary: '查看/读取文件链接模式下的本地文件（HTTP 原样流供预览）' },
+    );
+  }
+  list.push(
     { cli: `${kind} put`, summary: '保存一套风格的源码（自动进编辑历史）' },
     { cli: `${kind} rm`, summary: '删除一个演示' },
     { cli: `${kind} update`, summary: '改演示名称 / 展示名 / 描述 / 标签' },
@@ -564,5 +582,6 @@ export function hubSubcommands(kind: HubKind): FieldSubcommand[] {
     { cli: `${kind} history list`, summary: '列出某风格的编辑历史（最近 5 条）' },
     { cli: `${kind} history read`, summary: '读取某条历史快照的源码' },
     { cli: `${kind} history restore`, summary: '恢复历史快照到当前' },
-  ];
+  );
+  return list;
 }

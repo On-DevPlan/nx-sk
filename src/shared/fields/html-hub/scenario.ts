@@ -12,9 +12,15 @@ export function scenario(ctx: FieldScenarioContext): FieldScenarioParts {
   const fieldArg = `--entry ${id} --field ${key}`;
 
   let summary = '';
+  let linked = 0;
   try {
     const doc = parseHubDoc(ctx.value, 'html-hub');
-    if (hubCounts(doc).demos) summary = `当前库：${hubCounts(doc).demos} 个原型演示 / ${hubCounts(doc).styles} 套风格。`;
+    const counts = hubCounts(doc);
+    linked = doc.demos.reduce((n, d) => n + d.styles.filter((s) => s.link).length, 0);
+    if (counts.demos) {
+      summary = `当前库：${counts.demos} 个原型演示 / ${counts.styles} 套风格`
+        + `${linked ? `（其中 ${linked} 套走文件链接模式）` : ''}。`;
+    }
   } catch { /* 脏值不抛：没有摘要也照样给 SOP */ }
 
   const info: string[] = [
@@ -23,22 +29,31 @@ export function scenario(ctx: FieldScenarioContext): FieldScenarioParts {
   if (summary) info.push(summary);
 
   info.push(
+    '两种源码模式都支持（同一字段里可混用，按风格各自选择）：',
+    '· 内联模式（简单场景）：HTML / CSS / JS 直接写进字段 JSON 的 styles[].slots（html / css / js 三槽位）；值跟着字段走，导出 / 搬库 / 交给 AI 都只传字段值。',
+    '· 文件链接模式（复杂场景：本地文件组）：一个演示 = 一个 .html 文件（简单）或一个目录组（index.html + css/js，复杂）；',
+    '  文件放在 `~/nx-sk/html-hub/`——**与附件中心 `~/nx-sk/files/` 并列**的目录里；字段里只存相对 `~/nx-sk/html-hub/` 的链接 styles[].link = {html, css?, js?}，不把源码复制进 JSON。',
+    '',
     '值与 visualize 的分工：',
     '· visualize = 单张可视化卡片（一份 html 片段，在沙箱里直接跑）；',
     '· html-hub = 多个 HTML 演示 × 多套原型风格的**资源库**（每个风格三槽位 html / css / js，带编辑历史）。',
-    '· 值 = JSON {v:1, schema:"nx-sk/html-hub@1", title, summary, demos:[{id,name,label,desc,tags,activeStyle,styles:[{name,desc,slots:{html,css,js},history}]}]}。',
+    '· 内联模式值 = JSON {v:1, schema:"nx-sk/html-hub@1", title, summary, demos:[{id,name,label,desc,tags,activeStyle,styles:[{name,desc,slots:{html,css,js},history}]}]}；',
+    '  文件链接模式在同一份 JSON 里给风格加 link（相对 ~/nx-sk/html-hub/ 的路径），slots 留空、源码按链接从磁盘读。',
     '',
     '操作 SOP（CLI 与面板同源）：',
-    `1. 先看有什么：nx-sk html-hub list ${fieldArg} --json（名称 / 标签 / 风格数）。`,
-    `2. 读某个演示的源码：nx-sk html-hub get ${fieldArg} --demo <演示名> --style <风格> --json（整份字段用 nx-sk resource resolve ${locator} --json）。`,
-    `3. 新建演示：nx-sk html-hub add ${fieldArg} --demo <演示名> --label <显示名> --style minimal --code-html '<button>登录</button>' --code-css '.btn{…}' --code-js '…'（长内容写 --code-html @a.html）。`,
-    `4. 改源码：nx-sk html-hub put ${fieldArg} --demo <演示名> --style minimal --code-html @btn.html（每次保存把改动前推入该风格的编辑历史，最近 5 条）。`,
-    `5. 并排对比多套风格：nx-sk html-hub style add ${fieldArg} --demo <演示名> --style dark --desc '深色版'（可选 --copy-from minimal 复制后改）；nx-sk html-hub style switch ${fieldArg} --demo <演示名> --style dark。`,
-    `6. 改坏了回滚：nx-sk html-hub history list ${fieldArg} --demo <演示名> --style minimal → nx-sk html-hub history restore ${fieldArg} --demo <演示名> --style minimal --snapshot <id>。`,
-    `7. 删除：nx-sk html-hub style rm ${fieldArg} --demo <演示名> --style dark；nx-sk html-hub rm ${fieldArg} --demo <演示名>（写命令都可先加 --dry-run）。`,
+    `1. 先看有什么：nx-sk html-hub list ${fieldArg} --json（名称 / 标签 / 风格数；文件链接风格带 link 与大小）。`,
+    `2. 读某个演示的源码：nx-sk html-hub get ${fieldArg} --demo <演示名> --style <风格> --json（内联读 slots；文件链接按 link 读盘；整份字段用 nx-sk resource resolve ${locator} --json）。`,
+    `3. 新建内联演示：nx-sk html-hub add ${fieldArg} --demo <演示名> --label <显示名> --style minimal --code-html '<button>登录</button>' --code-css '.btn{…}' --code-js '…'（长内容写 --code-html @a.html）。`,
+    `4. 新建文件链接演示（导入本地 html 文件或目录到 ~/nx-sk/html-hub/）：nx-sk html-hub add ${fieldArg} --demo <演示名> --label <显示名> --file ./login.html（或 --file ./login-group/）；也可给已在 ~/nx-sk/html-hub/ 里的相对路径直接引用。`,
+    `5. 已有演示改成文件链接 / 转回内联：nx-sk html-hub link ${fieldArg} --demo <演示名> --style minimal --file <路径>；nx-sk html-hub unlink ${fieldArg} --demo <演示名> --style minimal（把文件内容写回 JSON slots）。`,
+    `6. 改内联源码：nx-sk html-hub put ${fieldArg} --demo <演示名> --style minimal --code-html @btn.html（每次保存把改动前推入该风格的编辑历史，最近 5 条；文件链接模式下 put 会写回链接的本地文件）。`,
+    `7. 并排对比多套风格：nx-sk html-hub style add ${fieldArg} --demo <演示名> --style dark --desc '深色版'（可选 --copy-from minimal 复制后改）；nx-sk html-hub style switch ${fieldArg} --demo <演示名> --style dark。`,
+    `8. 改坏了回滚：nx-sk html-hub history list ${fieldArg} --demo <演示名> --style minimal → nx-sk html-hub history restore ${fieldArg} --demo <演示名> --style minimal --snapshot <id>（文件链接模式会同时把快照写回本地文件）。`,
+    `9. 删除：nx-sk html-hub style rm ${fieldArg} --demo <演示名> --style dark；nx-sk html-hub rm ${fieldArg} --demo <演示名>（写命令都可先加 --dry-run；文件保留在 ~/nx-sk/html-hub/，不自动删）。`,
     '',
     '纪律：一个演示只讲一个场景（按钮 / 卡片 / 表单）；多套风格是同一场景的不同实现，别把不同场景塞进同一演示的多个风格里；',
-    '改完用第 2 条命令读回确认；面板在 Peek 子页里复刻 nx-ft 的「左三槽位编辑器 + 右实时预览 + 风格切换 + 历史回滚」布局。',
+    '内联模式与文件链接模式互斥（--file 与 --code-* 不能同时给）；文件链接模式的风格在面板里是只读预览（源码请改本地文件或用 put 写回）；',
+    '改完用第 2 条命令读回确认；面板在 Peek 子页里复刻 nx-ft 的「左三槽位编辑器 + 右实时预览 + 风格切换 + 历史回滚」布局，文件链接风格用 `~/nx-sk/html-hub/` 下的原样流按相对路径预览。',
   );
 
   return {
@@ -46,4 +61,3 @@ export function scenario(ctx: FieldScenarioContext): FieldScenarioParts {
     info,
   };
 }
-
