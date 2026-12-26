@@ -39,7 +39,6 @@
 //   展开 / 收起（折叠区、列表行展开）        chevron
 //   发送 / 入袋（source 命令输入条）         send
 //   自动布局（dbdesign 画布按外键排布）       layout
-//   置顶 / 默认条目（目录栏 pin、条目菜单）   pin
 
 import type { ReactNode } from 'react';
 
@@ -49,7 +48,7 @@ export type IconName =
   | 'plus' | 'x' | 'download' | 'copy' | 'pencil' | 'check' | 'save' | 'eye'
   | 'image' | 'upload' | 'search' | 'dots' | 'history' | 'reload'
   | 'pane-side' | 'pane-center' | 'pane-full' | 'new-tab' | 'sliders'
-  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send' | 'book' | 'layout' | 'pin';
+  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send' | 'book' | 'layout';
 
 /** 尺寸三档 → token 变量（定义在 styles/tokens/metrics.css，改那里即全站生效）。 */
 const SIZES: Record<IconSize, string> = {
@@ -186,13 +185,6 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <path d="M8 4.2c-1.5-1-3.4-1.2-5-.8v8.4c1.6-.4 3.5-.2 5 .8 1.5-1 3.4-1.2 5-.8V3.4c-1.6-.4-3.5-.2-5 .8z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
       <path d="M8 4.2v8.4" stroke="currentColor" strokeWidth="1.2" />
-    </>
-  ),
-  // 置顶 / 默认条目（任务 #164）：正放的图钉（帽 + 钉身 + 针），目录栏行尾按钮与条目菜单共用。
-  pin: (
-    <>
-      <path d="M5.6 2.4h4.8M6.9 2.4v3.4L4.4 8v1.3h7.2V8L9.1 5.8V2.4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M8 9.3v4.3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
     </>
   ),
   // 自动布局（任务 #147）：按外键方向分层排布的几块表。

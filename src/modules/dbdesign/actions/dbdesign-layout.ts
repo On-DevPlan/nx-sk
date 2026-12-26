@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['POST', '/api/dbdesign/layout'],
   summary: '按外键方向自动排布表位置（dagre；坐标写回值，和手动拖表同一份数据）',
   flags: {
-          entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+          entry: { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
           field: { type: 'string', required: true, hint: 'dbdesign 字段的 id 或名称' },
           direction: { type: 'string', enum: ['lr', 'tb'], hint: '分层方向：lr（默认）从左到右，tb 从上到下' },
           'dry-run': { type: 'boolean' },

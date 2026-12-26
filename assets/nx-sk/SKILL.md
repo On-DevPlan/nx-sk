@@ -1,6 +1,6 @@
 ---
 name: nx-sk
-description: 本机个人资源管理器——条目化存储个人信息、场景凭据（账号/密码/令牌/大模型 API Key）、可复用部署配置（Dockerfile / compose / k8s）、原始资料与附件，用条目目录树组织；CLI 与 Web 面板同源，支持按 tag 检索与轻量快速搜索，敏感字段密文落盘；内置 source 命令任务队列（task list / task mark）与 Jev 语义定位（entry route）。当用户要领取 source 里的命令、按需求定位条目、记录/更新信息、填求职档案、记账号密码或存 API Key、把凭据渲染成配置文件、存/取部署配置、把一堆杂乱资料整理进库、把 PDF 转成图文 SOP、排毕业论文格式，或起一个个人资料面板时使用。触发词：nx-sk、个人资源管理器、个人信息、求职档案、条目、条目模板、目录树、文件夹、分组、字段、密钥、API key、密文、凭据、账号密码、令牌、token、配置渲染、导出、导入、迁移、面板、serve、部署配置、Dockerfile、docker-compose、k8s、原始资料、source、整理、归档、PDF、SOP、图文步骤、毕业论文、格式规范、三线表、参考文献、needdo、收件箱、混乱数据、tag、标签、搜索、entry search、默认条目、status、desc、条目说明、命令任务、task list、task mark、entry source、entry route、Jev、定位条目。不适用：纯问答与不需要落盘的临时讨论；也不适用于把密钥同步/上传到远程服务——nx-sk 只在本机落盘，不做任何上传。
+description: 本机个人资源管理器——条目化存储个人信息、场景凭据（账号/密码/令牌/大模型 API Key）、可复用部署配置（Dockerfile / compose / k8s）、原始资料与附件，用条目目录树组织；CLI 与 Web 面板同源，支持按 tag 检索与轻量快速搜索，敏感字段密文落盘；内置 source 命令任务队列（task list / task mark）与 Jev 语义定位（entry route）。当用户要领取 source 里的命令、按需求定位条目、记录/更新信息、填求职档案、记账号密码或存 API Key、把凭据渲染成配置文件、存/取部署配置、把一堆杂乱资料整理进库、把 PDF 转成图文 SOP、排毕业论文格式，或起一个个人资料面板时使用。触发词：nx-sk、个人资源管理器、个人信息、求职档案、条目、条目模板、目录树、文件夹、分组、字段、密钥、API key、密文、凭据、账号密码、令牌、token、配置渲染、导出、导入、迁移、面板、serve、部署配置、Dockerfile、docker-compose、k8s、原始资料、source、整理、归档、PDF、SOP、图文步骤、毕业论文、格式规范、三线表、参考文献、needdo、收件箱、混乱数据、tag、标签、搜索、entry search、status、desc、条目说明、命令任务、task list、task mark、entry source、entry route、Jev、定位条目。不适用：纯问答与不需要落盘的临时讨论；也不适用于把密钥同步/上传到远程服务——nx-sk 只在本机落盘，不做任何上传。
 ---
 
 # nx-sk · 本机个人资源管理器
@@ -18,8 +18,8 @@ description: 本机个人资源管理器——条目化存储个人信息、场�
 
 | 要做的动作（A） | ref | 一句话 |
 | --- | --- | --- |
-| 领取 source 里的命令 | `A01-领取source命令` | `task list` 找队列 → 把 source 所在条目设成默认条目 → 执行 → `task mark` 回写 |
-| 定位要处理的条目 | `A02-定位条目` | 用户指路或 `entry route`（Jev）→ `entry get` 读信息 → 设为默认条目 |
+| 领取 source 里的命令 | `A01-领取source命令` | `task list` 找队列 → 显式带 source 所在条目 → 执行 → `task mark` 回写 |
+| 定位要处理的条目 | `A02-定位条目` | 用户指路或 `entry route`（Jev）→ `entry get` 读信息（命令一律显式带条目） |
 | 按结构写入的命令模板 | `A03-命令案例模板` | 标量 / 密文 / 图文 / 附件 / 引用 / 表格 / 清单 / 容器…各给可抄的命令 |
 | 认字段：先 describe 再动手 | `A04-字段使用SOP` | `nx-sk field list` 看全部短描述 → `nx-sk field describe <类型>` 拿长描述 + 专属子命令 |
 
@@ -35,7 +35,7 @@ description: 本机个人资源管理器——条目化存储个人信息、场�
 | AI 回答：结构化多块内容 | `B08-AI回答` | block 数组；主页摘要卡，正文在 Peek |
 | 快捷键：组 → 条目 → 物理键位 | `B09-快捷键` | 存 `KeyboardEvent.code`，换布局不错位 |
 | 对齐确认单：让用户逐条拍板 | `B10-对齐确认单` | 问题 + 答案 + ack 都在值里；只认 `ack.status` |
-| 概念与放置：为什么这么设计、东西放哪 | `B11-概念与放置` | 心智模型、默认条目、聚合点 |
+| 概念与放置：为什么这么设计、东西放哪 | `B11-概念与放置` | 心智模型、条目定位、聚合点 |
 | 踩过的坑 | `B12-踩坑合集` | PDF、论文、归档三组真实踩坑 |
 | 快速响应：左贴右答、按模板流式生成 | `B13-快速响应` | 模板 `{{input}}`；历史（输入+输出）全在值里；连接走设置表 |
 | 数据库设计：可视化表结构画布 | `B14-数据库设计` | 表/列/外键/评论都在值里；`dbdesign get/set/note/import/parse/layout/export`；DDL 出 PG/MySQL |
@@ -66,36 +66,31 @@ description: 本机个人资源管理器——条目化存储个人信息、场�
 每次会话开头、或换了一个话题 / 条目，先跑这几条：
 
 ```bash
-nx-sk status                    # 默认条目 + 它这一支的条目（含 desc）+ 该怎么动的提示词
+nx-sk status                    # 库概览：条目列表（含 desc）+ 该怎么动的提示词
 nx-sk status --json             # 同一份上下文的结构化形态（要精确取字段时用）
 nx-sk task list                 # 还有哪些待领取的 source 命令任务（默认只列 pending）
 ```
 
-`status` 一次回答三件事：**在操作哪条**（默认条目与祖先链）、**周围有什么**（广度优先的子条目，
-最多 `entryScopeLimit` 条，默认 5；默认先带直接子条目，再往孙条目走）、**该怎么动**
-（哪些命令能省略 `<ref>`、写值前该看什么）。默认输出就是提示词，不需要再翻文档。
+`status` 一次回答两件事：**库里有什么**（广度优先列出条目，最多 `entryScopeLimit` 条，默认 5）、
+**该怎么动**（写值前该看什么、哪些命令必须显式带条目）。默认输出就是提示词，不需要再翻文档。
 
-- 用户说「某个条目的 source 里有个任务」→ 走 `A01-领取source命令`：领到的命令**默认作用于 source 所在条目**，
-  并把该条目设成 `defaultEntry`（**后续会话也默认建立在它基础上**）。
-- 用户只给了一句需求、没说条目 → 走 `A02-定位条目`：`entry route`（Jev）或用户直接给的条目定位，
-  读出信息后把该条目设为默认条目。
-- 没设默认条目：`status` 会给候选，并提示 `nx-sk setting set --set defaultEntry=<条目id或标题>`。
-  先设再动，不要靠猜。
-- 上下文被截断（「还有 N 条没带出来」）：先用 `entry context` / `entry list --parent` 下钻，
+**没有默认条目**：所有命令都显式带条目定位（id 或全库唯一标题）；省略 `<ref>` 直接报
+「缺少条目定位」，不会替你猜一个条目。
+
+- 用户说「某个条目的 source 里有个任务」→ 走 `A01-领取source命令`：`task list` 找队列，
+  按任务给出的条目 id 显式带上条目执行。
+- 用户只给了一句需求、没说条目 → 走 `A02-定位条目`：`entry route`（Jev）或用户直接给的条目定位，读出信息。
+- 上下文被截断（「还有 N 条没带出来」）：先用 `entry search` / `entry context` / `entry list --parent` 下钻，
   不要凭标题猜。默认只带 5 条——超过 8 条 agent 就开始认串；该数在设置里可调（1–50）。
-- 换了项目 / 话题：顺手把默认条目改到新条目，后面所有省略 `<ref>` 的命令才落在正确的地方。
 
-### 默认条目如何影响命令
+### 条目定位怎么带
 
-| 场景 | 省略 `<ref>` 时 | 必须显式给 id |
-| --- | --- | --- |
-| 读 / 改内容 | `entry get/update/table/history/field-history/add-field/field-update`、`entry context`、`source get/add/update` → 默认条目 | — |
-| 新建子条目 | `entry add --parent <默认条目>` 是常见用法，但父级仍要写 | — |
-| 破坏性动作 | —（刻意不回落） | `entry remove` / `entry move` / 改标题 |
-| 密钥 | `key set/get/list/remove` 作用于承载 `keys` 清单的条目 | — |
-
-> 破坏性动作不回落是设计：一次手滑的 `entry remove` 不该删掉默认条目整棵子树。
-> 这张表对 A 序列各篇**同样生效**——各篇里的 `<条目>` 都遵循「省略 = 默认条目」，不逐篇重复。
+| 场景 | 写法 |
+| --- | --- |
+| 读 / 改内容 | `entry get/update/table/history/field-history/add-field/field-update`、`entry context`、`source get/add/update` 都显式写 `<条目>`（id 或唯一标题） |
+| 新建子条目 | `entry add --parent <父条目>` |
+| 删除 / 移动 / 改标题 | 必须显式给 id |
+| 密钥 | `key set/get/list/remove` 作用于承载 `keys` 清单的条目 |
 
 ### desc：每条条目的「一句话」（50–100 字）
 
@@ -121,9 +116,9 @@ nx-sk task list                 # 还有哪些待领取的 source 命令任务�
 ```bash
 nx-sk field list                            # 先看全部字段类型的短描述（不知道用哪种字段时）
 nx-sk field describe <类型>                  # 拿某个字段的长描述（手册）+ 专属子命令（见 A04-字段使用SOP）
-nx-sk entry fields --json                   # 填之前先看台账，别猜字段名
-nx-sk entry get                             # 省略 <ref> = 读默认条目（含 desc / 完整度 / 未填清单）
-nx-sk entry update --set 字段=值              # 省略 <ref> = 改默认条目；先加 --dry-run
+nx-sk entry fields --entry <条目> --json     # 填之前先看台账，别猜字段名
+nx-sk entry get <条目>                        # 读条目（含 desc / 完整度 / 未填清单）
+nx-sk entry update <条目> --set 字段=值        # 改条目；先加 --dry-run
 nx-sk entry add --title "新条目" --parent <父条目> --desc "50–100 字说明"
 nx-sk entry tree --json                     # 目录树（左侧导航同源）
 nx-sk entry search --q "关键词" --json       # 轻量定位；找不到再新建

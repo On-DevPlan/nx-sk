@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['GET', '/api/dbdesign'],
   summary: '读一份数据库设计：表 / 列 / 外键 / 用户评论（notes）+ AI 评论（aiNotes）+ 问题清单（--table / --column 只看某个范围，--note 只看一条）',
   flags: {
-          entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+          entry: { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
           field: { type: 'string', required: true, hint: 'dbdesign 字段的 id 或名称' },
           table: { type: 'string', hint: '只看这张表上的评论（表 id）' },
           column: { type: 'string', hint: '只看这一列上的评论（列 id；需同时给 --table）' },

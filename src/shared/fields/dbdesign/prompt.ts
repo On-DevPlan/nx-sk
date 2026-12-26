@@ -15,7 +15,7 @@
 import { noteScopeLabel } from './index.ts';
 import type { DbDesignDoc, DbDesignNote } from '../types.ts';
 
-/** 拼提示词需要的「这条评论住在哪」；缺项时降级成默认条目，不拼出 `undefined`。 */
+/** 拼提示词需要的「这条评论住在哪」；缺项时降级成「未指定条目」，不拼出 `undefined`。 */
 export interface NotePromptContext {
   entryId?: string;
   entryTitle?: string;
@@ -45,7 +45,7 @@ export function notePrompt(doc: DbDesignDoc, note: DbDesignNote, ctx: NotePrompt
   const lines: string[] = [];
   lines.push('我在 nx-sk 的数据库设计里留了一条评论，请按它改这张图。');
   lines.push('');
-  lines.push(`条目：${entryTitle ? `${entryTitle}（${entryId || '默认条目'}）` : (entryId || '默认条目')}`);
+  lines.push(`条目：${entryTitle ? `${entryTitle}（${entryId || '未指定条目'}）` : (entryId || '未指定条目')}`);
   // 字段：有名字就「名字（key）」；没名字只写 key 一次（别渲染成 f_db（f_db））。
   const fieldText = fieldLabel && fieldLabel !== fieldKey
     ? `${fieldLabel}${fieldKey ? `（${fieldKey}）` : ''}`

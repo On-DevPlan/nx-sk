@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['entry', 'block-remove'],
   http: ['DELETE', '/api/entries/:ref/blocks/:key'],
   summary: '删一个块：容器 → 子块提升一层；字段 → 归档（值保留，entry block-restore 找回）',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           key: { type: 'string', required: true, hint: '块 key' },
           'dry-run': { type: 'boolean' },

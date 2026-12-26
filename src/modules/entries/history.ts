@@ -10,7 +10,7 @@ import { entryStructures, loadStore, fieldHistoryOf, entryHistoryOf, restoreEntr
 import { notFound, badInput } from '../../core/errors.ts';
 import { displaySensitive } from '../../core/sensitive.ts';
 import { sensitiveViewer } from '../../core/vault.ts';
-import { defsForEntry, resolveEntry, resolveEntryOr, resolveOwnRow } from './shared.ts';
+import { defsForEntry, resolveEntry, resolveOwnRow } from './shared.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 
 const OP_LABEL: Record<string, string> = { set: '修改', clear: '清空', restore: '恢复' };
@@ -53,7 +53,7 @@ function limitOf(raw: unknown, fallback: number): number {
 /** 条目内单个字段的历史（rev 倒序）。key 可以是字段 key 或中文标签。 */
 export async function getFieldHistory(ref: unknown, key: unknown, { limit }: { limit?: unknown } = {}) {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ref);
+  const entry = resolveEntry(store, ref);
   const ownRows = entryStructures(store).get(entry.id) || null;
   const def = resolveOwnRow(ownRows, key);
   if (!def) throw notFound(`条目「${entry.title}」没有字段: ${String(key)}`);
@@ -81,7 +81,7 @@ export async function getFieldHistory(ref: unknown, key: unknown, { limit }: { l
 /** 一个条目的全字段变化时间线（按时间倒序；已脱离字段不出现）。 */
 export async function getEntryHistory(ref: unknown, { limit }: { limit?: unknown } = {}) {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ref);
+  const entry = resolveEntry(store, ref);
   const ownRows = entryStructures(store).get(entry.id) || null;
   const defs = new Map<string, FieldDef>(defsForEntry(ownRows).map((d) => [d.key, d]));
   const decrypt = await viewerFor(store, entry.id);

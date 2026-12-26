@@ -2,14 +2,13 @@
 
 > 用户说「某个条目的 source 里有个任务」「把排队的命令处理一下」「领活」时读这篇。
 > 一条**命令任务** = 条目自带「原始资料」袋里 `kind: text`、正文以 `nx-sk ` 开头的 item。
-> 一句话：**从 source 队列领取 → 默认就作用在它所在的那个条目 → 回写状态与结果。**
+> 一句话：**从 source 队列领取 → 显式带 source 所在的那个条目 → 回写状态与结果。**
 
 ## 三条规矩
 
-1. **默认作用域 = source 所在的条目（目录）**。这条命令作用在哪个条目，看它躺在哪条条目的
-   source 袋里——不是别的条目，也不是根。领到后先把工作位置切过去：
-   `nx-sk setting set --set defaultEntry=<该条目id>`；之后省略 `<ref>` 的命令都落在它上，
-   **后续会话也从这条条目开始**（`nx-sk status` 第一行就是它）。
+1. **作用域 = source 所在的条目（目录）**。这条命令作用在哪个条目，看它躺在哪条条目的
+   source 袋里——不是别的条目，也不是根。之后每条命令都显式带这个条目 id（没有默认条目，
+   省略 `<ref>` 会直接报「缺少条目定位」）。
 2. **原文不改（状态回写）**。`text` 一个字都不改；状态、结果、执行时间写在 `status` / `result` / `executedAt` 上。
    要改任务原文走显式编辑 `nx-sk task update <条目> <资料id> --command "..."`（面板「编辑任务」同源）：
    已执行 / 失败 / 软删的任务会回到待领取并清掉旧结果。
@@ -36,17 +35,18 @@ nx-sk entry source <条目> --status pending
 `--json` 里的 `locate` 形如 `entry:e_xxx/source:f_xxx/item:s_xxx`，`mark` 是现成的回写命令。
 面板同源：source 字段第一层输入框回车即入袋（显示 `[命令·待领取]`），资料袋里点「领取并执行」。
 
-## 二、切默认条目（命令的默认作用域）
+## 二、作用域：显式带 source 所在条目
 
 ```bash
-nx-sk setting set --set defaultEntry=e_xxx    # source 所在条目的 id（标题也行）
-nx-sk status                                   # 复核：默认条目 + 它这一支 + 该怎么动
+nx-sk status                                   # 库概览：确认条目 id / desc
+nx-sk task list --entry e_xxx --json           # 只看这个条目的待领取命令
 ```
 
-- 之后 `entry get` / `entry update` / `entry add-field` / `source get/add/update` 等**省略 `<ref>`**
-  的命令都落在这个条目上。
-- 破坏性动作（`entry remove` / `entry move` / 改标题）**不回落**，必须显式给 id。
-- 没设默认条目时 `status` 会给候选；换条目 / 换话题就重设 `defaultEntry`。
+- 之后 `entry get` / `entry update` / `entry add-field` / `source get/add/update` 等命令**都显式带条目**
+  （id 或全库唯一标题）。
+- 没有默认条目——省略 `<ref>` 会直接报「缺少条目定位」，不会猜一个条目替你改。
+- 字段怎么转、该建哪种字段：先 `nx-sk field list` 看短描述，再 `nx-sk field describe <类型>`
+  拿长描述与专属子命令（见 `A04-字段使用SOP`）。
 
 ## 三、执行命令
 
@@ -141,7 +141,7 @@ nx-sk task add <条目> --command "entry update <条目> --desc 新说明" --sta
 | 现象 | 原因 | 改法 |
 | --- | --- | --- |
 | `task list` 是空的 | 默认只列 `pending` | `--status draft,failed` 或 `--status all` |
-| 省略 `<ref>` 的命令改错条目 | `defaultEntry` 还停在别的条目 | `setting set --set defaultEntry=<本条目>`，`status` 复核 |
+| 省略 `<ref>` 报「缺少条目定位」 | 没有默认条目，命令必须显式带条目 | 在每条命令里写清条目 id（id 或全库唯一标题） |
 | 面板「领取并执行」标失败 | 命令不在白名单 / 参数不全 / 有歧义 | 按 `result` 的原因补命令；或人工做完后 `task mark --status done` |
 | 原文被改了 | 改了 `text` | 原文不改；结果写 `--result`，要改内容就删掉重加 |
 | 进度分母对不上 | 把草稿 / 软删算进来了 | 分母只算 待领取 + 已执行 + 执行失败 |

@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['GET', '/api/mindmap/markdown'],
   summary: '把思维导图导出成 Markdown 大纲（根 = 一级标题，后代 = 缩进列表）',
   flags: {
-          entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+          entry: { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
           field: { type: 'string', required: true, hint: 'mindmap 字段的 id 或名称' },
         },
   render: (d: Parameters<typeof service.renderExport>[0]) => service.renderExport(d)

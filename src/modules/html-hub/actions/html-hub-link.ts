@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['POST', '/api/html-hub/link'],
   summary: '把演示/风格链接到本地 HTML 文件组（单个 .html 或目录，导入到 ~/nx-sk/html-hub/；--dry-run 先演练）',
   flags: {
-    'entry': { type: 'string', hint: '条目（省略 = 默认条目）' },
+    'entry': { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
     'field': { type: 'string', hint: 'hub 字段的 id 或名称（条目里只有一个时可省略）' },
     'demo': { type: 'string', hint: '演示名（name 或 label）' },
     'style': { type: 'string', hint: '风格名（可省略 = 当前风格；不存在会自动新建）' },

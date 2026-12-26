@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['entry', 'block-move'],
   http: ['POST', '/api/entries/:ref/blocks/move'],
   summary: '把一个块（字段或容器）移到别处：换序 / 移入容器 / 回到根 / 并排（--side）。写结构树，不碰值',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           key: { type: 'string', required: true, hint: '要移动的块 key（字段或容器）' },
           to: { type: 'string', hint: '目标容器 key；root 或空串 = 正文（根）' },

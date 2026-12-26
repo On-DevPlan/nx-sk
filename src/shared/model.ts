@@ -70,13 +70,11 @@ export interface SerializedEntry {
 
 /** 设置（`store.settings`，也是 `/api/bootstrap` 下发的 settings）。 */
 export interface Settings {
-  /** 任务 #63：默认条目 id（空 = 未设）。CLI 省略 <ref> 时作用在它上面。 */
-  defaultEntry?: string;
   /** v15：新建条目的默认呈现方式（card / doc）；面板快速新建用它。 */
   defaultViewMode?: 'card' | 'doc';
   /** 任务 #66：侧边栏目录树首次展示时父目录是否全部展开（默认是；否 = 首次全部收起）。 */
   sidebarDefaultExpand?: boolean;
-  /** 任务 #63：`status` 一次最多带多少条条目（默认条目 + 子条目，默认 5，上限 50）。 */
+  /** 任务 #63：`status` 一次最多列出多少条条目（默认 5，上限 50）。 */
   entryScopeLimit?: number;
   /** 任务 #26：编辑字段后防抖自动保存（默认关；关 = 只走手动保存，行为与之前一致）。 */
   autoSaveFields?: boolean;

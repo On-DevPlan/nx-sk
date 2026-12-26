@@ -159,13 +159,13 @@ entry_fields + field_data     每条的字段结构与值（自包含）
 
 | 命令 | 作用 |
 | --- | --- |
-| `nx-sk status [--limit N]` | **默认条目上下文（agent 首选入口）**：默认条目 + 它这一支的条目（广度优先，按 `settings.entryScopeLimit` 截断，默认 5）+ 一段可直接执行的提示词 |
+| `nx-sk status [--limit N]` | **库概览（agent 首选入口）**：条目列表（含 desc，广度优先按 `settings.entryScopeLimit` 截断，默认 5）+ 一段可直接执行的提示词（命令一律显式带条目定位） |
 | `nx-sk bootstrap [--json]` | 一次拿齐上下文：版本 / 存储路径 / 字段类型 / 目录树 / 设置 / 命令表 |
 | `nx-sk health` | 存活与存储可达性检查 |
 | `nx-sk routes [--module M] [--http "POST /api/entries"]` | 命令 ↔ 路由双向对照 |
 | `nx-sk entry remove-many <ids>` | 批量删条目（ids 逗号分隔）；找不到的跳过并报告，一个都找不到才报错 |
 | `nx-sk entry list \| get \| add \| update \| remove` | 条目 CRUD（PATCH 语义）；`add --parent` 建子条目，删有子条目的条目会删整棵子树。`--tags` 读写条目标签，`entry list --tag` / `--tag-mode all` 按标签过滤。`--desc` 是条目的一句话说明（给 agent / 人认条目用，不是字段、不进完整度）；`entry list --missing-desc` 专找还没写的 |
-| `nx-sk entry get \| update \| table \| history \| context`（省略 `<ref>`） | 作用在 `settings.defaultEntry` 上；删除 / 移动 / 改标题仍必须显式给 id |
+| `nx-sk entry get \| update \| table \| history \| context` | 必须显式给 `<ref>`（条目 id 或全库唯一标题）；没有默认条目，省略即报「缺少条目定位」 |
 | `nx-sk entry search [--q] [--tag] [--tag-mode all|any] [--parent] [--limit]` | 轻量搜索：标题 / tag / 字段标签 / 非敏感字段值；只返回命中定位信息，不返回完整 values |
 | `nx-sk entry route "<需求>" [--from <条目>] [--backend off\|heuristic\|jev] [--dry-run]` | **按需求定位条目**：在目录树里逐层判断（标题 + desc + tag 为依据），返回带路径与逐层概率的候选。默认关（`setting set --set routeBackend=heuristic` 本机试 / `=jev` 用 Jev 决策模型）；key 用 `route key set <key>` 存进设置表（环境变量 `JEVMODEL_API_KEY` 优先）；`--dry-run` 打印真实出站 payload。面板隐藏调试页：`#/route` |
 | `nx-sk route key set <key> \| get \| clear \| status` | 管理 Jev API key：**存在设置表的 `routeApiKey` 这一行，明文**（像配置文件里的 token，`setting get` 直接看得见值）；`get` 回显原文（`--mask` 打码）；`status` 报配没配 / 存在哪 / 生效来源 + 打码预览 |
@@ -181,7 +181,7 @@ entry_fields + field_data     每条的字段结构与值（自包含）
 | `nx-sk file restore <id> [--to DIR] [--copy]` | **可逆**：移回原始位置并撤销台账；`--copy` 只导出副本 |
 | `nx-sk file content <id>` | 浏览器链接（内联预览 / `?download=1` 下载）；CLI 打印物理路径 |
 | `nx-sk file open <id>` | 用系统默认程序打开原件 |
-| `nx-sk setting get \| set` | 全局设置（含 `defaultEntry` 默认条目、`entryScopeLimit` status 上下文条数 1–50） |
+| `nx-sk setting get \| set` | 全局设置（含 `entryScopeLimit` status 上下文条数 1–50） |
 | `nx-sk skill list \| install \| get` | 把内置 skill 装给 agent / 给外部 agent 取上下文 |
 
 所有写命令都有 `--dry-run`；所有命令都支持 `--json`（标准输出**单个** JSON 值）。
@@ -198,9 +198,9 @@ pnpm run dev
 让 agent 接手时先跑一条：
 
 ```bash
-nx-sk setting set --set defaultEntry=<条目>        # ① 指定「当前工作条目」
-nx-sk status                                       # ② 拿到默认条目 + 子条目 + 该怎么动的提示词
-nx-sk entry update --set 字段=值                    # ③ 省略条目 = 改默认条目
+nx-sk status                                       # ① 看库里有什么 + 该怎么动的提示词
+nx-sk entry update <条目> --set 字段=值              # ② 改条目（先加 --dry-run；命令一律显式带条目）
+nx-sk task list                                    # ③ 还有哪些待领取的 source 命令任务
 ```
 
 用 CLI 填一份档案（v15 没有模板；字段直接长在条目上）：
@@ -496,8 +496,8 @@ nx-sk skill get nx-sk A01-领取source命令   # 裸名 → references/A01-….m
 
 | ref | 场景 |
 | --- | --- |
-| `A01-领取source命令` | 从 source 队列领命令任务 → 默认作用在 source 所在条目（并设为默认条目）→ 回写状态与结果 |
-| `A02-定位条目` | 用户指路或 `entry route`（Jev 决策模型）定位条目 → 读条目信息 → 设为默认条目 |
+| `A01-领取source命令` | 从 source 队列领命令任务 → 显式带 source 所在条目 → 回写状态与结果 |
+| `A02-定位条目` | 用户指路或 `entry route`（Jev 决策模型）定位条目 → 读条目信息（命令一律显式带条目） |
 | `A03-命令案例模板` | 不同结构的写入命令模板：标量 / 密文 / 图文 / 附件 / 引用 / 表格 / 清单 / 快捷键 / 容器… |
 | `A04-字段使用SOP` | 用 `nx-sk field list` / `nx-sk field describe <类型>` 拿字段的定位短描述（一段话）、长描述（分小节的完整手册，标量字段也有）与专属子命令，再动手写 |
 

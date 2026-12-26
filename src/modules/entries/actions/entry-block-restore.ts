@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['entry', 'block-restore'],
   http: ['POST', '/api/entries/:ref/blocks/:key/restore'],
   summary: '把一个归档的块放回原处（值原样回来）',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           key: { type: 'string', required: true, hint: '块 key' },
           'dry-run': { type: 'boolean' },

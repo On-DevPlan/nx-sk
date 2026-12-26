@@ -2,7 +2,8 @@
 //
 // 钉住五件事：
 //   ① 所有字段类型都能拼出业务场景文本：定位符 + 读条目 + 读字段命令 + 抬头，不漏空值；
-//   ② source：业务场景段带「领取命令」的简单操作 SOP（task list / task mark / defaultEntry / 原文不改）
+//   ② source：业务场景段带「领取命令」的简单操作 SOP（task list / task mark / 字段 SOP / 原文不改），
+//      且不含已退役的 defaultEntry（命令一律显式带条目）
 //      + 当前袋摘要（条数 / 未整理条数 / 文件·文字·图片构成）+ 任务 #149 的「完成后必回写
 //      done + result、优先转换成袋外字段（md / file / reference）」口径；脏值不抛；
 //   ③ dbdesign：业务场景段强调「用户评论（notes）优先级高于 AI 生成的备注（comment）」
@@ -38,7 +39,11 @@ test('source：业务场景带「领取命令」SOP + 当前袋摘要；脏值�
   assert.match(text, /nx-sk task list --entry e_abc --json/);
   assert.match(text, /nx-sk task mark e_abc <资料id> --status done --result/);
   assert.match(text, /nx-sk task update e_abc <资料id> --command/);
-  assert.match(text, /defaultEntry=e_abc/);
+  assert.equal(text.includes('defaultEntry'), false, '不应再出现已退役的默认条目');
+  assert.match(text, /所有命令都显式带条目/, '应说明没有默认条目、命令显式带条目');
+  assert.match(text, /nx-sk field list/, '应提醒用 field list 看字段短描述');
+  assert.match(text, /nx-sk field describe <类型>/, '应提醒用 field describe 拿长描述与子命令');
+  assert.match(text, /nx-sk entry fields --entry e_abc --json/, '看现有字段的命令要带 --entry');
   assert.match(text, /原文不改/);
   assert.match(text, /当前袋里 2 条资料/);
   assert.match(text, /命令任务 1 条/);
@@ -48,7 +53,7 @@ test('source：业务场景带「领取命令」SOP + 当前袋摘要；脏值�
   assert.match(text, /不要把任务一直留在「待领取」状态/);
   assert.match(text, /收尾自检：nx-sk task list --entry e_abc --json 应无待领取任务/);
   // 任务 #149：袋里的东西优先转换成袋外字段（file / md / text / reference），并留痕 mapped。
-  assert.match(text, /entry fields e_abc --json/);
+  assert.match(text, /entry fields --entry e_abc --json/);
   assert.match(text, /entry add-field e_abc --name <字段名> --type/);
   assert.match(text, /md 字段/);
   assert.match(text, /file 字段/);

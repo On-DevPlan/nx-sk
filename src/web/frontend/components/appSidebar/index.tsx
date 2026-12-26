@@ -35,7 +35,6 @@ import { Copyable } from '../ui/index.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
 import { useStore } from '../../store.tsx';
 import { api } from '../../api/client.ts';
-import { useDefaultEntry } from '../../util/useDefaultEntry.ts';
 import { useSidebarShell } from './useSidebarShell.ts';
 import { useSidebarMotion } from './useSidebarMotion.ts';
 import { buildSubLines, loadExpandedKeys, SB_EXP_KEY } from './sbTreeData.ts';
@@ -356,22 +355,14 @@ export default function AppSidebar({
     if (dragFrom.current) e.stopPropagation();
   }, []);
 
-  // #70 → #164：默认条目（工作区条目）=「置顶」的真相来源。
-  // 顶置是目录栏里的功能：条目行尾图钉（常显 accent 表示已置顶）+ 右键菜单都能置顶 / 取消；
-  // 正文视图不再出现置顶条（用户原话「正文视图不该出现顶置，应该在目录栏当中出现条目的顶置功能pin」）。
-  // 置顶范围（默认条目 + 子条目，按 entryScopeLimit 截断）仍由 `/api/status` 与 CLI 共用，不改口径。
-  // #57：读值与切换收进 util/useDefaultEntry——与条目页共用同一份实现（切换失败 guard 弹 toast）。
-  const { defaultEntryId, toggle: toggleDefault } = useDefaultEntry();
-
+  // 默认条目（置顶）已整体退役：目录栏不再有置顶图钉，命令行一律显式带条目定位。
   const nodeMenu = useCallback((n: TreeNode): MenuProps['items'] => buildNodeMenu(n, {
     onOpenEntry,
     onAddEntry,
     toast,
     toggleExpand: (key) => toggleExpand(key),
-    defaultEntryId,
-    toggleDefault,
     onRemoveEntry,
-  }), [onOpenEntry, onAddEntry, toast, toggleExpand, defaultEntryId, toggleDefault, onRemoveEntry]);
+  }), [onOpenEntry, onAddEntry, toast, toggleExpand, onRemoveEntry]);
 
   // #53：选中条目的父目录链（nx-kv 同款层次感）——点开一个条目，它上面那条路径
   // （父 / 祖父…到根）整体晕一层，目录树立刻有「层次」。用 Set 承接，build 里 O(1) 查。
@@ -441,14 +432,6 @@ export default function AppSidebar({
             <span className="sb-acts">
               <button
                 type="button"
-                className={`sb-add sb-pin-toggle${defaultEntryId === n.id ? ' on' : ''}`}
-                title={defaultEntryId === n.id ? '取消置顶（清除默认条目）' : '置顶（设为默认条目）'}
-                aria-label={defaultEntryId === n.id ? `取消置顶「${n.title}」` : `置顶「${n.title}」`}
-                aria-pressed={defaultEntryId === n.id}
-                onClick={(e) => { e.stopPropagation(); void toggleDefault(n.id); }}
-              ><Icon name="pin" /></button>
-              <button
-                type="button"
                 className="sb-add"
                 title={`在「${n.title}」下新建子条目（默认空白）`}
                 aria-label={`在「${n.title}」下新建子条目`}
@@ -479,9 +462,7 @@ export default function AppSidebar({
       });
 
     return build(null);
-    // #57：defaultEntryId / toggleDefault 直接进了行内 label（图钉常显态与点击），
-    // 依赖要如实列出——此前靠 nodeMenu 间接兜住，exhaustive-deps 一直报缺。
-  }, [tree, needle, nodeMenu, onAddEntry, closeOverlay, ancestorIds, defaultEntryId, toggleDefault]);
+  }, [tree, needle, nodeMenu, onAddEntry, closeOverlay, ancestorIds]);
 
   const searchExpanded = useMemo<Key[] | null>(() => {
     if (!needle) return null;

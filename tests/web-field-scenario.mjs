@@ -122,7 +122,9 @@ test('web 业务场景复制：⋯ 菜单 + Peek 边框按钮 + 字段类型的 
     assert.match(sourceScene, /reference 字段/, '网址应转 reference 字段');
     assert.match(sourceScene, /整理优先：袋里有 1 条文字（内含 1 张图片）/, '有文字 / 图片时应给出整理优先提示');
     assert.match(sourceScene, /未整理到字段 1 条/, '应报未整理条数');
-    assert.match(sourceScene, new RegExp(`defaultEntry=${created.id}`), '应带默认条目纪律');
+    assert.equal(sourceScene.includes('defaultEntry'), false, '不应再带已退役的默认条目纪律');
+    assert.match(sourceScene, /nx-sk field list/, '应提醒用 field list 看字段短描述');
+    assert.match(sourceScene, /nx-sk field describe <类型>/, '应提醒用 field describe 拿长描述与子命令');
     assert.match(sourceScene, /原文不改/, '应带原文不改纪律');
     // 同一颗边框上的定位复制仍是原来那份文本（#139）。
     await page.getByRole('button', { name: '定位复制：原始资料' }).click();

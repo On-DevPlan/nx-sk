@@ -110,11 +110,11 @@ step('entry search 命中', searched.total >= 1 && searched.hits.some((h) => h.i
 const list = await json(['entry', 'list']);
 step('entry list 不再有模板过滤参数也能列', list.count >= 2 && list.total >= 2);
 
-const setRes = await json(['setting', 'set', '--set', 'defaultEntry=' + created.id, '--set', 'entryScopeLimit=3']);
-step('设置默认条目', setRes.status === 'ok' && setRes.set.defaultEntry === created.id);
+const setRes = await json(['setting', 'set', '--set', 'entryScopeLimit=3']);
+step('设置 status 上下文条数上限', setRes.status === 'ok' && setRes.set.entryScopeLimit === 3);
 
 const status = await json(['status']);
-step('status 带默认条目上下文', status.defaultEntry?.id === created.id && status.entries.length >= 1);
+step('status 给库概览（没有默认条目）', status.status === 'ok' && status.entries.length >= 1 && !('defaultEntry' in status));
 
 const tableErr = await jsonError(['entry', 'table', created.id]);
 step('没有表格字段时 entry table 明确报错', tableErr.code === 'NOT_FOUND');

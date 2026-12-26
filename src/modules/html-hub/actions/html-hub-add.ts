@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['POST', '/api/html-hub/demos'],
   summary: '新建HTML 原型库的演示（带第一套风格与源码；--file 走本地文件链接模式；--dry-run 先演练）',
   flags: {
-    'entry': { type: 'string', hint: '条目（省略 = 默认条目）' },
+    'entry': { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
     'field': { type: 'string', hint: 'hub 字段的 id 或名称（条目里只有一个时可省略）' },
     'demo': { type: 'string', hint: '演示名（name 或 label）' },
     'style': { type: 'string', hint: '风格名（可省略 = 当前风格）' },

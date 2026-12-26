@@ -431,12 +431,12 @@ test('notePrompt：定位符 / 读命令 / 评论原文 / 范围都在，能一�
   assert.match(text, /还没保存/);
 });
 
-test('notePrompt：缺 entryId 时降级成默认条目，不拼出 undefined', () => {
+test('notePrompt：缺 entryId 时降级成「未指定条目」，不拼出 undefined', () => {
   const doc = parseDbDesign({ ...rbacDesign(), notes: [{ id: 'n2', text: '整张设计：主键统一用 uuid' }] });
   const note = doc.notes.find((n) => n.id === 'n2');
   const text = notePrompt(doc, note, { fieldKey: 'f_db' });
   assert.doesNotMatch(text, /undefined|null/);
-  assert.match(text, /条目：默认条目/);
+  assert.match(text, /条目：未指定条目/);
   assert.match(text, /nx-sk dbdesign get --field f_db --note n2 --json/);
   // 没有 entryId 就不给定位符（半截定位符比没有更误导）
   assert.doesNotMatch(text, /nx-sk:\/\/field/);

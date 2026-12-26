@@ -3,7 +3,7 @@
 // 写入前过一遍 behaviorOf(kind).coerce，保证落盘形状与 entry update 完全一致。
 import { badInput, notFound } from './errors.ts';
 import { loadStore, entryStructures, mutateStore } from './store.ts';
-import { resolveEntryOr } from './default-entry.ts';
+import { resolveEntry } from './locator.ts';
 import { isContainerDef } from '../shared/defTree.ts';
 import { behaviorOf } from './fields/registry.ts';
 import { BINARY_ASSET_META, parseBinaryAsset } from '../shared/binary-asset.ts';
@@ -43,7 +43,7 @@ export async function locateBinaryAsset(
 ): Promise<BinaryAssetLocated> {
   const meta = BINARY_ASSET_META[kind];
   const store = await loadStore();
-  const target = resolveEntryOr(store, entry);
+  const target = resolveEntry(store, entry);
   const rows = entryStructures(store).get(target.id) || [];
   const fieldName = String(field ?? '').trim();
   let def: FieldDef | null = null;

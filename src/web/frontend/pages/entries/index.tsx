@@ -28,7 +28,6 @@ import { jumpToBlock as jumpToBlockImpl } from './blockJump.ts';
 import { useFileDragMask } from './useFileDragMask.ts';
 import { removeFieldWithUndo } from './removeField.ts';
 import { fieldRefClipboard, fieldScenarioClipboard } from './copyFieldRef.ts';
-import { useDefaultEntry } from '../../util/useDefaultEntry.ts';
 import type { Draft, EntryDetail } from './viewTypes.ts';
 
 /**
@@ -368,14 +367,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
 
   const patchField = (key: string, value: unknown) => setDraft((d) => (d ? { ...d, values: { ...d.values, [key]: value } } : d));
 
-  // #57：置顶（默认条目）读值与切换收进 util/useDefaultEntry——与侧栏图钉共用同一份实现。
-  const { defaultEntryId, toggle: toggleDefaultRaw } = useDefaultEntry();
-  const toggleDefaultEntry = guard(async () => {
-    const id = current?.id || draft?.id;
-    if (!id) return;
-    await toggleDefaultRaw(id);
-  });
-
   // 引用格子 / 深链跳转前先过守卫：当前条目有未保存改动时，先落盘再离开。
   // 栏内字段 locator（目标就是本条目）不会触发 requestNavigate，因此不会打扰。
   const saveRef = useRef(save);
@@ -560,7 +551,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   const entryMenu = draft
     ? entryMenuItems({
         onCopyRef: () => { void copyEntryRef(current || draft); },
-        onToggleDefault: () => { void toggleDefaultEntry(); },
         onOpenHistory: () => setEntryHistoryOpen(true),
         onSetViewMode: () => { void setViewMode(); },
         onCloneEntry: cloneEntry,
@@ -568,7 +558,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
         onOpenDetached: () => setDetachedOpen(true),
       }, {
         viewMode: current?.viewMode === 'doc' ? 'doc' : 'card',
-        isDefaultEntry: !!(current?.id || draft.id) && defaultEntryId === (current?.id || draft.id),
         detachedCount: current?.detachedFields?.length || 0,
       })
     : [];

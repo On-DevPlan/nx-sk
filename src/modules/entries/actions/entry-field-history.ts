@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['entry', 'field-history'],
   http: ['GET', '/api/entries/:ref/fields/:key/history'],
   summary: '单个字段的历史版本（rev 倒序）与当前值；版本号用于 field-restore',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           key: { type: 'string', required: true, hint: '字段 key（或中文标签）' },
           limit: { type: 'number', hint: '最多列多少版（默认 50，上限 500）' },

@@ -11,7 +11,7 @@ import {
 } from '../../shared/fields/source/command.ts';
 import { ackOf } from './source-commands.ts';
 import type { FieldDef, SourceItem } from '../../shared/fields/types.ts';
-import { resolveEntry, resolveEntryOr } from './shared.ts';
+import { resolveEntry } from './shared.ts';
 
 // —— 原始资料袋（source 字段）——
 //
@@ -72,7 +72,7 @@ export async function listSource() {
 /** source get：某条目的袋明细。 */
 export async function getSource(ref: unknown) {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ref);
+  const entry = resolveEntry(store, ref);
   const items = sourceItemsOf(entry);
   return {
     id: entry.id,
@@ -100,7 +100,7 @@ export async function addSourceItem(ref: unknown, { text, file, url, name, note,
   'dry-run'?: boolean;
 } = {}) {
   const store = await loadStore();
-  const target = resolveEntryOr(store, ref);
+  const target = resolveEntry(store, ref);
   if (!hasSourceField(store, target.id)) {
     throw badInput(`条目「${target.title || target.id}」没有「原始资料」字段（source）——先跑 nx-sk source ensure 补上`);
   }
@@ -152,7 +152,7 @@ export async function updateSourceItem(ref: unknown, { id, name, note, mapped, a
   'dry-run'?: boolean;
 } = {}) {
   const store = await loadStore();
-  const target = resolveEntryOr(store, ref);
+  const target = resolveEntry(store, ref);
   const items = sourceItemsOf(target);
   const key = String(id || '').trim();
   const idx = items.findIndex((x) => x.id === key);

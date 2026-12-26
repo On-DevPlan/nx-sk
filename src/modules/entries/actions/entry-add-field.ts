@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['entry', 'add-field'],
   http: ['POST', '/api/entries/:ref/fields'],
   summary: '在条目内添加扩展字段（指定名称/类型/容器）；字段 id 由系统生成（哈希），--value 顺手给初值',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           name: { type: 'string', required: true, hint: '字段名称（这一格是什么意思）' },
           type: { type: 'string', default: 'text', hint: '字段类型（nx-sk entry fields 可看清单）' },

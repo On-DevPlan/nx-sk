@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['entry', 'field-update'],
   http: ['PATCH', '/api/entries/:ref/fields/:key'],
   summary: '改条目内一个字段的名称，或追加一条评论（原描述退役为评论）；只写本条目的结构行，与值无关',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           key: { type: 'string', required: true, hint: '字段 id（哈希）或名称' },
           name: { type: 'string', hint: '新的名称' },

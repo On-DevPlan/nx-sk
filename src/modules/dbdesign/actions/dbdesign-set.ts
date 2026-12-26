@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['PUT', '/api/dbdesign'],
   summary: '整份写入设计（表 / 列 / 外键 / 用户评论 notes / AI 评论 aiNotes）。--keep-notes 保留旧评论并分别合并两类评论',
   flags: {
-          entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+          entry: { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
           field: { type: 'string', required: true, hint: 'dbdesign 字段的 id 或名称' },
           data: { type: 'json', hint: '整份设计 JSON，或 @file.json' },
           dialect: { type: 'string', enum: ['postgresql', 'mysql'], hint: '导出方言（不给则沿用值里的）' },

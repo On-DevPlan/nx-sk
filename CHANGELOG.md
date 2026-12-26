@@ -2,6 +2,27 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 删除默认条目整套链路；source 业务场景补字段 SOP（任务 #183）
+
+### Removed
+
+- **默认条目（`settings.defaultEntry`）整套链路删除**：需求已全部通过 source 提交，提交时就知道条目，不再需要「当前工作条目」这个隐式回落。
+  - settings：`SCHEMA` / `SETTING_KEYS` / `coerceDefaultEntry` / `defaultSettings` / `StoreSettings` 去掉 `defaultEntry`；旧库读取时 `normalize` 退役该键（与 `navGroups` 同批清掉），`setting set defaultEntry=…` 报未知设置项。
+  - 定位：`src/core/default-entry.ts` 删除（上下文逻辑并入 `src/core/status-context.ts`），`resolveEntryOr` / `defaultEntryOf` / `defaultEntryRef` 全部去掉；条目、source、hub、dbdesign、mindmap、tree 一律用 `resolveEntry`，省略 `<ref>` 直接报「缺少条目定位 / 缺少参数」，**不再有静默回落**。
+  - 面板：删 `util/useDefaultEntry.ts`、目录栏行尾置顶图钉与右键置顶项、条目「更多」里的置顶项、设置页「默认条目」下拉；`.sb-pin-toggle` / `.sb-add.on` 样式与 `pin` 图标一并移除。
+  - `status`：去掉默认条目锚点，改为**全库概览**（根条目广度优先，按 `entryScopeLimit` 截断并说明还剩多少）+ 显式条目提示词；`/api/status` 不再下发 `defaultEntry` / `ancestors` / `isDefault`。
+  - 动作参数：hub / rive / blender / dbdesign / mindmap 的 `--entry` 标为必填；entry / source / context 等原先可省略的 `<ref>` 标为必填。
+
+### Changed
+
+- **source 业务场景（`shared/fields/source/scenario.ts`）**：删除「切默认条目」步骤与纪律，改为「所有命令都显式带条目 id」；补字段 SOP 提醒——不确定用哪种字段时先 `nx-sk field list` 看全部字段类型的短描述（desc），再 `nx-sk field describe <类型>` 拿长描述（完整字段手册）与专属子命令，并照着 `nx-sk entry fields --entry <条目> --json` 的现有字段动手；修正 `entry fields` 示例语法（`--entry <条目>`）。
+- 同步 README / SKILL.md / A01–A04 / B05 / B11 / B12 / B14 / B18–B21 与字段长描述生成物（`gen-field-describe`）；dbdesign 评论提示词缺 entryId 时由「默认条目」改为「未指定条目」。
+
+### Tests
+
+- 重写 `tests/unit/status.test.mjs`（无 `defaultEntry`、老库退役、`status` 全库概览截断、省略 `<ref>` 一律报「缺少条目定位」）。
+- 删除 `tests/web-pin.mjs` 并从 `test:web` 移除；`tests/smoke.mjs`、`tests/unit/field-scenario.test.mjs`、`tests/web-field-scenario.mjs`、`tests/unit/retired-settings.test.mjs`、`tests/unit/dbdesign.test.mjs` 同步。
+
 ## [Unreleased] - 2026-12-26 修复 html-hub 深链无法显示：演示级 long-data 链接丢失自愈 + v18 修复迁移（任务 #182，反馈第 3 轮）
 
 ### Fixed

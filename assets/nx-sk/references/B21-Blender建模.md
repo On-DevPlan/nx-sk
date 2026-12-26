@@ -64,22 +64,22 @@
 nx-sk entry add-field --entry <条目> --name 模型库 --type blender
 ```
 
-之后都用 `--field` 指这个字段（省略 `--entry` = 默认条目）：
+之后都用 `--field` 指这个字段（`--entry` 必填：条目 id 或名称）：
 
 ```bash
 # 看库里有什么（只列元信息，不打印 base64）
-nx-sk blender list --field 模型库 --json
+nx-sk blender list --entry <条目> --field 模型库 --json
 
 # 从本地 .glb / .blend 文件写入
-nx-sk blender put --field 模型库 --item crate --style lowpoly --file @crate.glb
+nx-sk blender put --entry <条目> --field 模型库 --item crate --style lowpoly --file @crate.glb
 
 # 读元信息 / 导出原始模型文件
-nx-sk blender get --field 模型库 --item crate
-nx-sk blender get --field 模型库 --item crate --out crate.glb
+nx-sk blender get --entry <条目> --field 模型库 --item crate
+nx-sk blender get --entry <条目> --field 模型库 --item crate --out crate.glb
 
 # 看编辑历史 / 回滚
-nx-sk blender history list --field 模型库 --item crate
-nx-sk blender history restore --field 模型库 --item crate --snapshot <历史id>
+nx-sk blender history list --entry <条目> --field 模型库 --item crate
+nx-sk blender history restore --entry <条目> --field 模型库 --item crate --snapshot <历史id>
 
 # 也可以整份 JSON 写回
 nx-sk entry update <条目> --data @models.json

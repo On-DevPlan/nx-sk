@@ -4,7 +4,7 @@
 // 写入前过一遍 `behaviorOf(kind).coerce`，保证落盘形状与 entry update 完全一致。
 import { badInput, notFound } from './errors.ts';
 import { loadStore, entryStructures, mutateStore } from './store.ts';
-import { resolveEntryOr } from './default-entry.ts';
+import { resolveEntry } from './locator.ts';
 import { isContainerDef } from '../shared/defTree.ts';
 import { behaviorOf } from './fields/registry.ts';
 import { HUB_META, HUB_SLOTS, parseHubDoc } from '../shared/hub.ts';
@@ -42,7 +42,7 @@ function findFieldDef(rows: Array<{ key: string; label: string; kind: string; sp
 export async function locateHub(kind: HubKind, entry: unknown, field: unknown): Promise<HubLocated> {
   const meta = HUB_META[kind];
   const store = await loadStore();
-  const target = resolveEntryOr(store, entry);
+  const target = resolveEntry(store, entry);
   const rows = entryStructures(store).get(target.id) || [];
   const fieldName = String(field ?? '').trim();
   let def: FieldDef | null = null;

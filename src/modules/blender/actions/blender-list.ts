@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['GET', '/api/blender'],
   summary: '列出{k}资产与风格元信息（不含 base64）',
   flags: {
-    'entry': { type: 'string', hint: '条目（省略 = 默认条目）' },
+    'entry': { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
     'field': { type: 'string', hint: '字段的 id 或名称（条目里只有一个时可省略）' },
     'search': { type: 'string', hint: '按名称/标签筛选' },
     'tag': { type: 'array', hint: '标签，逗号分隔或重复给' },

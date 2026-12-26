@@ -9,8 +9,8 @@ const spec = actionSpec({
   id: 'entry.context',
   cli: ['entry', 'context'],
   http: ['GET', '/api/entries/:ref/context'],
-  summary: '一条条目的树上下文：祖先链 + 直接子条目（agent 读层级关系用；省略 ref = 默认条目）',
-  args: [{ name: 'ref', required: false }],
+  summary: '一条条目的树上下文：祖先链 + 直接子条目（agent 读层级关系用）',
+  args: ['ref'],
   flags: {},
   render: (d: unknown) => json(d)
 });

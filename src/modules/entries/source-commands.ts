@@ -22,7 +22,7 @@ import {
 import { isSourceKey } from '../../core/fields/source/builtin.ts';
 import { normalizeSourceItems } from '../../core/fields/source/normalize.ts';
 import { getEntry, updateEntry } from './crud.ts';
-import { resolveEntry, resolveEntryOr } from './shared.ts';
+import { resolveEntry } from './shared.ts';
 import {
   COMMAND_STATUSES, COMMAND_STATUS_LABEL, canTransition, commandAckAt, commandResult,
   commandStatus, commandText, isCommandItem, isCommandStatus, makeCommandItem, normalizeCommandInput,
@@ -180,7 +180,7 @@ export async function addSourceCommand(ctx: {
   'dry-run'?: boolean;
 } = {}) {
   const store = await loadStore();
-  const target = resolveEntryOr(store, ctx.ref);
+  const target = resolveEntry(store, ctx.ref);
   const row = sourceRowOf(entryStructures(store).get(target.id) || null);
   if (!row) throw badInput(`条目「${target.title || target.id}」没有「原始资料」字段（source）——先跑 nx-sk source ensure 补上`);
   const command = normalizeCommandInput(String(ctx.command ?? ''));
@@ -420,7 +420,7 @@ function parseHistoryItems(raw: string | null): SourceItem[] {
 /** 按字段历史版本还原命令任务（每条任务的事件链 + 当前状态）。 */
 export async function getCommandHistory(ctx: { ref?: string; limit?: number } = {}) {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ctx.ref);
+  const entry = resolveEntry(store, ctx.ref);
   const row = sourceRowOf(entryStructures(store).get(entry.id) || null);
   if (!row) throw notFound(`条目「${entry.title || entry.id}」没有原始资料字段（source）`);
   const current = itemsOf(entry, row.key);

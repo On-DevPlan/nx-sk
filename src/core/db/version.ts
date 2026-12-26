@@ -32,7 +32,7 @@
  * v9（2026-11-21，0.44 · 任务 #51）：模板默认标签——templates.tags；模板创建条目时
  * 把默认 tag 带进 entries.tags，agent 可用 tag 直接检索，不必记模板 id。
  * v10（2026-11-22，任务 #63）：条目一句话说明——entries.description（API 上的 `desc`）。
- * 默认条目 + `status` 上下文靠它让 agent 分清「这条是干什么的」；它不是字段，不进完整度。
+ * `status` 概览与 `entry route` 靠它让 agent 分清「这条是干什么的」；它不是字段，不进完整度。
  * v11（2026-11-29，任务 #69）：条目版式与排序——entries.ext 列（这一条怎么显示，不是字段）。
  * v12（2026-12-04，任务 #76）：条目结构树——entry_fields 加 kind / parent / sort 三列。
  * 归属（孩子自己的 parent）与顺序（兄弟间的 sort）从此只有一份；type='group' 的组字段

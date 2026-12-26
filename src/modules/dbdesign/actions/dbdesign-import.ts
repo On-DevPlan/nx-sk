@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['POST', '/api/dbdesign/import'],
   summary: '从 SQL 生成设计（AST 识别建表/改表/注释/唯一索引 → 画布，自动布局；先 --dry-run 看形状）',
   flags: {
-          entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+          entry: { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
           field: { type: 'string', required: true, hint: 'dbdesign 字段的 id 或名称' },
           sql: { type: 'string', required: true, file: true, hint: 'SQL（建表 / ALTER / COMMENT ON / CREATE INDEX）；可 --sql @dump.sql 或 --sql - 读 stdin' },
           dialect: { type: 'string', enum: ['postgresql', 'mysql'], hint: '方言（不给则沿用值里的）' },

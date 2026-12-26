@@ -47,7 +47,7 @@ export const DIRECT_EDGES: MigrationStep[] = [
   { from: 6, to: 7, file: 'v7.sql', title: '条目模板→模板 + 条目树：sections/fields 改名 templates/template_fields，entries 用 template_id，新增 folders 父子关系', apply: applyV7 },
   { from: 7, to: 8, file: 'v8.sql', title: 'KV 模板标记退役：删除 templates.kv；模板结构只剩字段 + 条目' },
   { from: 8, to: 9, file: 'v9.sql', title: '模板默认标签：templates.tags；模板创建条目时继承 tag，CLI 可按 tag 检索', apply: applyV9 },
-  { from: 9, to: 10, file: 'v10.sql', title: '条目一句话说明：entries.description（desc）——默认条目上下文的辨识标签，不是字段' },
+  { from: 9, to: 10, file: 'v10.sql', title: '条目一句话说明：entries.description（desc）——条目上下文的辨识标签，不是字段' },
   { from: 10, to: 11, file: 'v11.sql', title: '条目版式与排序：entries.ext（列）——这一条怎么显示，不是字段；ext 字段类型退役并搬数据', apply: applyV11 },
   { from: 11, to: 12, file: 'v12.sql', title: '条目结构树：entry_fields 加 kind/parent/sort（归属与顺序收敛到行上），group 字段折成容器行', apply: applyV12 },
   { from: 12, to: 13, file: 'v13.sql', title: '模板字典结构树：template_fields 加 kind/parent（sort 改作兄弟序），group 字段折成容器行', apply: applyV13 },

@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['POST', '/api/mindmap/import'],
   summary: '从 Markdown 大纲导入思维导图（# 标题 + - 缩进列表；替换整张导图）',
   flags: {
-          entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+          entry: { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
           field: { type: 'string', required: true, hint: 'mindmap 字段的 id 或名称' },
           markdown: { type: 'string', required: true, file: true, hint: 'Markdown 大纲（# 标题 + - 缩进列表）；可 --markdown @outline.md 或 --markdown - 读 stdin' },
           title: { type: 'string', hint: '可选标题（不写则取根主题）' },

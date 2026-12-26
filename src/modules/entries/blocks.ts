@@ -13,7 +13,7 @@ import {
   restoreBlock, rowsToTree, setBlock, type ContainerLayout, type TreeRow,
 } from '../../shared/structureTree.ts';
 import { getEntry, updateEntry } from './crud.ts';
-import { resolveEntryOr } from './shared.ts';
+import { resolveEntry } from './shared.ts';
 
 interface EntryTreeCtx {
   entryId: string;
@@ -25,7 +25,7 @@ interface EntryTreeCtx {
 /** 读一条条目的结构树；没有自己的行（旧数据）就按内置 source 现推一份。 */
 async function loadEntryTree(ref: unknown): Promise<EntryTreeCtx> {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ref);
+  const entry = resolveEntry(store, ref);
   const rows = entryStructures(store).get(entry.id) || [];
   const tree = rows.length ? rowsToTree(rows) : buildTreeFromDefs([SOURCE_FIELD] as unknown as FieldDef[]);
   return { entryId: entry.id, entryTitle: entry.title, tree, values: entry.values || {} };

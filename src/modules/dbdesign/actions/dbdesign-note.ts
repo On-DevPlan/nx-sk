@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['POST', '/api/dbdesign/notes'],
   summary: '往表 / 列上追加一条评论（默认写用户评论 notes；--ai 写 AI 评论 aiNotes）',
   flags: {
-          entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+          entry: { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
           field: { type: 'string', required: true, hint: 'dbdesign 字段的 id 或名称' },
           text: { type: 'string', required: true, hint: '评论内容' },
           table: { type: 'string', hint: '挂在哪张表上（表 id；不给 = 整张设计）' },

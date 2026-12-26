@@ -7,7 +7,6 @@ import type { MoreMenuEntry } from '../../components/menu/index.tsx';
 
 export interface EntryMenuHandlers {
   onCopyRef: () => void;
-  onToggleDefault: () => void;
   onOpenHistory: () => void;
   onSetViewMode: () => void;
   onCloneEntry: () => void;
@@ -17,18 +16,11 @@ export interface EntryMenuHandlers {
 }
 
 export function entryMenuItems(
-  { onCopyRef, onToggleDefault, onOpenHistory, onSetViewMode, onCloneEntry, onRemoveEntry, onOpenDetached }: EntryMenuHandlers,
-  opts: { viewMode: 'card' | 'doc'; isDefaultEntry: boolean; detachedCount?: number },
+  { onCopyRef, onOpenHistory, onSetViewMode, onCloneEntry, onRemoveEntry, onOpenDetached }: EntryMenuHandlers,
+  opts: { viewMode: 'card' | 'doc'; detachedCount?: number },
 ): MoreMenuEntry[] {
   return [
     { key: 'copy', icon: 'copy', label: '复制条目定位', keywords: 'copy locator cli', onClick: onCopyRef },
-    {
-      key: 'default',
-      icon: 'pin',
-      label: opts.isDefaultEntry ? '取消置顶（清除默认条目）' : '置顶（设为默认条目）',
-      keywords: 'default pin 顶置 置顶',
-      onClick: onToggleDefault,
-    },
     { key: 'history', icon: 'history', label: '变化历史', keywords: 'history timeline', onClick: onOpenHistory },
     {
       key: 'mode',

@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['GET', '/api/dbdesign/ddl'],
   summary: '导出建表语句（PostgreSQL / MySQL）：--dialect 覆盖方言，--drop 先出 DROP TABLE',
   flags: {
-          entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+          entry: { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
           field: { type: 'string', required: true, hint: 'dbdesign 字段的 id 或名称' },
           dialect: { type: 'string', enum: ['postgresql', 'mysql'], hint: '方言（不给则用值里的）' },
           drop: { type: 'boolean', hint: '先给 DROP TABLE IF EXISTS（重建场景）' },

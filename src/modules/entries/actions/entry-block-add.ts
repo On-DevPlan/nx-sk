@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['entry', 'block-add'],
   http: ['POST', '/api/entries/:ref/blocks'],
   summary: '加一个结构块：--kind field（字段，可带 --value 初值）或 --kind container（容器，带 --layout stack/row）',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           name: { type: 'string', hint: '块名称（字段必填；容器可留空，缺省自动生成）' },
           // 旧写法兼容：字段的 --key 现在只当**名称**用（真正的 key 由系统生成哈希）；

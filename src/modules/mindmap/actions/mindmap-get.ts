@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['GET', '/api/mindmap'],
   summary: '读一张思维导图：节点数 / 层数 / 标题 / 节点树（--json 拿结构）',
   flags: {
-          entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+          entry: { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
           field: { type: 'string', required: true, hint: 'mindmap 字段的 id 或名称' },
         },
   render: (d: Parameters<typeof service.renderGet>[0]) => service.renderGet(d)

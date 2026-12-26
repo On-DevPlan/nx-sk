@@ -65,35 +65,35 @@
 nx-sk entry block-add <条目> --name SVG演示库 --type svg-hub
 ```
 
-之后都用 `--field` 指这个字段（省略 `--entry` = 默认条目）：
+之后都用 `--field` 指这个字段（`--entry` 必填：条目 id 或名称）：
 
 ```bash
 # 看库里有什么
-nx-sk svg-hub list --field SVG演示库 --json
+nx-sk svg-hub list --entry <条目> --field SVG演示库 --json
 
 # 新建演示（带第一套风格）
-nx-sk svg-hub add --field SVG演示库 --demo search --label 搜索 --style line \
+nx-sk svg-hub add --entry <条目> --field SVG演示库 --demo search --label 搜索 --style line \
   --code-svg @search.svg --code-css 'svg{stroke:currentColor}'
 
 # 读某套风格的完整源码
-nx-sk svg-hub get --field SVG演示库 --demo search --style line --json
+nx-sk svg-hub get --entry <条目> --field SVG演示库 --demo search --style line --json
 
 # 改源码（自动进编辑历史）
-nx-sk svg-hub put --field SVG演示库 --demo search --style line --code-svg @search.svg
+nx-sk svg-hub put --entry <条目> --field SVG演示库 --demo search --style line --code-svg @search.svg
 
 # 再加一套风格做对比
-nx-sk svg-hub style add --field SVG演示库 --demo search --style duotone --copy-from line --desc "双色版"
-nx-sk svg-hub style switch --field SVG演示库 --demo search --style duotone
-nx-sk svg-hub style rm --field SVG演示库 --demo search --style duotone
+nx-sk svg-hub style add --entry <条目> --field SVG演示库 --demo search --style duotone --copy-from line --desc "双色版"
+nx-sk svg-hub style switch --entry <条目> --field SVG演示库 --demo search --style duotone
+nx-sk svg-hub style rm --entry <条目> --field SVG演示库 --demo search --style duotone
 
 # 编辑历史：看 / 读 / 回滚
-nx-sk svg-hub history list --field SVG演示库 --demo search --style line
-nx-sk svg-hub history read --field SVG演示库 --demo search --style line --snapshot <历史id>
-nx-sk svg-hub history restore --field SVG演示库 --demo search --style line --snapshot <历史id>
+nx-sk svg-hub history list --entry <条目> --field SVG演示库 --demo search --style line
+nx-sk svg-hub history read --entry <条目> --field SVG演示库 --demo search --style line --snapshot <历史id>
+nx-sk svg-hub history restore --entry <条目> --field SVG演示库 --demo search --style line --snapshot <历史id>
 
 # 改演示信息 / 删除
-nx-sk svg-hub update --field SVG演示库 --demo search --label 放大镜 --desc "改了一笔" --tags icon,nav
-nx-sk svg-hub rm --field SVG演示库 --demo search
+nx-sk svg-hub update --entry <条目> --field SVG演示库 --demo search --label 放大镜 --desc "改了一笔" --tags icon,nav
+nx-sk svg-hub rm --entry <条目> --field SVG演示库 --demo search
 ```
 
 - 所有写命令都能先加 `--dry-run` 演练（看将要发生什么，不落盘）。

@@ -11,15 +11,14 @@
 // nx-sk **自己**用的凭据（当前只有 Jev 的 API key）走设置表。
 import { loadStore, mutateStore, pruneHistoryNow } from '../../core/store.ts';
 import type { Store, StoreSettings } from '../../core/store.ts';
-import { resolveEntry } from '../../core/locator.ts';
-import { DEFAULT_SCOPE_LIMIT, MAX_SCOPE_LIMIT } from '../../core/default-entry.ts';
+import { DEFAULT_SCOPE_LIMIT, MAX_SCOPE_LIMIT } from '../../core/status-context.ts';
 import { badInput, notFound } from '../../core/errors.ts';
 import { dbFile, displayPath } from '../../core/paths.ts';
 import { decryptValue, isCipherBlob } from '../../core/crypto.ts';
 import { resolveVaultKey } from '../../core/vault.ts';
 import { clearLegacySecret, readLegacySecret } from '../../core/secrets.ts';
 
-export const SETTING_KEYS = ['defaultEntry', 'defaultViewMode', 'sidebarDefaultExpand', 'entryScopeLimit', 'autoSaveFields', 'fieldCopyIncludeJson', 'historyMode', 'historyCount', 'historyDays', 'routeBackend', 'routeBaseUrl', 'routeModel', 'routeApiKey', 'llmProvider', 'llmBaseUrl', 'llmModel', 'llmApiKey'];
+export const SETTING_KEYS = ['defaultViewMode', 'sidebarDefaultExpand', 'entryScopeLimit', 'autoSaveFields', 'fieldCopyIncludeJson', 'historyMode', 'historyCount', 'historyDays', 'routeBackend', 'routeBaseUrl', 'routeModel', 'routeApiKey', 'llmProvider', 'llmBaseUrl', 'llmModel', 'llmApiKey'];
 
 /** 设置项类型。任务 #104 起没有 `secret` 型——Jev key 是普通明文字符串项。 */
 type SettingType = 'string' | 'number' | 'boolean';
@@ -35,12 +34,6 @@ interface SettingSchemaItem {
 }
 
 const SCHEMA: Record<string, SettingSchemaItem> = {
-  defaultEntry: {
-    type: 'string',
-    hint: '默认条目 id（空 = 未设）：CLI 省略 <ref> 时作用在它上面，nx-sk status 带出它与子条目',
-    coerce: coerceDefaultEntry,
-    listed: true,
-  },
   defaultViewMode: {
     type: 'string',
     hint: '新建条目默认呈现方式：card（卡片块）或 doc（整页文档）',
@@ -54,7 +47,7 @@ const SCHEMA: Record<string, SettingSchemaItem> = {
     type: 'number',
     min: 1,
     max: MAX_SCOPE_LIMIT,
-    hint: `status 一次最多带多少条条目（含默认条目与其子条目，默认 ${DEFAULT_SCOPE_LIMIT}；超过 8 条 agent 容易认错条目）`,
+    hint: `status 一次最多列出多少条条目（默认 ${DEFAULT_SCOPE_LIMIT}；超过 8 条 agent 容易认错条目）`,
   },
   // 任务 #26：编辑字段后防抖自动保存（默认否）。面板与 CLI 读同一份值。
   autoSaveFields: { type: 'boolean', hint: '编辑字段后自动保存（800ms 防抖；否 = 只走手动保存）' },
@@ -214,21 +207,6 @@ export async function getSettings() {
   return { settings: settings as unknown as StoreSettings, schema: settingsSchema() };
 }
 
-/**
- * 默认条目必须指向**真实存在**的条目（空 = 不设）。
- * 存 id（不是标题）：标题会改，id 不会。
- */
-function coerceDefaultEntry(value: unknown, store: Store) {
-  const ref = String(value ?? '').trim();
-  if (!ref) return '';
-  try {
-    return resolveEntry(store, ref).id;
-  } catch (e) {
-    const have = store.entries.slice(0, 12).map((x) => `${x.title || '（无名）'}（${x.id}）`).join('、') || '（还没有条目）';
-    throw badInput(`默认条目不存在或标题有歧义: ${ref} —— ${(e as Error).message}；现有: ${have}`);
-  }
-}
-
 function coerceSetting(key: string, value: unknown, store: Store) {
   const s = SCHEMA[key];
   if (!s) throw notFound(`未知设置项: ${key}（可用: ${SETTING_KEYS.join(', ')}）`);
@@ -262,7 +240,7 @@ export async function updateSettings({ set, key, value, 'dry-run': dryRun }: { s
   const keys = Object.keys(patch);
   if (!keys.length) throw badInput('至少要给一项：setting set --key <名> --value <值>，或 --set k=v（可重复）');
 
-  // 校验要拿 store 做参照（defaultEntry 必须是真实条目）。
+  // 校验要拿 store 做参照（部分设置项依赖 store 形状）。
   const store = await loadStore();
   const resolved: Record<string, unknown> = {};
   for (const k of keys) {

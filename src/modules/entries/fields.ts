@@ -11,13 +11,13 @@ import { computeTable, renderTableText } from '../../shared/fields/table/index.t
 import { FIELD_TYPES, canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
 import { flattenTree, rowsToTree } from '../../shared/structureTree.ts';
 import { getEntry, renderEntryGet, updateEntry } from './crud.ts';
-import { defsForEntry, resolveEntry, resolveEntryOr } from './shared.ts';
+import { defsForEntry, resolveEntry } from './shared.ts';
 
 /** 字段字典：agent 在填之前必须先看这个。v15 起按**条目**列，不再有模板字典。 */
 export async function fieldDictionary({ entry }: { entry?: string } = {}) {
   const store = await loadStore();
   const structures = entryStructures(store);
-  const targets = entry ? [resolveEntryOr(store, entry)] : store.entries;
+  const targets = entry ? [resolveEntry(store, entry)] : store.entries;
   const shapes = targets.map((e) => {
     const rows = structures.get(e.id) || [];
     const tree = rowsToTree(rows);
@@ -68,7 +68,7 @@ export async function addEntryField(ref: unknown, ctx: {
     throw badInput(`未知字段类型 "${type}"（可用: ${FIELD_TYPES.join(', ')}）`);
   }
   const store = await loadStore();
-  const target = resolveEntryOr(store, ref);
+  const target = resolveEntry(store, ref);
   // v16：key 由系统生成，哈希里混入**解析后的条目 id**（ref 可能是标题）。
   const key = newFieldKey(target.id);
   const rows = entryStructures(store).get(target.id) || [];
@@ -208,7 +208,7 @@ export async function updateEntryFieldDef(ref: unknown, ctx: {
   if (label !== undefined && !label) throw badInput('--name 不能为空');
   if (comment !== undefined && !comment) throw badInput('--comment 不能为空');
   const store = await loadStore();
-  const target = resolveEntryOr(store, ref);
+  const target = resolveEntry(store, ref);
   const rows = entryStructures(store).get(target.id) || [];
   const row = findOwnRow(rows, ctx.key);
   if (!row) {
@@ -275,7 +275,7 @@ export function renderEntryUpdateField(d: Awaited<ReturnType<typeof updateEntryF
 
 export async function getTable(ref: unknown, { field, mask }: { field?: unknown; mask?: boolean } = {}) {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ref);
+  const entry = resolveEntry(store, ref);
   const structures = entryStructures(store);
   const ownRows = structures.get(entry.id) || null;
   const defs = defsForEntry(ownRows).filter((f) => f.type === 'table');

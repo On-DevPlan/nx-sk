@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['POST', '/api/blender/update'],
   summary: '改资产名 / 展示名 / 描述 / 标签（--dry-run 先演练）',
   flags: {
-    'entry': { type: 'string', hint: '条目（省略 = 默认条目）' },
+    'entry': { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
     'field': { type: 'string', hint: '字段的 id 或名称（条目里只有一个时可省略）' },
     'item': { type: 'string', hint: '资产名（name 或 label）' },
     'to': { type: 'string', hint: '新资产名' },

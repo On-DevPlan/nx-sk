@@ -14,7 +14,7 @@ const { normalize } = await import('../../src/core/store-shape.ts');
 const { loadStore, mutateStore } = await import('../../src/core/store.ts');
 const { dbFile } = await import('../../src/core/paths.ts');
 
-const RETIRED = ['navTree', 'navGroups', 'navHidden', 'navOrder'];
+const RETIRED = ['navTree', 'navGroups', 'navHidden', 'navOrder', 'defaultEntry'];
 const AT = '2026-12-15T00:00:00.000Z';
 
 function insertNavTreeRow(value) {
@@ -37,6 +37,7 @@ test('normalize：退役设置键被删掉，无关键保留', () => {
       navGroups: [],
       navHidden: ['x'],
       navOrder: ['y'],
+      defaultEntry: 'e_legacy',
       autoSaveFields: true,
     },
   });

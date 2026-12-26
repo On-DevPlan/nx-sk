@@ -177,7 +177,7 @@ export function renderHelp(entries: CommandEntry[], topic?: unknown): string {
     lines.push('');
   }
   lines.push('常用姿势：');
-  lines.push('  nx-sk status                                    默认条目上下文 + 提示词（agent 首选入口）');
+  lines.push('  nx-sk status                                    库概览 + 提示词（agent 首选入口；命令显式带条目）');
   lines.push('  nx-sk bootstrap --json                          一次拿齐上下文（版本 / 字段类型 / 目录树 / 命令表）');
   lines.push('  nx-sk entry add --title 张三 --set 姓名=张三     新建条目（字段直接长在条目上）');
   lines.push('  nx-sk entry add --from 某条目 --title 副本       复制结构（不复制值）');

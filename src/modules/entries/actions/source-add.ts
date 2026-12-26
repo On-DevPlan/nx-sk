@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['source', 'add'],
   http: ['POST', '/api/sources/:ref'],
   summary: '往资料袋里加一条：--text 文字 | --file 本机文件 | --url 网址（原样存，不改写）',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           text: { type: 'string', hint: '粘贴进来的文字（原样落袋）' },
           file: { type: 'string', hint: '本机文件路径：先进附件库再入袋（原件保留，不搬走）' },

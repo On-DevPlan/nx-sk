@@ -57,25 +57,6 @@ export default function SettingsView() {
   const panelUrl = typeof window === 'undefined' ? '' : window.location.origin;
   const panelPort = typeof window === 'undefined' ? '' : (window.location.port || '80');
 
-  // 任务 #63：默认条目下拉用整棵目录树（bootstrap 已下发扁平 DFS 列表）。
-  // 缩进只做视觉提示——层级本身由 parent 决定，选择结果永远是条目 id。
-  const entryOptions = useMemo(() => {
-    const nodes = boot?.tree || [];
-    const byId = new Map(nodes.map((n) => [n.id, n]));
-    const depthOf = (id: string): number => {
-      let depth = 0;
-      let parent = byId.get(id)?.parent ?? null;
-      const seen = new Set<string>([id]);
-      while (parent && !seen.has(parent)) {
-        seen.add(parent);
-        depth += 1;
-        parent = byId.get(parent)?.parent ?? null;
-      }
-      return depth;
-    };
-    return nodes.map((n) => ({ id: n.id, title: n.title, depth: depthOf(n.id) }));
-  }, [boot]);
-
   const load = useCallback(async () => {
     try {
       const d = await api<SettingsData>('/api/settings');
@@ -109,8 +90,7 @@ export default function SettingsView() {
       method: 'PATCH',
       body: {
         set: {
-          // 任务 #63：默认条目 + status 上下文条数
-          defaultEntry: form.defaultEntry || '',
+          // status 上下文条数
           defaultViewMode: form.defaultViewMode || 'card',
           // 任务 #66：侧边栏目录首次展示是否全展开（undefined 视作开，保持现状观感）
           sidebarDefaultExpand: form.sidebarDefaultExpand !== false,
@@ -207,25 +187,6 @@ export default function SettingsView() {
         <div className="set-content">
           {active === 'default' ? (
             <>
-              {/* 任务 #63：默认条目 = agent 的当前工作条目；status 的上下文条数也在这里配 */}
-              <div className="set-row">
-                <div className="set-k">
-                  <span className="name">默认条目</span>
-                </div>
-                <div className="set-v">
-                  <select value={form.defaultEntry || ''} onChange={(e) => setForm({ ...form, defaultEntry: e.target.value })}>
-                    <option value="">未设置</option>
-                    {entryOptions.map((e) => (
-                      <option key={e.id} value={e.id}>{`${'　'.repeat(Math.min(e.depth, 6))}${e.title}（${e.id}）`}</option>
-                    ))}
-                    {/* 指向已删条目：保留原值让人看见，保存时后端会拒绝并提示现有条目 */}
-                    {form.defaultEntry && !entryOptions.some((e) => e.id === form.defaultEntry) ? (
-                      <option value={form.defaultEntry}>{form.defaultEntry}（已删除）</option>
-                    ) : null}
-                  </select>
-                </div>
-              </div>
-
               <div className="set-row">
                 <div className="set-k">
                   <span className="name">新建条目布局</span>
@@ -269,7 +230,7 @@ export default function SettingsView() {
                     value={form.entryScopeLimit ?? 5}
                     onChange={(e) => setForm({ ...form, entryScopeLimit: Number(e.target.value) || 5 })}
                   />
-                  <span className="muted">条</span>
+                  <span className="muted">条（nx-sk status 一次展示的条数）</span>
                 </div>
               </div>
 

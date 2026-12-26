@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['source', 'update'],
   http: ['PATCH', '/api/sources/:ref'],
   summary: '改袋里某一条的元信息（--name / --note / --mapped 整理去向）。正文不改写——改内容 = 删掉重加',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           id: { type: 'string', required: true, hint: '要改的那条资料的 id' },
           name: { type: 'string', hint: '新名字' },

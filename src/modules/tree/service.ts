@@ -6,7 +6,6 @@ import { loadStore, mutateStore } from '../../core/store.ts';
 import { ancestorsOf, buildTree, childrenOf, nextSort, subtreeOf, wouldCycle } from '../../core/tree.ts';
 import { badInput, blocked } from '../../core/errors.ts';
 import { resolveEntry } from '../../core/locator.ts';
-import { resolveEntryOr } from '../../core/default-entry.ts';
 import { nowIso } from '../../core/ids.ts';
 
 export async function treeView({ parent, depth }: { parent?: string; depth?: number } = {}) {
@@ -30,8 +29,7 @@ export async function treeView({ parent, depth }: { parent?: string; depth?: num
 /** 一个条目的直接子条目 + 祖先链（agent 读上下文用）。 */
 export async function entryContext(ref: unknown) {
   const store = await loadStore();
-  // 任务 #63：省略 ref = 默认条目（status 提示里让 agent 用它下钻更大范围）。
-  const e = resolveEntryOr(store, ref);
+  const e = resolveEntry(store, ref);
   return {
     entry: {
       id: e.id, title: e.title, desc: e.desc || '',

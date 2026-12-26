@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['entry', 'history'],
   http: ['GET', '/api/entries/:ref/history'],
   summary: '一个条目的全字段变化时间线（按时间倒序，含旧值 → 新值与版本号）',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           limit: { type: 'number', hint: '最多列多少条（默认 100，上限 500）' },
         },

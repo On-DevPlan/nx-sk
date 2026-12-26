@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['entry', 'block-set'],
   http: ['PATCH', '/api/entries/:ref/blocks/:key'],
   summary: '改一个块的属性：容器改 --title / --collapsed / --layout / --ratios，字段改 --name',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           key: { type: 'string', required: true, hint: '块 key（字段 id 哈希，或名称）' },
           title: { type: 'string', hint: '容器标题' },

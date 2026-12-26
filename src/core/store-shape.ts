@@ -125,15 +125,12 @@ interface RawEntry {
 
 export function defaultSettings(): StoreSettings {
   return {
-    // 任务 #63：默认条目 = agent 的「当前工作条目」。空 = 没设，status 会给出选择指引。
-    // 存条目 id（标题会改；设置项写入时按 id 归一）。
-    defaultEntry: '',
     // v15：新建条目的默认呈现方式；设置页可改。
     defaultViewMode: 'card',
     // 任务 #66：侧边栏目录首次展示默认全部展开（现状观感）；关掉则首次全部收起。
     // 手动展开/收起始终被记住（localStorage），这项只决定「从没选过」的第一次。
     sidebarDefaultExpand: true,
-    // status 一次最多带多少条（默认条目 + 其子条目）。默认 5：超过 8 条 agent 就开始认错条目。
+    // status 一次最多列出多少条条目。默认 5：超过 8 条 agent 就开始认错条目。
     entryScopeLimit: 5,
     // 任务 #26：默认关——自动保存是可选偏好，老 store 读一次就补上这个键。
     autoSaveFields: false,
@@ -209,7 +206,8 @@ export function normalize(data: unknown): Store {
   // v15：模板相关设置项与旧名一并退役。
   // navTree 是更早的导航树 JSON，指向 v15 之前的 section id，已无任何读侧；
   // 与 navGroups / navHidden / navOrder 同批清掉，免得旧库每次读出来都带着它。
-  for (const key of ['defaultSection', 'defaultTemplate', 'navGroups', 'navHidden', 'navOrder', 'navTree', 'kvSection', 'kvTemplate']) {
+  // defaultEntry 是已退役的「默认条目」设置（命令一律显式给条目定位，不再回落）。
+  for (const key of ['defaultSection', 'defaultTemplate', 'navGroups', 'navHidden', 'navOrder', 'navTree', 'kvSection', 'kvTemplate', 'defaultEntry']) {
     delete settings[key];
   }
   base.settings = settings as unknown as StoreSettings;

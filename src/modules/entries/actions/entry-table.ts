@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['entry', 'table'],
   http: ['GET', '/api/tables/:ref'],
   summary: '看一个表格字段的现值：表头、数据、计算列与统计行（合计/平均/计数）。只读，公式现算',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
           field: { type: 'string', hint: '表格字段（key 或中文标签）；条目里只有一个表格时可不填' },
           mask: { type: 'boolean', hint: '密文列打码显示' },

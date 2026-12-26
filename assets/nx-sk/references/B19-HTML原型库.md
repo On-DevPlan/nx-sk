@@ -97,39 +97,39 @@
 nx-sk entry block-add <条目> --name HTML原型库 --type html-hub
 ```
 
-之后都用 `--field` 指这个字段（省略 `--entry` = 默认条目）：
+之后都用 `--field` 指这个字段（`--entry` 必填：条目 id 或名称）：
 
 ```bash
 # 看库里有什么
-nx-sk html-hub list --field HTML原型库 --json
+nx-sk html-hub list --entry <条目> --field HTML原型库 --json
 
 # 新建演示（带第一套风格）
-nx-sk html-hub add --field HTML原型库 --demo login-btn --label 登录按钮 --style minimal \
+nx-sk html-hub add --entry <条目> --field HTML原型库 --demo login-btn --label 登录按钮 --style minimal \
   --code-html '<button class="btn" type="button">登录</button>' \
   --code-css '.btn{padding:8px 16px;border:1px solid #333;border-radius:8px}'
 
 # 读某套风格的完整源码
-nx-sk html-hub get --field HTML原型库 --demo login-btn --style minimal --json
+nx-sk html-hub get --entry <条目> --field HTML原型库 --demo login-btn --style minimal --json
 
 # 读整张入口卡片（该演示下全部风格的源码 + 历史快照）
-nx-sk html-hub get --field HTML原型库 --demo login-btn --all-styles --json
+nx-sk html-hub get --entry <条目> --field HTML原型库 --demo login-btn --all-styles --json
 
 # 改源码（自动进编辑历史；长内容用 @文件）
-nx-sk html-hub put --field HTML原型库 --demo login-btn --style minimal --code-html @btn.html --code-js @btn.js
+nx-sk html-hub put --entry <条目> --field HTML原型库 --demo login-btn --style minimal --code-html @btn.html --code-js @btn.js
 
 # 再加一套风格做对比
-nx-sk html-hub style add --field HTML原型库 --demo login-btn --style dark --copy-from minimal --desc "深色版"
-nx-sk html-hub style switch --field HTML原型库 --demo login-btn --style dark
-nx-sk html-hub style rm --field HTML原型库 --demo login-btn --style dark
+nx-sk html-hub style add --entry <条目> --field HTML原型库 --demo login-btn --style dark --copy-from minimal --desc "深色版"
+nx-sk html-hub style switch --entry <条目> --field HTML原型库 --demo login-btn --style dark
+nx-sk html-hub style rm --entry <条目> --field HTML原型库 --demo login-btn --style dark
 
 # 编辑历史：看 / 读 / 回滚
-nx-sk html-hub history list --field HTML原型库 --demo login-btn --style minimal
-nx-sk html-hub history read --field HTML原型库 --demo login-btn --style minimal --snapshot <历史id>
-nx-sk html-hub history restore --field HTML原型库 --demo login-btn --style minimal --snapshot <历史id>
+nx-sk html-hub history list --entry <条目> --field HTML原型库 --demo login-btn --style minimal
+nx-sk html-hub history read --entry <条目> --field HTML原型库 --demo login-btn --style minimal --snapshot <历史id>
+nx-sk html-hub history restore --entry <条目> --field HTML原型库 --demo login-btn --style minimal --snapshot <历史id>
 
 # 改演示信息 / 删除
-nx-sk html-hub update --field HTML原型库 --demo login-btn --label 登录按钮 --desc "加了 loading 态" --tags button,login
-nx-sk html-hub rm --field HTML原型库 --demo login-btn
+nx-sk html-hub update --entry <条目> --field HTML原型库 --demo login-btn --label 登录按钮 --desc "加了 loading 态" --tags button,login
+nx-sk html-hub rm --entry <条目> --field HTML原型库 --demo login-btn
 ```
 
 文件链接模式（本地文件组 → 导入到 `~/nx-sk/html-hub/` 并链接）：
@@ -137,19 +137,19 @@ nx-sk html-hub rm --field HTML原型库 --demo login-btn
 ```bash
 # 单个 .html 作为演示（html 里引用的本地 css/js 会按相对位置一起导入）；
 # 目录组也可以（目录里放 index.html，或唯一的 .html 作为入口，其余 css/js 一起链接）
-nx-sk html-hub add --field HTML原型库 --demo login-btn --label 登录按钮 --file ./login.html
-nx-sk html-hub add --field HTML原型库 --demo pricing --file ./pricing-card/
+nx-sk html-hub add --entry <条目> --field HTML原型库 --demo login-btn --label 登录按钮 --file ./login.html
+nx-sk html-hub add --entry <条目> --field HTML原型库 --demo pricing --file ./pricing-card/
 
 # 已有演示/风格改成文件链接（不存在会自动新建风格）；也可直接给 ~/nx-sk/html-hub/ 里的相对路径
-nx-sk html-hub link --field HTML原型库 --demo login-btn --style minimal --file ./login-group/
-nx-sk html-hub link --field HTML原型库 --demo login-btn --style dark --file login-btn/dark/index.html
+nx-sk html-hub link --entry <条目> --field HTML原型库 --demo login-btn --style minimal --file ./login-group/
+nx-sk html-hub link --entry <条目> --field HTML原型库 --demo login-btn --style dark --file login-btn/dark/index.html
 
 # 文件链接风格照常 put（写回本地文件并进历史）/ get（按链接读盘）/ history restore（快照写回文件）
-nx-sk html-hub put --field HTML原型库 --demo login-btn --style minimal --code-css '.btn{padding:10px}'
-nx-sk html-hub get --field HTML原型库 --demo login-btn --style minimal --json
+nx-sk html-hub put --entry <条目> --field HTML原型库 --demo login-btn --style minimal --code-css '.btn{padding:10px}'
+nx-sk html-hub get --entry <条目> --field HTML原型库 --demo login-btn --style minimal --json
 
 # 转回内联（把当前文件内容写进 JSON slots；磁盘文件保留）
-nx-sk html-hub unlink --field HTML原型库 --demo login-btn --style minimal
+nx-sk html-hub unlink --entry <条目> --field HTML原型库 --demo login-btn --style minimal
 ```
 
 - 外部文件 / 目录会复制到 `~/nx-sk/html-hub/<演示名>/`（重名自动加 `-2` 后缀，不覆盖旧文件）；

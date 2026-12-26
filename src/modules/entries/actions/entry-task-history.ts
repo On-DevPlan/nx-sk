@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['task', 'history'],
   http: ['GET', '/api/entries/:ref/task-history'],
   summary: '命令任务历史：按字段历史版本还原每条任务的提交 / 状态变化，并给出完成进度',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {
         limit: { type: 'number', hint: '最多读多少版字段历史（默认 200，上限 500）' },
       },

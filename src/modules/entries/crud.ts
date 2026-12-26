@@ -12,7 +12,7 @@ import { nextSort, subtreeOf } from '../../core/tree.ts';
 import { buildTreeFromDefs, liveRows, rowsToTree, structureView } from '../../shared/structureTree.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import {
-  autoTitle, defsForEntry, isPlainRow, mergeInputs, prepareWrite, resolveEntry, resolveEntryOr, resolveOwnRow,
+  autoTitle, defsForEntry, isPlainRow, mergeInputs, prepareWrite, resolveEntry, resolveOwnRow,
 } from './shared.ts';
 import { entryMatchesTags } from './search.ts';
 
@@ -67,7 +67,7 @@ function hayText(v: unknown): string {
 
 export async function getEntry(ref: unknown, { mask }: { mask?: boolean } = {}) {
   const store = await loadStore();
-  const entry = resolveEntryOr(store, ref);
+  const entry = resolveEntry(store, ref);
   const structures = entryStructures(store);
   const ownRows = structures.get(entry.id) || null;
   const decrypt = await sensitiveViewer([entry], structures);
@@ -201,7 +201,7 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
 export async function updateEntry(ref: unknown, patch: Record<string, any> = {}) {
   const dryRun = patch['dry-run'];
   const store = await loadStore();
-  const target = resolveEntryOr(store, ref);
+  const target = resolveEntry(store, ref);
   const incoming = mergeInputs(patch.set, patch.data);
   const unset: string[] = patch.unset || [];
   const ownRows = entryStructures(store).get(target.id) || null;

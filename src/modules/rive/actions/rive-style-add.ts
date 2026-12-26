@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['POST', '/api/rive/styles'],
   summary: '新增一套风格（可 --copy-from 复制当前）',
   flags: {
-    'entry': { type: 'string', hint: '条目（省略 = 默认条目）' },
+    'entry': { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
     'field': { type: 'string', hint: '字段的 id 或名称（条目里只有一个时可省略）' },
     'item': { type: 'string', hint: '资产名（name 或 label）' },
     'style': { type: 'string', hint: '风格名（省略 = 当前风格）' },

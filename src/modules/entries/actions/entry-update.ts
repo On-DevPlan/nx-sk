@@ -9,8 +9,8 @@ const spec = actionSpec({
   id: 'entry.update',
   cli: ['entry', 'update'],
   http: ['PATCH', '/api/entries/:ref'],
-  summary: '改条目（PATCH 语义：只改传入字段；省略 ref = 默认条目）。字典里没有的字段会自动登记，直接写就行',
-  args: [{ name: 'ref', required: false }],
+  summary: '改条目（PATCH 语义：只改传入字段）。字典里没有的字段会自动登记，直接写就行',
+  args: ['ref'],
   flags: {
           set: { type: 'kv', hint: '字段=值，可重复；键可以用 key 或中文标签，没见过的键会自动登记' },
           data: { type: 'json', hint: '整份 JSON，或 @文件路径' },

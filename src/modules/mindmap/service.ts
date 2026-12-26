@@ -11,7 +11,7 @@
 // 模块之间不许互相 import，这里只用 core 的通用能力（loadStore / mutateStore / 字段行为）。
 import { badInput, notFound } from '../../core/errors.ts';
 import { loadStore, entryStructures, mutateStore } from '../../core/store.ts';
-import { resolveEntryOr } from '../../core/default-entry.ts';
+import { resolveEntry } from '../../core/locator.ts';
 import { isContainerDef } from '../../shared/defTree.ts';
 import { behaviorOf } from '../../core/fields/registry.ts';
 import {
@@ -52,7 +52,7 @@ async function locate(entry: unknown, field: unknown): Promise<Located> {
   const fieldName = String(field ?? '').trim();
   if (!fieldName) throw badInput('要指定字段：--field <字段 id 或名称>（mindmap 值住在某个条目字段里）');
   const store = await loadStore();
-  const target = resolveEntryOr(store, entry);
+  const target = resolveEntry(store, entry);
   const rows = entryStructures(store).get(target.id) || [];
   const def = findFieldDef(rows, fieldName);
   if (!def) {

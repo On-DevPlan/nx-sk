@@ -29,16 +29,16 @@ nx-sk field describe mindmap                 # 任意字段类型同理（标量
 
 ```bash
 # 1) 先看条目现有字段台账（别猜字段名）
-nx-sk entry fields --json
+nx-sk entry fields --entry <条目> --json
 
 # 2) 还没有这种字段就建一个（类型名就是 describe 里的类型）
 nx-sk entry block-add <条目> --name 演示区 --type html-hub
 
 # 3) 按 describe 给的长描述与子命令写值
-nx-sk html-hub add --field 演示区 --demo login-btn --label 登录按钮 --style minimal --code-html @btn.html
+nx-sk html-hub add --entry <条目> --field 演示区 --demo login-btn --label 登录按钮 --style minimal --code-html @btn.html
 
 # 4) 读回确认（独立命令优先用 describe 里列出的子命令）
-nx-sk html-hub get --field 演示区 --demo login-btn --style minimal --json
+nx-sk html-hub get --entry <条目> --field 演示区 --demo login-btn --style minimal --json
 
 # 5) 没专属子命令的字段：通用读写
 nx-sk entry update <条目> --set '备注=一段说明' --dry-run
@@ -46,7 +46,7 @@ nx-sk entry get <条目> --json
 ```
 
 - 写命令都先 `--dry-run` 演练；长内容（HTML / SVG / JSON）写 `--data @file.json` 或 `--code-xxx @file`。
-- 省略 `--entry` 时作用于**默认条目**（先 `nx-sk status` 确认在操作哪条）。
+- 所有命令都显式带 `--entry` / `<条目>`（没有默认条目；先 `nx-sk entry fields --entry <条目>` 看现有字段）。
 - 列表里看不出某个字段在条目里的情况时，`nx-sk entry get --json` 里的 `values` / `fieldTypes` 是权威。
 - 字段描述与随包手册同源：`field describe` 的长描述就是 B 序列对应篇的正文，
   需要单独取全文时也可以 `nx-sk skill get nx-sk B18-SVG演示库`（B 序列按字段索引）。

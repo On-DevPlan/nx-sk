@@ -65,22 +65,22 @@
 nx-sk entry add-field --entry <条目> --name 动画库 --type rive
 ```
 
-之后都用 `--field` 指这个字段（省略 `--entry` = 默认条目）：
+之后都用 `--field` 指这个字段（`--entry` 必填：条目 id 或名称）：
 
 ```bash
 # 看库里有什么（只列元信息，不打印 base64）
-nx-sk rive list --field 动画库 --json
+nx-sk rive list --entry <条目> --field 动画库 --json
 
 # 从本地 .riv 文件写入（自动编码为资产引用）
-nx-sk rive put --field 动画库 --item spinner --style default --file @spinner.riv
+nx-sk rive put --entry <条目> --field 动画库 --item spinner --style default --file @spinner.riv
 
 # 读元信息 / 导出原始 .riv 文件
-nx-sk rive get --field 动画库 --item spinner
-nx-sk rive get --field 动画库 --item spinner --out spinner.riv
+nx-sk rive get --entry <条目> --field 动画库 --item spinner
+nx-sk rive get --entry <条目> --field 动画库 --item spinner --out spinner.riv
 
 # 看编辑历史 / 回滚
-nx-sk rive history list --field 动画库 --item spinner
-nx-sk rive history restore --field 动画库 --item spinner --snapshot <历史id>
+nx-sk rive history list --entry <条目> --field 动画库 --item spinner
+nx-sk rive history restore --entry <条目> --field 动画库 --item spinner --snapshot <历史id>
 
 # 也可以整份 JSON 写回（entry update --data @file.json）
 nx-sk entry update <条目> --data @animation.json

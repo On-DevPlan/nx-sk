@@ -10,7 +10,7 @@ const spec = actionSpec({
   cli: ['source', 'get'],
   http: ['GET', '/api/sources/:ref'],
   summary: '看某条目的资料袋明细（原始资料长什么样、附件在哪）',
-  args: [{ name: 'ref', required: false }],
+  args: ['ref'],
   flags: {},
   render: (d: Parameters<typeof service.renderSourceGet>[0]) => service.renderSourceGet(d)
 });

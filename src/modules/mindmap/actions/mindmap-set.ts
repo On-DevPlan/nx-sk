@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['PUT', '/api/mindmap'],
   summary: '整份写入思维导图（节点树 JSON；--data @map.json；--dry-run 先演练）',
   flags: {
-          entry: { type: 'string', hint: '条目（省略 = 默认条目）' },
+          entry: { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
           field: { type: 'string', required: true, hint: 'mindmap 字段的 id 或名称' },
           data: { type: 'json', hint: '整份思维导图 JSON（nodeData 根节点 + 可选 title / direction / arrows / summaries），或 @file.json' },
           'dry-run': { type: 'boolean' },

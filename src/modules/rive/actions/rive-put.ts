@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['POST', '/api/rive/file'],
   summary: '替换资产引用（--file 或 --code），改动前自动进编辑历史',
   flags: {
-    'entry': { type: 'string', hint: '条目（省略 = 默认条目）' },
+    'entry': { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
     'field': { type: 'string', hint: '字段的 id 或名称（条目里只有一个时可省略）' },
     'item': { type: 'string', hint: '资产名（name 或 label）' },
     'style': { type: 'string', hint: '风格名（省略 = 当前风格）' },

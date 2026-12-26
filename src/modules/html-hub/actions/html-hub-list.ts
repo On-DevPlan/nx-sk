@@ -11,7 +11,7 @@ const spec = actionSpec({
   http: ['GET', '/api/html-hub'],
   summary: '列出HTML 原型库里的演示（名称 / 标签 / 风格数；可按 --search / --tag 筛选）',
   flags: {
-    'entry': { type: 'string', hint: '条目（省略 = 默认条目）' },
+    'entry': { type: 'string', required: true, hint: '条目 id 或名称（必填）' },
     'field': { type: 'string', hint: 'hub 字段的 id 或名称（条目里只有一个时可省略）' },
     'search': { type: 'string', hint: '关键词（名称 / 展示名 / 描述 / 标签）' },
     'tag': { type: 'array', hint: '按标签筛选（全部命中），可重复' },

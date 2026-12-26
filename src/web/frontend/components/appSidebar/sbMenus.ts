@@ -10,8 +10,6 @@ export interface NodeMenuCtx {
   onAddEntry: (parent: string | null) => void;
   toast: (msg: string, kind?: 'ok' | 'bad') => void;
   toggleExpand: (key: string) => void;
-  defaultEntryId: string;
-  toggleDefault: (id: string) => Promise<void | undefined>;
   onRemoveEntry: (id: string, title: string) => void | Promise<void>;
 }
 
@@ -24,7 +22,7 @@ const fullUrl = (hash: string) => `${window.location.origin}${window.location.pa
 
 export function buildNodeMenu(n: TreeNode, ctx: NodeMenuCtx): MenuProps['items'] {
   const {
-    onOpenEntry, onAddEntry, toast, toggleExpand, defaultEntryId, toggleDefault, onRemoveEntry,
+    onOpenEntry, onAddEntry, toast, toggleExpand, onRemoveEntry,
   } = ctx;
   return [
     { key: 'open', label: '打开条目', onClick: () => onOpenEntry(n.id) },
@@ -44,11 +42,6 @@ export function buildNodeMenu(n: TreeNode, ctx: NodeMenuCtx): MenuProps['items']
         await copyText(entryRefText({ id: n.id, title: n.title }));
         toast(`已复制：${n.title}`);
       },
-    },
-    {
-      key: 'default',
-      label: defaultEntryId === n.id ? '取消置顶（清除默认条目）' : '置顶（设为默认条目）',
-      onClick: () => { void toggleDefault(n.id); },
     },
     {
       key: 'child',

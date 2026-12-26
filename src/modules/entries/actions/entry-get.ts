@@ -9,8 +9,8 @@ const spec = actionSpec({
   id: 'entry.get',
   cli: ['entry', 'get'],
   http: ['GET', '/api/entries/:ref'],
-  summary: '读单条（id 或条目名都接受；省略 = 默认条目）；密文字段默认原文，--mask 才打码',
-  args: [{ name: 'ref', required: false }],
+  summary: '读单条（id 或条目名都接受）；密文字段默认原文，--mask 才打码',
+  args: ['ref'],
   flags: {
           mask: { type: 'boolean', hint: '密文字段打码显示（投屏/截图时用）' },
         },
