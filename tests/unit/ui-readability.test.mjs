@@ -56,7 +56,8 @@ test('次级字色 --mid 在三种底色上都达到 AA 正文对比度（≥ 4.
   const tokens = tokenCss();
   const mid = token(tokens, 'mid');
   // 侧栏有自己的悬浮 / 选中底色（任务 #35），行内的计数 / 图标也是 --mid，一并钉进口径
-  const bgs = ['paper', 'soft', 'hover', 'sb-bg', 'sb-hover', 'sb-selected'];
+  // #60 增 --sb-selected-leaf（子条目行选中浅灰），同样过 AA。
+  const bgs = ['paper', 'soft', 'hover', 'sb-bg', 'sb-hover', 'sb-selected', 'sb-selected-leaf'];
   for (const bg of bgs) {
     const ratio = contrast(mid, token(tokens, bg));
     assert.ok(ratio >= 4.5, `--mid ${mid} 在 --${bg} 上只有 ${ratio.toFixed(2)}:1，低于 4.5:1`);

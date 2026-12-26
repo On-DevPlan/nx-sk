@@ -73,14 +73,23 @@
    antd 默认给标题与箭头各亮一块（nodeHoverBg / switcher 自家 :before 小圆底），
    全部压成透明只留行级一整条。与 cssinjs 平特异性时 antd 会赢，所以覆盖规则都带满前缀。 */
 .sb .ant-tree-treenode:not(.ant-tree-treenode-selected):hover { background: var(--sb-hover); }
-/* 选中底同样铺整行（箭头与缩进也在「在这」的带子里）；悬停选中行不另换色（VS Code / Notion 同款）。 */
+/* 选中底同样铺整行（箭头与缩进也在「在这」的带子里）；悬停选中行不另换色（VS Code / Notion 同款）。
+   #60 拆父/子两档：父目录（有子条目，switcher 非 noop）保持 accent 冷晕最深——它是树的主角；
+   子条目（叶子）换浅灰 --sb-selected-leaf，不再与父目录同深（nx-kv 子行 is-current 用 --soft 灰同思路）。 */
 .sb .ant-tree-treenode.ant-tree-treenode-selected { background: var(--sb-selected); }
+.sb .ant-tree-treenode.ant-tree-treenode-leaf.ant-tree-treenode-selected { background: var(--sb-selected-leaf); }
 /* #53 父目录链：选中条目的上级（父 / 祖父…到根）晕一层 accent 微底，层次感由它表达。
    类从 treeData 节点 className 透传到包裹层；hover / 选中 / 拖拽落点 / 搜索命中
    各有自己的表态，全部盖过这一层（:where() 零特异性让任何状态规则都赢）。 */
 .sb .ant-tree-treenode:where(.sb-ancestor) { background: var(--sb-ancestor); }
 .sb .ant-tree-treenode:where(.sb-ancestor):not(.ant-tree-treenode-selected):hover { background: var(--sb-hover); }
 .sb .ant-tree-treenode:where(.sb-ancestor).ant-tree-treenode-selected { background: var(--sb-selected); }
+/* #60 父/子行分层（nx-kv 树口径：父行更高、子行更矮，层次先从行高读出来）：
+   父目录行（switcher 非 noop 即有子条目，折叠时也有）padding 提到 3px——rc-tree 行高 =
+   antd titleHeight(24) + 行 padding，父行 ~30px；叶子行维持 1px ~26px，比父行矮一截。
+   只动 padding，行内图标 / 文字垂直居中不受影响。 */
+.sb .ant-tree-treenode:not(.ant-tree-treenode-leaf) { padding: 3px 0; }
+.sb .ant-tree-treenode.ant-tree-treenode-leaf { padding: 1px 0; }
 .sb .ant-tree-node-content-wrapper { border-radius: 6px; padding: 0 4px; }
 .sb .ant-tree .ant-tree-node-content-wrapper:not(.ant-tree-node-selected):hover,
 .sb .ant-tree .ant-tree-switcher:not(.ant-tree-switcher-noop):hover::before { background: transparent; }
