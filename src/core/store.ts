@@ -78,6 +78,11 @@ export function storePathInUse(): string {
   return dbFile();
 }
 
+/** 取已 bootstrap 的数据库连接（直接读写不进 Store 对象的表时用，如 field_data_long）。 */
+export function storeDb(): Conn {
+  return ensureDb();
+}
+
 /** 最近一次首启时把损坏的 store.json 挪走的记录（bootstrap / health 会展示）。 */
 export function corruptNote() {
   return cacheCorruptNote;

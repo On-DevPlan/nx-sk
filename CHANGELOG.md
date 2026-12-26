@@ -2,6 +2,23 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 内置长数据区 field_data_long + html-hub 紧凑字段值（任务 #180）
+
+### Added
+
+- **schema v17：`field_data_long` 内置长键值对区**（`long-data:<id>` 定位，像附件库但数据在 DB 内）：
+  一条记录 = `id` + 归属 `field_data_id`（字段值行）+ `value`（长值）+ `ext`（类型专属 JSON 元信息）+ 时间戳；
+  不做版本管理。新增 `long-data` 模块 CLI/HTTP 同源 `get`（`--meta-only`）/`list`（按 `field-data-id` + `--limit/--offset` 分批，默认不取 value）/`put`/`rm`。
+- **html-hub 长内容分片**：字段 JSON 只留演示 / 风格元数据与每风格 `data: "long-data:<id>"` 链接（一条 long-data = 一套风格：slots + 编辑历史）、`historyCount`、`sig` 内容指纹；长内容统一在 `writeStore` 落盘前压成紧凑形状（只有链接不覆盖原长记录），`entry get/list` 不再下发大字段正文。存量 html-hub 值由 v17 迁移搬进 long-data。
+- **按链接按需读**：`html-hub get --demo --style` 按链接 hydrate 并返回完整历史快照；`html-hub list` 只读 long-data 的 ext（sizes / historyCount）；面板画廊只读元数据（未加载卡片显示「点击打开查看预览」），点开某套风格才取详情并合并本地视图，保存仍写回原字段由服务端压回紧凑值。
+- **字段历史仍存完整快照**：`field_history.value` 对 hub 字段写入完整水合文档，`restoreFieldVersion` 恢复时重新拆回 lite 值 + 长行（long-data 自己不做版本）。
+- 新增 `docs/long-data.md`；同步 `B19-HTML原型库`、html-hub scenario、`field describe` 长描述、README / SKILL / `docs/behavior-parity.md`、CHANGELOG。
+
+### Tests
+
+- 新增 `tests/unit/long-data.test.mjs`：定位符归一、long-data CRUD/分页/默认不带 value、html-hub 字段 JSON 紧凑且一套风格一条 long-data（owner=field_data_id）、get hydrate、字段历史完整快照恢复、v17 存量迁移、紧凑回写不覆盖原长记录。
+- 更新 `hub-file-link.test.mjs`（raw 值只留 link + data 链接 / 历史计数）、`db-migrator-v15/v16`（v17 表数/版本）、`action-manifest`（137 条 action）、`web-hub.mjs`（画廊占位 → 点击按需加载）。
+
 ## [Unreleased] - 2026-12-26 source 始终展开 + Peek 页提交/编辑任务 + 命令面板按钮去歧义（任务 #178）
 
 ### Changed

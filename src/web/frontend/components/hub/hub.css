@@ -172,3 +172,10 @@
 .hub-link-banner strong { color: var(--ink); font-weight: 600; }
 .hub-link-banner code { font-family: var(--font-mono, ui-monospace, monospace); color: var(--ink); }
 .hub-file-badge { color: var(--accent); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; }
+
+/* v17：html-hub 画廊卡片在长内容尚未按需加载时的占位（点开卡片才取该风格详情） */
+.hub-card-preview-placeholder {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  width: 100%; height: 100%; color: var(--mid); font-size: 12px;
+}
+.hub-card-preview-placeholder small { color: var(--mid); font-size: 11px; opacity: .8; }

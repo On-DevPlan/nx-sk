@@ -65,6 +65,13 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
       'code-html': '<button id="hi" type="button">登录</button>',
       'code-css': '#hi{padding:8px 14px}',
     });
+    // v17：字段 JSON 只存元数据 + long-data 链接，源码不在 entry 值里
+    const entryBefore = await api(`/api/entries/${created.id}`);
+    const hubKey = entryBefore.structure.find((n) => n.label === '原型库').key;
+    assert.equal(JSON.stringify(entryBefore.values).includes('<button id="hi"'), false, '字段 JSON 不应含源码正文');
+    const compactStyle = entryBefore.values[hubKey].demos[0].styles[0];
+    assert.match(compactStyle.data, /^long-data:ld_/);
+    assert.equal(compactStyle.slots.html, '');
 
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -92,13 +99,12 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
     assert.ok((await page.evaluate(() => location.hash)).includes(`peek=${encodeURIComponent(
       (await api(`/api/entries/${created.id}`)).structure.find((n) => n.label === '原型库').key,
     )}`), '打开后地址应带 peek 深链');
-    // 卡片预览：sandbox 不带 allow-scripts（静态预览），srcdoc 含 HTML 片段
-    const cardFrame = page.locator('.hub-card-preview iframe');
-    await cardFrame.waitFor();
-    assert.equal(await cardFrame.getAttribute('sandbox'), '');
-    assert.ok((await cardFrame.getAttribute('srcdoc') || '').includes('<button id="hi"'));
+    // v17：打开画廊只读元数据与风格链接，不批量取长内容；卡片显示「点击打开查看预览」占位
+    await page.locator('.hub-card-preview-placeholder').waitFor({ timeout: 10_000 });
+    assert.match(await page.locator('.hub-card-preview-placeholder').innerText(), /点击打开查看预览/);
+    assert.equal(await page.locator('.hub-card-preview iframe').count(), 0, '未点击加载前卡片不渲染预览 iframe');
 
-    // 进入工作台
+    // 进入工作台：点击风格时才按需取该风格内容（slots + 编辑历史）
     await page.locator('.hub-card-title').click();
     await page.locator('.hub-editor').waitFor({ timeout: 10_000 });
     assert.equal(await page.locator('.hub-slot-tab').count(), 3, 'HTML 原型应有三个槽位标签');
@@ -236,6 +242,7 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
     const linkedKey = linkedEntry.structure.find((n) => n.label === '原型库').key;
     const linkedVal = linkedEntry.values[linkedKey];
     assert.equal(linkedVal.demos[0].styles[0].slots.html, '');
+    assert.match(linkedVal.demos[0].styles[0].data, /^long-data:ld_/);
     assert.equal(linkedVal.demos[0].styles[0].link.html, 'file-demo/index.html');
     // 原样流：css 能取到正确 MIME；越界路径被拒；缺失文件 404
     const rawCss = await fetch(`${base}/api/html-hub/files/file-demo/style.css`);
@@ -252,13 +259,8 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
     await page.locator('.hub-chip').click();
     await page.locator('.hub-gallery').waitFor({ timeout: 10_000 });
     assert.ok((await page.locator('.hub-card-meta').innerText()).includes('文件链接'));
-    const fileCardFrameEl = page.locator('.hub-card-preview iframe');
-    assert.equal(await fileCardFrameEl.getAttribute('sandbox'), '');
-    assert.match(await fileCardFrameEl.getAttribute('src') || '', /\/api\/html-hub\/files\/file-demo\/index\.html$/);
-    const fileCardFrame = fileCardFrameEl.contentFrame();
-    await fileCardFrame.locator('#hi').waitFor({ timeout: 10_000 });
-    assert.equal(await fileCardFrame.locator('#hi').innerText(), '文件链接按钮');
-    assert.equal(await fileCardFrame.locator('body').getAttribute('data-ran'), null, '静态卡片不应执行脚本');
+    await page.locator('.hub-card-preview-placeholder').waitFor({ timeout: 10_000 });
+    assert.equal(await page.locator('.hub-card-preview iframe').count(), 0, '文件链接风格也要点开才按需取详情');
 
     // 进入工作台：只读提示条 + 只读源码 + 保存禁用 + 预览原样流（会跑脚本、加载相对 css/图片）
     await page.locator('.hub-card-title').click();

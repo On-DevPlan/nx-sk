@@ -11,6 +11,7 @@ import { nowIso } from '../ids.ts';
 import { tx } from './tx.ts';
 import { getMeta, setMeta } from './migrator.ts';
 import { fieldDataId } from './identity.ts';
+import { hubKindOfField, splitHubStoredValue } from '../field-long.ts';
 import type { Conn, Row } from './driver.ts';
 
 /** 保留策略：按条数（最近 N 版）或按时间（最近 N 天）。 */
@@ -60,6 +61,13 @@ export interface FieldValueChange {
   entryFieldId: string;
   prev: string | null;
   next: string | null;
+  /**
+   * v17：写进 field_history.value 的文本（缺省 = next）。
+   * hub 字段的 next 是 lite 主 JSON（只含 longId 引用），直接把 lite 存进历史，
+   * 将来恢复这个版本只能恢复元数据、恢复不了源码——所以 hub 的变更额外带上
+   * 完整水合快照（恢复时再拆回 lite + 长行）。diff 仍按 prev/next（lite）判。
+   */
+  historyValue?: string | null;
 }
 
 function stableJson(value: unknown): string {
@@ -134,7 +142,7 @@ export function recordFieldChanges(
     conn.run(INS_HISTORY, {
       entryFieldId: c.entryFieldId,
       rev: nextRev(conn, c.entryFieldId),
-      value: c.next ?? 'null',
+      value: c.historyValue ?? c.next ?? 'null',
       prevValue: c.prev,
       op: c.next === null ? 'clear' : 'set',
       source: 'ui',
@@ -232,7 +240,7 @@ function bumpRev(conn: Conn, at: string): void {
 export function restoreFieldVersion(db: Conn, entryId: string, key: string, rev: number): RestoreOutcome {
   return tx((conn) => {
     const ef = conn.get(
-      'SELECT id, key, label FROM entry_fields WHERE entry_id = :entryId AND key = :key',
+      'SELECT id, key, label, type, entry_id FROM entry_fields WHERE entry_id = :entryId AND key = :key',
       { entryId, key },
     );
     if (!ef) return { status: 'missing-field' } as const;
@@ -247,19 +255,26 @@ export function restoreFieldVersion(db: Conn, entryId: string, key: string, rev:
     const from = cur ? String(cur.value) : null;
     const to = String(target.value);
     const at = nowIso();
-    if (sameStoredValue(from, to)) {
+    // v17：hub 字段的历史快照存的是完整文档；恢复时重新 split 成 lite 值 + long-data 长行。
+    const toStored = hubKindOfField(ef.type)
+      ? splitHubStoredValue(conn, {
+        value: to, entryId: String(ef.entry_id), fieldKey: String(ef.key),
+        fieldDataId: fieldDataId(id), at,
+      })
+      : to;
+    if (sameStoredValue(from, toStored)) {
       return {
         status: 'ok', key: String(ef.key), label: String(ef.label ?? ''),
-        from, to, rev: Number(target.rev), at, changed: false,
+        from, to: toStored, rev: Number(target.rev), at, changed: false,
       } as const;
     }
 
     if (cur) {
-      conn.run('UPDATE field_data SET value = :value, updated_at = :at WHERE entry_field_id = :id', { value: to, at, id });
+      conn.run('UPDATE field_data SET value = :value, updated_at = :at WHERE entry_field_id = :id', { value: toStored, at, id });
     } else {
       conn.run(
         'INSERT INTO field_data (id, entry_field_id, value, created_at, updated_at) VALUES (:did, :id, :value, :at, :at)',
-        { did: fieldDataId(id), id, value: to, at },
+        { did: fieldDataId(id), id, value: toStored, at },
       );
     }
     const newRev = nextRev(conn, id);
@@ -271,7 +286,7 @@ export function restoreFieldVersion(db: Conn, entryId: string, key: string, rev:
     bumpRev(conn, at);
     return {
       status: 'ok', key: String(ef.key), label: String(ef.label ?? ''),
-      from, to, rev: newRev, at, changed: true,
+      from, to: toStored, rev: newRev, at, changed: true,
     } as const;
   }, { db, mode: 'IMMEDIATE' });
 }

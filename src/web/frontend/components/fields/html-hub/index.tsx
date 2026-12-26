@@ -2,7 +2,7 @@
 //
 // 工作台复刻 nx-ft 的 HTML 资源管理：画廊（搜索 / 标签 / 卡片）↔ 工作台（三槽位编辑 +
 // 实时预览 + 风格切换 + 编辑历史回滚）。面板只改草稿，保存走同一条 onChange 链。
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HubDoc } from '../../../../../shared/fields/types.ts';
 import { htmlHubHasContent, htmlHubSummary, parseHtmlHub } from '../../../../../shared/fields/html-hub/index.ts';
 import { hubCounts } from '../../../../../shared/hub.ts';
@@ -11,7 +11,7 @@ import type { PeekMode } from '../../peek/index.tsx';
 import { Peek } from '../../peek/index.tsx';
 import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import { HubWorkbench } from '../../hub/HubWorkbench.tsx';
-import { fetchHubStyleSlots, hubStyleKey } from '../../../api/hub.ts';
+import { fetchHubStyleDetail, hubStyleKey, type HubStyleDetail } from '../../../api/hub.ts';
 import type { ControlProps } from '../types.ts';
 
 function safeDoc(value: unknown): HubDoc {
@@ -22,7 +22,9 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
   const [open, setOpen] = useFieldPeek(String(def.key), ctx);
   const [mode, setMode] = useState<PeekMode>(() => peekDefault('html-hub', 'fullpage'));
   const [doc, setDoc] = useState<HubDoc>(() => safeDoc(value));
-  const [fileSlots, setFileSlots] = useState<Record<string, Record<string, string>>>({});
+  // v17：字段 JSON 里只存元数据 + 风格长数据链接（data）；点击某套风格时才按需取它的内容。
+  const [styleDetails, setStyleDetails] = useState<Record<string, HubStyleDetail>>({});
+  const detailsRef = useRef<Record<string, HubStyleDetail>>({});
   const lastValue = useRef<unknown>(value);
   const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
   const entryTitle = typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined;
@@ -30,33 +32,43 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
   useEffect(() => {
     if (value === lastValue.current) return;
     lastValue.current = value;
+    detailsRef.current = {};
+    setStyleDetails({});
     setDoc(safeDoc(value));
   }, [value]);
 
-  // 文件链接模式的风格：打开工作台时按链接向服务端取只读源码（编辑区展示 / 复制风格用；
-  // 预览本身走 iframe 原样流，相对资源也一并可用）。
-  useEffect(() => {
-    if (!open || !entryId) { setFileSlots({}); return undefined; }
-    const targets = doc.demos.flatMap((d) => d.styles
-      .filter((st) => st.link)
-      .map((st) => ({ demo: d.name, style: st.name })));
-    if (!targets.length) { setFileSlots({}); return undefined; }
-    let cancelled = false;
-    void Promise.all(targets.map(async (t) => {
-      try {
-        const slots = await fetchHubStyleSlots('html-hub', entryId, String(def.key), t.demo, t.style);
-        return [hubStyleKey(t.demo, t.style), slots] as const;
-      } catch {
-        return [hubStyleKey(t.demo, t.style), {}] as const;
-      }
-    })).then((pairs) => {
-      if (!cancelled) setFileSlots(Object.fromEntries(pairs));
-    });
-    return () => { cancelled = true; };
-  }, [open, entryId, def.key, doc]);
+  /** 按需加载某套风格的完整内容（slots + 历史快照）；同一次打开内缓存。 */
+  const loadStyle = useCallback(async (demoName: string, styleName: string): Promise<HubStyleDetail | null> => {
+    const key = hubStyleKey(demoName, styleName);
+    if (detailsRef.current[key]) return detailsRef.current[key];
+    if (!entryId) return null;
+    try {
+      const detail = await fetchHubStyleDetail('html-hub', entryId, String(def.key), demoName, styleName);
+      detailsRef.current = { ...detailsRef.current, [key]: detail };
+      setStyleDetails(detailsRef.current);
+      return detail;
+    } catch {
+      return null;
+    }
+  }, [entryId, def.key]);
 
   const patch = (next: HubDoc) => {
     lastValue.current = next;
+    // 已加载风格的详情缓存跟着 next 对齐（保持「已加载」标记，避免再次按服务器旧内容回填）；
+    // 新加的风格没有 data 链接，直接在 doc 里带了 slots，不需要缓存。
+    const prev = detailsRef.current;
+    const refreshed: Record<string, HubStyleDetail> = {};
+    for (const [key, detail] of Object.entries(prev)) {
+      const [demoName, styleName] = key.split('::');
+      const demo = next.demos.find((d) => d.name === demoName);
+      const style = demo?.styles.find((st) => st.name === styleName);
+      if (!style) continue;
+      refreshed[key] = style.data
+        ? { ...detail, slots: { ...style.slots }, snapshots: style.history, desc: style.desc || detail.desc, link: style.link || detail.link }
+        : detail;
+    }
+    detailsRef.current = refreshed;
+    setStyleDetails(refreshed);
     setDoc(next);
     onChange(next);
   };
@@ -108,7 +120,13 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
           defaultMode="fullpage"
           newTabHref={entryId ? peekHash(entryId, String(def.key)) : undefined}
         >
-          <HubWorkbench kind="html-hub" doc={doc} onChange={patch} fileSlots={fileSlots} />
+          <HubWorkbench
+            kind="html-hub"
+            doc={doc}
+            onChange={patch}
+            styleDetails={styleDetails}
+            loadStyle={loadStyle}
+          />
         </Peek>
       ) : null}
     </div>

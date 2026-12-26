@@ -6,6 +6,8 @@
 import { badInput, notFound } from './errors.ts';
 import { displayPath } from './paths.ts';
 import { locateHub, writeHubDoc, type HubLocated } from './hub-store.ts';
+import { storeDb } from './store.ts';
+import { hydrateHtmlHubDoc, hydrateHtmlHubStyle, styleLongMeta } from './hub-long.ts';
 import {
   hubFilesRoot, importHubFileGroup, inspectHubFileSource, readHubLinkSlots, writeHubLinkSlots,
 } from './hub-files.ts';
@@ -29,6 +31,18 @@ function emptySlots(kind: HubKind): Record<string, string> {
   return out;
 }
 
+/** 把 loc 的文档 hydrate 成完整内容（html-hub；svg-hub 原样返回）。 */
+export function hydrateLocAll(kind: HubKind, loc: HubLocated): HubLocated {
+  if (kind !== 'html-hub') return loc;
+  return { ...loc, doc: hydrateHtmlHubDoc(loc.doc, storeDb()) };
+}
+
+/** 只 hydrate 指定演示 / 风格（其它风格保持 long-data 链接）。 */
+export function hydrateLocStyle(kind: HubKind, loc: HubLocated, demo?: unknown, style?: unknown): HubLocated {
+  if (kind !== 'html-hub') return loc;
+  return { ...loc, doc: hydrateHtmlHubStyle(loc.doc, demo, style, storeDb()) };
+}
+
 /** 读某套风格的实际源码：文件链接模式按链接读盘，内联模式直接给 slots。 */
 export async function resolveStyleSlots(style: HubStyle): Promise<{ slots: Record<string, string>; missing: string[] }> {
   if (!style.link) return { slots: style.slots, missing: [] };
@@ -41,11 +55,27 @@ export async function enrichDemoBrief(kind: HubKind, demo: HubDemo) {
   if (!brief) return null;
   for (let i = 0; i < demo.styles.length; i += 1) {
     const s = demo.styles[i];
-    if (!s.link) continue;
-    try {
-      const r = await readHubLinkSlots(s.link);
-      brief.styles[i] = styleBrief(kind, s, demo.activeStyle, r.slots, r.missing);
-    } catch { /* 读盘失败不影响简报，保留空 sizes */ }
+    if (s.link) {
+      try {
+        const r = await readHubLinkSlots(s.link);
+        brief.styles[i] = styleBrief(kind, s, demo.activeStyle, r.slots, r.missing);
+      } catch { /* 读盘失败不影响简报，保留空 sizes */ }
+      continue;
+    }
+    // v17：紧凑字段值里的风格把长内容存在 long-data；列表简报只读它的 ext 元信息（不读 value）。
+    if (kind === 'html-hub' && s.data) {
+      try {
+        const meta = styleLongMeta(s, storeDb());
+        const ext = meta?.ext || {};
+        const sizes = ext.sizes && typeof ext.sizes === 'object' ? ext.sizes as Record<string, number> : {};
+        const hc = Number(ext.historyCount);
+        brief.styles[i] = {
+          ...brief.styles[i],
+          historyCount: Number.isFinite(hc) ? hc : brief.styles[i].historyCount,
+          sizes: Object.keys(sizes).length ? sizes : brief.styles[i].sizes,
+        };
+      } catch { /* 元信息读不到不影响简报 */ }
+    }
   }
   return brief;
 }
@@ -173,13 +203,14 @@ export async function linkStyle(kind: HubKind, ctx: Ctx) {
     const src = await inspectHubFileSource(ctx.file);
     return { status: 'skipped' as const, dryRun: true, ...hubBase(loc), demo: demo.name, style: styleName, wouldLink: displayPath(src.abs) };
   }
+  const locH = hydrateLocStyle(kind, loc, demo.name, styleName);
   const imported = await importHubFileGroup({ source: ctx.file, demoName: demo.name });
-  const res = hubLinkStyle(loc.doc, { demo: demo.name, style: styleName, link: imported.link }, kind);
+  const res = hubLinkStyle(locH.doc, { demo: demo.name, style: styleName, link: imported.link }, kind);
   if (res.status === 'blocked') throw badInput(res.reason || '文件链接失败');
   if (res.status === 'skipped') {
     return { status: 'skipped' as const, reason: res.reason || '文件链接无变化', ...hubBase(loc), demo: res.demo!.name, style: res.style!.name, link: res.style!.link };
   }
-  await writeHubDoc(loc, res.doc);
+  await writeHubDoc(locH, res.doc);
   return {
     status: 'ok' as const, ...hubBase(loc), demo: res.demo!.name, style: res.style!.name,
     link: res.style!.link, fileRoot: imported.displayRoot, files: imported.files, copied: imported.copied,
@@ -203,9 +234,10 @@ export async function unlinkStyle(kind: HubKind, ctx: Ctx) {
   if (ctx['dry-run']) {
     return { status: 'skipped' as const, dryRun: true, ...hubBase(loc), demo: demo.name, style: style.name, wouldSlots: slotSizes(kind, cur.slots), link: style.link };
   }
-  const res = hubUnlinkStyle(loc.doc, { demo: demo.name, style: style.name, slots: cur.slots }, kind);
+  const locH = hydrateLocStyle(kind, loc, demo.name, style.name);
+  const res = hubUnlinkStyle(locH.doc, { demo: demo.name, style: style.name, slots: cur.slots }, kind);
   if (res.status === 'blocked') throw badInput(res.reason || '转回内联失败');
-  await writeHubDoc(loc, res.doc);
+  await writeHubDoc(locH, res.doc);
   return {
     status: 'ok' as const, ...hubBase(loc), demo: res.demo!.name, style: res.style!.name,
     link: style.link, sizes: slotSizes(kind, cur.slots), missing: cur.missing, summary: hubSummary(res.doc),

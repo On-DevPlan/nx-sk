@@ -49,8 +49,11 @@
  * （`f_<sha1(entry_id:旧key)>`，内置 source 用固定常量），label 就是用户起的名称，
  * 旧的一句描述 hint 退役成结构行 meta.comments（评论数组），spec 不再重复 key/label；
  * DROP hint 列。字段行 id 一字不改（值/历史/引用都挂在 id 上）。见 docs/field-identity-v16.md。
+ * v17（2026-12-26，任务 #180）：**内置长数据区 field_data_long**——一个长值一条记录
+ * （value + ext JSON），按 field_data_id 归组；html-hub 每套风格一条（slots / history 搬进去），
+ * 字段 JSON 只留元数据与 `long-data:<id>` 链接；不做版本管理。
  */
-export const CURRENT_SCHEMA_VERSION = 16;
+export const CURRENT_SCHEMA_VERSION = 17;
 
 /**
  * 运行时最低 Node 版本。

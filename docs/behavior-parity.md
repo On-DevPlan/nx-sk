@@ -453,6 +453,14 @@ Playwright（本机 Chrome，1440×950）真实点击 / 拖动。`tests/web-dbde
 - **可修改当前任务**：命令面板新增「编辑任务」内联编辑（保存即落盘）；人工标记按钮从纯图标改为一排带文字标签的按钮（已执行 / 执行失败 / 待领取 / 草稿 / 删除）；新增 CLI `task update`（`PATCH /api/entries/:ref/source-commands/:item`），改已执行 / 失败 / 软删任务会回到待领取并清空旧结果；任务历史记录「修改任务」事件。
 - 拆分：`source/index.tsx` 的写作区拆到 `PastePane.tsx`、任务编辑纯函数到 `taskEdit.ts`（行长回到 800 以下，移除原行数登记）。
 
+### 0.48.x 内置长数据区 field_data_long + html-hub 紧凑字段值（2026-12-26，任务 #180）
+
+- **新增 schema v17 `field_data_long`**（内置长键值对区，`long-data:<id>` 定位；一条记录 = value + ext + 归属 field_data_id，不做版本管理；按 owner 支持 limit/offset 分页与批量取）。
+- **新增 `long-data` 模块**：CLI / HTTP 同源 `get/list/put/rm`（列表默认只出 ext / bytes；`--meta-only`）。
+- **html-hub 存储拆分**：字段 JSON 只留元数据 + 每风格 `data: "long-data:<id>"`（一套风格一条 long-data）、`historyCount`、`sig` 内容指纹；slots / history 进 long-data。`writeStore` 统一 compact；存量数据由 v17 迁移搬入。`entry get/list` 不回填长内容；`html-hub get/list` 按链接 hydrate / 只读 ext。
+- **字段历史**：hub 字段的 `field_history.value` 存完整水合快照；恢复时拆回 lite + 长行（历史版本仍可还原源码）。
+- **面板 Peek 按需加载**：画廊只读元数据（卡片显示「点击打开查看预览」）；点开风格才按需取 slots + 历史快照并合并本地视图；保存仍走同一条字段链。
+
 ### 0.48.x html-hub 文件链接模式（2026-12-26，任务 #177）
 
 - **两种源码模式并存**：内联模式维持原样（html/css/js 进 JSON `slots`）；新增文件链接模式——风格值可带 `link: {html, css?, js?}`（相对 `~/nx-sk/html-hub/`，与附件中心 `~/nx-sk/files/` 并列），一个演示 = 一个 `.html` 文件或一个目录组（`index.html` + css/js）。`slots` 在链接模式下留空，`get` 按链接读盘，`put` / `history restore` 写回本地文件，`--file` 与 `--code-*` 互斥。

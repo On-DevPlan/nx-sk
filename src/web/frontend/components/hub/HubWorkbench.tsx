@@ -2,7 +2,9 @@
 // 通过受控的 onChange 写回字段草稿（与其它字段同一条保存链）。
 //
 // 两种 hub（svg-hub / html-hub）共用这一份 UI：差异只在 kind（槽位与预览拼法）。
-import { useEffect, useState } from 'react';
+// v17：html-hub 的字段值只带风格长数据链接（data: long-data:<id>）；点击某套风格时
+// 才按需加载它的内容（slots + 历史快照），合并进本地视图 doc，不落盘回填。
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../store.tsx';
 import {
   hubAddDemo, hubAddStyle, hubFindDemo, hubPutSlots, hubRemoveDemo, hubRemoveStyle,
@@ -11,7 +13,8 @@ import {
 } from '../../../../shared/hub.ts';
 import { hubFileUrl } from '../../../../shared/hub-link.ts';
 import type { HubDemo, HubDoc, HubStyle } from '../../../../shared/fields/types.ts';
-import { hubStyleKey } from '../../api/hub.ts';
+import { hubStyleKey, type HubStyleDetail } from '../../api/hub.ts';
+import { mergeHubDetails } from './hubDetail.ts';
 import { HubEditor } from './HubEditor.tsx';
 import { HubGallery } from './HubGallery.tsx';
 
@@ -35,13 +38,16 @@ export function HubWorkbench({
   kind,
   doc,
   onChange,
-  fileSlots,
+  styleDetails,
+  loadStyle,
 }: {
   kind: HubKind;
   doc: HubDoc;
   onChange: (next: HubDoc) => void;
-  /** 文件链接风格的只读源码缓存（来自服务端按链接读盘；只用于显示 / 复制，不写回字段）。 */
-  fileSlots?: Record<string, Record<string, string>>;
+  /** 已按需取到的风格详情（slots / 历史快照），合并进本地视图但不回填字段值。 */
+  styleDetails?: Record<string, HubStyleDetail>;
+  /** 按需取某套风格的完整内容；没有 data 链接的风格直接返回 null。 */
+  loadStyle?: (demo: string, style: string) => Promise<HubStyleDetail | null>;
 }) {
   const meta = HUB_META[kind];
   const { toast, dialog } = useStore();
@@ -54,28 +60,24 @@ export function HubWorkbench({
   const [search, setSearch] = useState('');
   const [activeTags, setActiveTags] = useState<string[]>([]);
 
-  const demo = demoName ? hubFindDemo(doc, demoName) : undefined;
+  const viewDoc = useMemo(() => mergeHubDetails(doc, styleDetails), [doc, styleDetails]);
+  const demo = demoName ? hubFindDemo(viewDoc, demoName) : undefined;
   const style = demo ? (hubStyleOf(demo, styleName) || hubStyleOf(demo, demo.activeStyle)) : undefined;
-  const fileKey = demo && style && style.link ? hubStyleKey(demo.name, style.name) : '';
+  const loadedKeys = styleDetails || {};
 
-  // 打开文件链接风格时可能还没取到只读源码：取到后补进编辑区（不影响预览，预览直接走原样流）。
-  useEffect(() => {
-    if (view !== 'edit' || !fileKey) return;
-    const cached = fileSlots?.[fileKey];
-    if (!cached) return;
-    setSlots((prev) => {
-      const same = ['html', 'css', 'js'].every((k) => (prev[k] || '') === (cached[k] || ''));
-      return same ? prev : { ...cached };
-    });
-  }, [view, fileKey, fileSlots]);
-
-  /** 这套风格在面板里展示的源码：内联用 slots，文件链接用按链接读到的缓存。 */
-  const slotsFor = (targetDemo: HubDemo, targetStyle: HubStyle): Record<string, string> => {
-    if (kind === 'html-hub' && targetStyle.link) {
-      return { ...(fileSlots?.[hubStyleKey(targetDemo.name, targetStyle.name)] || {}) };
-    }
+  /** 这套风格在面板里展示的源码：已加载详情 / 未压缩的内联文档直接用，否则为空（等待按需加载）。 */
+  const slotsFor = (targetDemo: HubDemo, targetStyle: HubStyle, detail?: HubStyleDetail | null): Record<string, string> => {
+    if (detail) return { ...detail.slots };
+    if (kind === 'html-hub' && targetStyle.data && !loadedKeys[hubStyleKey(targetDemo.name, targetStyle.name)]) return {};
     return { ...targetStyle.slots };
   };
+
+  const needsLoad = (targetDemo: HubDemo, targetStyle: HubStyle | undefined): boolean => (
+    kind === 'html-hub'
+    && !!targetStyle?.data
+    && !loadedKeys[hubStyleKey(targetDemo.name, targetStyle.name)]
+    && typeof loadStyle === 'function'
+  );
 
   const flash = (text: string) => {
     setMessage(text);
@@ -95,15 +97,20 @@ export function HubWorkbench({
 
   const openDemo = async (name: string, styleOverride?: string) => {
     if (!(await confirmDiscard())) return;
-    const target = hubFindDemo(doc, name);
+    const target = hubFindDemo(viewDoc, name);
     if (!target) { toast(`演示不存在：${name}`, 'bad'); return; }
     const useStyle = (styleOverride && hubStyleOf(target, styleOverride))
       ? styleOverride
       : (hubStyleOf(target, target.activeStyle)?.name || target.styles[0].name);
     const st = hubStyleOf(target, useStyle) || target.styles[0];
+    let detail: HubStyleDetail | null = null;
+    if (needsLoad(target, st)) {
+      detail = await loadStyle!(target.name, st.name);
+      if (!detail) toast('加载风格内容失败（长数据可能已丢失）', 'bad');
+    }
     setDemoName(target.name);
     setStyleName(st.name);
-    setSlots(slotsFor(target, st));
+    setSlots(slotsFor(target, st, detail));
     setDirty(false);
     setMessage('');
     setView('edit');
@@ -120,7 +127,7 @@ export function HubWorkbench({
       flash('文件链接模式：改本地文件，或用 nx-sk html-hub put 写回');
       return;
     }
-    const res = hubPutSlots(doc, { demo: demo.name, style: style.name, slots }, kind);
+    const res = hubPutSlots(viewDoc, { demo: demo.name, style: style.name, slots }, kind);
     if (res.status === 'blocked') { toast(res.reason || '保存失败', 'bad'); return; }
     if (res.status === 'skipped') { setDirty(false); flash(res.reason || '内容无变化'); return; }
     setSlots({ ...(res.style?.slots || slots) });
@@ -140,7 +147,7 @@ export function HubWorkbench({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, doc, demo, style, slots, dirty]);
+  }, [view, doc, styleDetails, demo, style, slots, dirty]);
 
   const backToGallery = async () => {
     if (!(await confirmDiscard())) return;
@@ -151,28 +158,37 @@ export function HubWorkbench({
   const switchStyle = async (name: string) => {
     if (!demo) return;
     if (!(await confirmDiscard())) return;
-    const res = hubSwitchStyle(doc, { demo: demo.name, style: name });
+    let baseDoc = viewDoc;
+    let detail: HubStyleDetail | null = null;
+    const targetStyle = hubStyleOf(demo, name);
+    if (targetStyle && needsLoad(demo, targetStyle)) {
+      detail = await loadStyle!(demo.name, name);
+      if (detail) baseDoc = mergeHubDetails(viewDoc, { [hubStyleKey(demo.name, name)]: detail });
+    }
+    const res = hubSwitchStyle(baseDoc, { demo: demo.name, style: name });
     if (res.status === 'blocked') { toast(res.reason || '切换失败', 'bad'); return; }
     const target = hubFindDemo(res.doc, demo.name);
     const st = target ? hubStyleOf(target, name) : undefined;
     setStyleName(name);
-    setSlots(target && st ? slotsFor(target, st) : {});
+    setSlots(target && st ? slotsFor(target, st, detail) : {});
     setDirty(false);
     if (res.status === 'skipped') flash('已是当前风格');
     else commit(res.doc, `当前风格：${name}`);
   };
 
-  const addStyle = (name: string, copyFrom: string, desc: string) => {
+  const addStyle = async (name: string, copyFrom: string, desc: string) => {
     if (!demo) return;
     if (dirty) { toast('先保存当前改动，再新增风格（新风格会复制已保存的源码）', 'bad'); return; }
+    let baseDoc = viewDoc;
     const source = copyFrom ? hubStyleOf(demo, copyFrom) : undefined;
-    const fromFile = kind === 'html-hub' && !!source?.link;
-    const copySlots = fromFile ? (fileSlots?.[hubStyleKey(demo.name, source!.name)] || {}) : undefined;
-    const res = hubAddStyle(doc, {
+    if (source && needsLoad(demo, source)) {
+      const detail = await loadStyle!(demo.name, source.name);
+      if (detail) baseDoc = mergeHubDetails(viewDoc, { [hubStyleKey(demo.name, source.name)]: detail });
+    }
+    const res = hubAddStyle(baseDoc, {
       demo: demo.name, style: name,
-      copyFrom: fromFile ? undefined : (copyFrom || undefined),
+      copyFrom: copyFrom || undefined,
       desc,
-      ...(copySlots ? { slots: copySlots } : {}),
     }, kind);
     if (res.status === 'blocked') { toast(res.reason || '新增风格失败', 'bad'); return; }
     if (res.status === 'skipped') { toast(`风格已存在：${name}`, 'bad'); return; }
@@ -186,6 +202,7 @@ export function HubWorkbench({
 
   const removeStyle = async (name: string) => {
     if (!demo) return;
+    if (!(await confirmDiscard())) return;
     const ok = await dialog({
       title: `删除风格「${name}」？`,
       message: '这套风格的源码与编辑历史会一起删除（其他风格不受影响）。',
@@ -193,7 +210,7 @@ export function HubWorkbench({
       danger: true,
     });
     if (!ok) return;
-    const res = hubRemoveStyle(doc, { demo: demo.name, style: name });
+    const res = hubRemoveStyle(viewDoc, { demo: demo.name, style: name });
     if (res.status === 'blocked') { toast(res.reason || '删除风格失败', 'bad'); return; }
     const target = hubFindDemo(res.doc, demo.name);
     const nextStyle = target?.activeStyle || target?.styles[0]?.name || '';
@@ -216,7 +233,7 @@ export function HubWorkbench({
       confirmText: '恢复',
     });
     if (!ok) return;
-    const res = hubRestoreHistory(doc, { demo: demo.name, style: style.name, snapshot: snapshotId }, kind);
+    const res = hubRestoreHistory(viewDoc, { demo: demo.name, style: style.name, snapshot: snapshotId }, kind);
     if (res.status === 'blocked') { toast(res.reason || '恢复失败', 'bad'); return; }
     const target = hubFindDemo(res.doc, demo.name);
     const st = target ? hubStyleOf(target, style.name) : undefined;
@@ -226,6 +243,7 @@ export function HubWorkbench({
   };
 
   const removeDemo = async (target: HubDemo) => {
+    if (!(await confirmDiscard())) return;
     const ok = await dialog({
       title: `删除${meta.noun}「${target.label || target.name}」？`,
       message: `它的 ${target.styles.length} 套风格与编辑历史会一起删除。`,
@@ -233,7 +251,7 @@ export function HubWorkbench({
       danger: true,
     });
     if (!ok) return;
-    const res = hubRemoveDemo(doc, target.name);
+    const res = hubRemoveDemo(viewDoc, target.name);
     if (res.status === 'blocked') { toast(res.reason || '删除失败', 'bad'); return; }
     if (demoName === target.name) {
       setDemoName('');
@@ -246,7 +264,7 @@ export function HubWorkbench({
   };
 
   const createDemo = (input: { name: string; label: string; style: string; desc: string; tags: string[] }) => {
-    const res = hubAddDemo(doc, { ...input, slots: starterSlots(kind) }, kind);
+    const res = hubAddDemo(viewDoc, { ...input, slots: starterSlots(kind) }, kind);
     if (res.status === 'blocked') { toast(res.reason || '新建失败', 'bad'); return; }
     if (res.status === 'skipped') { toast(`演示已存在：${input.name}`, 'bad'); return; }
     onChange(res.doc);
@@ -277,7 +295,7 @@ export function HubWorkbench({
         onSave={save}
         onBack={() => void backToGallery()}
         onSwitchStyle={(name) => void switchStyle(name)}
-        onAddStyle={addStyle}
+        onAddStyle={(name, copyFrom, desc) => void addStyle(name, copyFrom, desc)}
         onRemoveStyle={(name) => void removeStyle(name)}
         onRestore={(id) => void restoreHistory(id)}
         onRemoveDemo={() => void removeDemo(demo)}
@@ -289,13 +307,14 @@ export function HubWorkbench({
   return (
     <div className="hub-root">
       <div className="hub-summary-bar">
-        <strong>{doc.title?.trim() || meta.label}</strong>
-        <span className="hub-card-name">{hubSummary(doc)}</span>
-        <span className="hub-summary-hint">演示 {doc.demos.length} 个；每个演示可并存多套风格，保存时自动记历史（最近 5 条）</span>
+        <strong>{viewDoc.title?.trim() || meta.label}</strong>
+        <span className="hub-card-name">{hubSummary(viewDoc)}</span>
+        <span className="hub-summary-hint">演示 {viewDoc.demos.length} 个；每个演示可并存多套风格，保存时自动记历史（最近 5 条）</span>
       </div>
       <HubGallery
         kind={kind}
-        doc={doc}
+        doc={viewDoc}
+        styleDetails={styleDetails}
         search={search}
         onSearch={setSearch}
         activeTags={activeTags}

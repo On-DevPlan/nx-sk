@@ -5,14 +5,14 @@
 // 差异只在槽位：html-hub = html / css / js；svg-hub = svg / css / js。
 //
 // 迁移自 nx-ft 的 demo 案例管理（一场景多风格并存 + 每次保存把改动前推入历史 +
-// 预览外壳组装）。这里把原磁盘目录结构收进**一份自描述 JSON**，于是能力跟着字段走：
-// 导出/导入/搬库/对话给 AI 都只传这一个字段值，没有旁路文件。
+// 预览外壳组装）。html-hub 的长内容住内置 field_data_long，字段 JSON 只留元数据 + 链接。
 //
 // 本文件只做形状归一、纯函数变更与预览外壳字符串拼装，不做 IO。
 import type {
   FieldSubcommand, HubDemo, HubDoc, HubHistoryEntry, HubStyle,
 } from './fields/types.ts';
 import { formatHubLink, normalizeHubLink } from './hub-link.ts';
+import { normalizeLongDataRef } from './long-data.ts';
 
 export type HubKind = 'svg-hub' | 'html-hub';
 
@@ -116,6 +116,12 @@ function normalizeStyle(raw: unknown, kind: HubKind): HubStyle | null {
   // 文件链接模式只属于 html-hub；svg-hub 的脏值里出现 link 也忽略。
   const link = kind === 'html-hub' ? normalizeHubLink(o.link) : undefined;
   if (link) style.link = link;
+  const dataRef = kind === 'html-hub' ? normalizeLongDataRef(o.data) : null;
+  if (dataRef) style.data = dataRef;
+  const historyCount = Number(o.historyCount);
+  if (Number.isFinite(historyCount) && historyCount > 0) style.historyCount = Math.trunc(historyCount);
+  const sig = clip(o.sig, 64).trim();
+  if (sig) style.sig = sig;
   const desc = clip(o.desc, MAX_TEXT).trim();
   if (desc) style.desc = desc;
   const createdAt = clip(o.createdAt, MAX_TEXT).trim();
@@ -245,7 +251,13 @@ export function formatHubDoc(doc: HubDoc, kind: HubKind): string[] {
         .filter((slot) => (style.slots[slot] || '').trim())
         .map((slot) => `${meta.slotLabels[slot]} ${(style.slots[slot] || '').length}`)
         .join(' / ');
-      const tail = style.link ? `  [${formatHubLink(style.link)}]` : sizes ? `  [${sizes}]` : '  [空]';
+      const tail = style.link
+        ? `  [${formatHubLink(style.link)}]`
+        : sizes
+          ? `  [${sizes}${style.historyCount ? ` / 历史 ${style.historyCount}` : ''}]`
+          : style.data
+            ? `  [长数据 ${style.data}${style.historyCount ? ` / 历史 ${style.historyCount}` : ''}]`
+            : '  [空]';
       lines.push(`  ${mark}${style.name}${style.desc ? `  ${style.desc}` : ''}${tail}`);
     }
   }

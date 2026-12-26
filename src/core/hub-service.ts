@@ -15,7 +15,7 @@ import { locateHub, slotsFromFlags, writeHubDoc, type HubLocated } from './hub-s
 import { displayPath, htmlHubDir } from './paths.ts';
 import { demoBrief, hubBase as base, type HubDemoBrief } from './hub-brief.ts';
 import {
-  addLinkedDemo, enrichDemoBrief, linkedStyleSlots, resolveStyleSlots, tryPutLinked, tryRestoreLinked,
+  addLinkedDemo, enrichDemoBrief, hydrateLocStyle, linkedStyleSlots, resolveStyleSlots, tryPutLinked, tryRestoreLinked,
 } from './hub-file-service.ts';
 
 export type { HubDemoBrief };
@@ -120,7 +120,8 @@ export async function getHub(kind: HubKind, ctx: HubCtx = {}) {
   if (!String(ctx.demo ?? '').trim()) {
     return { ...out, doc: loc.doc };
   }
-  const demo = requireDemo(loc, ctx.demo);
+  const locH = hydrateLocStyle(kind, loc, ctx.demo, ctx.style);
+  const demo = requireDemo(locH, ctx.demo);
   const style = requireStyle(demo, ctx.style);
   const resolved = await resolveStyleSlots(style);
   return {
@@ -134,6 +135,8 @@ export async function getHub(kind: HubKind, ctx: HubCtx = {}) {
     missing: resolved.missing,
     fileRoot: kind === 'html-hub' ? displayPath(htmlHubDir()) : '',
     history: (style.history || []).map((h) => ({ id: h.id, at: h.at })),
+    // v17：紧凑字段值里的编辑历史存在 long-data；这里把完整快照一并带回（面板本地回滚要用）。
+    snapshots: style.history || [],
   };
 }
 
@@ -227,9 +230,10 @@ export async function putSlots(kind: HubKind, ctx: HubCtx = {}) {
     throw badInput(`没有要保存的内容：请给 --code-${HUB_SLOTS[kind].join(' / --code-')}（长内容可写 @文件）`);
   }
   requireDemo(loc, demo);
-  const linked = await tryPutLinked(kind, loc, { demo, style, slots, dryRun: ctx['dry-run'] === true });
+  const locH = hydrateLocStyle(kind, loc, demo, style || undefined);
+  const linked = await tryPutLinked(kind, locH, { demo, style, slots, dryRun: ctx['dry-run'] === true });
   if (linked) return linked;
-  const res = hubPutSlots(loc.doc, { demo, style, slots }, kind);
+  const res = hubPutSlots(locH.doc, { demo, style, slots }, kind);
   if (res.status === 'blocked') blockedToError(res);
   if (res.status === 'skipped') {
     return { status: 'skipped' as const, reason: res.reason || '内容无变化', ...base(loc), demo: demo, style: res.style?.name || style };
@@ -240,7 +244,7 @@ export async function putSlots(kind: HubKind, ctx: HubCtx = {}) {
       wouldChange: res.changed, historyCount: res.historyCount,
     };
   }
-  await writeHubDoc(loc, res.doc);
+  await writeHubDoc(locH, res.doc);
   return {
     status: 'ok' as const, ...base(loc), demo, style: res.style!.name,
     changed: res.changed, historyCount: res.historyCount, summary: hubSummary(res.doc),
@@ -303,15 +307,18 @@ export async function addStyle(kind: HubKind, ctx: HubCtx = {}) {
   if (!style) throw badInput('缺少 --style <风格名>（如 minimal / dark / duotone）');
   let copyFrom = ctx['copy-from'];
   let slots = slotsFromFlags(kind, ctx);
+  const sourceLoc = typeof copyFrom === 'string' && copyFrom.trim()
+    ? hydrateLocStyle(kind, loc, demo.name, copyFrom)
+    : loc;
   const linkedSlots = typeof copyFrom === 'string' && copyFrom.trim()
-    ? await linkedStyleSlots(kind, loc, demo.name, copyFrom)
+    ? await linkedStyleSlots(kind, sourceLoc, demo.name, copyFrom)
     : null;
   if (linkedSlots) {
     if (Object.keys(slots).length) throw badInput('--copy-from 与源码槽位互斥，只能给一个');
     copyFrom = undefined;
     slots = linkedSlots;
   }
-  const res = hubAddStyle(loc.doc, {
+  const res = hubAddStyle(sourceLoc.doc, {
     demo: demo.name, style, copyFrom, desc: ctx.desc, slots,
   }, kind);
   if (res.status === 'blocked') blockedToError(res);
@@ -321,7 +328,7 @@ export async function addStyle(kind: HubKind, ctx: HubCtx = {}) {
   if (ctx['dry-run']) {
     return { status: 'skipped' as const, dryRun: true, ...base(loc), demo: demo.name, wouldAddStyle: style, copyFrom: ctx['copy-from'] || '' };
   }
-  await writeHubDoc(loc, res.doc);
+  await writeHubDoc(sourceLoc, res.doc);
   return {
     status: 'ok' as const, ...base(loc), demo: demo.name, style,
     copyFrom: ctx['copy-from'] || '', styles: res.demo!.styles.map((s) => s.name),
@@ -381,7 +388,7 @@ export function renderRmStyle(d: Awaited<ReturnType<typeof rmStyle>>) {
 
 /** 列出某风格的编辑历史。 */
 export async function historyList(kind: HubKind, ctx: HubCtx = {}) {
-  const loc = await locateHub(kind, ctx.entry, ctx.field);
+  const loc = hydrateLocStyle(kind, await locateHub(kind, ctx.entry, ctx.field), ctx.demo, ctx.style);
   const demo = requireDemo(loc, ctx.demo);
   const style = requireStyle(demo, ctx.style);
   const r = hubListHistory(loc.doc, { demo: demo.name, style: style.name });
@@ -398,7 +405,7 @@ export function renderHistoryList(d: Awaited<ReturnType<typeof historyList>>) {
 
 /** 读取某条历史快照的源码。 */
 export async function historyRead(kind: HubKind, ctx: HubCtx = {}) {
-  const loc = await locateHub(kind, ctx.entry, ctx.field);
+  const loc = hydrateLocStyle(kind, await locateHub(kind, ctx.entry, ctx.field), ctx.demo, ctx.style);
   const demo = requireDemo(loc, ctx.demo);
   const style = requireStyle(demo, ctx.style);
   const r = hubReadHistory(loc.doc, { demo: demo.name, style: style.name, snapshot: ctx.snapshot });
@@ -421,7 +428,7 @@ export function renderHistoryRead(d: Awaited<ReturnType<typeof historyRead>>) {
 
 /** 恢复历史快照到当前。 */
 export async function historyRestore(kind: HubKind, ctx: HubCtx = {}) {
-  const loc = await locateHub(kind, ctx.entry, ctx.field);
+  const loc = hydrateLocStyle(kind, await locateHub(kind, ctx.entry, ctx.field), ctx.demo, ctx.style);
   const demo = requireDemo(loc, ctx.demo);
   const style = requireStyle(demo, ctx.style);
   if (!String(ctx.snapshot ?? '').trim()) throw badInput('缺少 --snapshot <历史快照 id>（先用 history list 看）');

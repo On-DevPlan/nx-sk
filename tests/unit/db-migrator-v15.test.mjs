@@ -14,7 +14,7 @@ test('空库 → v15：版本写对，templates/template_fields 不存在', () =
   assert.ok(CURRENT_SCHEMA_VERSION >= 15);
   assert.equal(schemaVersion(db), CURRENT_SCHEMA_VERSION);
   assert.equal(userVersion(db), CURRENT_SCHEMA_VERSION);
-  assert.equal(countTables(db), 10, 'v15 后应只剩 10 张表');
+  assert.equal(countTables(db), 11, '当前版本（含 v17 field_data_long）共 11 张表');
   const names = db.all("SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name);
   for (const t of ['templates', 'template_fields']) assert.equal(names.includes(t), false, `${t} 应已删除`);
   for (const t of ['entries', 'entry_fields', 'folders', 'field_data', 'attachments', 'settings']) {

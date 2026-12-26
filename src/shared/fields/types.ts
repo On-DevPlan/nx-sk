@@ -493,12 +493,8 @@ export interface VisualizeDoc {
 // ---------------------------------------------------------------------------
 // svg-hub / html-hub（演示库：多演示 · 多风格 · 编辑历史）
 //
-// 两种 hub 是同一个值模型（HubDoc），差异只在使用哪个槽位：
-//   · html-hub：一个演示 = 一段 HTML 原型（slots: html / css / js）；
-//   · svg-hub ：一个演示 = 一枚 SVG（slots: svg / css / js）。
-// 一个演示可并存多套「风格」，每套风格保存时把改动前推入编辑历史（最近 5 条）。
-// html-hub 另支持**文件链接模式**（link）：源码链接到 ~/nx-sk/html-hub/ 的本地文件组
-// （与附件中心 ~/nx-sk/files/ 并列）；两种模式并存：简单内联 slots，复杂用 link。
+// 两种 hub 是同一个值模型（HubDoc）：演示 → 风格（html-hub=html/css/js；svg-hub=svg/css/js）。
+// html-hub 值里只存元数据 + 长数据链接（data: long-data:<id>）；另支持文件链接模式（link）。
 // ---------------------------------------------------------------------------
 
 /** hub 里一次保存的历史快照（只保留最近 5 条）。 */
@@ -519,6 +515,11 @@ export interface HubStyle {
   link?: HubStyleLink;
   /** 编辑历史（最新在前，最多 5 条）。 */
   history: HubHistoryEntry[];
+  /** html-hub：slots / history 存进内置 field_data_long 后的定位 `long-data:<id>`。 */
+  data?: string;
+  /** 紧凑值里的历史条数 / 内容指纹（hydrate 后以 history.length 为准；指纹变了字段历史才感知内容变化）。 */
+  historyCount?: number;
+  sig?: string;
   createdAt?: string;
   updatedAt?: string;
 }

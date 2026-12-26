@@ -56,7 +56,7 @@ test('全模块 action 都走「装饰器类 + 容器注入」：index.ts 不再
     assert.ok(classes.length > 0, `${id} 的 action 清单为空`);
     total += classes.length;
   }
-  assert.equal(total, 133, '全模块 action 类总数变了？确认后同步本断言');
+  assert.equal(total, 137, '全模块 action 类总数变了？确认后同步本断言');
   for (const legacy of ['src/core/hub-actions.ts', 'src/modules/entries/task-actions.ts']) {
     assert.equal(existsSync(join(ROOT, legacy)), false, `旧式手写 action 文件应已删除：${legacy}`);
   }

@@ -11,21 +11,21 @@ test('空库 → v16：版本写对，表数不变，hint 列消失', () => {
   const db = openRaw(':memory:');
   const applied = migrate(db, { from: 0 });
   assert.deepEqual(applied, Array.from({ length: CURRENT_SCHEMA_VERSION }, (_, i) => i + 1));
-  assert.equal(CURRENT_SCHEMA_VERSION, 16);
-  assert.equal(schemaVersion(db), 16);
-  assert.equal(userVersion(db), 16);
-  assert.equal(countTables(db), 10, 'v16 后应仍是 10 张表');
+  assert.equal(CURRENT_SCHEMA_VERSION, 17);
+  assert.equal(schemaVersion(db), 17);
+  assert.equal(userVersion(db), 17);
+  assert.equal(countTables(db), 11, 'v17 后应是 11 张表（v16 的 10 张 + field_data_long）');
   const cols = db.all('PRAGMA table_info(entry_fields)').map((r) => r.name);
   assert.equal(cols.includes('hint'), false, 'v16 后 hint 列应删除');
   assert.ok(cols.includes('label'), 'label 列保留（它就是「名称」）');
   db.close();
 });
 
-test('迁移路径 0→16 连续，重跑空转', () => {
+test('迁移路径 0→17 连续，重跑空转', () => {
   const steps = planMigrationPath(0);
-  assert.equal(steps.length, 16);
+  assert.equal(steps.length, 17);
   assert.equal(steps[0].from, 0);
-  assert.equal(steps[steps.length - 1].to, 16);
+  assert.equal(steps[steps.length - 1].to, 17);
   const db = openRaw(':memory:');
   migrate(db, { from: 0 });
   assert.deepEqual(migrate(db), [], '已到当前版本应空转');

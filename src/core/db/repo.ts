@@ -29,6 +29,8 @@ import { entryFieldId, fieldDataId, newFieldKey } from './identity.ts';
 import { cleanupOrphanHistory, recordFieldChanges, sameStoredValue, type FieldValueChange } from './history.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import { SOURCE_FIELD, sourceFieldMeta, isSourceKey } from '../fields/source/builtin.ts';
+import { compactHtmlHubValue } from '../hub-long.ts';
+import { fullHubHistoryValue, hubKindOfField } from '../field-long.ts';
 
 /** 读出来的「未过 normalize 的 json 形状」+ 当时的 rev + 条目自身结构行（v3）。 */
 export interface LoadedRaw {
@@ -271,6 +273,7 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
     const structures = new Map<string, EntryFieldView[]>();
     // 任务 #27：本次写入后的值文本（按结构行 id）——写完与 oldValues diff。
     const newValues = new Map<string, string>();
+    const typeByRowId = new Map<string, string>();
 
     for (const e of store.entries) {
       const captured = capturedByEntry.get(e.id) || [];
@@ -373,23 +376,33 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
       }
 
       // 值逐键落 field_data（undefined 跳过；null 落 JSON 'null'）。
+      // v17：html-hub 的值在落库前压成「元数据 + long-data 链接」，长内容（风格 slots / 历史）
+      // 搬进 field_data_long；紧凑值里只有 data 链接的风格不覆盖其长记录。
+      const typeByKey = new Map(rows.map((r) => [r.key, r.type]));
       for (const [key, value] of Object.entries(e.values || {})) {
         if (value === undefined || detachedKeys.has(key)) continue;
         const rowId = rowIdByKey.get(key);
         if (!rowId) continue;
         const times = dataTimes.get(key);
+        const dataId = fieldDataId(rowId);
+        const storedValue = typeByKey.get(key) === 'html-hub'
+          ? compactHtmlHubValue(conn, { entryId: e.id, fieldKey: key, fieldDataId: dataId, value, at })
+          : value;
+        const text = JSON.stringify(storedValue);
         conn.run(insFieldData, {
-          id: fieldDataId(rowId), entryFieldId: rowId, value: JSON.stringify(value),
+          id: dataId, entryFieldId: rowId, value: text,
           createdAt: times?.created || e.createdAt || at,
           updatedAt: times?.updated || e.updatedAt || at,
         });
-        newValues.set(rowId, JSON.stringify(value));
+        newValues.set(rowId, text);
       }
 
+      for (const r of rows) typeByRowId.set(r.id, r.type);
       structures.set(e.id, rows);
     }
 
-    // ── 4.5 字段值历史（任务 #27）──
+    // ── 4.5 字段值历史（任务 #27）+ 孤儿 long-data 清理（v17）──
+    conn.run("DELETE FROM field_data_long WHERE field_data_id <> '' AND field_data_id NOT IN (SELECT id FROM field_data)");
     cleanupOrphanHistory(conn);
     if (curRev > 0) {
       const changes: FieldValueChange[] = [];
@@ -402,6 +415,15 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
         if (conn.get('SELECT 1 AS x FROM entry_fields WHERE id = :id', { id })) {
           changes.push({ entryFieldId: id, prev, next: null });
         }
+      }
+      // v17：hub 字段的 lite 值只有 long-data 链接；字段历史要能恢复源码，所以额外把完整水合快照
+      // 写进 historyValue（恢复时再 split 回 lite + 长行）。long-data 本身不做版本管理。
+      for (const c of changes) {
+        if (c.next === null || !hubKindOfField(typeByRowId.get(c.entryFieldId))) continue;
+        let parsed: unknown = c.next;
+        try { parsed = JSON.parse(c.next); } catch { /* 保留原文 */ }
+        const full = fullHubHistoryValue(conn, parsed);
+        if (full) c.historyValue = full;
       }
       if (changes.length) recordFieldChanges(conn, changes, { at });
     }

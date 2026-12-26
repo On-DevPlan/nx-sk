@@ -5,11 +5,13 @@ import { useStore } from '../../store.tsx';
 import { HUB_META, hubActiveStyle, hubDemoLabel, hubDemoMatches, type HubKind } from '../../../../shared/hub.ts';
 import { hubFileUrl } from '../../../../shared/hub-link.ts';
 import type { HubDemo, HubDoc } from '../../../../shared/fields/types.ts';
+import type { HubStyleDetail } from '../../api/hub.ts';
 import { HubPreview } from './HubPreview.tsx';
 
 export function HubGallery({
   kind,
   doc,
+  styleDetails,
   search,
   onSearch,
   activeTags,
@@ -20,6 +22,7 @@ export function HubGallery({
 }: {
   kind: HubKind;
   doc: HubDoc;
+  styleDetails?: Record<string, HubStyleDetail>;
   search: string;
   onSearch: (v: string) => void;
   activeTags: string[];
@@ -104,17 +107,30 @@ export function HubGallery({
           {demos.map((demo) => {
             const active = hubActiveStyle(demo);
             const fileUrl = kind === 'html-hub' && active?.link ? hubFileUrl(active.link.html) : undefined;
+            // v17：紧凑字段值里的风格长内容在 long-data 里，打开画廊不批量取内容；
+            // 没点开加载前卡片只报元数据（点卡片才按需取该风格详情）。
+            const pendingDetail = kind === 'html-hub'
+              && !!active?.data
+              && !styleDetails?.[`${demo.name}::${active.name}`]
+              && !(active?.slots?.html || active?.slots?.css || active?.slots?.js);
             return (
               <article key={demo.id} className="hub-card">
                 <button type="button" className="hub-card-preview" onClick={() => onOpen(demo.name)} title={`打开「${hubDemoLabel(demo)}」`}>
-                  <HubPreview
-                    kind={kind}
-                    slots={active?.slots || {}}
-                    title={`${hubDemoLabel(demo)} 预览`}
-                    viewport="pc"
-                    interactive={false}
-                    fileUrl={fileUrl}
-                  />
+                  {pendingDetail ? (
+                    <div className="hub-card-preview-placeholder">
+                      <span>点击打开查看预览</span>
+                      <small>{active?.name || '风格'} · 长内容按需加载</small>
+                    </div>
+                  ) : (
+                    <HubPreview
+                      kind={kind}
+                      slots={active?.slots || {}}
+                      title={`${hubDemoLabel(demo)} 预览`}
+                      viewport="pc"
+                      interactive={false}
+                      fileUrl={fileUrl}
+                    />
+                  )}
                 </button>
                 <div className="hub-card-body">
                   <div className="hub-card-head">

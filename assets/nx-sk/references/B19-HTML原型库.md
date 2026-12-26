@@ -3,9 +3,11 @@
 > 一个字段管**多个 HTML 原型演示**（登录按钮、定价卡片、表单…）：每个演示可并存
 > **多套原型风格**（minimal / dark / glass…）做横向对比，每个风格三个槽位（HTML / CSS / JS），
 > 每次保存把改动前推入该风格的编辑历史（保留最近 5 条），改坏了能回滚。
-> 源码有**两种模式**：简单场景把 HTML / CSS / JS 直接内联进 JSON；复杂场景用**文件链接**
+> 源码有**两种模式**：简单场景把 HTML / CSS / JS 写进风格的 slots；复杂场景用**文件链接**
 > 指向 `~/nx-sk/html-hub/`（与附件中心 `~/nx-sk/files/` 并列）里的本地 html 文件 / 目录组。
-> 想用之前先跑 `nx-sk field describe html-hub` 看这份说明的机读版本。
+> **存储（v17）**：字段 JSON 只留轻量元数据 + `data: "long-data:<id>"` 链接；每套风格的长内容
+> （slots + 编辑历史）住内置长数据区（`field_data_long`，一条 long-data = 一套风格）；
+> 读取字段不回填长内容，点开某套风格才按需取。想用之前先跑 `nx-sk field describe html-hub`。
 
 ## 一、什么时候用这个字段
 
@@ -56,6 +58,12 @@
 - `demos[]`：一个演示 = 一个场景（`name` 唯一，`label` 是显示名）。
 - `styles[]`：同一场景的多套原型实现；`slots` 三个槽位：`html`（主槽位）、`css`、`js`。
 - `history[]`：每次 `put` 把**改动前**的槽位快照推入，保留最近 5 条。
+- **落盘紧凑形状（v17）**：上面是逻辑视图；真正存进 `field_data.value` 的 JSON 里，
+  每套风格只有 `{ name, desc?, link?, data: "long-data:<id>", historyCount, sig }`：
+  `slots / history` 搬进内置长数据区 `field_data_long`（一条 long-data = 一套风格；
+  `field_data_id` 归到该字段值行，`ext` 放 sizes / historyCount 等类型元信息）。
+  `long-data` 不做版本管理；`sig` 是内容指纹（内容变了紧凑 JSON 跟着变，字段历史才能感知）；
+  `field_history` 仍保存完整快照，恢复时再拆回链接 + 长数据。
 - **两种源码模式（按风格各自选择，同一字段里可混用）**：
   - **内联模式**（简单）：`slots` 里直接放 HTML / CSS / JS，值跟着字段走，导出 / 搬库 / 交给 AI 都只传这一个字段。
   - **文件链接模式**（复杂本地文件组）：风格上加 `link`，指向 `~/nx-sk/html-hub/` 里的本地文件；
@@ -74,6 +82,10 @@
 - 文件链接的路径一律相对 `~/nx-sk/html-hub/`（与附件中心 `~/nx-sk/files/` **并列**的目录），
   不允许盘符 / 绝对路径 / `..`；一个演示 = 一个 `.html` 文件（或一个目录组）。
 - 字段 JSON 只存链接，文件本体在 `~/nx-sk/html-hub/`；搬库 / 备份时记得连这个目录一起拷。
+- 长数据定位符：`long-data:<id>`（内置键值对区，像附件库但数据在库内）。
+  查看/管理：`nx-sk long-data get long-data:<id>`（`--meta-only` 只看 ext）、
+  `nx-sk long-data list --field-data-id <字段值行id> --limit 20 --offset 0`、
+  `nx-sk long-data put --value @file --ext '{…}'`、`nx-sk long-data rm long-data:<id>`。
 
 ## 三、CLI 操作
 
@@ -144,6 +156,9 @@ nx-sk html-hub unlink --field HTML原型库 --demo login-btn --style minimal
 - 所有写命令都能先加 `--dry-run` 演练。
 - 长内容用 `--code-html @文件.html`（也认 `-` 读标准输入）。
 - 面板同样能做：条目页点入口卡进 Peek 子页 → 左侧三槽位编辑器、右侧实时预览（可切手机 / 电脑视口）、顶部切风格、底部历史回滚；`Ctrl+S` 保存。
+- 按需加载：打开画廊只读元数据与风格链接（卡片显示「点击打开查看预览」）；点开某套风格才按
+  `data` 链接取它的 long-data 内容（slots + 编辑历史快照）；编辑时保存仍写回原字段，落库由服务端
+  自动压回紧凑形状（长内容回 long-data）。
 
 ## 四、预览壳怎么组装
 
@@ -162,6 +177,9 @@ nx-sk html-hub unlink --field HTML原型库 --demo login-btn --style minimal
 | 删除风格被拒 | 演示至少要保留一套风格；先新增再删旧的 |
 | js 不执行 | 检查是不是被沙箱策略拦下，或脚本写在了 `html` 槽位里（应放 `js` 槽位） |
 | 字段里看不到手工改的 JSON | 值形状不对被归一化了；用命令写或按「二、值的形状」给 `entry update --data` |
+| `entry get` 里没有 slots / history | v17 起长内容在 long-data，字段只存 `data` 链接；用 `html-hub get --demo --style` 按链接加载，或 `long-data get <ref>` |
+| 画廊卡片显示「点击打开查看预览」 | 正常：画廊不批量取长内容，点开卡片/风格才按需加载 |
+| 字段历史恢复后源码不对 | 字段历史存完整快照并拆回 long-data；恢复后用 `html-hub get --demo --style` 读回确认 |
 | 文件链接预览空白 / `get` 报文件缺失 | `~/nx-sk/html-hub/` 下的文件被挪走或删了；放回去或用 `html-hub link --file` 重新导入 |
 | 文件链接风格在面板里改不了源码 | 文件链接模式面板只读预览；改本地文件，或用 `html-hub put` 写回 / `html-hub unlink` 转回内联 |
 | `--file` 与 `--code-*` 一起给被拒 | 两种模式互斥：内联给 `--code-*`，文件链接给 `--file`（已内联的风格用 `html-hub link` 切模式） |

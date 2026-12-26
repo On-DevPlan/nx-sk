@@ -31,7 +31,7 @@ export function styleBrief(
     name: style.name,
     desc: style.desc || '',
     active: style.name === active,
-    historyCount: (style.history || []).length,
+    historyCount: (style.history || []).length || style.historyCount || 0,
     sizes: slotSizes(kind, effective),
     mode: style.link ? ('file' as const) : ('inline' as const),
     link: style.link || null,
