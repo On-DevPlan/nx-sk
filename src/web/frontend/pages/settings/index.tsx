@@ -243,7 +243,6 @@ export default function SettingsView() {
               <div className="set-row">
                 <div className="set-k">
                   <span className="name">侧边栏目录默认展开</span>
-                  <span className="desc">首次打开面板时父目录是否全部展开；手动展开/收起始终被记住</span>
                 </div>
                 <div className="set-v">
                   <label className="rowgap">
