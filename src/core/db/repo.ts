@@ -20,7 +20,9 @@
 import { fileReferences, MIME_TYPES, type FileRecord } from '../attachments.ts';
 import { nowIso } from '../ids.ts';
 import { blocked } from '../errors.ts';
-import { getMeta, setMeta } from './migrator.ts';
+import { getMeta, setMeta, schemaVersion } from './migrator.ts';
+import { CURRENT_SCHEMA_VERSION } from './version.ts';
+import { StoreTooNewError } from './errors.ts';
 import { tx } from './tx.ts';
 import type { Conn, Row } from './driver.ts';
 import type { Store, StoreEntry, EntryFieldView } from '../store-shape.ts';
@@ -196,6 +198,11 @@ export interface WriteStoreOptions {
 export function writeStore(db: Conn, store: Store, { expectedRev = null, structures: seeds }: WriteStoreOptions = {}): number {
   const at = nowIso();
   return tx((conn) => {
+    // 写前版本闸：库比本程序新（别的新版本进程已经把库升过）时**绝不写**——
+    // 旧进程内存里的结构/形状不认识新版本，硬写会把新版本的数据压坏（任务 #182 的教训：
+    // 常驻的老 serve 进程在 v17 迁移后继续按旧形状回写 html-hub 字段值，洗掉了 data 链接）。
+    const schema = schemaVersion(conn);
+    if (schema > CURRENT_SCHEMA_VERSION) throw new StoreTooNewError(schema, CURRENT_SCHEMA_VERSION);
     const curRev = getRev(conn);
     if (expectedRev !== null && expectedRev !== undefined && curRev !== expectedRev) {
       throw blocked(

@@ -11,6 +11,9 @@
 //   · 某套风格带内联内容（slots 非空或 history 非空）→ 以它为准；
 //   · 否则沿用已存 long-data 里同名风格的 slots / history（纯紧凑回写 = 原样保留）；
 //   · payload 只列当前 demo.styles 里的风格 → 被删的风格随之从长记录里去掉。
+// 丢链接自愈（任务 #182）：字段值里的演示没有 `data` 链接（或链接失效）时，先按演示名认领
+// 归属字段值行下同名的卡片级 long-data（ext.kind = html-hub/demo、ext.name = 演示名），
+// 复用它的 id 与内容，绝不把真实内容当孤儿清掉；认领不到才当新演示开新行。
 // v17 第一版（按风格分片、链接挂在 style.data 上）的存量值：读时兜底拼回、写时折叠成卡片级一条。
 import { createHash } from 'node:crypto';
 import type { Conn } from './db/driver.ts';
@@ -104,6 +107,40 @@ function payloadStyleOf(style: HubStyle): DemoPayloadStyle {
 function hasInlineStyle(style: HubStyle): boolean {
   if (HUB_SLOTS['html-hub'].some((slot) => (style.slots?.[slot] || '').trim())) return true;
   return (style.history || []).length > 0;
+}
+
+/** 一份卡片 payload 里装了多少内容（认领同名孤儿行时优先选有内容的；纯空记录得分 0）。 */
+function payloadContentScore(styles: DemoPayloadStyle[]): number {
+  let score = 0;
+  for (const style of styles) {
+    for (const slot of HUB_SLOTS['html-hub']) score += (style.slots[slot] || '').length;
+    score += style.history.length * 1024;
+  }
+  return score;
+}
+
+/**
+ * 归属字段值行下，与演示名匹配的卡片级 long-data（孤儿认领用）。
+ *
+ * 典型场景：旧版本进程 / 缓存旧前端把紧凑值按 v17 前的形状回写，演示的 `data` 链接被洗掉，
+ * 但卡片级长记录还挂在同一个 field_data_id 下（ext.kind = html-hub/demo、ext.name = 演示名）。
+ * 按 ext.name 认领它，内容才不会在下一次 compact 时被 prune 当孤儿删掉。
+ */
+function findOwnerCardRecord(owner: string, demoName: string, db: Conn): LongDataRecord | null {
+  if (!owner || !demoName) return null;
+  const rows = db.all(
+    'SELECT id FROM field_data_long WHERE field_data_id = :owner ORDER BY created_at ASC, id ASC',
+    { owner },
+  );
+  let best: LongDataRecord | null = null;
+  let bestScore = -1;
+  for (const row of rows) {
+    const rec = findLongData(String(row.id), { includeValue: true }, db);
+    if (!rec || rec.ext.kind !== HUB_LONG_KIND || String(rec.ext.name ?? '') !== demoName) continue;
+    const score = payloadContentScore(parsePayload(rec.value).styles);
+    if (score > bestScore) { best = rec; bestScore = score; }
+  }
+  return best;
 }
 
 function sigOf(payload: string): string {
@@ -226,14 +263,21 @@ export function compactHtmlHubValue(db: Conn, input: CompactInput): unknown {
   const demos: HubDemo[] = [];
   for (const demo of doc.demos) {
     let id = parseLongDataRef(demo.data);
-    let rec: LongDataRecord | null = null;
+    let rec = id ? findLongData(id, { includeValue: true }, db) : null;
     let stored: DemoPayloadStyle[];
-    if (id) {
-      rec = findLongData(id, { includeValue: true }, db);
-      stored = rec ? parsePayload(rec.value).styles : [];
+    if (rec) {
+      stored = parsePayload(rec.value).styles;
     } else {
-      // 新演示 / v17 第一版按风格分片的存量：先拼旧记录，再合并成这一张卡片的一条。
-      stored = legacyStylesOf(demo, db);
+      // 没有 data 链接 / 链接失效：先认领归属下同名的卡片级长记录（丢链接的存量自愈），
+      // 再退回 v17 第一版按风格分片的旧记录，都没有就当新演示。
+      const adopted = findOwnerCardRecord(owner, demo.name, db);
+      if (adopted) {
+        id = adopted.id;
+        rec = adopted;
+        stored = parsePayload(adopted.value).styles;
+      } else {
+        stored = legacyStylesOf(demo, db);
+      }
     }
     const merged = mergePayloadStyles(demo, stored);
     const payload = JSON.stringify({ styles: merged });
@@ -323,4 +367,38 @@ export function demoLongMeta(demo: HubDemo, db: Conn) {
 /** 判断一个演示的卡片链接是否合法（供测试 / 服务校验）。 */
 export function demoDataRef(demo: HubDemo): string | null {
   return normalizeLongDataRef(demo.data);
+}
+
+/**
+ * 把库里所有 html-hub 字段值重新压实一遍（v18 修复迁移用；幂等，可重复执行）。
+ *
+ * 修复对象：v17 之后被旧版本进程 / 缓存旧前端按 v17 前形状回写的值——演示没了 `data` 链接、
+ * 风格只剩空 slots，但卡片级 long-data 还挂在归属下。重新压实会按演示名认领这些长记录，
+ * 把 `data` / `sig` / 各风格 `historyCount` 补回字段值（内容原样保留，不新建空行）。
+ * 返回字段值文本有变化的行数。
+ */
+export function compactAllHtmlHubFieldValues(db: Conn, at: string = nowIso()): number {
+  const rows = db.all(
+    `SELECT fd.id AS data_id, fd.value AS value, ef.entry_id AS entry_id, ef.key AS field_key
+     FROM field_data fd JOIN entry_fields ef ON ef.id = fd.entry_field_id
+     WHERE ef.type = 'html-hub'`,
+  );
+  let changed = 0;
+  for (const r of rows) {
+    const next = compactHtmlHubValue(db, {
+      entryId: String(r.entry_id),
+      fieldKey: String(r.field_key),
+      fieldDataId: String(r.data_id),
+      value: r.value,
+      at,
+    });
+    const text = typeof next === 'string' ? next : JSON.stringify(next);
+    if (text !== String(r.value)) {
+      db.run('UPDATE field_data SET value = :value, updated_at = :at WHERE id = :id', {
+        value: text, at, id: String(r.data_id),
+      });
+      changed += 1;
+    }
+  }
+  return changed;
 }

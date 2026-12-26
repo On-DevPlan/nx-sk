@@ -46,6 +46,9 @@ HTTP 同源：`GET /api/long-data/:ref`、`GET /api/long-data`、`POST /api/long
    演示级 `data: "long-data:<id>"` + `sig`（整张卡片 payload 的指纹）。合并纪律：某套风格带内联内容
    就以它为准，否则沿用已存长记录里同名风格的 slots / history（纯紧凑回写不覆盖、不误清空）；
    payload 只列当前存在的风格（删掉的风格随之去掉），归属内不再被引用的记录由 compaction 清理。
+   **丢链接自愈（任务 #182）**：演示没有 `data` 链接（或链接失效）时，先按演示名认领归属字段值行下
+   同名的卡片级 long-data（`ext.kind = html-hub/demo`、`ext.name = 演示名`），复用它的 id 与内容
+   （有内容的优先），绝不把真实内容当孤儿清掉；认领不到才当新演示开新行。
 2. **读**：`entry get` / `entry list` 不回填长内容（保持小）；`html-hub get --demo --style` 按演示的
    链接 hydrate 整张卡片后取该风格；`html-hub get --demo --all-styles` 一次读整张卡片（全部风格）；
    `html-hub list` 只读 long-data 的 ext 元信息（各风格 sizes / historyCount），不读 value。
@@ -58,3 +61,9 @@ HTTP 同源：`GET /api/long-data/:ref`、`GET /api/long-data`、`POST /api/long
    由 compaction 清理（删演示 → 删它那一条；删风格 → 只从卡片 payload 里去掉，不删行）。
 6. **兼容 v17 第一版（按风格分片）**：链接挂在 `style.data` 上的存量值，读时由 hydrate 兜底按旧记录
    拼回；下次写入时 compaction 把各风格旧记录折叠成卡片级一条并清掉旧行。
+7. **v18 修复迁移（任务 #182）**：v17 之后，常驻的旧版本 serve 进程 / 缓存旧前端会把已紧凑的字段值
+   按 v17 前的形状回写（演示丢了 `data` 链接、风格 slots 为空），真实内容还留在归属的卡片级 long-data
+   里但字段值与它们断了链——面板打开深链只看到空画廊 / 空编辑器。v18 迁移（无 DDL）对所有 html-hub
+   字段值重跑 `compactHtmlHubValue`：按 `ext.name` 认领同名卡片级长记录，把 `data` / `sig` /
+   各风格 `historyCount` 补回字段值（内容原样保留、不新建空行）。同时 `writeStore` 加了写前版本闸：
+   库的 `schema_version` 比本程序新时直接抛 `StoreTooNewError`，旧进程不能再按旧形状回写新版本的库。

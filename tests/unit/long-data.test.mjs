@@ -11,7 +11,9 @@
 //   ④ html-hub get 按链接 hydrate（--all-styles 读整张卡片）；字段历史存完整快照，恢复能还原源码；
 //   ⑤ v17 迁移把存量 html-hub 大值搬进 long-data 并保持可读；
 //   ⑥ 纯紧凑回写不覆盖原长记录；删风格只改 payload、删演示删那一行；
-//   ⑦ v17 第一版（按风格分片）的存量在写入时折叠成卡片级一条，不丢内容。
+//   ⑦ v17 第一版（按风格分片）的存量在写入时折叠成卡片级一条，不丢内容；
+//   ⑧ 任务 #182：丢了 data 链接的演示按 ext.name 认领归属下同名的卡片级长记录（v18 修复迁移），
+//      写前版本闸拒绝比程序新的库被旧形状回写。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { useTempHome } from '../helpers.mjs';
@@ -20,7 +22,8 @@ await useTempHome('nx-sk-longdata-');
 
 const sharedLong = await import('../../src/shared/long-data.ts');
 const { openRaw } = await import('../../src/core/db/driver.ts');
-const { migrate } = await import('../../src/core/db/migrator.ts');
+const { migrate, schemaVersion, setMeta } = await import('../../src/core/db/migrator.ts');
+const { readStore, writeStore } = await import('../../src/core/db/repo.ts');
 const { fieldDataId, entryFieldId } = await import('../../src/core/db/identity.ts');
 const {
   findLongData, findLongDataMeta, getLongData, listLongData, saveLongData,
@@ -332,5 +335,113 @@ test('v17 第一版存量（按风格分片、style.data 链接）：写入时�
   assert.equal(payload.styles.find((s) => s.name === 'dark').slots.html, '<p>旧版 dark</p>');
   const hydratedAfter = hydrateHtmlHubDoc(stored, db);
   assert.equal(hydratedAfter.demos[0].styles[1].slots.html, '<p>旧版 dark</p>');
+  db.close();
+});
+
+test('任务 #182：丢了 data 链接的演示按 ext.name 认领归属下同名卡片级长记录（内容不丢、不被清理）', () => {
+  const db = openRaw(':memory:');
+  migrate(db, { from: 0 });
+  const owner = 'd_owner_adopt';
+  const payloadA = JSON.stringify({
+    styles: [{
+      name: 'minimal',
+      slots: { html: '<section id="a">A 内容</section>', css: '.a{}', js: '' },
+      history: [{ id: 'h_a1', at: '2026-12-01T00:00:00.000Z', slots: { html: '<section>旧 A</section>', css: '', js: '' } }],
+    }],
+  });
+  const payloadB = JSON.stringify({
+    styles: [{ name: 'default', slots: { html: '<p id="b">B 内容</p>', css: '', js: '' }, history: [] }],
+  });
+  saveLongData({ id: 'ld_adopt_a', fieldDataId: owner, value: payloadA, ext: { kind: 'html-hub/demo', name: 'card-a', label: '卡片 A', styleCount: 1, historyCount: 1 } }, db);
+  saveLongData({ id: 'ld_adopt_b', fieldDataId: owner, value: payloadB, ext: { kind: 'html-hub/demo', name: 'card-b', label: '卡片 B', styleCount: 1, historyCount: 0 } }, db);
+  // 旧形状回写：演示没有 data / sig，风格没有 historyCount，slots 为空、history 为空
+  const stripped = {
+    v: 1, schema: 'nx-sk/html-hub@1',
+    demos: [
+      { id: 'd_a', name: 'card-a', label: '卡片 A', tags: [], activeStyle: 'minimal', styles: [{ name: 'minimal', slots: { html: '', css: '', js: '' }, history: [] }] },
+      { id: 'd_b', name: 'card-b', label: '卡片 B', tags: [], activeStyle: 'default', styles: [{ name: 'default', slots: { html: '', css: '', js: '' }, history: [] }] },
+    ],
+  };
+  const stored = compactHtmlHubValue(db, { entryId: 'e_adopt', fieldKey: 'f_adopt', fieldDataId: owner, value: stripped });
+  assert.equal(stored.demos[0].data, 'long-data:ld_adopt_a', '按演示名认领回原来的卡片级长记录');
+  assert.equal(stored.demos[1].data, 'long-data:ld_adopt_b');
+  assert.match(stored.demos[0].sig, /^[0-9a-f]{12}$/, '补回内容指纹');
+  assert.equal(stored.demos[0].styles[0].historyCount, 1, '补回风格历史数');
+  assert.equal(stored.demos[0].styles[0].slots.html, '', '字段值仍保持紧凑');
+  const rows = db.all('SELECT * FROM field_data_long WHERE field_data_id = :o ORDER BY id', { o: owner });
+  assert.equal(rows.length, 2, '认领不是重建：不删也不新增长行');
+  assert.equal(String(rows[0].id), 'ld_adopt_a');
+  assert.equal(String(rows[0].value), payloadA, '认领后长记录内容原样保留');
+  assert.equal(JSON.parse(String(rows[0].value)).styles[0].slots.html, '<section id="a">A 内容</section>');
+  assert.equal(String(rows[0].ext).includes('"label":"卡片 A"'), true);
+  // 认领后的值可以按链接 hydrate 回完整内容
+  const hydrated = hydrateHtmlHubDoc(stored, db);
+  assert.equal(hydrated.demos[0].styles[0].slots.html, '<section id="a">A 内容</section>');
+  assert.equal(hydrated.demos[0].styles[0].history.length, 1);
+  assert.equal(hydrated.demos[1].styles[0].slots.html, '<p id="b">B 内容</p>');
+  db.close();
+});
+
+test('v18 修复迁移：v17 后被旧形状回写的字段值按演示名认领长记录，补回 data 链接且可 hydrate', () => {
+  const db = openRaw(':memory:');
+  migrate(db, { to: 17 });
+  const at = '2026-12-26T14:00:35.000Z';
+  const payload = JSON.stringify({
+    styles: [{ name: 'minimal', slots: { html: '<div id="heal">救回来的内容</div>', css: '', js: '' }, history: [{ id: 'h1', at: '2026-12-26T13:00:00.000Z', slots: { html: '<div>更早</div>', css: '', js: '' } }] }],
+  });
+  db.run("INSERT INTO entries (id, title, tags, created_at, updated_at, description, ext, view_mode) VALUES ('e_heal', '被回写的条目', '[]', :at, :at, '', 'null', 'card')", { at });
+  db.run("INSERT INTO entry_fields (id, entry_id, key, label, type, spec, fill, position, meta, kind, parent, sort) VALUES ('ef_heal', 'e_heal', 'f_heal', '原型库', 'html-hub', :spec, NULL, 0, '{}', 'field', NULL, 0)", {
+    spec: JSON.stringify({ key: 'f_heal', label: '原型库', type: 'html-hub' }),
+  });
+  const strippedDoc = {
+    v: 1, schema: 'nx-sk/html-hub@1', title: '', summary: '',
+    demos: [{
+      id: 'd_heal', name: 'card-heal', tags: [], activeStyle: 'minimal',
+      styles: [{ name: 'minimal', slots: { html: '', css: '', js: '' }, history: [] }],
+    }],
+  };
+  db.run("INSERT INTO field_data (id, entry_field_id, value, created_at, updated_at) VALUES ('d_heal_owner', 'ef_heal', :value, :at, :at)", {
+    value: JSON.stringify(strippedDoc), at,
+  });
+  db.run("INSERT INTO field_data_long (id, field_data_id, value, ext, created_at, updated_at) VALUES ('ld_heal_card', 'd_heal_owner', :value, :ext, :at, :at)", {
+    value: payload,
+    ext: JSON.stringify({ kind: 'html-hub/demo', name: 'card-heal', label: '救回来的卡片', styleCount: 1, historyCount: 1 }),
+    at,
+  });
+  assert.equal(schemaVersion(db), 17);
+  const applied = migrate(db); // 17 → 18：数据修复
+  assert.deepEqual(applied, [18]);
+  const row = db.get('SELECT value FROM field_data WHERE id = :id', { id: 'd_heal_owner' });
+  const healed = JSON.parse(String(row.value));
+  const demo = healed.demos[0];
+  assert.equal(demo.data, 'long-data:ld_heal_card', 'v18 把演示与同名卡片级长记录重新连上');
+  assert.match(demo.sig, /^[0-9a-f]{12}$/);
+  assert.equal(demo.styles[0].historyCount, 1);
+  assert.equal(demo.styles[0].slots.html, '', '字段值保持紧凑');
+  const longRows = db.all('SELECT * FROM field_data_long');
+  assert.equal(longRows.length, 1, '不新建空行、不删原行');
+  assert.equal(String(longRows[0].id), 'ld_heal_card');
+  assert.equal(String(longRows[0].value), payload);
+  const hydrated = hydrateHtmlHubDoc(healed, db);
+  assert.equal(hydrated.demos[0].styles[0].slots.html, '<div id="heal">救回来的内容</div>');
+  assert.equal(hydrated.demos[0].styles[0].history.length, 1);
+  // 再跑一次迁移是空转：已到 v18，字段值已带链接、长记录内容不变
+  assert.equal(schemaVersion(db), 18);
+  assert.deepEqual(migrate(db), []);
+  assert.equal(String(db.get('SELECT value FROM field_data_long').value), payload);
+  db.close();
+});
+
+test('写前版本闸：库比程序新（schema_version > 当前）时 writeStore 直接拒绝，不做任何写入', () => {
+  const db = openRaw(':memory:');
+  migrate(db, { from: 0 });
+  const before = readStore(db);
+  setMeta(db, 'schema_version', String(schemaVersion(db) + 1));
+  assert.throws(
+    () => writeStore(db, before.raw, { expectedRev: before.rev }),
+    /存储版本.*比当前程序支持的.*新/,
+    '旧进程不能向更新版本的库写入',
+  );
+  assert.equal(readStore(db).rev, before.rev, '被拒的写入不应改 rev');
   db.close();
 });

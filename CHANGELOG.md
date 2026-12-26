@@ -2,6 +2,23 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 修复 html-hub 深链无法显示：演示级 long-data 链接丢失自愈 + v18 修复迁移（任务 #182，反馈第 3 轮）
+
+### Fixed
+
+- **html-hub 深链 `#/entries?entry=<id>&peek=<字段 key>` 打开只看到空画廊 / 空编辑器**：v17 之后被旧版本常驻进程 / 缓存旧前端按 v17 前形状回写的字段值丢了演示级 `data` 链接（风格 slots 也成了空），内容其实还留在归属字段值行下同名的卡片级 long-data 里。
+  - `compactHtmlHubValue`：没有（或失效的）`data` 链接的演示按 `ext.name` 认领归属下同名的卡片级 long-data（复用 id 与内容、有内容的优先），绝不把真实内容当孤儿清掉。
+  - 新增 schema v18 修复迁移（无 DDL）：对所有 html-hub 字段值重跑 compaction，按演示名认领同名卡片级长记录，补回 `data` / `sig` / 各风格 `historyCount`，内容不丢。
+  - `writeStore` 写前版本闸：库的 `schema_version` 比本程序新时抛 `StoreTooNewError`，旧进程不能回写更新版本的库。
+  - 面板画廊：演示既没有 `data` 链接也没有内联内容时显示「长内容链接缺失」提示，不再混成「还没有代码」的空预览。
+  - 同步 `docs/long-data.md`、`docs/behavior-parity.md`、`db/version.ts` 的版本注记。
+
+### Tests
+
+- `tests/unit/long-data.test.mjs`：丢失 `data` 链接的演示按 `ext.name` 认领同名卡片级长记录（不删不新建、内容可 hydrate）；v17→v18 修复迁移；写前版本闸拒绝向更新版本的库写入。
+- 新增 `tests/web-hub-repair.mjs`（入 `test:web`）：深链 `#/entries?entry=<id>&peek=<字段 key>` 直达 Peek 画廊；旧形状回写后启动跑 v18 修复，点开卡片显示原始源码并渲染预览。
+- `tests/unit/db-migrator-v16.test.mjs` 的版本 / 步数断言同步到 v18（11 张表不变）。
+
 ## [Unreleased] - 2026-12-26 html-hub 长数据粒度改为「一张入口卡片一条」（任务 #181，反馈第 2 轮）
 
 ### Changed

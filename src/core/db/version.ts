@@ -53,8 +53,11 @@
  * （value + ext JSON），按 field_data_id 归组；html-hub 一张入口卡片（一个演示）一条
  * （该演示下全部风格的 slots / history 搬进去），字段 JSON 只留元数据与 `long-data:<id>` 链接；
  * 不做版本管理。
+ * v18（2026-12-26，任务 #182）：**数据修复，无 DDL**——v17 之后被旧进程 / 旧前端按 v17 前形状
+ * 回写的 html-hub 值（演示丢了 data 链接、slots 为空）重跑 compact：按演示名认领归属下同名的
+ * 卡片级 long-data，把 data / sig / historyCount 补回字段值（内容不丢）。
  */
-export const CURRENT_SCHEMA_VERSION = 17;
+export const CURRENT_SCHEMA_VERSION = 18;
 
 /**
  * 运行时最低 Node 版本。

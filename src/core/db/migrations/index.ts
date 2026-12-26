@@ -26,6 +26,7 @@ import { applyV13 } from './v13-apply.ts';
 import { applyV15 } from './v15-apply.ts';
 import { applyV16 } from './v16-apply.ts';
 import { applyV17 } from './v17-apply.ts';
+import { applyV18 } from './v18-apply.ts';
 
 /** 每条直接边 = 一次版本跃迁。`apply` 与 DDL 在同一个事务里执行（纯 SQL 表达不了的数据迁移用）。 */
 export interface MigrationStep {
@@ -54,6 +55,7 @@ export const DIRECT_EDGES: MigrationStep[] = [
   { from: 14, to: 15, file: 'v15.sql', title: '删除条目模板：非空白模板转成条目，DROP templates/template_fields 与 template_id/template_field_id', apply: applyV15 },
   { from: 15, to: 16, file: 'v16.sql', title: '字段身份收敛：key 换系统哈希、label 即名称、hint 退役成 meta.comments、DROP hint 列', apply: applyV16 },
   { from: 16, to: 17, file: 'v17.sql', title: '内置长数据区 field_data_long：html-hub 长内容（演示下全部风格的 slots/历史）收进卡片级 long-data 链接', apply: applyV17 },
+  { from: 17, to: 18, file: 'v18.sql', title: '修复 html-hub 演示级 long-data 链接：按演示名认领归属下同名的卡片级长记录（无 DDL，纯数据修复）', apply: applyV18 },
 ];
 
 const keyOf = (from: number, to: number) => `${from}->${to}`;

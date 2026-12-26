@@ -113,10 +113,24 @@ export function HubGallery({
               && !!demo.data
               && !demoDetails?.[demo.name]
               && !(active?.slots?.html || active?.slots?.css || active?.slots?.js);
+            // 链接也丢了、内联内容也没有：不是「空演示」，是字段值与 long-data 断了链（任务 #182）。
+            // 显式报出来，别让它看起来只是还没写代码——服务端保存/启动里的修复迁移会按演示名认领回来。
+            const hasInline = !!(active?.slots?.html || active?.slots?.css || active?.slots?.js)
+              || !!(active?.history?.length);
+            const linkLost = kind === 'html-hub'
+              && !demo.data
+              && !active?.data
+              && !active?.link
+              && !hasInline;
             return (
               <article key={demo.id} className="hub-card">
                 <button type="button" className="hub-card-preview" onClick={() => onOpen(demo.name)} title={`打开「${hubDemoLabel(demo)}」`}>
-                  {pendingDetail ? (
+                  {linkLost ? (
+                    <div className="hub-card-preview-placeholder hub-card-preview-broken">
+                      <span>长内容链接缺失</span>
+                      <small>演示没连上长数据区记录；保存一次或重启服务后会自动认领回来</small>
+                    </div>
+                  ) : pendingDetail ? (
                     <div className="hub-card-preview-placeholder">
                       <span>点击打开查看预览</span>
                       <small>{demo.styles.length} 套风格 · 长内容按需加载</small>
