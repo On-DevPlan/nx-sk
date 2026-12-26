@@ -2,6 +2,18 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 侧栏父/子目录行分层：父行更高、子行选中浅灰（任务 #60）
+
+### Changed
+
+- **父目录行加高、子条目行维持矮行**（参考 nx-kv 树的父/子分层，父行是主角）：rc-tree 给有子条目的行带 `ant-tree-treenode-switcher-open/-close`、叶子行带 `ant-tree-treenode-leaf`，据此拆分行的 padding——父行 `padding: 3px 0`（行高 ~30px），叶子行维持 `1px 0`（~26px），层次先从行高读出来；只动行 padding，行内图标 / 文字仍垂直居中。
+- **子条目行的选中背景拆出一档浅灰**：新增 `--sb-selected-leaf`（#ebe9e6 暖浅灰，`styles/tokens/sidebar.css`），叶子行选中不再沿用父目录选中的 accent 冷晕 `--sb-selected`（#e4e7ea）——消除「当前子目录比父目录更高、背景反而更深」的无层次观感；父目录行选中色不变（任务原话「父目录 focus 颜色不变」）。
+- **AA 门槛跟进**：`tests/unit/ui-readability.test.mjs` 的底色清单补 `--sb-selected-leaf`（--mid 在其上 5.23:1 ≥ 4.5）。
+
+### Tests
+
+- `pnpm run lint` / `typecheck` / `build` 全绿；`tests/unit/ui-readability.test.mjs` 通过。
+
 ## [Unreleased] - 2026-12-25 侧栏置顶实现收口：一份 hook、失败可见、依赖如实（任务 #57 第 2 轮）
 
 ### Changed
