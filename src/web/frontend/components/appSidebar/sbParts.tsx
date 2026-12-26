@@ -58,6 +58,25 @@ export const SbCaret = () => (
   </span>
 );
 
+// #176：树顶「收起全部条目」图标——竖排的 >><<：上下两枚 chevron 指尖相对（collapse-all）。
+// 与 SbCaret 同描边口径（细线、圆头、fill:none），视觉上归进侧栏那套线性图标。
+export const SbCollapseAllIcon = () => (
+  <svg
+    viewBox="0 0 16 16"
+    width="13"
+    height="13"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M4.5 3.2 8 6.7l3.5-3.5" />
+    <path d="M4.5 12.8 8 9.3l3.5 3.5" />
+  </svg>
+);
+
 export function ResultGroup({ title, items, onOpen }: {
   title: string;
   items: ResourceHit[];

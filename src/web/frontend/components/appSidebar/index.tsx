@@ -41,7 +41,7 @@ import { useSidebarMotion } from './useSidebarMotion.ts';
 import { buildSubLines, loadExpandedKeys, SB_EXP_KEY } from './sbTreeData.ts';
 import { buildNodeMenu, buildViewMenu } from './sbMenus.ts';
 import { makeWayFrom, resolveDrop } from './sbDragDrop.ts';
-import { ResultGroup, SbCaret, toolIcon, withCtx } from './sbParts.tsx';
+import { ResultGroup, SbCaret, SbCollapseAllIcon, toolIcon, withCtx } from './sbParts.tsx';
 import type { ResourceHit } from './sbParts.tsx';
 import { SlidingIndicator, useSlidingIndicator } from './SbIndicator.tsx';
 import type { Boot } from '../../../../shared/model.ts';
@@ -96,7 +96,7 @@ export default function AppSidebar({
   sbState, floatOpen, onSbState, onFloatOpen,
 }: AppSidebarProps) {
   const [q, setQ] = useState('');
-  const [expanded, setExpanded] = useState<Key[]>(loadExpandedKeys);
+  const [expanded, setExpanded] = useState<Key[] | null>(loadExpandedKeys);
   const { toast } = useStore();
 
   // —— 三态壳交互（三段拖拽 / 左缘热区浮层 / Esc / Ctrl+K）：见 useSidebarShell.ts ——
@@ -120,23 +120,32 @@ export default function AppSidebar({
   }, [floatOpen, onFloatOpen, railPeek, closeRailPeekNow]);
 
   useEffect(() => {
+    if (expanded === null) return;
     try { localStorage.setItem(SB_EXP_KEY, JSON.stringify(expanded.map(String))); } catch { /* 隐私模式 */ }
   }, [expanded]);
 
   const toggleExpand = useCallback((key: Key) => {
-    setExpanded((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+    setExpanded((prev) => {
+      const list = prev ?? [];
+      return list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
+    });
   }, []);
 
-  // 首次加载 / 数据刷新：默认展开所有有子条目的节点（Lion 的「目录一眼看到层级」）。
+  // #176：收起全部条目 = 折叠所有目录（只剩根行）。落盘空数组，刷新后保持全收起；
+  // 搜索过滤时展开态由 searchExpanded 接管，不收合（按钮同态置灰）。
+  const collapseAll = useCallback(() => { setExpanded([]); }, []);
+
+  // 首次加载且从没落过盘（expanded === null）：默认展开所有有子条目的节点（Lion 的「目录一眼看到层级」）。
+  // 已落盘就尊重上次选择——包括用户主动收起后的空数组，不再被数据刷新重新撑开。
   useEffect(() => {
-    if (!tree.length) return;
-    setExpanded((prev) => {
-      if (prev.length) return prev;
-      return tree.filter((n) => n.hasChildren).map((n) => entryKey(n.id));
-    });
-  }, [tree]);
+    if (!tree.length || expanded !== null) return;
+    const dirs = tree.filter((n) => n.hasChildren).map((n) => entryKey(n.id));
+    // 树里还没有目录就保持 null，等首个目录出现时再默认展开
+    if (dirs.length) setExpanded(dirs);
+  }, [tree, expanded]);
 
   const needle = q.trim().toLowerCase();
+  const canCollapseAll = !needle && !!expanded?.length;
 
   // —— 全局资源检索：保留原能力（字段 / 条目）——
   const [hits, setHits] = useState<ResourceHit[]>([]);
@@ -320,7 +329,10 @@ export default function AppSidebar({
     e.preventDefault();
     if (hit.zone === 'inside') {
       const key = entryKey(target.id);
-      setExpanded((prev) => (prev.includes(key) ? prev : [...prev, key]));
+      setExpanded((prev) => {
+        const list = prev ?? [];
+        return list.includes(key) ? list : [...list, key];
+      });
       void onMoveEntry(from, target.id).catch((err) => toast((err as Error)?.message || String(err), 'bad'));
       return;
     }
@@ -595,6 +607,17 @@ export default function AppSidebar({
               <Icon name="plus" size="sm" />
               新建条目
             </button>
+            <button
+              type="button"
+              className="sb-collapse-all"
+              title={needle ? '搜索中展开由结果接管' : (expanded?.length ? '收起全部条目（折叠所有目录）' : '已全部收起')}
+              aria-label="收起全部条目"
+              data-testid="sb-collapse-all"
+              disabled={!canCollapseAll}
+              onClick={collapseAll}
+            >
+              <SbCollapseAllIcon />
+            </button>
           </div>
 
       {needle ? (
@@ -628,7 +651,7 @@ export default function AppSidebar({
             draggable={{ icon: false, nodeDraggable }}
             treeData={treeData}
             selectedKeys={selectedKeys}
-            expandedKeys={searchExpanded ?? expanded}
+            expandedKeys={searchExpanded ?? expanded ?? []}
             onExpand={(keys) => { if (!searchExpanded) setExpanded(keys); }}
             onSelect={onSelect}
           />

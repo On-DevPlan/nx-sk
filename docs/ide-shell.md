@@ -103,3 +103,13 @@
   会和本组件的三区判定与让位打架（重渲还会抹掉 DOM 上的让位类）；落点语义仍与回归测试一致。
 
 回归：`tests/web-sidebar-motion.mjs`、`tests/unit/sb-drag-drop.test.mjs`、`tests/unit/sb-tree-data.test.mjs`。
+
+### #176 去掉选中竖条 + 收起全部条目
+
+- `.sb-ind` 只保留整行底色药丸，不再画 `::before` 左侧 accent 竖条。
+- 树顶工具行「新建条目」右侧新增图标钮 `[data-testid="sb-collapse-all"]`（`SbCollapseAllIcon`，竖排两枚相对
+  chevron 的 `>><<`）：点击把全部目录折叠到只剩根行；没有展开目录 / 搜索过滤时置灰。
+- 展开态落盘：`loadExpandedKeys()` 没落过盘返回 `null`（首次默认全展开），落盘 `[]` 原样记住
+  （收起全部后刷新仍全收起，数据刷新不再重新撑开）。
+
+回归：`tests/web-sidebar-collapse.mjs`。

@@ -32,8 +32,17 @@
 .sb-head .brand img { width: 20px; height: 20px; border-radius: 6px; display: block; }
 .sb-head .ver { font-size: 10px; color: var(--mid); background: var(--soft-2); border-radius: 999px; padding: 1px 8px; line-height: 1.7; }
 .sb-search { padding: 4px 10px 6px; }
-.sb-new { padding: 0 10px 6px; }
-.sb-new-btn { width: 100%; justify-content: flex-start; gap: 6px; }
+.sb-new { display: flex; align-items: center; gap: 4px; padding: 0 10px 6px; }
+.sb-new-btn { flex: 1 1 auto; min-width: 0; justify-content: flex-start; gap: 6px; }
+/* #176：树顶「收起全部条目」——竖排 >><< 图标钮，与新建条目同高；没有可收起的目录时置灰 */
+.sb-collapse-all {
+  width: 26px; height: 26px; flex: none;
+  border: 0; background: transparent; border-radius: 6px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--mid);
+}
+.sb-collapse-all:hover:not(:disabled) { background: var(--sb-hover); color: var(--ink); }
+.sb-collapse-all:disabled { opacity: .4; cursor: default; }
 /* 侧栏里的 ghost 按钮（新建条目）hover 也走侧栏悬浮色，覆盖 global 的 --hover（任务 #35） */
 .sb .btn.ghost:hover:not(:disabled) { background: var(--sb-hover); }
 /* V2：新建条目行与搜索行同款——无边框、悬浮才显底，色随次级字色。
@@ -262,6 +271,7 @@
    且落点看得见）。悬停只换底色不出环，focus-visible 才出：鼠标党零打扰。 ── */
 .sb-tool:focus-visible,
 .sb-act:focus-visible,
+.sb-collapse-all:focus-visible,
 .sb-add:focus-visible,
 .sb-result-row:focus-visible,
 .sb-rail-act:focus-visible,
@@ -292,10 +302,7 @@
 }
 /* #60 子条目（叶子行）选中色比父目录浅半档：药丸跟着行类型换底色 */
 .sb-ind.sb-ind-leaf { background: var(--sb-selected-leaf); }
-.sb-ind::before {
-  content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 3px;
-  border-radius: 2px; background: var(--accent);
-}
+/* #176：去掉药丸左缘的 accent 细竖条——选中态只留整行底色药丸，不再画最左侧竖线 */
 /* 药丸在流内内容之下：树 / 工具按钮各自提到药丸之上（行底色已改透明，见上） */
 .sb-tree > .ant-tree, .sb-tools > div { position: relative; z-index: 1; }
 

@@ -2,6 +2,19 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 侧栏：去掉选中行左侧竖条 + 树顶「收起全部条目」竖排 >><< 图标（任务 #176）
+
+### Changed
+
+- **选中指示器去掉左侧 accent 竖条**：删掉 `.sb-ind::before`（3px 竖线），选中态只留整行底色药丸（`--sb-selected` / 叶子 `--sb-selected-leaf`），滑动过渡与几何口径不变。
+- **新增「收起全部条目」图标钮**：`SbCollapseAllIcon`（`sbParts.tsx`，上下两枚指尖相对的 chevron = 竖排 `>><<`）挂在树顶工具行「新建条目」右侧（`.sb-collapse-all`），点一下折叠所有目录只剩根行；没有展开目录或搜索过滤时置灰（搜索时展开态由结果接管）。
+- **展开态持久化口径补齐**：`loadExpandedKeys()` 从「读不到当空数组」改为「读不到返回 `null`」——「从没落过盘 → 首次默认全展开」与「用户主动收起全部 / 收起最后一个目录 → 落盘 `[]`」区分开：收起全部后刷新仍保持全收起，数据刷新也不会再把用户收起的目录重新撑开。
+
+### Tests
+
+- 新增 `tests/web-sidebar-collapse.mjs`（真 serve + Playwright 隔离数据目录）：指示器 `::before` 不存在且药丸仍对齐选中行、图标钮存在且为竖向两段 chevron、点收起全部后只剩根行且落盘 `[]`、刷新保持全收起、点父目录行只展开当层且孙行仍收起、搜索时按钮置灰；`test:web` 清单收编。
+- `tests/unit/sb-tree-data.test.mjs` 补 `loadExpandedKeys`：没落过盘 / 坏 JSON / 隐私模式 → `null`，落盘 `[]` → `[]`。
+
 ## [Unreleased] - 2026-12-26 侧栏交互质感：滑动指示器 / 平滑折叠 / 手风琴展开 / 轨上浮出菜单 / 拖拽让位（任务 #175）
 
 对照视频《同样是侧边栏，为什么差这么多？》的六条交互逐项核对并补齐（⑤ 拖拽调宽沿用既有三段手感）：
