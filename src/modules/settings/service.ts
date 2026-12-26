@@ -19,7 +19,7 @@ import { decryptValue, isCipherBlob } from '../../core/crypto.ts';
 import { resolveVaultKey } from '../../core/vault.ts';
 import { clearLegacySecret, readLegacySecret } from '../../core/secrets.ts';
 
-export const SETTING_KEYS = ['defaultEntry', 'defaultViewMode', 'entryScopeLimit', 'autoSaveFields', 'fieldCopyIncludeJson', 'historyMode', 'historyCount', 'historyDays', 'routeBackend', 'routeBaseUrl', 'routeModel', 'routeApiKey', 'llmProvider', 'llmBaseUrl', 'llmModel', 'llmApiKey'];
+export const SETTING_KEYS = ['defaultEntry', 'defaultViewMode', 'sidebarDefaultExpand', 'entryScopeLimit', 'autoSaveFields', 'fieldCopyIncludeJson', 'historyMode', 'historyCount', 'historyDays', 'routeBackend', 'routeBaseUrl', 'routeModel', 'routeApiKey', 'llmProvider', 'llmBaseUrl', 'llmModel', 'llmApiKey'];
 
 /** 设置项类型。任务 #104 起没有 `secret` 型——Jev key 是普通明文字符串项。 */
 type SettingType = 'string' | 'number' | 'boolean';
@@ -47,6 +47,9 @@ const SCHEMA: Record<string, SettingSchemaItem> = {
     enum: ['card', 'doc'],
     listed: true,
   },
+  // 任务 #66：侧边栏目录首次展示默认展开还是收起（默认是 = 展开现状不变）。
+  // 手动展开/收起落盘 localStorage，这项只管「从没选过」的第一次。
+  sidebarDefaultExpand: { type: 'boolean', hint: '侧边栏目录首次展示时父目录是否全部展开（否 = 首次全部收起；手动展开/收起始终被记住）' },
   entryScopeLimit: {
     type: 'number',
     min: 1,

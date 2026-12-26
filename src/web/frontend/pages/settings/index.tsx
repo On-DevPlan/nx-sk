@@ -112,6 +112,8 @@ export default function SettingsView() {
           // 任务 #63：默认条目 + status 上下文条数
           defaultEntry: form.defaultEntry || '',
           defaultViewMode: form.defaultViewMode || 'card',
+          // 任务 #66：侧边栏目录首次展示是否全展开（undefined 视作开，保持现状观感）
+          sidebarDefaultExpand: form.sidebarDefaultExpand !== false,
           entryScopeLimit: form.entryScopeLimit ?? 5,
           autoSaveFields: !!form.autoSaveFields,
           fieldCopyIncludeJson: !!form.fieldCopyIncludeJson,
@@ -233,6 +235,25 @@ export default function SettingsView() {
                     <option value="card">卡片块</option>
                     <option value="doc">整页文档</option>
                   </select>
+                </div>
+              </div>
+
+              {/* 任务 #66：侧边栏目录首次展示时父目录全展开（现状）还是全收起。
+                  只管「从没选过」的第一次；手动展开/收起始终落盘 localStorage。 */}
+              <div className="set-row">
+                <div className="set-k">
+                  <span className="name">侧边栏目录默认展开</span>
+                  <span className="desc">首次打开面板时父目录是否全部展开；手动展开/收起始终被记住</span>
+                </div>
+                <div className="set-v">
+                  <label className="rowgap">
+                    <input
+                      type="checkbox"
+                      checked={form.sidebarDefaultExpand !== false}
+                      onChange={(e) => setForm({ ...form, sidebarDefaultExpand: e.target.checked })}
+                    />
+                    <span>{form.sidebarDefaultExpand !== false ? '默认展开' : '默认收起'}</span>
+                  </label>
                 </div>
               </div>
 

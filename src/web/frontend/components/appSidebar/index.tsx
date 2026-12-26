@@ -135,14 +135,17 @@ export default function AppSidebar({
   // 搜索过滤时展开态由 searchExpanded 接管，不收合（按钮同态置灰）。
   const collapseAll = useCallback(() => { setExpanded([]); }, []);
 
-  // 首次加载且从没落过盘（expanded === null）：默认展开所有有子条目的节点（Lion 的「目录一眼看到层级」）。
-  // 已落盘就尊重上次选择——包括用户主动收起后的空数组，不再被数据刷新重新撑开。
+  // 首次加载且从没落过盘（expanded === null）：按设置 sidebarDefaultExpand 决定父目录
+  // 全展开（默认，现状观感）还是全收起（任务 #66）。已落盘就尊重上次选择——包括用户
+  // 主动收起后的空数组，不再被数据刷新重新撑开。
+  const sidebarDefaultExpand = boot?.settings?.sidebarDefaultExpand !== false;
   useEffect(() => {
     if (!tree.length || expanded !== null) return;
+    if (!sidebarDefaultExpand) { setExpanded([]); return; }
     const dirs = tree.filter((n) => n.hasChildren).map((n) => entryKey(n.id));
-    // 树里还没有目录就保持 null，等首个目录出现时再默认展开
+    // 树里还没有目录就保持 null，等首个目录出现时再按设置默认展开
     if (dirs.length) setExpanded(dirs);
-  }, [tree, expanded]);
+  }, [tree, expanded, sidebarDefaultExpand]);
 
   const needle = q.trim().toLowerCase();
   const canCollapseAll = !needle && !!expanded?.length;

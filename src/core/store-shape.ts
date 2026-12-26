@@ -130,6 +130,9 @@ export function defaultSettings(): StoreSettings {
     defaultEntry: '',
     // v15：新建条目的默认呈现方式；设置页可改。
     defaultViewMode: 'card',
+    // 任务 #66：侧边栏目录首次展示默认全部展开（现状观感）；关掉则首次全部收起。
+    // 手动展开/收起始终被记住（localStorage），这项只决定「从没选过」的第一次。
+    sidebarDefaultExpand: true,
     // status 一次最多带多少条（默认条目 + 其子条目）。默认 5：超过 8 条 agent 就开始认错条目。
     entryScopeLimit: 5,
     // 任务 #26：默认关——自动保存是可选偏好，老 store 读一次就补上这个键。
