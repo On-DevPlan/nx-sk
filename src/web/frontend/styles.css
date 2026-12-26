@@ -148,15 +148,12 @@
 /* 拖拽线阶段配色（#34）：取代旧的整条 --sb-hover 底——悬停亮 accent 细线（nx-kv splitter
    hover 同义），吸附带琥珀（nx-kv --wait 同值）、越线收轨/隐藏 danger 红。 */
 .sb-resizer::after {
-  content: ""; position: absolute; top: 10px; bottom: 10px; right: 3px; width: 6px;
-  border-radius: 3px;
-  background: var(--line-strong);
-  opacity: .55;
-  transition: background .12s ease, opacity .12s ease;
+  content: ""; position: absolute; top: 0; bottom: 0; right: 5px; width: 2px;
+  background: transparent;
 }
-.sb-resizer:hover::after, .sb-resizer.active::after { background: var(--accent); opacity: 1; }
-.sb-resizer.detent::after { background: #a86a12; opacity: 1; }
-.sb-resizer.cross::after { background: var(--danger); opacity: 1; }
+.sb-resizer:hover::after, .sb-resizer.active::after { background: var(--accent); }
+.sb-resizer.detent::after { background: #a86a12; }
+.sb-resizer.cross::after { background: var(--danger); }
 
 /* ── 侧栏三态（#33 · V2 设计稿落地）：展开 / 52px icon 轨 / 完全隐藏 ──
    展开与轨与浮层共用同一棵树 DOM：aside 常挂，切态只翻 display 不重挂（nx-kv 闪屏教训）。
