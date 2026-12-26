@@ -1,4 +1,9 @@
 // 二进制资产画廊：搜索 + 标签筛选 + 资产卡片网格 + 内联「新建资产」与「载入文件」。
+//
+// 卡片预览 iframe 用 sandbox="allow-scripts"（与工作台编辑器一致）：rive / blender 的预览
+// 文档 100% 依赖 JS（CDN runtime + blob 喂渲染），sandbox="" 会让卡片恒黑屏——
+// 这与 svg-hub / html-hub 的静态卡（无脚本也能渲染 DOM）不同，不能照搬 interactive=false 口径。
+// opaque origin + 无 allow-same-origin 依旧拿不到宿主 cookie/DOM，脚本风险与编辑器同一条线。
 import { useState } from 'react';
 import { useStore } from '../../store.tsx';
 import { BINARY_ASSET_META, assetRefMeta, binaryAssetStyleOf, formatSize } from '../../../../shared/binary-asset.ts';
@@ -120,7 +125,7 @@ export function BinaryAssetGallery({
                     <iframe
                       className="hub-preview-frame"
                       title={`${it.label || it.name} 预览`}
-                      sandbox=""
+                      sandbox="allow-scripts"
                       referrerPolicy="no-referrer"
                       srcDoc={previewOf(it)}
                     />
