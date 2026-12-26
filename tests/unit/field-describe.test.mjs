@@ -84,6 +84,12 @@ test('长描述取自 B 序列：特殊字段的 long 含对应手册的标志�
   const htmlHub = describeField('html-hub');
   assert.match(htmlHub.long, /B19/);
   assert.match(htmlHub.long, /HTML 原型库/);
+  const rive = describeField('rive');
+  assert.match(rive.long, /B20/);
+  assert.match(rive.long, /Rive 动画/);
+  const blender = describeField('blender');
+  assert.match(blender.long, /B21/);
+  assert.match(blender.long, /Blender 建模/);
   // 标量字段没有独立 B 篇，但有自己的分小节完整手册
   assert.match(describeField('text').long, /单行文本/);
 });
@@ -116,6 +122,15 @@ test('describeField：返回短描述 + 长描述 + 子命令 + 三层落点；r
   assert.ok(text.includes('nx-sk html-hub put'));
   assert.ok(text.includes('—— 长描述（完整字段手册）——'));
   assert.ok(text.includes('HTML 原型库'));
+
+  // 二进制资产字段的子命令（迁移自 nx-ft 的 rive / blender）
+  const riveD = describeField('rive');
+  assert.ok(riveD.short.includes('Rive'));
+  assert.ok(riveD.subcommands.some((s) => s.cli === 'rive put'));
+  assert.equal(riveD.layers.behavior, 'src/core/fields/rive/index.ts');
+  const blenderD = describeField('blender');
+  assert.ok(blenderD.short.includes('Blender'));
+  assert.ok(blenderD.subcommands.some((s) => s.cli === 'blender put'));
 
   // 别名收口：htmlhub / html_hub 与 html-hub 同一份
   assert.equal(describeField('htmlhub').type, 'html-hub');

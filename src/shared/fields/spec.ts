@@ -32,6 +32,8 @@ import { manifest as mindmap } from './mindmap/manifest.ts';
 import { manifest as visualize } from './visualize/manifest.ts';
 import { manifest as svgHub } from './svg-hub/manifest.ts';
 import { manifest as htmlHub } from './html-hub/manifest.ts';
+import { manifest as rive } from './rive/manifest.ts';
+import { manifest as blender } from './blender/manifest.ts';
 
 export const FIELD_MANIFESTS: Record<FieldType, FieldSpec> = {
   text,
@@ -58,6 +60,8 @@ export const FIELD_MANIFESTS: Record<FieldType, FieldSpec> = {
   visualize,
   'svg-hub': svgHub,
   'html-hub': htmlHub,
+  rive,
+  blender,
 };
 
 /**

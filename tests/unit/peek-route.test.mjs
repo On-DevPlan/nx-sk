@@ -2,7 +2,7 @@
 //
 // 钉住：
 //   ① `#/entries?entry=<id>&peek=<fieldKey>` 的拼装 / 解析 / 保留其它查询参数；
-//   ② FIELD_CAPS.peek 是唯一登记处：恰有 10 个有 Peek 子页的类型登记为 true，
+//   ② FIELD_CAPS.peek 是唯一登记处：恰有 12 个有 Peek 子页的类型登记为 true，
 //      并且各自的控件都通过 `useFieldPeek(fieldKey, ctx)` 接入路由（不是只活在内存里）；
 //   ③ 第二参数必须是条目上下文 `FieldPeekContext`（不能把 def 当 ctx 传）；
 //      真实深链刷新 / 关闭清参的浏览器行为由 tests/web-peek-route.mjs 回归。
@@ -62,7 +62,7 @@ test('syncPeekHash：打开写入 / 关闭清除，保留其它查询参数，�
   }
 });
 
-test('Peek 子页登记：FIELD_CAPS.peek 恰有 10 个类型为 true，且控件用条目上下文接入 useFieldPeek', () => {
+test('Peek 子页登记：FIELD_CAPS.peek 恰有 12 个类型为 true，且控件用条目上下文接入 useFieldPeek', () => {
   // 字段能力（是否 peek）声明在各类型的 UI manifest（components/fields/<type>/manifest.tsx 的 caps）；
   // 中央 FIELD_CAPS 从 FIELD_UI 机械聚合，不再有 CAP(...) 表。
   const declared = FIELD_TYPES.filter((type) => {
@@ -70,7 +70,7 @@ test('Peek 子页登记：FIELD_CAPS.peek 恰有 10 个类型为 true，且控�
     const caps = (manifest.match(/^\s{2}caps:\s*\{([^}]*)\}/m) || [])[1] || '';
     return /\bpeek:\s*true\b/.test(caps);
   }).sort();
-  assert.deepEqual(declared, ['artifact', 'dbdesign', 'grill', 'html-hub', 'mindmap', 'quick', 'shortcut', 'source', 'svg-hub', 'visualize']);
+  assert.deepEqual(declared, ['artifact', 'blender', 'dbdesign', 'grill', 'html-hub', 'mindmap', 'quick', 'rive', 'shortcut', 'source', 'svg-hub', 'visualize']);
 
   // hook 的第二参必须是具名的条目上下文契约，而不是任意 Record / def。
   const route = src('src/web/frontend/components/peek/route.ts');

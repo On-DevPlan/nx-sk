@@ -17,7 +17,10 @@ export const FIELD_TYPES = [
   'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
   'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'reference',
   'grill', 'artifact', 'quick', 'dbdesign', 'mindmap', 'visualize', 'svg-hub', 'html-hub',
+  'rive', 'blender',
 ] as const;
+
+import type { BinaryAssetDoc } from '../binary-asset.ts';
 
 export type FieldType = (typeof FIELD_TYPES)[number];
 
@@ -549,6 +552,14 @@ export interface HtmlHubFieldDef extends FieldDefBase {
   type: 'html-hub';
 }
 
+export interface RiveFieldDef extends FieldDefBase {
+  type: 'rive';
+}
+
+export interface BlenderFieldDef extends FieldDefBase {
+  type: 'blender';
+}
+
 // ---------------------------------------------------------------------------
 // 字段自描述（任务 #169）：每个字段实现类在代码层面自带短描述 + 长描述 + 子命令。
 //
@@ -692,7 +703,7 @@ export interface ContainerDef extends Omit<FieldDefBase, 'type'> {
 }
 
 /** 模板字典的一项：字段定义，或一个容器行。 */
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | DbDesignFieldDef | MindMapFieldDef | VisualizeFieldDef | SvgHubFieldDef | HtmlHubFieldDef | ContainerDef;
+export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | DbDesignFieldDef | MindMapFieldDef | VisualizeFieldDef | SvgHubFieldDef | HtmlHubFieldDef | RiveFieldDef | BlenderFieldDef | ContainerDef;
 
 /** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
 export type FieldValue =
@@ -712,6 +723,7 @@ export type FieldValue =
   | MindMapDoc
   | VisualizeDoc
   | HubDoc
+  | BinaryAssetDoc
   | ShortcutGroup[]
   | SourceItem[];
 
