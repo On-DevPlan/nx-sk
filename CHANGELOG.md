@@ -2,6 +2,27 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-26 侧栏交互质感：滑动指示器 / 平滑折叠 / 手风琴展开 / 轨上浮出菜单 / 拖拽让位（任务 #175）
+
+对照视频《同样是侧边栏，为什么差这么多？》的六条交互逐项核对并补齐（⑤ 拖拽调宽沿用既有三段手感）：
+
+### Added
+
+- **① 滑动式选中指示器**：目录树选中行与底部工具页当前项共用一块 `.sb-ind` 高亮药丸（`--sb-selected` 底 + 左侧 accent 细条），切换选中时沿列表平滑滑动（`SbIndicator.tsx`：从选中行 rect 换算出 `transform / width / height`，过渡交给 CSS；展开/收起动画期间跟随重测，选中行消失时卸载、重新出现直接落位）。逐行选中底改透明，交给药丸承载。
+- **② 平滑折叠侧边栏**：展开 ↔ 收起改走宽度过渡（`.sb-anim` 220ms + 内容淡出 / 淡入，`useSidebarMotion.ts`），右侧内容随 flex 宿主宽度同步伸缩；`prefers-reduced-motion` 时直接切态。
+- **③ 手风琴式导航**：目录展开的子行逐个错落淡入上浮（`.ant-tree-treenode-motion` 子行 0–120ms 阶梯延迟），展开箭头旋转与高度过渡统一成快起慢停缓动；下方内容继续由 antd collapse motion 自然让位。
+- **④ 浮出式菜单**：收起为 52px icon 轨后，悬停 / 点击轨道「目录」直接把同一个 `aside` 以 `.sb-float` 浮层浮出（不改持久化的 `collapsed` 三态），点条目直接跳转并收起，浮层头部「展开侧栏」才固定回布局。
+- **⑥ 拖拽排序让位**：拖起的源行半透明（`.sb-dragging`），落点以下各行带过渡整体下移让出空位（`translateY(源行高)`）；落点判定改用拖拽开始时的布局几何（`sbDragDrop.ts` 纯函数），让位位移不改变命中基准；同时拦掉 rc-tree 自己的 dragenter/dragover 状态更新（它会重渲 DOM，把让位视觉与落点类一起抹掉）。落点三区语义与落库结果不变。
+
+### Changed
+
+- `appSidebar/index.tsx` 按职责拆分：副标题与展开态落盘 → `sbTreeData.ts`，右键菜单清单 → `sbMenus.ts`，拖拽落点判定 → `sbDragDrop.ts`，小零件（展开箭头 / 工具图标 / 搜索结果组）→ `sbParts.tsx`，三态动效与轨上浮层状态 → `useSidebarMotion.ts`；主文件 801 → 725 行（回到 800 提醒档以下），`eslint-line-budget.json` 删除该文件登记。
+
+### Tests
+
+- 新增 `tests/unit/sb-drag-drop.test.mjs`（三区 / 越界 / 让位起点）、`tests/unit/sb-tree-data.test.mjs`（副标题判定与防环）、`tests/web-sidebar-motion.mjs`（真 Chrome：指示器对齐与过渡、折叠中途宽度与收轨、悬浮 / 点击轨道浮层、拖拽让位与落库重排），并加入 `test:web`。
+- `pnpm run lint` / `typecheck` / `build` / 单测 / `web-sidebar-motion` 与既有侧栏相关 web 套件（`web-sidebar-cursor` / `web-pin` / `web-no-entry-list` / `web-ide-shell`）全绿。
+
 ## [Unreleased] - 2026-12-25 侧栏置顶实现收口：一份 hook、失败可见、依赖如实（任务 #57 第 2 轮）
 
 ### Changed

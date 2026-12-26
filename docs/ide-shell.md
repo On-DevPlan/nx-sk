@@ -79,3 +79,27 @@
 - 右栏只读：它不提供「改字段值 / 拖块」，那些仍在正文（同一份数据不设第二个编辑入口）。
 - 窄屏不提供抽屉式右栏：1100px 以下直接不显示，需要时用正文的块头菜单。
 - 大纲按结构树顺序，不提供「按类型分组 / 按完整度排序」——那会变成第二个导航树。
+
+## 六、左栏（目录树）的交互质感（#175）
+
+对照视频《同样是侧边栏，为什么差这么多？》把左栏六类交互补齐，状态口径不变（三态仍落
+`nx-sk-sidebar-state`，宽度仍落 `nx-sk-sidebar-w`）：
+
+| 交互 | 落点 |
+| --- | --- |
+| ① 滑动式选中指示器 | `components/appSidebar/SbIndicator.tsx` + `.sb-ind`：树选中行与底部工具页共用药丸，切选中时 CSS 过渡滑过去 |
+| ② 平滑折叠 | `useSidebarMotion.ts` 的 `sb-anim`（220ms 宽度过渡 + 内容淡出淡入）；`prefers-reduced-motion` 直切 |
+| ③ 手风琴式子菜单 | antd collapse motion 让高度自然让位；`.ant-tree-treenode-motion` 子行阶梯淡入（styles.css #175 段） |
+| ④ 浮出式菜单 | 收起态悬停 / 点击轨道「目录」→ `railPeek` 临时浮层（同一个 `aside` 切 `.sb-float`，不落盘） |
+| ⑤ 拖拽调宽 | `sbWidthDrag.ts` + `useSidebarShell.ts`（既有三段手感，未改阈值） |
+| ⑥ 拖拽排序让位 | `sbDragDrop.ts`（落点三区纯函数）+ 落点以下 `translateY(源行高)` 让位 |
+
+两条实现口径，改拖拽 / 指示器前先看一眼：
+
+- **拖拽用拖起时的布局几何做命中基准**（不是实时 rect）：让位只改 `transform`，基准不动，
+  指针才不会在让开的缝隙里来回跳。节点引用也从不在拖拽中缓存——rc-tree 状态更新会重渲
+  DOM、重写 `className`，这里每次按 id 现查，并直接用「DOM 上有没有这个类」判定是否要补画。
+- **rc-tree 的 dragenter / dragover / drop 在捕获阶段截住**：它的 `dropToGap` 视觉与状态更新
+  会和本组件的三区判定与让位打架（重渲还会抹掉 DOM 上的让位类）；落点语义仍与回归测试一致。
+
+回归：`tests/web-sidebar-motion.mjs`、`tests/unit/sb-drag-drop.test.mjs`、`tests/unit/sb-tree-data.test.mjs`。

@@ -15,22 +15,35 @@
 //   - hidden 无按钮入口：屏幕左缘 10px 热区 hover 浮出圆角面板，移开 180ms 宽限后收起；
 //     浮层头部只给「展开」一个动作（nx-kv：浮层里不摆一左一右两个箭头）。
 //   - aside 常挂，轨与浮层与展开共用同一棵树 DOM（sameNode，切态只翻 display 不重挂）。
+//
+// #175 交互质感（视频《同样是侧边栏，为什么差这么多？》六条）：
+//   - 滑动式选中指示器：SbIndicator 的高亮药丸跟着选中行滑过去（树行与底部工具行各一块）。
+//   - 平滑折叠：宽度收放过渡 + 内容淡出淡入，右侧内容随宿主宽度同步伸缩。
+//   - 手风琴式子菜单：展开箭头旋转 + 子行错落淡入，高度由 antd collapse motion 让下方自然让位。
+//   - 悬浮式二级菜单：收起为 icon 轨后，悬停 / 点击「目录」直接浮出完整侧栏（临时浮层，不改三态）。
+//   - 拖拽调宽：沿用三段手感（sbWidthDrag + useSidebarShell）。
+//   - 拖拽排序：拖起时源行半透明，落点行以下整体让位，松手落到新位置。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ComponentType, DragEvent as ReactDragEvent, Key, ReactNode } from 'react';
+import type { DragEvent as ReactDragEvent, Key } from 'react';
 import { Dropdown, Tree, Input, Tooltip } from 'antd';
 import type { MenuProps, TreeProps } from 'antd';
 import {
   EyeInvisibleOutlined, FileTextOutlined, FolderOpenOutlined,
-  MenuFoldOutlined, MenuUnfoldOutlined,
-  PaperClipOutlined, ProfileOutlined, SearchOutlined, SettingOutlined,
+  MenuFoldOutlined, MenuUnfoldOutlined, SearchOutlined,
 } from '@ant-design/icons';
 import { Copyable } from '../ui/index.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
 import { useStore } from '../../store.tsx';
 import { api } from '../../api/client.ts';
 import { useDefaultEntry } from '../../util/useDefaultEntry.ts';
-import { copyText, entryHash, entryRefText } from '../../util/entryRef.ts';
 import { useSidebarShell } from './useSidebarShell.ts';
+import { useSidebarMotion } from './useSidebarMotion.ts';
+import { buildSubLines, loadExpandedKeys, SB_EXP_KEY } from './sbTreeData.ts';
+import { buildNodeMenu, buildViewMenu } from './sbMenus.ts';
+import { makeWayFrom, resolveDrop } from './sbDragDrop.ts';
+import { ResultGroup, SbCaret, toolIcon, withCtx } from './sbParts.tsx';
+import type { ResourceHit } from './sbParts.tsx';
+import { SlidingIndicator, useSlidingIndicator } from './SbIndicator.tsx';
 import type { Boot } from '../../../../shared/model.ts';
 import type { TreeNode } from '../../../../shared/tree.ts';
 
@@ -53,54 +66,8 @@ export interface SidebarNav {
   all: Array<{ id: string; title: string; kind: 'view'; [k: string]: unknown }>;
 }
 
-interface ResourceHit {
-  locator: string;
-  kind: string;
-  title: string;
-  subtitle: string;
-  entryId?: string;
-  key?: string;
-}
-
 /** 条目节点 key：v15 起树只有条目 id。 */
 export const entryKey = (entryId: string) => entryId;
-
-const TOOL_ICONS: Record<string, ComponentType<{ className?: string }>> = {
-  files: PaperClipOutlined,
-  settings: SettingOutlined,
-};
-
-const SB_EXP_KEY = 'nx-sk-sidebar-expanded';
-
-function loadExpanded(): Key[] {
-  try {
-    const raw = localStorage.getItem(SB_EXP_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr.map(String) : [];
-  } catch {
-    return [];
-  }
-}
-
-const fullUrl = (hash: string) => `${window.location.origin}${window.location.pathname}${hash}`;
-
-/** 侧栏第二行的更新时间：ISO → 本地 YYYY-MM-DD（无效/缺失返回空串）。 */
-function fmtUpdated(iso: unknown): string {
-  if (!iso) return '';
-  const d = new Date(String(iso));
-  if (Number.isNaN(d.getTime())) return '';
-  const p = (x: number) => String(x).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-function withCtx(items: MenuProps['items'], row: ReactNode) {
-  if (!items || items.length === 0) return row;
-  return (
-    <Dropdown trigger={['contextMenu']} menu={{ items }}>
-      {row}
-    </Dropdown>
-  );
-}
 
 interface AppSidebarProps {
   boot: Boot | null;
@@ -129,13 +96,28 @@ export default function AppSidebar({
   sbState, floatOpen, onSbState, onFloatOpen,
 }: AppSidebarProps) {
   const [q, setQ] = useState('');
-  const [expanded, setExpanded] = useState<Key[]>(loadExpanded);
+  const [expanded, setExpanded] = useState<Key[]>(loadExpandedKeys);
   const { toast } = useStore();
 
   // —— 三态壳交互（三段拖拽 / 左缘热区浮层 / Esc / Ctrl+K）：见 useSidebarShell.ts ——
   const { sbW, dragSb, dragPhase, startSbDrag, resetSbW, searchRef, floatRef } = useSidebarShell({
     sbState, floatOpen, onSbState, onFloatOpen,
   });
+
+  // —— #175：折叠 / 展开过渡 + icon 轨悬浮式二级菜单（状态与计时在 useSidebarMotion.ts）——
+  const {
+    animW, animCls, requestSbState, expandAnimated,
+    railPeek, openRailPeekNow, enterRailDir, leaveRailDir, closeRailPeekNow, clearPeekTimer,
+  } = useSidebarMotion({ sbState, sbW, onSbState });
+
+  // 浮层态：hidden 的左缘热区浮层，或 collapsed 轨的悬浮二级菜单——同一个 aside 切 fixed。
+  const peekVisible = (sbState === 'hidden' && floatOpen) || (sbState === 'collapsed' && railPeek);
+  const asideOff = !peekVisible && sbState !== 'expanded';
+
+  const closeOverlay = useCallback(() => {
+    if (floatOpen) onFloatOpen(false);
+    if (railPeek) closeRailPeekNow();
+  }, [floatOpen, onFloatOpen, railPeek, closeRailPeekNow]);
 
   useEffect(() => {
     try { localStorage.setItem(SB_EXP_KEY, JSON.stringify(expanded.map(String))); } catch { /* 隐私模式 */ }
@@ -191,13 +173,13 @@ export default function AppSidebar({
   }, [hits, entryId]);
 
   const openHit = useCallback((r: ResourceHit) => {
-    if (floatOpen) onFloatOpen(false); // 浮层里点搜索结果：跳走后顺手收层
+    closeOverlay(); // 浮层里点搜索结果：跳走后顺手收层
     if (r.kind === 'field') {
       onOpenEntry(r.entryId || entryId || '', r.key);
     } else if (r.kind === 'entry') {
       onOpenEntry(r.entryId || '');
     }
-  }, [onOpenEntry, entryId, floatOpen, onFloatOpen]);
+  }, [onOpenEntry, entryId, closeOverlay]);
 
   // 节点 key 就是条目 id。
   const parseKey = useCallback((key: string): { id: string } | null => (key ? { id: key } : null), []);
@@ -219,86 +201,145 @@ export default function AppSidebar({
     return !!parseKey(String(node.key));
   }, [needle, parseKey]);
 
-  // —— Notion 式拖拽：自己接管 drag 事件，不靠 antd 的 dropToGap ——
-  // rc-tree 只有「拖到左边空白」才算放进节点，垂直中线永远算 after；这和 Notion 的
-  // 「落在行中央 = 收成子条目」不一致。这里在捕获阶段算行内三分区，先一步拦掉 antd。
+  // —— Notion 式拖拽 + 让位：#175 对照视频「⑥ 菜单拖拽排序」——
+  // 1) 拖起时缓存每行的布局几何（id/top/height），之后所有判定都用这份基准：让位动画只改
+  //    transform，不改变基准，指针不会在让位的缝隙里来回跳。
+  // 2) 落点照旧三区（上 30% before / 中 inside / 下 30% after），继续拦掉 antd 的 dropToGap。
+  // 3) 落点不是自己也不成环时：落点起整体 translateY(源行高) 让出空位（CSS 带过渡），
+  //    松手后树重排、空位由拖起的条目填上。
+  // 节点引用不缓存：rc-tree 拖拽态一变会重渲 DOM（className 重写会把 DOM 上直接加的类抹掉），
+  // 所以每次都按 id 现查节点，并且用「实际 DOM 上有没有这个类」当生效判据、被抹了就补上。
+  interface DragRow { id: string; top: number; height: number }
+  const treeScrollRef = useRef<HTMLDivElement | null>(null);
+  const toolsRef = useRef<HTMLElement | null>(null);
   const dragFrom = useRef<string | null>(null);
-  const dropPainted = useRef<{ node: HTMLElement; cls: string } | null>(null);
+  const dragRowsRef = useRef<DragRow[]>([]);
+  const dragSrcHRef = useRef(0);
+  const paintRef = useRef<{ targetId: string; cls: string; shiftedIds: string[] } | null>(null);
+
+  const nodeById = useCallback((id: string): HTMLElement | null => {
+    const box = treeScrollRef.current;
+    if (!box) return null;
+    const row = Array.from(box.querySelectorAll<HTMLElement>('.sb-row'))
+      .find((r) => r.dataset.entryId === id);
+    return (row?.closest('.ant-tree-treenode') as HTMLElement | null) || null;
+  }, []);
 
   const clearDropPaint = useCallback(() => {
-    if (dropPainted.current) dropPainted.current.node.classList.remove(dropPainted.current.cls);
-    dropPainted.current = null;
-  }, []);
+    const p = paintRef.current;
+    if (p) {
+      nodeById(p.targetId)?.classList.remove(p.cls);
+      for (const id of p.shiftedIds) {
+        const el = nodeById(id);
+        if (el) el.style.transform = '';
+      }
+    }
+    paintRef.current = null;
+  }, [nodeById]);
 
-  const dropZoneOf = useCallback((row: HTMLElement, clientY: number): 'before' | 'inside' | 'after' => {
-    const rect = row.getBoundingClientRect();
-    const ratio = rect.height ? (clientY - rect.top) / rect.height : 0.5;
-    if (ratio < 0.3) return 'before';
-    if (ratio > 0.7) return 'after';
-    return 'inside';
-  }, []);
+  const resetDrag = useCallback(() => {
+    clearDropPaint();
+    if (dragFrom.current) nodeById(dragFrom.current)?.classList.remove('sb-dragging');
+    dragFrom.current = null;
+    dragRowsRef.current = [];
+    dragSrcHRef.current = 0;
+  }, [clearDropPaint, nodeById]);
 
-  const searchRow = useCallback((target: EventTarget | null): { row: HTMLElement; node: HTMLElement; id: string } | null => {
+  useEffect(() => resetDrag, [resetDrag]);
+
+  const sourceRowOf = useCallback((target: EventTarget | null): { row: HTMLElement; node: HTMLElement; id: string } | null => {
     const el = target as HTMLElement | null;
-    // dragstart 的 target 是整个 .ant-tree-treenode（行是它的后代），dragover/drop 的 target 才常是 .sb-row
+    // dragstart 的 target 是整个 .ant-tree-treenode（行是它的后代）；兜底再往上/往下找一次
     const row = (el?.closest?.('.sb-row') || el?.querySelector?.('.sb-row')) as HTMLElement | null;
     const node = row?.closest?.('.ant-tree-treenode') as HTMLElement | null;
-    if (!row || !node) return null;
-    const id = row.dataset.entryId || '';
-    return id ? { row, node, id } : null;
+    const id = row?.dataset.entryId || '';
+    return row && node && id ? { row, node, id } : null;
   }, []);
 
   const handleDragStartCapture = useCallback((e: ReactDragEvent<HTMLDivElement>) => {
-    const hit = searchRow(e.target);
-    dragFrom.current = hit?.id || null;
-    clearDropPaint();
-  }, [searchRow, clearDropPaint]);
+    resetDrag();
+    const src = sourceRowOf(e.target);
+    const box = treeScrollRef.current;
+    if (!src || !box) return;
+    src.node.classList.add('sb-dragging');
+    dragFrom.current = src.id;
+    dragSrcHRef.current = Math.round(src.row.getBoundingClientRect().height);
+    dragRowsRef.current = Array.from(box.querySelectorAll<HTMLElement>('.sb-row')).map((row) => {
+      const r = row.getBoundingClientRect();
+      const id = row.dataset.entryId || '';
+      return id && row.closest('.ant-tree-treenode') ? { id, top: r.top, height: r.height } : null;
+    }).filter((x): x is DragRow => !!x);
+    // 拦掉 rc-tree 自己的拖拽：它的 dragenter/dragover 会 setState 重渲，把这里的让位类与
+    // transform 一起抹掉（还画一套 dropToGap 落点）。落点视觉与语义全由本组件接管。
+    e.stopPropagation();
+  }, [resetDrag, sourceRowOf]);
 
   const handleDragOverCapture = useCallback((e: ReactDragEvent<HTMLDivElement>) => {
     const from = dragFrom.current;
-    const hit = searchRow(e.target);
-    if (!from || !hit || hit.id === from || isDescendant(hit.id, from)) {
+    const rows = dragRowsRef.current;
+    if (!from || !rows.length) return;
+    e.stopPropagation();
+    // rc-tree 的状态更新可能重写源行 className：高亮每次现补
+    const srcNode = nodeById(from);
+    if (srcNode && !srcNode.classList.contains('sb-dragging')) srcNode.classList.add('sb-dragging');
+    const hit = resolveDrop(rows, e.clientY);
+    if (!hit) { clearDropPaint(); return; }
+    const target = rows[hit.index];
+    if (target.id === from || isDescendant(target.id, from)) { clearDropPaint(); return; }
+    const cls = `notion-drop-${hit.zone}`;
+    const wayFrom = makeWayFrom(hit.index, hit.zone);
+    const shiftedIds = wayFrom >= 0 ? rows.slice(wayFrom).map((r) => r.id) : [];
+    const targetNode = nodeById(target.id);
+    const p = paintRef.current;
+    const intact = !!targetNode && !!p && p.targetId === target.id && p.cls === cls
+      && targetNode.classList.contains(cls)
+      && shiftedIds.length === p.shiftedIds.length
+      && shiftedIds.every((id, i) => p.shiftedIds[i] === id && !!nodeById(id)?.style.transform);
+    if (!intact && targetNode) {
       clearDropPaint();
-      return;
-    }
-    const zone = dropZoneOf(hit.row, e.clientY);
-    const cls = `notion-drop-${zone}`;
-    if (dropPainted.current?.node !== hit.node || dropPainted.current.cls !== cls) {
-      clearDropPaint();
-      hit.node.classList.add(cls);
-      dropPainted.current = { node: hit.node, cls };
+      targetNode.classList.add(cls);
+      for (const id of shiftedIds) {
+        const el = nodeById(id);
+        if (el) el.style.transform = `translateY(${dragSrcHRef.current}px)`;
+      }
+      paintRef.current = { targetId: target.id, cls, shiftedIds };
     }
     // 必须在 capture 里吃掉，否则 rc-tree 会按自己的 dropToGap 再画一套落点
     e.preventDefault();
     e.stopPropagation();
-  }, [searchRow, isDescendant, dropZoneOf, clearDropPaint]);
+  }, [nodeById, isDescendant, clearDropPaint]);
 
   const handleDropCapture = useCallback((e: ReactDragEvent<HTMLDivElement>) => {
+    const rows = dragRowsRef.current;
     const from = dragFrom.current;
-    const hit = searchRow(e.target);
-    clearDropPaint();
-    dragFrom.current = null;
-    if (!from || !hit || hit.id === from || isDescendant(hit.id, from)) return;
-    const zone = dropZoneOf(hit.row, e.clientY);
+    const hit = resolveDrop(rows, e.clientY);
+    const target = hit ? rows[hit.index] : null;
+    resetDrag();
+    if (from) e.stopPropagation();
+    if (!from || !hit || !target || target.id === from || isDescendant(target.id, from)) return;
     e.preventDefault();
-    e.stopPropagation();
-    if (zone === 'inside') {
-      const key = entryKey(hit.id);
+    if (hit.zone === 'inside') {
+      const key = entryKey(target.id);
       setExpanded((prev) => (prev.includes(key) ? prev : [...prev, key]));
-      void onMoveEntry(from, hit.id).catch((err) => toast((err as Error)?.message || String(err), 'bad'));
+      void onMoveEntry(from, target.id).catch((err) => toast((err as Error)?.message || String(err), 'bad'));
       return;
     }
-    const target = tree.find((n) => n.id === hit.id);
-    const parent = target?.parent ?? null;
-    const before = zone === 'before' ? hit.id : undefined;
-    const after = zone === 'after' ? hit.id : undefined;
+    const targetNode = tree.find((n) => n.id === target.id);
+    const parent = targetNode?.parent ?? null;
+    const before = hit.zone === 'before' ? target.id : undefined;
+    const after = hit.zone === 'after' ? target.id : undefined;
     void onMoveEntry(from, parent, before, after).catch((err) => toast((err as Error)?.message || String(err), 'bad'));
-  }, [searchRow, isDescendant, dropZoneOf, clearDropPaint, tree, onMoveEntry, toast]);
+  }, [resetDrag, isDescendant, tree, onMoveEntry, toast]);
 
-  const handleDragEndCapture = useCallback(() => {
-    dragFrom.current = null;
-    clearDropPaint();
-  }, [clearDropPaint]);
+  const handleDragEndCapture = useCallback((e: ReactDragEvent<HTMLDivElement>) => {
+    if (dragFrom.current) e.stopPropagation();
+    resetDrag();
+  }, [resetDrag]);
+
+  /** dragenter / dragleave 也拦掉：rc-tree 靠它们置 hover 态并重渲，会抹掉让位视觉。 */
+  const blockRcDrag = useCallback((e: ReactDragEvent<HTMLDivElement>) => {
+    if (dragFrom.current) e.stopPropagation();
+  }, []);
 
   // #70 → #164：默认条目（工作区条目）=「置顶」的真相来源。
   // 顶置是目录栏里的功能：条目行尾图钉（常显 accent 表示已置顶）+ 右键菜单都能置顶 / 取消；
@@ -307,48 +348,15 @@ export default function AppSidebar({
   // #57：读值与切换收进 util/useDefaultEntry——与条目页共用同一份实现（切换失败 guard 弹 toast）。
   const { defaultEntryId, toggle: toggleDefault } = useDefaultEntry();
 
-  const nodeMenu = useCallback((n: TreeNode): MenuProps['items'] => [
-    { key: 'open', label: '打开条目', onClick: () => onOpenEntry(n.id) },
-    { key: 'tab', label: '新标签页打开', onClick: () => window.open(entryHash(n.id), '_blank') },
-    {
-      key: 'copy',
-      label: '复制条目链接',
-      onClick: async () => {
-        await copyText(fullUrl(entryHash(n.id)));
-        toast(`已复制条目链接：${n.title}`);
-      },
-    },
-    {
-      key: 'cli',
-      label: '复制条目定位（CLI）',
-      onClick: async () => {
-        await copyText(entryRefText({ id: n.id, title: n.title }));
-        toast(`已复制：${n.title}`);
-      },
-    },
-    {
-      key: 'default',
-      label: defaultEntryId === n.id ? '取消置顶（清除默认条目）' : '置顶（设为默认条目）',
-      onClick: () => { void toggleDefault(n.id); },
-    },
-    {
-      key: 'child',
-      label: '在此新建子条目（默认空白）',
-      onClick: () => onAddEntry(n.id),
-    },
-    ...(n.hasChildren ? [{
-      key: 'toggle',
-      label: '展开 / 折叠',
-      onClick: () => toggleExpand(entryKey(n.id)),
-    }] : []),
-    { type: 'divider' as const },
-    {
-      key: 'remove',
-      label: '删除条目',
-      danger: true,
-      onClick: () => { void onRemoveEntry(n.id, n.title || n.id); },
-    },
-  ], [onOpenEntry, onAddEntry, toast, toggleExpand, defaultEntryId, toggleDefault, onRemoveEntry]);
+  const nodeMenu = useCallback((n: TreeNode): MenuProps['items'] => buildNodeMenu(n, {
+    onOpenEntry,
+    onAddEntry,
+    toast,
+    toggleExpand: (key) => toggleExpand(key),
+    defaultEntryId,
+    toggleDefault,
+    onRemoveEntry,
+  }), [onOpenEntry, onAddEntry, toast, toggleExpand, defaultEntryId, toggleDefault, onRemoveEntry]);
 
   // #53：选中条目的父目录链（nx-kv 同款层次感）——点开一个条目，它上面那条路径
   // （父 / 祖父…到根）整体晕一层，目录树立刻有「层次」。用 Set 承接，build 里 O(1) 查。
@@ -375,26 +383,8 @@ export default function AppSidebar({
     }
     for (const list of children.values()) list.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.id.localeCompare(b.id));
 
-    // 用户评审 N04：长标题被截成「资阳农村商…」时，同前缀的几条分不出谁是谁。
-    // 给「会被截断 / 同父级下有同前缀兄弟」的条目在第二行补区分信息：所属路径 + 更新时间。
-    const prefixCount = new Map<string, number>();
-    for (const n of tree) {
-      const prefix = `${n.parent ?? ''}|${String(n.title || '（无标题）').slice(0, 4)}`;
-      prefixCount.set(prefix, (prefixCount.get(prefix) || 0) + 1);
-    }
-    const pathOf = new Map<string, string>();
-    const byId = new Map(tree.map((x) => [x.id, x]));
-    for (const n of tree) {
-      const names: string[] = [];
-      const seen = new Set<string>([n.id]);
-      let cur = n.parent ? byId.get(n.parent) : undefined;
-      while (cur && !seen.has(cur.id)) {
-        seen.add(cur.id);
-        names.unshift(cur.title || '（无标题）');
-        cur = cur.parent ? byId.get(cur.parent) : undefined;
-      }
-      pathOf.set(n.id, names.join(' › '));
-    }
+    // 第二行区分信息（评审 N04：长标题 / 同前缀兄弟）收在 sbTreeData.buildSubLines，纯函数可单测。
+    const subLines = buildSubLines(tree);
 
     const matches = (n: TreeNode) => {
       if (!needle) return true;
@@ -418,24 +408,7 @@ export default function AppSidebar({
       .map((n) => {
         const visibleKids = build(n.id);
         const fullTitle = n.title || '（无标题）';
-        // 第二行区分信息：标题长（侧栏里会被截断）或同父级下有同前缀兄弟时才显示。
-        const sharedPrefix = (prefixCount.get(`${n.parent ?? ''}|${fullTitle.slice(0, 4)}`) || 0) > 1;
-        const longTitle = fullTitle.length > 9;
-        let sub = '';
-        if (sharedPrefix || longTitle) {
-          const path = pathOf.get(n.id) || '';
-          const when = fmtUpdated(n.updatedAt);
-          const parts: string[] = [];
-          if (path) parts.push(path);
-          if (when) parts.push(when);
-          if (!parts.length) {
-            const tags = (n.tags || []).map((t) => `#${t}`);
-            if (tags.length) parts.push(tags.slice(0, 2).join(' '));
-            else if (n.childCount) parts.push(`${n.childCount} 个子条目`);
-            else parts.push('根条目');
-          }
-          sub = parts.join(' · ');
-        }
+        const sub = subLines.get(n.id) || '';
         const label = (
           <span
             className="sb-row"
@@ -464,7 +437,7 @@ export default function AppSidebar({
                 className="sb-add"
                 title={`在「${n.title}」下新建子条目（默认空白）`}
                 aria-label={`在「${n.title}」下新建子条目`}
-                onClick={(e) => { e.stopPropagation(); if (floatOpen) onFloatOpen(false); onAddEntry(n.id); }}
+                onClick={(e) => { e.stopPropagation(); closeOverlay(); onAddEntry(n.id); }}
               ><Icon name="plus" size="sm" /></button>
               <Dropdown trigger={['click']} menu={{ items: nodeMenu(n) }}>
                 <button
@@ -493,7 +466,7 @@ export default function AppSidebar({
     return build(null);
     // #57：defaultEntryId / toggleDefault 直接进了行内 label（图钉常显态与点击），
     // 依赖要如实列出——此前靠 nodeMenu 间接兜住，exhaustive-deps 一直报缺。
-  }, [tree, needle, nodeMenu, onAddEntry, floatOpen, onFloatOpen, ancestorIds, defaultEntryId, toggleDefault]);
+  }, [tree, needle, nodeMenu, onAddEntry, closeOverlay, ancestorIds, defaultEntryId, toggleDefault]);
 
   const searchExpanded = useMemo<Key[] | null>(() => {
     if (!needle) return null;
@@ -520,22 +493,34 @@ export default function AppSidebar({
   const onSelect = useCallback((keys: Key[], info: { node: DataNode }) => {
     const parsed = parseKey(String(info.node.key));
     if (!parsed) return;
-    if (floatOpen) onFloatOpen(false); // 浮层里点条目：跳走后顺手收层
+    closeOverlay(); // 浮层里点条目：跳走后顺手收层
     // 再点已选节点也要重新打开（antd 会清空 keys，这里不受影响）
     onOpenEntry(parsed.id);
     void keys;
-  }, [onOpenEntry, parseKey, floatOpen, onFloatOpen]);
+  }, [onOpenEntry, parseKey, closeOverlay]);
 
-  const floating = sbState === 'hidden' && floatOpen;
-  const asideOff = !floating && sbState !== 'expanded';
+  // —— #175：滑动指示器（树选中行 / 底部工具页各一块高亮药丸）——
+  const indVisibleKey = `${sbState}|${peekVisible ? 1 : 0}`;
+  const treeIndSignal = useMemo(
+    () => ({ entryId, expanded, needle, tree, indVisibleKey }),
+    [entryId, expanded, needle, tree, indVisibleKey],
+  );
+  const toolIndSignal = useMemo(
+    () => ({ currentId, tools: nav.tools, indVisibleKey }),
+    [currentId, nav.tools, indVisibleKey],
+  );
+  const treeInd = useSlidingIndicator(treeScrollRef, '.ant-tree-treenode-selected', treeIndSignal);
+  const toolInd = useSlidingIndicator(toolsRef, '.sb-tool.on', toolIndSignal);
 
   return (
     <>
       <div className={`sb-host${sbState === 'hidden' && !floatOpen ? ' sb-host-none' : ''}`}>
         <aside
           ref={floatRef}
-          className={`sb${floating ? ' sb-float' : ''}${asideOff ? ' sb-off' : ''}`}
-          style={floating ? undefined : { width: sbW }}
+          className={`sb${peekVisible ? ' sb-float' : ''}${asideOff ? ' sb-off' : ''}${animW !== null ? ' sb-anim' : ''}${animCls ? ` ${animCls}` : ''}`}
+          style={peekVisible ? undefined : { width: animW ?? sbW }}
+          onMouseEnter={clearPeekTimer}
+          onMouseLeave={leaveRailDir}
         >
           <div className="sb-head">
             <span className="brand">
@@ -544,13 +529,17 @@ export default function AppSidebar({
             </span>
             {boot ? <span className="ver mono">v{boot.app.version}</span> : null}
             <span className="grow" />
-            {floating ? (
+            {peekVisible ? (
               <button
                 type="button"
                 className="sb-act"
-                title="展开侧栏（回到固定位置）"
+                title="展开侧栏（固定入布局）"
                 aria-label="展开侧栏"
-                onClick={() => { onFloatOpen(false); onSbState('expanded'); }}
+                onClick={() => {
+                  if (floatOpen) onFloatOpen(false);
+                  closeRailPeekNow();
+                  expandAnimated();
+                }}
               >
                 <MenuUnfoldOutlined />
               </button>
@@ -560,18 +549,18 @@ export default function AppSidebar({
                 className="sb-act"
                 title="收起为 icon 轨"
                 aria-label="收起为 icon 轨"
-                onClick={() => onSbState('collapsed')}
+                onClick={() => requestSbState('collapsed')}
               >
                 <MenuFoldOutlined />
               </button>
             )}
-            {!floating ? (
+            {!peekVisible ? (
               <button
                 type="button"
                 className="sb-act"
                 title="完全隐藏（鼠标移到屏幕左缘可再唤出）"
                 aria-label="隐藏侧栏"
-                onClick={() => onSbState('hidden')}
+                onClick={() => requestSbState('hidden')}
               >
                 <EyeInvisibleOutlined />
               </button>
@@ -596,7 +585,7 @@ export default function AppSidebar({
             <button
               type="button"
               className="btn small ghost sb-new-btn"
-              onClick={() => { if (floatOpen) onFloatOpen(false); onAddEntry(null); }}
+              onClick={() => { closeOverlay(); onAddEntry(null); }}
               title="在根目录新建条目（可从现有条目复制结构）"
             >
               <Icon name="plus" size="sm" />
@@ -616,11 +605,15 @@ export default function AppSidebar({
 
       <div
         className="sb-tree"
+        ref={treeScrollRef}
         onDragStartCapture={handleDragStartCapture}
+        onDragEnterCapture={blockRcDrag}
+        onDragLeaveCapture={blockRcDrag}
         onDragOverCapture={handleDragOverCapture}
         onDropCapture={handleDropCapture}
         onDragEndCapture={handleDragEndCapture}
       >
+        <SlidingIndicator geom={treeInd} />
         {treeData.length ? (
           <Tree
             blockNode
@@ -641,15 +634,16 @@ export default function AppSidebar({
       </div>
 
       {visibleTools.length ? (
-        <nav className="sb-tools" aria-label="工具">
+        <nav className="sb-tools" aria-label="工具" ref={toolsRef}>
+          <SlidingIndicator geom={toolInd} />
           {visibleTools.map((t) => (
             <div key={t.id}>
-              {withCtx(viewMenu(t, onGo, toast), (
+              {withCtx(buildViewMenu(t, onGo, toast), (
                 <button
                   type="button"
                   className={`sb-tool${currentId === t.id ? ' on' : ''}`}
                   title={t.title}
-                  onClick={() => { if (floatOpen) onFloatOpen(false); onGo(t.id); }}
+                  onClick={() => { closeOverlay(); onGo(t.id); }}
                 >
                   {toolIcon(t.id)}
                   <span className="sb-label nowrap">{t.title}</span>
@@ -672,15 +666,18 @@ export default function AppSidebar({
 
         </aside>
 
-        {/* icon 轨（collapsed 态）：轨上 » 展开整栏；底部保留隐藏 + 工具页直达（nx-kv 同序：隐藏在最前）。
+        {/* icon 轨（collapsed 态）：悬停 / 点击「目录」直接浮出完整侧栏（#175 悬浮式二级菜单，不改三态）；
+            底部保留隐藏 + 工具页直达（nx-kv 同序：隐藏在最前）。
             与 aside 常挂共存——切态只翻 display，树 DOM 不重挂。 */}
         <nav className={`sb-rail${sbState === 'collapsed' ? '' : ' sb-off'}`} aria-label="侧栏快捷轨">
           <button
             type="button"
             className="sb-rail-main"
-            title="展开目录"
-            aria-label="展开目录"
-            onClick={() => onSbState('expanded')}
+            title="打开目录浮层（悬停预览 · 点开二级菜单）"
+            aria-label="打开目录浮层"
+            onMouseEnter={enterRailDir}
+            onMouseLeave={leaveRailDir}
+            onClick={openRailPeekNow}
           >
             <MenuUnfoldOutlined className="sb-rail-exp" />
             <span className="sb-rail-label">目录</span>
@@ -702,7 +699,7 @@ export default function AppSidebar({
                 className={`sb-rail-act${currentId === t.id ? ' on' : ''}`}
                 title={t.title}
                 aria-label={t.title}
-                onClick={() => onGo(t.id)}
+                onClick={() => { closeRailPeekNow(); onGo(t.id); }}
               >
                 {toolIcon(t.id)}
               </button>
@@ -724,78 +721,5 @@ export default function AppSidebar({
         {dragPhase === 'reopen' ? <div className="sb-tip">松手完成展开</div> : null}
       </div>
     </>
-  );
-}
-
-// #41：侧栏展开箭头——细描边 chevron（fill:none + stroke），取代 antd 的实心 caret。
-// 类名自带 ant-tree-switcher-icon：antd 的折叠转向规则是
-// `.ant-tree-switcher_close .ant-tree-switcher-icon svg`（svg 必须是它的后代），
-// 本地构建实测 antd 不给克隆进来的 switcherIcon 合并类，自己带上才挂得上这条规则。
-const SbCaret = () => (
-  <span className="sb-caret ant-tree-switcher-icon">
-    <svg
-      viewBox="0 0 16 16"
-      width="12"
-      height="12"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4.5 6.2 8 9.7l3.5-3.5" />
-    </svg>
-  </span>
-);
-
-const toolIcon = (id: string) => {
-  const Icon = TOOL_ICONS[id] || ProfileOutlined;
-  return <Icon className="sb-icon" />;
-};
-
-const viewMenu = (
-  t: NavViewItem,
-  onGo: (id: string) => void,
-  toast: (msg: string, kind?: 'ok' | 'bad') => void,
-): MenuProps['items'] => [
-  { key: 'open', label: '打开', onClick: () => onGo(t.id) },
-  { key: 'tab', label: '新标签页打开', onClick: () => window.open(`#/${encodeURIComponent(t.id)}`, '_blank') },
-  {
-    key: 'copy',
-    label: '复制页面链接',
-    onClick: async () => {
-      await copyText(fullUrl(`#/${encodeURIComponent(t.id)}`));
-      toast(`已复制页面链接：${t.title}`);
-    },
-  },
-];
-
-function ResultGroup({ title, items, onOpen }: {
-  title: string;
-  items: ResourceHit[];
-  onOpen: (r: ResourceHit) => void;
-}) {
-  if (!items.length) return null;
-  return (
-    <div className="sb-result-group">
-      <div className="sb-result-title">{title}</div>
-      {items.slice(0, 40).map((r) => (
-        <button
-          type="button"
-          key={`${r.kind}:${r.locator}`}
-          className="sb-result-row"
-          title={`${r.locator}\n${r.subtitle}`}
-          onClick={() => onOpen(r)}
-        >
-          {r.kind === 'field'
-            ? <ProfileOutlined className="sb-icon" />
-            : <FileTextOutlined className="sb-icon sb-icon-leaf" />}
-          <span className="sb-label nowrap">{r.title}</span>
-          <span className="sb-result-sub nowrap">{r.subtitle}</span>
-        </button>
-      ))}
-      {items.length > 40 ? <div className="hint pad">…另有 {items.length - 40} 项</div> : null}
-    </div>
   );
 }
