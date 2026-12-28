@@ -115,11 +115,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   }, [mask, loadEntry]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    const onRefresh = () => { void load(); };
-    window.addEventListener(REFRESH_EVENT, onRefresh);
-    return () => window.removeEventListener(REFRESH_EVENT, onRefresh);
-  }, [load]);
   // 侧栏点击换条目：ui.entry 变了就重读这一条。
   useEffect(() => {
     if (!ui.entry || draft?.id === ui.entry) return;
@@ -140,6 +135,39 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   });
   // 任务 #146：Ctrl/⌘+S 触发内置保存，与顶栏「保存」按钮同一条链（含「没有改动」提示与并发合并）。
   useSaveShortcut(save);
+  // 外部刷新（REFRESH_EVENT：全局刷新按钮 / DSH 面板轮询 `nx-sk:dsh:refresh`）：
+  // 草稿干净 → 整条重读；有未保存改动 → 只合入**不脏**的字段，保住用户正在改的内容
+  // （后台 agent 回写 source 状态时，正开着资料袋也能看到「已执行」而不会冲掉别的草稿）。
+  const entryDirtyRef = useRef(dirty);
+  entryDirtyRef.current = dirty;
+  const refreshFromServer = useCallback(async () => {
+    const wanted = draftRef.current?.id || entryRef.current || '';
+    const d = entryDirtyRef.current;
+    if (!wanted || !d || d.count === 0) { await load(); return; }
+    try {
+      const one = await api<EntryDetail>(`/api/entries/${encodeURIComponent(wanted)}${mask ? '?mask=1' : ''}`);
+      setDetail(one);
+      setDraft((prev) => {
+        if (!prev || prev.id !== one.id) return prev;
+        const dirtyKeys = new Set(Object.keys(entryDirtyRef.current.set));
+        const values: Record<string, unknown> = { ...prev.values };
+        for (const f of one.entryFields || []) {
+          if (!dirtyKeys.has(f.key)) values[f.key] = one.values[f.key];
+        }
+        return {
+          ...prev,
+          title: entryDirtyRef.current.titleChanged ? prev.title : one.title,
+          desc: entryDirtyRef.current.descChanged ? prev.desc : (one.desc || ''),
+          values,
+        };
+      });
+    } catch { /* 刷新失败不打断编辑 */ }
+  }, [load, mask]);
+  useEffect(() => {
+    const onRefresh = () => { void refreshFromServer(); };
+    window.addEventListener(REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(REFRESH_EVENT, onRefresh);
+  }, [refreshFromServer]);
   // 侧栏全局搜索 / doc 续块写入 ui.focus：滚到目标块并（doc）把光标放进去。
   // 续块后必须能直接继续打字，否则每加一块都要再点一次。
   const focusKey = String(ui.focus || '');

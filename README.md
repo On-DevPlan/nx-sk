@@ -547,6 +547,7 @@ pnpm test        # = lint + build + 冒烟 + 单测
 | `src/web/frontend/` | `pages/<域>/index.tsx`（页面）+ `components/<组件>/index.tsx` + `route/`（视图登记与解析）+ `api/`（客户端）+ `util/`（纯函数工具） |
 | `assets/nx-sk/` | 随包分发的 skill（SKILL.md + references/） |
 | `tests/unit/` · `tests/smoke.mjs` | 一致性断言 + 端到端冒烟 |
+| `packages/dsh-nx-sk/` | DeepSeek Harness（dsh 0.4）Web 插件：nx-sk 面板完整嵌入 dsh（iframe 壳，改前端一处两边生效）+ source「交给 DSH」桥；见该目录 README |
 
 **加一个功能域要碰的 12 处**（其中 3 处没有任何断言会替你发现）属于**开发规范、不属于随包分发的
 agent 手册** —— 它写在创建本项目的脚手架 skill `server-cli-web-scaffold` 的

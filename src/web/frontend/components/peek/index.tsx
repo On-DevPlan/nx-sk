@@ -21,7 +21,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../asset/icon/index.tsx';
 import { FlexPeekShell } from '../flexPeek/index.tsx';
-import { CopyFieldRefButton, CopyFieldScenarioButton } from '../fieldInfo/CopyFieldRefButton.tsx';
+import { CopyFieldRefButton, CopyFieldScenarioButton, SendFieldScenarioToDshButton } from '../fieldInfo/CopyFieldRefButton.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 
 export type PeekMode = 'side' | 'center' | 'fullpage';
@@ -366,6 +366,7 @@ export function Peek({
                 <>
                   <CopyFieldRefButton {...fieldCopy} />
                   <CopyFieldScenarioButton {...fieldCopy} />
+                  <SendFieldScenarioToDshButton {...fieldCopy} />
                 </>
               ) : null}
               <div className="peek-mode-wrap" ref={wrapRef}>

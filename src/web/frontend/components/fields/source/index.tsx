@@ -38,6 +38,7 @@ import { COMMAND_STATUS_LABEL, commandStatus, isCommandItem, makeCommandItem, no
 import { KIND_LABEL, KIND_TAG, fmtTime, titleOf } from './meta.ts';
 import { applyTaskEdit } from './taskEdit.ts';
 import SourcePastePane from './PastePane.tsx';
+import { buildFieldScenarioPrompt, sendPromptToDsh } from '../../../util/dshBridge.ts';
 
 // —— 清单 / 预览之间的拖拽线 ——
 // 与侧栏、条目列表同一种手感：拖动只改本地 state（不落盘），松手写 localStorage，
@@ -84,7 +85,7 @@ interface SourceDrawerProps {
 function SourceDrawer({
   items, onChange, onCommit, onClose, title, entryId, fieldDef, initialSelId, selectReq,
 }: SourceDrawerProps) {
-  const { toast, guard } = useStore() as any;
+  const { toast, guard, boot } = useStore() as any;
   const [selId, setSelId] = useState(() => initialSelId || items[0]?.id || null);
   const [dragOver, setDragOver] = useState(false);
   const [editorOver, setEditorOver] = useState(false);
@@ -563,6 +564,23 @@ function SourceDrawer({
                       item={selected}
                       onPatch={(patch) => patchCommandItem(String(selected.id || ''), patch)}
                       onEdit={(text) => editCommandItem(String(selected.id || ''), text)}
+                      onSendToDsh={entryId && fieldDef ? async () => {
+                        const fieldCtx = {
+                          entryId: String(entryId),
+                          entryTitle: title,
+                          key: String(fieldDef.key),
+                          label: fieldDef.label,
+                          type: fieldDef.type,
+                          sensitive: fieldDef.sensitive === true || fieldDef.type === 'secret',
+                        };
+                        const opts = { value: items, includeJson: boot?.settings?.fieldCopyIncludeJson === true };
+                        const res = await sendPromptToDsh(buildFieldScenarioPrompt(fieldCtx, opts, {
+                          id: String(selected.id || ''),
+                          text: selected.text || selected.url || selected.name || '',
+                        }));
+                        if (!res.ok) toast(`交给 DSH 失败：${res.error || '未知错误'}`, 'bad');
+                        return res.ok;
+                      } : undefined}
                     />
                   ) : null}
                   {/* 任务 #121：命令条目的原文只由 CommandPanel 显示一次（原来下面又按

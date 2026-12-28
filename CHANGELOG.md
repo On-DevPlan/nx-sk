@@ -2,6 +2,29 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-28 接入 DeepSeek Harness（dsh 0.4）：nx-sk 作为 dsh Web 插件 + source 任务交给 DSH（任务 #184）
+
+### Added
+
+- **`packages/dsh-nx-sk/`（`@nx-sk/dsh-nx-sk`）**：DeepSeek Harness 0.4 的 nx-sk 插件包（只做 Web 注入，不做桌面端）。
+  - Host 半边 `lib/index.js`：注册同源路由 `GET /nx-sk-plugin/info`（owner only）返回 nx-sk 地址 / CLI / 状态；`nxSkUrl` 不可达且 `autoStart` 时自动拉起 `nx-sk serve`（`nxSkBin` / `nxSkHome` / `startTimeoutMs` 可配），卸载与进程退出时回收子进程。
+  - 浏览器半边 `lib/client.js`（手写 lazy-CJS bundle，无构建步骤）：模仿 dsh 自带「独立页面控制」插件（`dsh-client-ui-plugin-manager` 的 Plugins 页、`dsh-client-ui-schedule` 的自动化任务页、`dsh-experimental-client-ui-forge` 的 Review 页）的注入点，注册 `main`（keyed `nx-sk`）+ `sidebar.panellist`（id `nx-sk`，`order: -10` 排最前），激活时 `ctx.layout.selectPanel('nx-sk')` 让打开 dsh Web 默认落在 nx-sk 面板；`main` 是一层薄壳（状态条 + `iframe[data-nx-sk-frame]` `?embed=dsh` + 错误重试），**完整复刻 nx-sk UI**（同一份前端，改一处两边同时生效）。
+  - 跨源 postMessage 桥：`nx-sk:dsh:prompt` → `ctx.remote.session.create` + `ctx.remote.session.prompt`（**不切到 dsh 对话页**：dsh 只当 nx-sk 的 AI 内核）→ 壳轮询 `nx-sk:dsh:refresh`（1.5s，最多 2 分钟）让 source 状态自己刷新。
+  - `cordis.patch.yml` 一行 `insert`（`id: nx-sk-dsh`）+ `dsh.client` manifest + `engines.dsh: >=0.4.0-0 <0.5.0`；README 写明安装（`dsh plugin --profile web add -w ./packages/dsh-nx-sk`）、配置、测试。
+- **nx-sk 前端「交给 DSH」**（`src/web/frontend/util/dshBridge.ts`）：只在 dsh 面板（`?embed=dsh` 且非顶层窗口）启用；提示词 = `fieldScenarioText` 字段业务场景（与「业务场景复制」同一份）+ 可选的「本次优先处理的任务」。
+  - 资料袋 Peek 头部第三颗按钮「交给 DSH」（`SendFieldScenarioToDshButton`，`[data-dsh-send="field"]`）——整字段场景；
+  - source 命令面板「交给 DSH 处理」（`.cmd-panel-dsh` / `[data-dsh-send="task"]`）——带当前任务的 id 与原命令；单独打开 nx-sk 网页时两颗按钮都不出现。
+
+### Changed
+
+- **条目页对 `REFRESH_EVENT` 的刷新改为非破坏性**（`pages/entries/index.tsx`）：草稿干净时整条重读；有未保存改动时只合入不脏的字段、保住脏字段的草稿——后台 agent 回写 source 状态时自动刷新不会冲掉正在编辑的内容。
+
+### Tests
+
+- `packages/dsh-nx-sk/tests/host.test.mjs`：info 路由权限（owner 200 / 非 owner 403 / 非 GET 405）、`autoStart` 真拉起隔离 nx-sk 并卸载回收、URL 归一化。
+- `packages/dsh-nx-sk/tests/client.test.mjs` + `tests/unit/dsh-nx-sk.test.mjs`：包声明（bundle patch / client manifest / engines）、bundle 注册 `main` + `sidebar.panellist`、`sendPrompt` 契约（create + prompt，不切对话页；失败抛错）。
+- `packages/dsh-nx-sk/scripts/e2e.mjs`：真实 dsh 0.4.0-rc.1 Web + 真实 nx-sk Web + 本地 OpenAI 兼容假模型 + 无头 Chrome；断言点「交给 DSH 处理」后留在 nx-sk 面板、假模型收到场景提示词并走 pwsh 工具调用执行 `nx-sk task mark`、source 任务 `done` + 结果回写 + 原文不改、界面自动刷新为「已执行」。
+
 ## [Unreleased] - 2026-12-26 删除默认条目整套链路；source 业务场景补字段 SOP（任务 #183）
 
 ### Removed

@@ -20,6 +20,7 @@ import {
 import type { SourceCommandStatus } from '../../../../../shared/fields/source/command.ts';
 import type { SourceItem } from '../../../../../shared/fields/types.ts';
 import { InfoDot } from '../../ui/index.tsx';
+import { isDshEmbedded } from '../../../util/dshBridge.ts';
 
 /** 执行成功后给一句人话（不同 action 的返回形状不同，只取最能确认「真做了」的那句）。 */
 function successSummary(actionId: string, data: any): string {
@@ -54,6 +55,7 @@ export default function CommandPanel({
   item,
   onPatch,
   onEdit,
+  onSendToDsh,
 }: {
   item: SourceItem;
   /** 把状态/结果写回这条 item（父组件负责落盘；原文不动）。 */
@@ -65,9 +67,12 @@ export default function CommandPanel({
   }) => Promise<void> | void;
   /** 显式修改任务原文（父组件负责落盘；返回 false = 没改/非法，编辑态保留）。 */
   onEdit: (text: string) => Promise<boolean | void> | boolean | void;
+  /** 在 DSH 面板里：把这条任务连同字段业务场景发给 DSH（新建会话并立即发出；返回是否已交付）。 */
+  onSendToDsh?: () => Promise<boolean> | boolean;
 }) {
   const { toast } = useStore();
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -141,6 +146,18 @@ export default function CommandPanel({
     toast(`已标记为「${COMMAND_STATUS_LABEL[next]}」`);
   };
 
+  /** 交给 DSH：宿主新建会话并立即发出（状态回写由 DSH 里的 agent 做；这里只负责交付）。 */
+  const sendToDsh = async () => {
+    if (sending || !onSendToDsh) return;
+    setSending(true);
+    try {
+      const ok = await onSendToDsh();
+      if (ok) toast('已交给 DSH 处理：做完回来自动刷新状态', 'ok');
+    } finally {
+      setSending(false);
+    }
+  };
+
   const canExec = status === 'pending' || status === 'failed';
   const marks = MARK_BUTTONS.filter((b) => b.to !== status && canTransition(status, b.to));
   return (
@@ -165,6 +182,18 @@ export default function CommandPanel({
             title="修改这条任务的命令原文（保存即落盘）"
           >
             <Icon name="pencil" size="sm" /> 编辑任务
+          </button>
+        ) : null}
+        {onSendToDsh && isDshEmbedded() ? (
+          <button
+            type="button"
+            className="btn cmd-panel-dsh"
+            onClick={() => void sendToDsh()}
+            disabled={sending || editing}
+            data-dsh-send="task"
+            title="把这条任务连同字段业务场景交给 DSH：新建 DSH 会话并立即执行（状态由 DSH 里的 agent 回写）"
+          >
+            {sending ? '发送中…' : '交给 DSH 处理'}
           </button>
         ) : null}
         <button
