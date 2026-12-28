@@ -9,6 +9,29 @@
 
 只做 **Web 注入**（`dsh.client.platform: 'web'`），不做桌面端（Electron）插件。
 
+## 启用（一条命令）
+
+```bash
+pnpm run enable:dsh     # 装进默认 profile「web」（$DSH_HOME 或 ~/.dsh），逐项自检
+# 然后重启 dsh Web 生效（Web UI 默认 http://127.0.0.1:3080）
+dsh web
+```
+
+`enable:dsh` = `node packages/dsh-nx-sk/scripts/enable.mjs`，**幂等**：
+
+1. 核对 dsh 版本满足 `engines.dsh`（`>=0.4.0-0 <0.5.0`）；
+2. profile 不存在就按 `web` 模板建出来；
+3. `dsh plugin --profile <name> add -w <本包>`（依赖里已有就跳过）；
+4. `dsh --profile <name> --dump-config` 里出现 `- id: nx-sk-dsh`；
+5. 仓库 `dist/web` 前端含 dsh 桥标记（没有就先 `pnpm build`，否则面板里没有「交给 DSH」按钮）；
+6. PATH 上能解析 `nx-sk` CLI（autoStart 靠它拉起 `nx-sk serve`）。
+
+每步打印 `✔` / `⚠` / `✘`，哪步不满足照提示做。可选参数：
+`-- --profile <name>` 换 profile、`-- --dsh-home <dir>` 换 DSH_HOME、`-- --dry-run` 只看要做什么。
+
+装完检查：重启 `dsh web` 后侧栏出现 `nx-sk` 入口，打开默认落在 nx-sk 面板；
+nx-sk 服务没起时插件自动拉起 `nx-sk serve`（`http://127.0.0.1:7866`）。
+
 ## 为什么是 iframe 壳：完整复刻 nx-sk UI，改一处两边同时生效
 
 - **界面本体不重写（100% 复刻）**：`main` 面板 `nx-sk` 只画一层薄壳（状态条 + `iframe` + 桥），

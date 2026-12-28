@@ -2,6 +2,17 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-28 dsh 插件补一键启用路径（任务 #185）
+
+### Added
+
+- **`packages/dsh-nx-sk/scripts/enable.mjs`（`pnpm run enable:dsh`）**：一条命令把 nx-sk 插件装进 dsh profile 并逐项自检，回答「如何启用」。幂等：核对 dsh 版本满足 `engines.dsh` → profile 不存在时按 `web` 模板新建 → `dsh plugin --profile <name> add -w <本包>`（依赖里已有就跳过）→ `--dump-config` 验证出现 `- id: nx-sk-dsh` → 查仓库 `dist/web` 前端含「交给 DSH」按钮标记（`data-dsh-send`）→ 查 PATH 上 `nx-sk` CLI（autoStart 靠它拉起 serve）。每步打印 ✔ / ⚠ / ✘；支持 `--profile` / `--dsh-home` / `--dry-run`。
+- `packages/dsh-nx-sk/tests/enable.test.mjs`：临时 `DSH_HOME` 里真跑启用脚本——首次启用后 profile 的 dependencies 与 bundles 均含本包、dump-config 通过；幂等复跑跳过 add；`--dry-run` 不落盘。
+
+### Changed
+
+- `packages/dsh-nx-sk/README.md` 顶部新增「启用（一条命令）」小节；根 README 目录表补 `pnpm run enable:dsh`。
+
 ## [Unreleased] - 2026-12-28 接入 DeepSeek Harness（dsh 0.4）：nx-sk 作为 dsh Web 插件 + source 任务交给 DSH（任务 #184）
 
 ### Added
