@@ -13,6 +13,11 @@
 
 - `packages/dsh-nx-sk/README.md` 顶部新增「启用（一条命令）」小节；根 README 目录表补 `pnpm run enable:dsh`。
 
+### Fixed
+
+- **Windows 上 autoStart 经 shell 垫片拉起 nx-sk 后，卸载 / 宿主退出只 kill 了 `cmd.exe` 包装，真正 `nx-sk serve` 留在后台占着端口**（默认 `cli: 'nx-sk'` 就是这条路径）：`lib/index.js` 的 `stopChild` 在 shell 模式下按进程树回收（`taskkill /T /F`）；新增 `host.test.mjs` 的 `.cmd` 垫片回归用例，卸后端口上不能再有 serve。
+- `scripts/e2e.mjs` 的测试 profile 标记 `welcomeNoticeVersion` 已读：dsh 0.4 的「预览版说明」欢迎弹窗会盖住 nx-sk 面板，导致点不到 source 字段（与 #184 起 e2e 在部分环境超时的现象一致）。
+
 ## [Unreleased] - 2026-12-28 接入 DeepSeek Harness（dsh 0.4）：nx-sk 作为 dsh Web 插件 + source 任务交给 DSH（任务 #184）
 
 ### Added

@@ -19,7 +19,7 @@
 //   nxSkBin      string  可选：nx-sk 的 bin/nx-sk.mjs 绝对路径（.mjs/.js 用当前 node 跑）
 //   nxSkHome     string  可选：自动拉起时传给 nx-sk 的 NX_SK_HOME（隔离数据目录）
 //   startTimeoutMs number 自动拉起的就绪等待上限，默认 15000
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
 export const name = 'nx-sk-dsh';
@@ -70,6 +70,7 @@ export function apply(ctx, config = {}) {
   let child = null;
   let starting = null;
   let lastError = null;
+  let shellSpawned = false;
 
   const probe = async () => {
     try {
@@ -113,6 +114,7 @@ export function apply(ctx, config = {}) {
     // .cmd / .bat 在 Windows 上必须经 shell 才能 spawn；已知 .mjs 走 node 不需要。
     // shell: true 时把整条命令拼成一个字符串传（避免 Node 的 DEP0190 警告；参数都是本插件给的简单 token）。
     const useShell = process.platform === 'win32' && (bin === '' || /\.(cmd|bat)$/i.test(cmd));
+    shellSpawned = useShell;
     if (useShell) {
       const line = [`"${cmd}"`, ...argv].join(' ');
       return wireChild(spawn(line, { env, stdio: ['ignore', 'pipe', 'pipe'], shell: true, windowsHide: true }));
@@ -150,7 +152,13 @@ export function apply(ctx, config = {}) {
   const stopChild = () => {
     const proc = child;
     child = null;
-    if (proc && !proc.killed) {
+    if (!proc) return;
+    // Windows 上经 shell 拉起时 proc 是 cmd.exe 包装：只 kill 它会把真正的 node 留在后台
+    // （还占着 nx-sk 端口与继承的 stdio 管道），必须按进程树杀。
+    if (process.platform === 'win32' && shellSpawned && proc.pid) {
+      try { spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true }); } catch { /* 已经退出 */ }
+    }
+    if (!proc.killed) {
       try { proc.kill(); } catch { /* 已经退出 */ }
     }
   };

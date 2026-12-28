@@ -6,7 +6,7 @@
 //      info 返回 running，且能读到它的 /api/bootstrap；
 //   3. 卸载（effect disposer）回收自动拉起的子进程；autoStart=false 时返回 stopped 且不拉进程。
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -120,6 +120,34 @@ test('autoStart：拉起隔离的 nx-sk serve → running；卸载后子进程�
 
     await disposeAll();
     assert.equal(await waitGone(`${base}/api/bootstrap`), true, '卸载后自动拉起的 nx-sk 应退出');
+  } finally {
+    await disposeAll();
+    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  }
+});
+
+// Windows 专有回归：默认配置（cli: 'nx-sk'，PATH 上是 .cmd 垫片）走 shell: true 拉起，
+// proc 是 cmd.exe 包装——只 kill 它会把真正的 node serve 留在后台继续占端口（实测踩过：
+// dsh 退出后 7866 仍被占）。这里用一个临时 .cmd 垫片复现 shell 路径，钉「卸载后不留孤儿」。
+test('autoStart（shell 垫片）：卸载后按进程树回收，不留孤儿 serve', { timeout: 60_000, skip: process.platform !== 'win32' }, async () => {
+  const port = await freePort();
+  const home = await mkdtemp(join(tmpdir(), 'nx-sk-dsh-shell-'));
+  const shim = join(home, 'nx-sk-shim.cmd');
+  await writeFile(shim, `@echo off\r\n"${process.execPath}" "${NX_SK_BIN}" %*\r\n`, 'utf8');
+  const base = `http://127.0.0.1:${port}`;
+  const { ctx, callInfo, disposeAll } = makeHostCtx();
+  try {
+    apply(ctx, {
+      nxSkUrl: base,
+      autoStart: true,
+      nxSkBin: shim,
+      nxSkHome: home,
+      startTimeoutMs: 25_000,
+    });
+    const info = await callInfo();
+    assert.equal(info.json.status, 'running', `应经 shell 垫片拉起 nx-sk：${info.body}`);
+    await disposeAll();
+    assert.equal(await waitGone(`${base}/api/bootstrap`), true, '卸载后 node serve 不能留成孤儿（要按进程树杀）');
   } finally {
     await disposeAll();
     await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
