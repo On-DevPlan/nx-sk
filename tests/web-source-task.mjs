@@ -1,0 +1,250 @@
+// 任务 #192：source 两种区块（任务 / 附件）+ 胶囊附件任务输入窗口 + 任务完成联动附件 + md 编辑 + 交给 DSH。
+//
+// 钉六件事：
+//   1. 主页面卡片输入框：附件胶囊 + 悬浮预览 + 自适应高度上限；发送后任务携带附件入袋、回执带附件数；
+//   2. 任务完成（领取并执行 / 人工标记）联动它携带的附件一起完成；任务退回待领取附件也退回；
+//   3. 附件有自己的 ack（入袋回执时间）与状态（已收下 / 已完成），面板可人工标记；
+//   4. Peek 左栏与主页面共用同一台任务输入窗口（没有文字 tab），也能直接「添加附件到袋」；
+//   5. 任务正文 markdown 渲染 + 实时编辑（编辑任务保存后 md 渲染出标题 / 粗体）；
+//   6. DSH 面板里主页面卡片工具栏有「交给 DSH」：任务入袋后连同字段业务场景发给宿主（mock ack）。
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import http from 'node:http';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { freePort } from './helpers.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const BIN = join(ROOT, 'bin', 'nx-sk.mjs');
+
+function chromePath() {
+  const fromEnv = process.env.NX_SK_CHROME;
+  if (fromEnv && existsSync(fromEnv)) return fromEnv;
+  const cands = process.platform === 'win32'
+    ? ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe']
+    : ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
+  return cands.find((p) => existsSync(p)) || null;
+}
+
+async function havePlaywright() {
+  try { await import('playwright-core'); return true; } catch { return false; }
+}
+
+async function waitUp(base, tries = 200) {
+  for (let i = 0; i < tries; i += 1) {
+    try { const r = await fetch(`${base}/api/bootstrap`); if (r.ok) return; } catch { /* 还没起来 */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`服务没起来: ${base}`);
+}
+
+const noPlaywright = !(await havePlaywright());
+const skip = noPlaywright ? 'playwright-core 未安装' : (chromePath() ? false : '本机没有 Chrome');
+
+test('source 任务：胶囊附件 / 联动完成 / md 编辑 / 共用输入组件 / 卡片交给 DSH', { skip, timeout: 300_000 }, async () => {
+  const { chromium } = await import('playwright-core');
+  const home = await mkdtemp(join(tmpdir(), 'nx-sk-src-task-'));
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const env = { ...process.env, NX_SK_HOME: home, NX_SK_STORE_DB: join(home, 'nxsk.db') };
+  delete env.NX_SK_PASSPHRASE;
+  const child = spawn(process.execPath, [BIN, 'serve', '--port', String(port), '--no-open'], {
+    env, cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const log = [];
+  child.stdout.on('data', (c) => log.push(String(c)));
+  child.stderr.on('data', (c) => log.push(String(c)));
+  let browser;
+  const api = (path, method = 'GET', body) => fetch(`${base}${path}`, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  }).then(async (r) => {
+    const j = await r.json();
+    if (!j.ok) throw new Error(`${method} ${path}: ${j.error}`);
+    return j.data;
+  });
+  const readSource = async (id) => {
+    const got = await api(`/api/entries/${encodeURIComponent(id)}`);
+    const def = (got.entryFields || []).find((f) => f.type === 'source');
+    assert.ok(def, '条目应自带 source 字段');
+    return { key: def.key, items: got.values[def.key] || [] };
+  };
+
+  try {
+    await waitUp(base);
+    const created = await api('/api/entries', 'POST', { title: '任务附件用例', desc: 'source #192' });
+    const id = created.id;
+    const sample = join(home, '结算单.txt');
+    await writeFile(sample, '一张结算单\n');
+
+    browser = await chromium.launch({ executablePath: chromePath(), headless: true });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(`${base}/#/entries?entry=${encodeURIComponent(id)}`, { waitUntil: 'networkidle' });
+    const composer = page.locator('.source-field .src-composer').first();
+    await composer.waitFor({ timeout: 15_000 });
+    const input = composer.locator('.src-composer-input');
+
+    // ① 非 DSH 面板：卡片上没有死的「交给 DSH」按钮。
+    assert.equal(await composer.locator('.src-composer-dsh').count(), 0, '普通网页端不显示交给 DSH');
+
+    // ② 自适应高度有上限：塞很多行，高度被上限卡住（框内滚动），不是无限长高。
+    const longText = Array.from({ length: 24 }, (_, i) => `第 ${i + 1} 行任务说明`).join('\n');
+    await input.fill(longText);
+    const sizes = await input.evaluate((el) => ({ h: el.getBoundingClientRect().height, sh: el.scrollHeight }));
+    assert.ok(sizes.h <= 161, `输入框高度应被上限卡住（≤160），实际 ${sizes.h}`);
+    assert.ok(sizes.sh > sizes.h, '超出上限时在框内滚动');
+    await input.fill('');
+
+    // ③ 附件胶囊 + 悬浮预览：选文件后出现胶囊；悬停弹出预览卡片（文件名 + 本地 · 大小）。
+    await composer.locator('input[type=file]').setInputFiles(sample);
+    const chip = composer.locator('.src-chip').first();
+    await chip.waitFor({ timeout: 10_000 });
+    await page.waitForFunction(() => !document.querySelector('.src-composer .src-chip-state'), null, { timeout: 10_000 });
+    assert.match(await chip.innerText(), /结算单\.txt/);
+    await chip.hover();
+    const pop = composer.locator('.src-chip-pop');
+    await pop.waitFor({ timeout: 5_000 });
+    const popText = await pop.innerText();
+    assert.match(popText, /结算单\.txt/, '悬浮预览应显示文件名');
+    assert.match(popText, /本地 ·/, '悬浮预览应显示本地与大小');
+
+    // ④ 发送：任务携带附件入袋（附件先成为附件条目，记 ack），回执带附件数。
+    const cmd = `entry update ${id} --desc 带附件的任务`;
+    await input.fill(cmd);
+    await input.press('Enter');
+    await page.waitForFunction(() => /携带附件 1 个/.test(document.querySelector('.src-composer-ack')?.textContent || ''), null, { timeout: 10_000 });
+    let src = await readSource(id);
+    const task = src.items.find((x) => x.kind === 'task');
+    const file = src.items.find((x) => x.kind === 'file');
+    assert.ok(task && file, '应有任务与附件两种条目');
+    assert.equal(task.text, `nx-sk ${cmd}`, '任务原文入袋（补 nx-sk 前缀）');
+    assert.equal(task.status, 'pending');
+    assert.deepEqual(task.files, [file.id], '任务携带附件（files 指向附件条目）');
+    assert.ok(file.ackAt, '附件入袋要记回执 ackAt');
+    assert.equal(file.status, 'pending', '附件初始状态 = 已收下');
+    assert.ok(file.fileId, '附件条目指向附件库里的原件');
+
+    // ⑤ 任务完成联动附件：打开资料袋 → 选任务 → 领取并执行 → 任务 done 同时附件 done。
+    await composer.locator('.source-strip').click();
+    await page.locator('.source-drawer .source-item').filter({ hasText: '带附件的任务' }).first().waitFor({ timeout: 10_000 });
+    await page.locator('.source-drawer .source-item').filter({ hasText: '带附件的任务' }).first().click();
+    await page.locator('.source-drawer .cmd-panel').waitFor({ timeout: 10_000 });
+    await page.locator('.source-drawer .cmd-panel-run').click();
+    await page.waitForFunction(() => /已更新条目/.test(document.querySelector('.cmd-panel-result')?.textContent || ''), null, { timeout: 20_000 });
+    src = await readSource(id);
+    assert.equal(src.items.find((x) => x.kind === 'task').status, 'done');
+    const doneFile = src.items.find((x) => x.kind === 'file');
+    assert.equal(doneFile.status, 'done', '任务完成要联动附件完成');
+    assert.ok(doneFile.doneAt, '附件完成要记时间');
+    // 任务面板里携带附件胶囊显示「已完成」
+    const linked = page.locator('.cmd-panel-files .src-chip');
+    await linked.waitFor({ timeout: 5_000 });
+    assert.match(await linked.innerText(), /已完成/);
+
+    // ⑥ 附件视图：有自己的 ack 回执时间与状态，可人工改回待处理。
+    await page.locator('.source-drawer .source-item').filter({ hasText: '结算单.txt' }).first().click();
+    await page.locator('.source-file-view').waitFor({ timeout: 10_000 });
+    const fileView = await page.locator('.source-file-view').innerText();
+    assert.match(fileView, /已完成/);
+    assert.match(fileView, /入袋回执/, '附件视图要显示入袋回执');
+    assert.match(fileView, /携带|联动/, '应提示它被任务携带的联动关系');
+    await page.getByRole('button', { name: '改回待处理' }).click();
+    await page.waitForFunction(() => /已收下/.test(document.querySelector('.source-file-view')?.textContent || ''), null, { timeout: 10_000 });
+    await page.waitForTimeout(300);
+    src = await readSource(id);
+    assert.equal(src.items.find((x) => x.kind === 'file').status, 'pending', '附件可人工改回待处理');
+
+    // ⑦ 任务正文 md 渲染 + 实时编辑：改成标题 + 粗体，保存后 md 渲染出来。
+    await page.locator('.source-drawer .source-item').filter({ hasText: '带附件的任务' }).first().click();
+    await page.locator('.cmd-panel').waitFor({ timeout: 10_000 });
+    await page.getByRole('button', { name: '编辑任务' }).click();
+    const cm = page.locator('.cmd-panel-edit-md .cm-content');
+    await cm.waitFor({ timeout: 5_000 });
+    const md = `# 结算单整理\n**核对**金额与日期`;
+    await cm.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.insertText(md);
+    await page.getByRole('button', { name: '保存修改', exact: true }).click();
+    await page.locator('.cmd-panel-md h1').waitFor({ timeout: 10_000 });
+    assert.match(await page.locator('.cmd-panel-md h1').innerText(), /结算单整理/, '任务正文按 markdown 渲染（标题）');
+    assert.match(await page.locator('.cmd-panel-md strong').innerText(), /核对/, '任务正文按 markdown 渲染（粗体）');
+
+    // ⑧ Peek 左栏与主页面共用同一台输入窗口（没有文字 tab），也能直接添加附件到袋。
+    await page.locator('.source-drawer .source-paste .src-composer').waitFor({ timeout: 5_000 });
+    assert.equal(await page.locator('.source-drawer').getByRole('tab', { name: '文字' }).count(), 0, 'Peek 不再有文字 tab');
+    const paneInput = page.locator('.source-drawer .source-paste .src-composer-input');
+    await paneInput.fill('entry update ' + id + ' --desc 来自 Peek 共用输入框');
+    await paneInput.press('Enter');
+    await page.waitForFunction(() => [...document.querySelectorAll('.source-drawer .source-item')].some((n) => /来自 Peek 共用输入框/.test(n.textContent || '')), null, { timeout: 10_000 });
+    await page.locator('.source-drawer .source-attach-only').waitFor({ timeout: 5_000 });
+    src = await readSource(id);
+    assert.equal(src.items.filter((x) => x.kind === 'task').length, 2, 'Peek 共用输入框提交的任务应落盘');
+    assert.equal(src.items.filter((x) => x.kind === 'file').length, 1);
+    await page.keyboard.press('Escape');
+    await page.locator('.source-drawer').waitFor({ state: 'detached', timeout: 5_000 });
+
+    assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
+
+    // ⑨ DSH 面板里：主页面卡片工具栏有「交给 DSH」，点了把任务 + 业务场景发给宿主（mock ack）。
+    //    宿主用一个同机 harness 页（另一端口）托管 iframe（?embed=dsh），按桥协议回 ack。
+    const harnessPort = await freePort();
+    let harness = null;
+    const harnessHtml = `<!doctype html><html><body style="margin:0">
+<iframe id="f" style="width:1400px;height:900px;border:0" src="${base}/?embed=dsh#/entries?entry=${encodeURIComponent(id)}"></iframe>
+<script>
+window.__dshPrompts = [];
+window.addEventListener('message', function (e) {
+  var d = e.data || {};
+  if (d.source === 'nx-sk' && d.type === 'nx-sk:dsh:prompt') {
+    window.__dshPrompts.push(d);
+    e.source.postMessage({ source: 'dsh-nx-sk', type: 'nx-sk:dsh:ack', requestId: d.requestId, ok: true, sessionId: 's_mock', reused: false }, '*');
+  }
+});
+</script></body></html>`;
+    try {
+      await new Promise((resolve) => {
+        harness = http.createServer((_req, res) => {
+          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+          res.end(harnessHtml);
+        });
+        harness.listen(harnessPort, '127.0.0.1', resolve);
+      });
+      const page2 = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+      const errors2 = [];
+      page2.on('pageerror', (e) => errors2.push(`pageerror: ${e.message}`));
+      page2.on('console', (m) => { if (m.type() === 'error') errors2.push(m.text()); });
+      await page2.goto(`http://127.0.0.1:${harnessPort}/`, { waitUntil: 'domcontentloaded' });
+      const frame = page2.frameLocator('#f');
+      await frame.locator('.source-field .src-composer-dsh').waitFor({ timeout: 20_000 });
+      const dshInput = frame.locator('.src-composer-input');
+      await dshInput.fill('把结算单整理进字段');
+      await frame.locator('.src-composer-dsh').click();
+      await page2.waitForFunction(() => (window.__dshPrompts || []).length === 1, null, { timeout: 20_000 });
+      const prompt = await page2.evaluate(() => window.__dshPrompts[0]);
+      assert.match(prompt.prompt, /nx-sk 字段业务场景「原始资料」/, 'DSH 提示词应带字段业务场景');
+      assert.match(prompt.prompt, /把结算单整理进字段/, 'DSH 提示词应带本次任务');
+      assert.ok(prompt.entryId, 'DSH 请求应带 entryId（同条目复用会话）');
+      const src2 = await readSource(id);
+      const dshTask = src2.items.find((x) => x.kind === 'task' && /把结算单整理进字段/.test(x.text || ''));
+      assert.ok(dshTask, '交给 DSH 的任务应已入袋');
+      await frame.locator('.src-composer-ack').filter({ hasText: '已交给 DSH' }).waitFor({ timeout: 10_000 });
+      assert.deepEqual(errors2, [], `DSH 面板报错：${errors2.join(' | ')}`);
+      await page2.close();
+    } finally {
+      if (harness) harness.close();
+    }
+  } catch (e) {
+    throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);
+  } finally {
+    if (browser) await browser.close();
+    child.kill();
+  }
+});

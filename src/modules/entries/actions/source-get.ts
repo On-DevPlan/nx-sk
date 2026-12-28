@@ -9,7 +9,7 @@ const spec = actionSpec({
   id: 'source.get',
   cli: ['source', 'get'],
   http: ['GET', '/api/sources/:ref'],
-  summary: '看某条目的资料袋明细（原始资料长什么样、附件在哪）',
+  summary: '看某条目的资料袋明细（任务 / 附件两种区块的状态、回执与附件位置）',
   args: ['ref'],
   flags: {},
   render: (d: Parameters<typeof service.renderSourceGet>[0]) => service.renderSourceGet(d)

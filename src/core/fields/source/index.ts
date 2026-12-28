@@ -1,13 +1,16 @@
 import { defineBehavior } from '../define.ts';
 import { badInput } from '../../errors.ts';
 import { mdImageIds } from '../md/images.ts';
-import { isCommandText, normalizeSourceItems, sourceItemSummary } from './normalize.ts';
-import { commandResult, commandStatus, commandText, COMMAND_STATUS_LABEL } from '../../../shared/fields/source/command.ts';
+import { normalizeSourceItems, sourceItemSummary } from './normalize.ts';
+import {
+  commandResult, commandStatus, commandText, COMMAND_STATUS_LABEL, FILE_STATUS_LABEL,
+  fileStatus, taskFiles,
+} from '../../../shared/fields/source/command.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import { identityRemap, identityReveal, isSensitiveDef, noSubFields } from '../common.ts';
 
 /**
- * 原始资料袋：值 = 一组 item（文字/附件/网址）。形状与归一规则见 core/source.js。
+ * 原始资料袋：值 = 一组 item（任务 / 附件）。形状与归一规则见 core/fields/source/normalize.ts。
  * 三种入口都认：数组（面板/JSON）、JSON 串（--set）、一段普通文字（--set 随手记）。
  */
 const defined = defineBehavior('source', {
@@ -29,9 +32,10 @@ const defined = defineBehavior('source', {
     for (const item of value) {
       if (!item || typeof item !== 'object') continue;
       if (item.kind === 'file' && item.fileId) ids.push(item.fileId);
-      // text 的底层是 markdown：内嵌 `![x](f_xxx)` 是否算引用由调用点的口径决定
+      // 任务的正文是 markdown：内嵌 `![x](f_xxx)` 是否算引用由调用点的口径决定
       //（导出打包要算；附件中心的「谁引用了它」不算——这是既有行为，P2 不改）。
-      else if (opts?.sourceTextImages && item.kind === 'text' && typeof item.text === 'string') {
+      // 老 kind=text 也一并认（归一前直接传进来的原始值）。
+      else if (opts?.sourceTextImages && (item.kind === 'task' || item.kind === 'text') && typeof item.text === 'string') {
         for (const id of mdImageIds(item.text)) ids.push(id);
       }
     }
@@ -44,7 +48,7 @@ const defined = defineBehavior('source', {
       if (item.kind === 'file' && item.fileId && idMap.has(item.fileId)) {
         return { ...item, fileId: idMap.get(item.fileId) };
       }
-      if (item.kind === 'text' && typeof item.text === 'string') {
+      if ((item.kind === 'task' || item.kind === 'text') && typeof item.text === 'string') {
         return {
           ...item,
           text: item.text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m: string, alt: string, id: string) => (
@@ -57,22 +61,30 @@ const defined = defineBehavior('source', {
   },
   format: (_def, value, ctx) => {
     if (!Array.isArray(value)) return null;
-    const kindLabel: Record<string, string> = { text: '文字', file: '附件', url: '网址' };
     return value.map((item: any) => {
-      // 任务 #114：命令条目单独标出状态——外部 AI 用 `entry get` 就能看出哪条还没领。
-      // 任务 #117：状态扩到 草稿 / 待领取 / 已执行 / 执行失败 / 已删除。
-      if (item?.kind === 'text' && isCommandText(item.text)) {
+      // 任务 #192：只有任务（task）与附件（file）两种区块；老 kind=text 命令也按任务读。
+      const isTask = item?.kind === 'task' || (item?.kind === 'text' && String(item.text || '').startsWith('nx-sk '))
+        || (item?.kind === 'text' && item?.status);
+      if (isTask) {
         const st = commandStatus(item);
         const stLabel = COMMAND_STATUS_LABEL[st];
         const res = commandResult(item);
         const at = item.executedAt ? `　执行于 ${String(item.executedAt).slice(0, 19).replace('T', ' ')}` : '';
         const ack = item.ackAt ? `　入袋 ${String(item.ackAt).slice(0, 19).replace('T', ' ')}` : '';
-        return `[命令·${stLabel}] ${commandText(item)}${ack}${at}${res ? `　→ ${res.split('\n')[0].slice(0, 120)}` : ''}`;
+        const nFiles = taskFiles(item).length;
+        const files = nFiles ? `　附件 ${nFiles} 个` : '';
+        return `[任务·${stLabel}] ${commandText(item)}${ack}${at}${files}${res ? `　→ ${res.split('\n')[0].slice(0, 120)}` : ''}`;
       }
-      const tag = kindLabel[item.kind] || item.kind || '资料';
       const rec = item.kind === 'file' && item.fileId ? ctx.files?.[item.fileId] : null;
       const body = rec ? `${rec.name}　${rec.path}` : sourceItemSummary(item);
       const mapped = item.mapped?.length ? `　→ 已整理到 ${item.mapped.join('、')}` : '';
+      if (item.kind === 'file') {
+        const stLabel = FILE_STATUS_LABEL[fileStatus(item)];
+        const ack = item.ackAt ? `　入袋 ${String(item.ackAt).slice(0, 19).replace('T', ' ')}` : '';
+        return `[附件·${stLabel}] ${item.name || body}${body && body !== item.name ? `　${body}` : ''}${ack}${mapped}`;
+      }
+      // 其余历史脏值（如归一的旧 text）：按任务/资料文本输出。
+      const tag = item.kind === 'text' ? '任务' : (item.kind || '资料');
       return `[${tag}] ${item.name || body}${body && body !== item.name ? `　${body}` : ''}${mapped}`;
     });
   },

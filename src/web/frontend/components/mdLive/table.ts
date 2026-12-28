@@ -16,9 +16,9 @@
 import { EditorView, WidgetType } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import type { EditorState } from '@codemirror/state';
-import { imageRecord } from '../../mdView/index.tsx';
-import type { ImageMap, ImageRecord } from '../../mdView/index.tsx';
-import { cleanHttpUrl, isHttpUrl } from '../../../../../shared/fields/md/inline.ts';
+import { imageRecord } from '../mdView/index.tsx';
+import type { ImageMap, ImageRecord } from '../mdView/index.tsx';
+import { cleanHttpUrl, isHttpUrl } from '../../../../shared/fields/md/inline.ts';
 
 type MdNode = ReturnType<typeof syntaxTree>['topNode'];
 type MdDoc = EditorState['doc'];

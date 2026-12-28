@@ -118,17 +118,20 @@ test('web 业务场景复制：⋯ 菜单 + Peek 边框按钮 + 字段类型的 
     const sourceScene = await readClipboard();
     assert.match(sourceScene, /nx-sk 字段业务场景「原始资料」/);
     assert.match(sourceScene, new RegExp(`nx-sk source get ${created.id} --json`), 'source 应给专用定位字符串');
-    assert.match(sourceScene, new RegExp(`nx-sk task mark ${created.id} <资料id> --status done --result`), '应带领取命令的 SOP');
+    assert.match(sourceScene, new RegExp(`nx-sk task mark ${created.id} <任务id> --status done --result`), '应带领取命令的 SOP');
     assert.match(sourceScene, /不要把任务一直留在「待领取」状态/, '应强调完成后回写、别留在待领取');
     assert.match(sourceScene, /产出：/, '回写 --result 要写明产出');
-    assert.match(sourceScene, /优先转换成其他字段（袋外字段）/, '应要求优先转换成袋外字段');
-    assert.match(sourceScene, /md 字段/, '文字 / 图片应转 md 字段');
+    assert.match(sourceScene, /所有内容都必须整理 \/ 结构化进条目里的字段/, '应指明 source 是草稿、所有内容都要结构化进字段');
+    assert.match(sourceScene, /只有两种区块——任务（task）与附件（file）/, '应指明只有任务 / 附件两种区块');
+    assert.match(sourceScene, /有现成的表格字段就用表格字段，不要用 md 表格/, '有表格字段就不要用 md 表格');
+    assert.match(sourceScene, /md 字段/, '任务正文 / 图片应转 md 字段');
     assert.match(sourceScene, /file 字段/, '文件应转 file 字段');
-    assert.match(sourceScene, /reference 字段/, '网址应转 reference 字段');
-    assert.match(sourceScene, /整理优先：袋里有 1 条文字（内含 1 张图片）/, '有文字 / 图片时应给出整理优先提示');
+    assert.match(sourceScene, /附件也有入袋回执 ackAt 与状态/, '附件也有 ack 机制');
+    assert.match(sourceScene, /任务完成（done）会把它携带的附件（files）一起标为完成（done）/, '任务完成要联动携带的附件');
+    assert.match(sourceScene, /整理优先：袋里有 1 张任务内嵌图/, '有任务内嵌图时应给出整理优先提示');
     assert.match(sourceScene, /未整理到字段 1 条/, '应报未整理条数');
     assert.equal(sourceScene.includes('defaultEntry'), false, '不应再带已退役的默认条目纪律');
-    assert.match(sourceScene, /nx-sk field list/, '应提醒用 field list 看字段短描述');
+    assert.match(sourceScene, /0\. 初始化上下文（先做）：nx-sk field list/, '应先调用 field list 初始化上下文');
     assert.match(sourceScene, /nx-sk field describe <类型>/, '应提醒用 field describe 拿长描述与子命令');
     assert.match(sourceScene, /原文不改/, '应带原文不改纪律');
     // 同一份菜单里的定位复制仍是原来那份文本（#139）。

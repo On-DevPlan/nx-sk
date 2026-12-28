@@ -27,11 +27,11 @@ import type { DecorationSet } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
-import { imageRecord } from '../../mdView/index.tsx';
-import type { ImageMap, ImageRecord } from '../../mdView/index.tsx';
-import { cleanHttpUrl, isHttpUrl } from '../../../../../shared/fields/md/inline.ts';
-import { insertSnippetAt } from '../../../../../shared/fields/md/source.ts';
-import { smartTokenAt } from '../../../../../shared/fields/md/smart.ts';
+import { imageRecord } from '../mdView/index.tsx';
+import type { ImageMap, ImageRecord } from '../mdView/index.tsx';
+import { cleanHttpUrl, isHttpUrl } from '../../../../shared/fields/md/inline.ts';
+import { insertSnippetAt } from '../../../../shared/fields/md/source.ts';
+import { smartTokenAt } from '../../../../shared/fields/md/smart.ts';
 import { buildTableModel, TableWidget } from './table.ts';
 
 /** 编辑器对外的几个命令：贴图 / 拖图 / 工具栏插图片都落到这里。 */
@@ -416,10 +416,16 @@ export interface MdLiveEditorProps {
   /** 剪贴板里有图片时交给外层上传；上传完成后外层调 api.insert 插回正文。 */
   onPasteImages?: (files: File[]) => void;
   placeholder?: string;
+  /** 外层拦截按键（如「回车提交 / Ctrl+Enter 保存 / Esc 取消」）；返回 true = 已处理（拦掉编辑器默认行为）。 */
+  onKeyDown?: (event: KeyboardEvent) => boolean | void;
+  /** 可访问性标签（默认「markdown 正文（直接编辑）」）。 */
+  ariaLabel?: string;
+  className?: string;
 }
 
 export const MdLiveEditor = forwardRef<MdLiveApi, MdLiveEditorProps>(function MdLiveEditor({
   value, onChange, byId, onOpenImage, onCopy, onPasteImages, placeholder: placeholderText = '步骤说明…',
+  onKeyDown, ariaLabel = 'markdown 正文（直接编辑）', className,
 }: MdLiveEditorProps, ref) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -429,12 +435,14 @@ export const MdLiveEditor = forwardRef<MdLiveApi, MdLiveEditorProps>(function Md
   const changeRef = useRef(onChange);
   const pasteRef = useRef(onPasteImages);
   const placeholderRef = useRef(placeholderText);
+  const keyDownRef = useRef(onKeyDown);
 
   useEffect(() => {
     ctxBox.current.current = { byId, onOpenImage: onOpenImage || null, onCopy: onCopy || null };
     changeRef.current = onChange;
     pasteRef.current = onPasteImages;
     placeholderRef.current = placeholderText;
+    keyDownRef.current = onKeyDown;
   });
 
   // 附件表 / 回调变了：重建装饰（图片从「缺失」变成能解析、链接属性更新）
@@ -502,6 +510,16 @@ export const MdLiveEditor = forwardRef<MdLiveApi, MdLiveEditorProps>(function Md
         changeRef.current(update.state.doc.toString());
       }),
       EditorView.domEventHandlers({
+        keydown(event) {
+          const handler = keyDownRef.current;
+          if (!handler) return false;
+          const handled = handler(event);
+          if (handled === true) {
+            event.preventDefault();
+            return true;
+          }
+          return false;
+        },
         paste(event) {
           const dt = (event as ClipboardEvent).clipboardData;
           if (!dt) return false;
@@ -530,7 +548,7 @@ export const MdLiveEditor = forwardRef<MdLiveApi, MdLiveEditorProps>(function Md
       state: EditorState.create({ doc: String(value ?? ''), extensions }),
       parent: host,
     });
-    view.contentDOM.setAttribute('aria-label', 'markdown 正文（直接编辑）');
+    view.contentDOM.setAttribute('aria-label', ariaLabel);
     viewRef.current = view;
 
     return () => {
@@ -551,5 +569,5 @@ export const MdLiveEditor = forwardRef<MdLiveApi, MdLiveEditorProps>(function Md
     view.dispatch({ changes: { from: 0, to: cur.length, insert: next } });
   }, [value]);
 
-  return <div className="md-live" ref={hostRef} />;
+  return <div className={className ? `md-live ${className}` : 'md-live'} ref={hostRef} />;
 });

@@ -7,8 +7,12 @@
 // 说明用 `source-inline-note` 而不是 `.hint`：文档视图会把块体里的 `.hint` 全部藏掉
 // （Notion 的空白就是空白），可这条清单是用户**亲手展开**的，展开后得看得见自己展出了什么。
 // 空袋不会展开（工具栏连箭头都不给），所以这里不再有「袋子是空的」这一句。
-import { KIND_LABEL, KIND_TAG, fmtTime, titleOf } from './meta.ts';
-import { COMMAND_STATUS_LABEL, commandStatus, isCommandItem } from '../../../../../shared/fields/source/command.ts';
+//
+// 任务 #192：source 只有两种区块——任务（task）与附件（file）；任务带状态标，附件也带回执状态。
+import { KIND_LABEL, KIND_TAG, fmtTime, kindOf, titleOf } from './meta.ts';
+import {
+  COMMAND_STATUS_LABEL, FILE_STATUS_LABEL, commandStatus, fileStatus, isTaskItem, taskFiles,
+} from '../../../../../shared/fields/source/command.ts';
 
 interface InlineListProps {
   items: any[];
@@ -32,22 +36,29 @@ export default function SourceInlineList({ items, onOpen }: InlineListProps) {
 
   return (
     <div className="source-inline">
-      {current.map((it) => (
-        <button
-          type="button"
-          key={it.id}
-          className="source-inline-item"
-          onClick={() => onOpen(it.id)}
-          title="在资料袋里看这一条"
-        >
-          <span className={`tag ${KIND_TAG[it.kind] || ''}`}>{KIND_LABEL[it.kind] || it.kind}</span>
-          <span className="source-item-name">{titleOf(it)}</span>
-          {isCommandItem(it) ? (
-            <span className={`tag cmd-status ${commandStatus(it)}`}>{COMMAND_STATUS_LABEL[commandStatus(it)]}</span>
-          ) : null}
-          {it.at || it.addedAt ? <span className="source-item-time">{fmtTime(it.at || it.addedAt)}</span> : null}
-        </button>
-      ))}
+      {current.map((it) => {
+        const kind = kindOf(it);
+        const nFiles = isTaskItem(it) ? taskFiles(it).length : 0;
+        return (
+          <button
+            type="button"
+            key={it.id}
+            className="source-inline-item"
+            onClick={() => onOpen(it.id)}
+            title="在资料袋里看这一条"
+          >
+            <span className={`tag ${KIND_TAG[kind] || ''}`}>{KIND_LABEL[kind] || kind}</span>
+            <span className="source-item-name">{titleOf(it)}</span>
+            {kind === 'task' ? (
+              <span className={`tag cmd-status ${commandStatus(it)}`}>{COMMAND_STATUS_LABEL[commandStatus(it)]}</span>
+            ) : (
+              <span className={`tag cmd-status ${fileStatus(it)}`}>{FILE_STATUS_LABEL[fileStatus(it)]}</span>
+            )}
+            {nFiles ? <span className="source-item-files">附件 {nFiles}</span> : null}
+            {it.at || it.addedAt ? <span className="source-item-time">{fmtTime(it.at || it.addedAt)}</span> : null}
+          </button>
+        );
+      })}
       {olds.length ? (
         <div className="source-inline-note">另有 {olds.length} 条已被取代（旧版留痕），在资料袋里翻。</div>
       ) : null}

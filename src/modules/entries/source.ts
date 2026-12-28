@@ -7,7 +7,8 @@ import { mdImageIds, rewriteMdImages } from '../../core/fields/md/images.ts';
 import { displayPath } from '../../core/paths.ts';
 import { normalizeSourceItem, normalizeSourceItems, resolveSourceConflicts, sourceItemTimeLabel } from '../../core/fields/source/normalize.ts';
 import {
-  COMMAND_STATUS_LABEL, commandAckAt, commandResult, commandStatus, commandText, isCommandItem,
+  COMMAND_STATUS_LABEL, FILE_STATUS_LABEL, commandAckAt, commandResult, commandStatus,
+  fileStatus, isFileItem, isTaskItem, taskFiles,
 } from '../../shared/fields/source/command.ts';
 import { ackOf } from './source-commands.ts';
 import type { FieldDef, SourceItem } from '../../shared/fields/types.ts';
@@ -46,7 +47,7 @@ function sourceFiles(store: Store, items: SourceItem[]): Record<string, { id: st
   };
   for (const item of items) {
     if (item.kind === 'file' && item.fileId) put(item.fileId);
-    else if (item.kind === 'text' && item.text) for (const id of mdImageIds(item.text)) put(id);
+    else if (item.kind === 'task' && item.text) for (const id of mdImageIds(item.text)) put(id);
   }
   return files;
 }
@@ -87,8 +88,8 @@ export async function getSource(ref: unknown) {
   };
 }
 
-/** source add：往袋里加一条（文字 / 文件 / 网址）。 */
-export async function addSourceItem(ref: unknown, { text, file, url, name, note, mapped, at, supersedes, 'dry-run': dryRun }: {
+/** source add：往袋里加一条——任务（--text）或附件（--file）；两者入袋都返回回执 ack。 */
+export async function addSourceItem(ref: unknown, { text, file, name, note, mapped, at, supersedes, 'dry-run': dryRun }: {
   text?: unknown;
   file?: string;
   url?: string;
@@ -110,24 +111,30 @@ export async function addSourceItem(ref: unknown, { text, file, url, name, note,
   if (supersedes) extra.supersedes = Array.isArray(supersedes) ? supersedes : [supersedes];
   if (file) {
     const outcome = await att.importLocalFile(store, { path: file, copy: true, category: 'other' });
-    item = normalizeSourceItem({ kind: 'file', fileId: outcome.record!.id, name: name || outcome.record!.name, ...extra });
+    // 任务 #192：附件入袋也记 ack（ackAt）与状态（pending 已收下）。
+    item = normalizeSourceItem({
+      kind: 'file', fileId: outcome.record!.id, name: name || outcome.record!.name,
+      ackAt: nowIso(), status: 'pending', ...extra,
+    });
     if (!dryRun && !outcome.duplicate) await mutateStore((s) => { s.files.push(outcome.record!); });
-  } else if (url) {
-    item = normalizeSourceItem({ kind: 'url', url, name, ...extra });
   } else if (text !== undefined && text !== null && String(text).trim() !== '') {
-    item = normalizeSourceItem({ kind: 'text', text, name, ...extra });
+    // 任务 #192：source 只有两种类型——任务（task）与附件（file）；文字一律进任务（草稿区）。
+    item = normalizeSourceItem({ kind: 'task', text, name, ...extra });
   } else {
-    throw badInput('要给一条资料：--text <文字> | --file <本机路径> | --url <网址>');
+    throw badInput('要给一条资料：--text <任务> | --file <本机附件路径>（source 只有任务 / 附件两种）');
   }
   if (!item) throw badInput('这条资料是空的，没东西可加');
-  // 任务 #117：输入就是命令 → 入袋即待领取，并记回执时间（输入方拿到 ack）。
-  if (isCommandItem(item)) {
+  if (isTaskItem(item)) {
+    // 任务 #117 / #192：输入即任务 → 入袋即待领取，并记回执时间（输入方拿到 ack）。
     item.status = 'pending';
     item.ackAt = commandAckAt(item) || nowIso();
+  } else if (isFileItem(item)) {
+    item.ackAt = commandAckAt(item) || nowIso();
+    if (!item.status) item.status = 'pending';
   }
-  const commandAck = isCommandItem(item) ? ackOf(target, { key: SOURCE_FIELD.key, label: SOURCE_FIELD.label }, item) : null;
+  const ack = ackOf(target, { key: SOURCE_FIELD.key, label: SOURCE_FIELD.label }, item);
   const next = resolveSourceConflicts([...items, item]);
-  if (dryRun) return { status: 'skipped', dryRun: true, wouldAdd: item, count: next.length, ack: commandAck };
+  if (dryRun) return { status: 'skipped', dryRun: true, wouldAdd: item, count: next.length, ack };
   await mutateStore((s) => {
     const e = s.entries.find((x) => x.id === target.id)!;
     e.values[SOURCE_FIELD.key] = next;
@@ -135,7 +142,7 @@ export async function addSourceItem(ref: unknown, { text, file, url, name, note,
   });
   return {
     status: 'ok', added: item, count: next.length, current: next.filter((x) => !x.superseded).length,
-    id: target.id, title: target.title, ack: commandAck,
+    id: target.id, title: target.title, ack,
   };
 }
 
@@ -222,7 +229,6 @@ export async function ensureSourceFields({ 'dry-run': dryRun }: { 'dry-run'?: bo
 }
 
 // —— CLI 人读渲染（原始资料） ——
-const SOURCE_KIND_LABEL = { text: '文字', file: '附件', url: '网址' };
 
 export function renderSourceList(d: Awaited<ReturnType<typeof listSource>>) {
   const lines = [`原始资料袋 · ${d.count} 个条目带 source 字段`];
@@ -242,27 +248,27 @@ export function renderSourceGet(d: Awaited<ReturnType<typeof getSource>>) {
     return lines.join('\n');
   }
   for (const item of d.items) {
-    if (isCommandItem(item)) {
+    const when = sourceItemTimeLabel(item);
+    const mapped = item.mapped?.length ? `　→ 已整理到 ${item.mapped.join('、')}` : '';
+    if (isTaskItem(item)) {
       const ack = commandAckAt(item);
       const res = commandResult(item);
-      lines.push(`  ${item.id}　[命令·${COMMAND_STATUS_LABEL[commandStatus(item)]}] ${commandText(item)}`
-        + `${ack ? `　入袋 ${sourceItemTimeLabel({ addedAt: ack } as SourceItem)}` : ''}${res ? `\n      → ${res.split('\n')[0]}` : ''}`);
-      continue;
-    }
-    const kind = SOURCE_KIND_LABEL[item.kind] || item.kind;
-    const mapped = item.mapped?.length ? `　→ 已整理到 ${item.mapped.join('、')}` : '';
-    const old = item.superseded ? '　[已被取代，留痕]' : '';
-    const when = sourceItemTimeLabel(item);
-    lines.push(`  ${item.id}　[${kind}] ${item.name}${when ? `　${when}` : ''}${old}${mapped}`);
-    if (item.kind === 'file') {
-      const f = item.fileId ? d.files?.[item.fileId] : undefined;
-      lines.push(`      ${f ? `${f.name}　${f.path}` : `附件 ${item.fileId}（库里已不存在）`}`);
-    } else if (item.kind === 'text') {
+      const files = taskFiles(item);
+      lines.push(`  ${item.id}　[任务·${COMMAND_STATUS_LABEL[commandStatus(item)]}] ${item.name}${when ? `　${when}` : ''}`
+        + `${ack ? `　入袋 ${sourceItemTimeLabel({ addedAt: ack } as SourceItem)}` : ''}`
+        + `${files.length ? `　附件 ${files.length} 个` : ''}${mapped}${res ? `\n      → ${res.split('\n')[0]}` : ''}`);
       const text = rewriteMdImages(item.text, (id) => d.files?.[id] || null);
       for (const line of String(text).split('\n')) lines.push(`      ${line}`);
-    } else if (item.kind === 'url') {
-      lines.push(`      ${item.url}`);
+      if (files.length) lines.push(`      携带附件: ${files.join('、')}`);
+      if (item.note) lines.push(`      备注: ${item.note}`);
+      continue;
     }
+    const old = item.superseded ? '　[已被取代，留痕]' : '';
+    const fst = `·${FILE_STATUS_LABEL[fileStatus(item)]}`;
+    const ack = item.ackAt ? `　入袋 ${sourceItemTimeLabel({ addedAt: item.ackAt } as SourceItem)}` : '';
+    lines.push(`  ${item.id}　[附件${fst}] ${item.name}${when ? `　${when}` : ''}${ack}${old}${mapped}`);
+    const f = item.fileId ? d.files?.[item.fileId] : undefined;
+    lines.push(`      ${f ? `${f.name}　${f.path}` : `附件 ${item.fileId}（库里已不存在）`}`);
     if (item.note) lines.push(`      备注: ${item.note}`);
   }
   lines.push('', `整理成结构化字段: nx-sk entry update ${d.id} --data @整理.json`);

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 const {
-  COMMAND_PREFIX, commandStatus, commandText, isCommandItem, parseCommand, tokenizeCommand,
+  COMMAND_PREFIX, commandStatus, commandText, isCommandItem, isCommandText, isFileItem, isTaskItem,
+  parseCommand, tokenizeCommand, makeFileItem, makeCommandItem, taskFiles,
 } = await import('../../src/shared/fields/source/command.ts');
 const { normalizeSourceItems, resolveSourceConflicts } = await import('../../src/core/fields/source/normalize.ts');
 
@@ -50,39 +51,58 @@ test('空命令：拒', () => {
   assert.equal(parseCommand('   ').ok, false);
 });
 
-test('命令判定与状态：前缀、默认待领取、done/failed 保留', () => {
-  const cmd = { id: 's1', kind: 'text', text: `${COMMAND_PREFIX}entry add --title X` };
-  assert.equal(isCommandItem(cmd), true);
+test('任务 / 附件两种区块：任务带状态与前缀命令标记，附件不是任务', () => {
+  const cmd = { id: 's1', kind: 'task', text: `${COMMAND_PREFIX}entry add --title X` };
+  assert.equal(isTaskItem(cmd), true);
+  assert.equal(isCommandItem(cmd), true, '任务条目');
+  assert.equal(isCommandText(cmd.text), true, '带 nx-sk 前缀 = 可白名单执行的命令任务');
   assert.equal(commandStatus(cmd), 'pending', '没写状态 = 待领取');
   assert.equal(commandText(cmd), 'entry add --title X');
-  assert.equal(isCommandItem({ id: 's2', kind: 'text', text: '普通文字' }), false);
+  assert.equal(isCommandItem({ id: 's2', kind: 'task', text: '普通任务（给 AI 的说明）' }), true, '任务不要求 nx-sk 前缀');
+  assert.equal(isCommandText('普通任务（给 AI 的说明）'), false);
   assert.equal(isCommandItem({ id: 's3', kind: 'file', fileId: 'f1' }), false);
+  assert.equal(isFileItem({ id: 's3', kind: 'file', fileId: 'f1' }), true);
+  // 老的 kind=text 不再算任务原形（归一后才是 task）
+  assert.equal(isTaskItem({ id: 's4', kind: 'text', text: `${COMMAND_PREFIX}entry add --title X` }), false);
+  // 造一条携带附件的任务 + 附件条目：附件有 ack 与状态
+  const file = makeFileItem('f_a', { id: 's_f', name: '扫描件.pdf', ackAt: '2026-12-28T00:00:00.000Z' });
+  assert.equal(file.kind, 'file');
+  assert.equal(file.status, 'pending');
+  assert.equal(file.ackAt, '2026-12-28T00:00:00.000Z');
+  const task = makeCommandItem(`${COMMAND_PREFIX}entry add --title Y`, { id: 's_t', files: ['s_f'] });
+  assert.equal(task.kind, 'task');
+  assert.equal(task.name, 'entry add --title Y', '标题去掉 nx-sk 前缀');
+  assert.deepEqual(taskFiles(task), ['s_f']);
 });
 
-test('归一：status / result / executedAt 落得下来（原文不改）', () => {
+test('归一：老的 text 命令归成 task（状态 / 结果 / 时间保留，原文不改）', () => {
   const items = normalizeSourceItems([
     { id: 's1', kind: 'text', text: `${COMMAND_PREFIX}entry add --title X`, status: 'done', result: '已创建条目', executedAt: '2026-12-18T06:00:00.000Z' },
     { id: 's2', kind: 'text', text: `${COMMAND_PREFIX}entry add --title Y`, status: 'oops' },
+    { id: 's3', kind: 'text', text: '一段普通文字' },
   ]);
+  assert.equal(items[0].kind, 'task', '老的 text 命令归一为任务');
   assert.equal(items[0].status, 'done');
   assert.equal(items[0].result, '已创建条目');
   assert.equal(items[0].executedAt, '2026-12-18T06:00:00.000Z');
   assert.equal(items[0].text, `${COMMAND_PREFIX}entry add --title X`, '原文一个字都不改');
   assert.equal(items[1].status, undefined, '非法状态不落盘（读的时候按待领取算）');
   assert.equal(commandStatus(items[1]), 'pending');
+  assert.equal(items[2].kind, 'task', '老的非命令文字 → 任务草稿');
+  assert.equal(items[2].status, 'draft');
 });
 
-test('命令条目是队列：两条一模一样的命令不互相取代', () => {
+test('任务是队列：两条一模一样的任务不互相取代；同名附件仍按「以新的为准」', () => {
   const text = `${COMMAND_PREFIX}entry add-field 甲 --name B`;
   const items = resolveSourceConflicts([
-    { id: 's1', kind: 'text', text, name: text, addedAt: '2026-12-18T06:00:00.000Z' },
-    { id: 's2', kind: 'text', text, name: text, addedAt: '2026-12-18T06:01:00.000Z' },
+    { id: 's1', kind: 'task', text, name: text, addedAt: '2026-12-18T06:00:00.000Z' },
+    { id: 's2', kind: 'task', text, name: text, addedAt: '2026-12-18T06:01:00.000Z' },
   ]);
-  assert.equal(items.some((x) => x.superseded), false, '命令是待执行队列，不该被标成旧版本');
-  // 普通文字仍然按「同名以新的为准」走（既有行为不变）。
-  const docs = resolveSourceConflicts([
-    { id: 'd1', kind: 'text', text: '同一份', name: '同', addedAt: '2026-12-18T06:00:00.000Z' },
-    { id: 'd2', kind: 'text', text: '同一份新版', name: '同', addedAt: '2026-12-18T06:01:00.000Z' },
+  assert.equal(items.some((x) => x.superseded), false, '任务是待执行队列，不该被标成旧版本');
+  // 同名附件仍然按「同名以新的为准」走（旧版留痕）。
+  const files = resolveSourceConflicts([
+    { id: 'd1', kind: 'file', fileId: 'f_1', name: '同', addedAt: '2026-12-18T06:00:00.000Z' },
+    { id: 'd2', kind: 'file', fileId: 'f_2', name: '同', addedAt: '2026-12-18T06:01:00.000Z' },
   ]);
-  assert.equal(docs.filter((x) => x.superseded).length, 1);
+  assert.equal(files.filter((x) => x.superseded).length, 1);
 });

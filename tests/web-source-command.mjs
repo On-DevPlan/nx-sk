@@ -95,7 +95,7 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     await page.waitForFunction(() => document.querySelector('.src-composer-pending')?.textContent?.includes('1'), null, { timeout: 10_000 });
     let src = await readSource(base, id);
     assert.equal(src.items.length, 1);
-    assert.equal(src.items[0].kind, 'text');
+    assert.equal(src.items[0].kind, 'task', '任务 #192：入袋即任务（kind: task）');
     assert.equal(src.items[0].text, `nx-sk ${cmd}`, '原文入袋（补 nx-sk 前缀）');
     assert.equal(src.items[0].status, 'pending', '入袋不自动执行');
     assert.ok(src.items[0].ackAt, '入袋要记回执时间（ack）');
@@ -115,11 +115,13 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     //      说明句收进 InfoDot，命令原文用主信息字号（≥13px）。
     assert.equal(await page.locator('.source-view-head .cmd-status').count(), 0, '右侧标题行不该重复状态标');
     assert.equal(await page.locator('.cmd-panel .cmd-status').count(), 1, '状态标在命令面板里只出现一次');
-    assert.equal(await page.locator('.source-view-body .md-preview').count(), 0, '命令原文不该再按 markdown 重复渲染一遍');
+    // 任务 #192：任务正文按 markdown 渲染（md-preview），且只渲染一次（不再有第二份原文）。
+    assert.equal(await page.locator('.source-view-body .cmd-panel-md.md-preview').count(), 1, '任务正文应按 markdown 渲染一次');
+    assert.equal(await page.locator('.source-view-body pre').count(), 0, '不再有第二份原文 <pre>');
     assert.equal(await page.locator('.cmd-panel .info-dot').count(), 1, '说明句收进 InfoDot');
     assert.equal(await page.locator('.cmd-panel-note').count(), 0, '常驻的 10.5px 说明小字应退场');
-    const cmdFont = await page.locator('.cmd-panel-text').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-    assert.ok(cmdFont >= 13, `命令原文应是主信息（≥13px），实际 ${cmdFont}`);
+    const cmdFont = await page.locator('.cmd-panel-md').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    assert.ok(cmdFont >= 13, `任务正文应是主信息（≥13px），实际 ${cmdFont}`);
 
     // ②-0b 任务 #163：人工标记图标按 lg（16px，与 viewBox 1:1）渲染，不再被 sm 档缩到 12px 发虚。
     const markIcons = await page.locator('.cmd-panel-marks .cmd-mark-btn svg').evaluateAll((els) => els.map((el) => {
@@ -161,28 +163,32 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     assert.equal(src.items.find((x) => x.id === cmdId).text, `nx-sk ${cmd}`, '原文不改');
     assert.ok((src.entry.entryFields || []).some((f) => f.label === '项目名称'), '白名单命令应真把字段建出来');
 
-    // ②b 任务 #178：Peek 左栏也能提交任务（不只是文字），并且能编辑当前任务。
-    await page.getByRole('tab', { name: '任务' }).click();
-    const peekInput = page.locator('.source-paste textarea');
+    // ②b 任务 #192：Peek 左栏与主页面共用同一台任务输入窗口（不再有「文字 / 任务」tab）。
+    const peekInput = page.locator('.source-paste .src-composer-input');
+    await peekInput.waitFor({ timeout: 5_000 });
+    assert.equal(await page.getByRole('tab', { name: '文字' }).count(), 0, '不再有文字 tab（source 只有任务 / 附件）');
     const peekCmd = `entry update ${id} --desc 来自 Peek 的任务`;
     await peekInput.fill(peekCmd);
     await peekInput.press('Enter');
     await page.waitForFunction(() => document.querySelectorAll('.source-items .source-item').length === 2, null, { timeout: 10_000 });
-    await page.waitForFunction(() => document.querySelector('.cmd-panel-text')?.textContent?.includes('来自 Peek 的任务'), null, { timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelector('.cmd-panel-md')?.textContent?.includes('来自 Peek 的任务'), null, { timeout: 10_000 });
     src = await readSource(base, id);
     const peekItem = src.items.find((x) => x.text === `nx-sk ${peekCmd}`);
     assert.ok(peekItem, 'Peek 提交的任务应入袋（补 nx-sk 前缀）');
+    assert.equal(peekItem.kind, 'task');
     assert.equal(peekItem.status, 'pending', 'Peek 提交的任务应为待领取');
     assert.ok(peekItem.ackAt, 'Peek 提交的任务也要记回执时间');
-    // 编辑当前任务：点「编辑任务」→ 改原文 → 保存 → 落盘 + 面板更新
+    // 编辑当前任务（任务 #192：md 实时编辑器）：点「编辑任务」→ 改原文 → 保存 → 落盘 + 面板更新
     await page.getByRole('button', { name: '编辑任务' }).click();
-    const taskEdit = page.locator('.cmd-panel-edit');
+    const taskEdit = page.locator('.cmd-panel-edit-md .cm-content');
     await taskEdit.waitFor({ timeout: 5_000 });
-    assert.equal(await taskEdit.inputValue(), peekCmd);
+    assert.match((await taskEdit.innerText()).replace(/\s+/g, ' ').trim(), /来自 Peek 的任务/, '编辑器应载入任务原文');
     const editedCmd = `entry update ${id} --desc 修改后的 Peek 任务`;
-    await taskEdit.fill(editedCmd);
+    await taskEdit.click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.insertText(editedCmd);
     await page.getByRole('button', { name: '保存修改', exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('.cmd-panel-text')?.textContent?.includes('修改后的 Peek 任务'), null, { timeout: 10_000 });
+    await page.waitForFunction(() => document.querySelector('.cmd-panel-md')?.textContent?.includes('修改后的 Peek 任务'), null, { timeout: 10_000 });
     let edited = null;
     for (let i = 0; i < 40; i += 1) {
       src = await readSource(base, id);
@@ -204,6 +210,7 @@ test('source 命令：主视图输入入袋 → 白名单真执行 → 白名单
     src = await readSource(base, id);
     const bad = src.items.find((x) => x.text === 'nx-sk file cleanup');
     assert.ok(bad, '白名单外的命令也要能先入袋（由执行方拒绝）');
+    assert.equal(bad.kind, 'task');
 
     await page.locator('.source-strip').click();
     await page.locator('.cmd-panel').waitFor({ timeout: 10_000 });

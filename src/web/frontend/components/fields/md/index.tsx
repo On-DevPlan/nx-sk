@@ -24,8 +24,8 @@ import { imageRefs, linkCount } from '../../../../../shared/fields/md/inline.ts'
 import { smartStats } from '../../../../../shared/fields/md/smart.ts';
 import { taskStats } from '../../../../../shared/fields/md/source.ts';
 import { useStore } from '../../../store.tsx';
-import { MdLiveEditor } from './live.tsx';
-import type { MdLiveApi } from './live.tsx';
+import { MdLiveEditor } from '../../mdLive/index.tsx';
+import type { MdLiveApi } from '../../mdLive/index.tsx';
 import type { ControlProps } from '../types.ts';
 
 /** 粘贴来的截图往往没有可用文件名。这个名字会进正文说明文字，也进附件库。 */

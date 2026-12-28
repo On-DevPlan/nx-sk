@@ -2,6 +2,41 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-28 source 收成两种区块（任务 / 附件）+ 胶囊附件任务输入窗口（任务 #192）
+
+### Changed
+
+- **source 数据设计收成两种区块：任务（`kind: 'task'`）与附件（`kind: 'file'`）**（`shared/fields/source`、`core/fields/source/normalize.ts`）：
+  - 去掉 `text` / `url` 两种可写类型；老数据只读兼容——读入时老的 `text` / `url` 归一成 `task`
+    （`nx-sk ` 开头的命令任务保留状态 / 结果 / 回执，普通文字与网址进草稿态），`file` 仍是 `file`；
+  - 任务是待办队列（不再参与同名取代），天然带 ack（`ackAt`）与状态机；附件同样记入袋回执 `ackAt` 与状态
+    （`pending` 已收下 → `done` 已完成 / `deleted`）；任务可携带附件（`files: [附件条目 id]`）；
+  - 新增 `applyTaskPatch` / `cascadeTaskFiles`（shared 唯一写口径）：任务标 `done` 时它携带的附件一起标 `done`，
+    任务退回待领取 / 草稿或改原文重置时附件退回 `pending`；服务端 `task mark` / `task update` 与面板共用；
+  - `task add` 新增 `--file`（携带附件：先进附件库再作为附件条目入袋并挂到任务上）；`task list --json` 的
+    任务视图带 `files`；`source add --file` 与任务入袋都返回 ack（附件的 ack 含 `kind: 'file'`）；
+  - `source add` 去掉 `--url`（网址写进任务正文即可）；`source get` / `entry get` / `field describe` 的输出口径同步。
+- **source 业务场景提示词重写**（`shared/fields/source/scenario.ts`）：先 `nx-sk field list` 初始化上下文；
+  指明「source 里都是草稿、所有内容都要结构化进条目字段」「只有任务 / 附件两种区块」「附件也有入袋回执 ackAt 与状态」
+  「任务完成联动携带的附件」；并入工作区里已有的口径「有现成的表格字段就用表格字段，不要用 md 表格」。
+- **主页面卡片与 Peek 左栏共用一台任务输入窗口**（`components/fields/source/TaskComposer.tsx`）：
+  - 输入框内上方是**附件胶囊**（图标 + 文件名 + 移除），悬停 / 聚焦弹出**悬浮预览**（图片缩略图 / 文件名 + 本地 · 大小）；
+    支持选文件 / 粘贴 / 拖入进胶囊；下方 markdown 文本框**自适应高度且有上限**（超出框内滚动）；
+  - 工具栏：回形针（给任务加附件）、资料袋入口、条数 / 待领取、就地清单箭头、**交给 DSH**（DSH 面板里：输入的任务
+    入袋后连同业务场景立即发给 DSH；输入为空时把待领取任务交给它）、发送；入袋回执带任务 id 与携带附件数；
+  - 主页面卡片不再只能「文字 / 任务」二选一，Peek 左栏的「文字 / 任务」tab 与文字编辑器退场；Peek 仍有
+    「添加附件到袋」（不挂任务、直接作为附件条目入袋）与清单区拖文件入袋。
+- **任务正文按 markdown 渲染 / 编辑**（`CommandPanel.tsx`）：只读态用 MdView 渲染；「编辑任务」换成 md 实时编辑器
+  （CodeMirror live preview，与 md 字段同一台，从 `fields/md/live.tsx` 移到共享的 `components/mdLive/` 供两处复用，
+  不再跨字段目录 import）；Ctrl+Enter 保存、Esc 取消；任务的携带附件以胶囊列出（悬停预览、点击切到那条附件）。
+- **附件视图**（`SourceDrawer.tsx`）：选中附件看预览 / 下载 / 入袋回执时间 / 状态（已收下 / 已完成）/ 人工标记完成或改回待处理，
+  并提示它被哪条任务携带（联动关系）；`InlineList` / 清单 / 历史里的种类标签统一成「任务 / 附件」。
+- **拆分 `source/index.tsx`**（原 786 行）：抽屉体独立到 `SourceDrawer.tsx`，输入窗口 `TaskComposer.tsx`，
+  纯函数 `sendTask.ts` / `upload.ts`，入口只留第一层与注册表出口。
+- 文档与测试同步：`assets/nx-sk/references/{B05-原始资料,A01-领取source命令}.md`、`docs/source-command-sop.md`、
+  `src/shared/fields/source/description.generated.ts`；单测 `source-{normalize,command,task,command-cli}` /
+  `field-scenario` 改为任务 / 附件口径并新增「附件 ack + 任务完成联动附件 + 退回」回归。
+
 ## [Unreleased] - 2026-12-28 条目头部 / source Peek 头部收口（任务 #191）
 
 ### Changed

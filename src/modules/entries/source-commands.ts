@@ -16,16 +16,18 @@
 //      提交与状态变化，并给出完成进度（面板的 Peek「历史」读同一份）。
 import { badInput, notFound } from '../../core/errors.ts';
 import { newId } from '../../core/ids.ts';
+import * as att from '../../core/attachments.ts';
 import {
-  entryStructures, fieldHistoryOf, loadStore, type EntryFieldView, type StoreEntry,
+  entryStructures, fieldHistoryOf, loadStore, mutateStore, type EntryFieldView, type StoreEntry,
 } from '../../core/store.ts';
 import { isSourceKey } from '../../core/fields/source/builtin.ts';
 import { normalizeSourceItems } from '../../core/fields/source/normalize.ts';
 import { getEntry, updateEntry } from './crud.ts';
 import { resolveEntry } from './shared.ts';
 import {
-  COMMAND_STATUSES, COMMAND_STATUS_LABEL, canTransition, commandAckAt, commandResult,
-  commandStatus, commandText, isCommandItem, isCommandStatus, makeCommandItem, normalizeCommandInput,
+  COMMAND_STATUSES, COMMAND_STATUS_LABEL, FILE_STATUS_LABEL, applyTaskPatch, canTransition, commandAckAt,
+  commandResult, commandStatus, commandText, fileStatus, isCommandItem, isCommandStatus, isFileItem, isTaskItem,
+  makeCommandItem, makeFileItem, normalizeCommandInput, taskFiles, taskTitleOf,
 } from '../../shared/fields/source/command.ts';
 import type { SourceCommandStatus } from '../../shared/fields/source/command.ts';
 import type { SourceItem } from '../../shared/fields/types.ts';
@@ -33,6 +35,7 @@ import type { SourceItem } from '../../shared/fields/types.ts';
 /** 一条命令的人读/机读视图（CLI --json 与 render 共用）。 */
 export interface SourceCommandView {
   id: string;
+  kind: 'task';
   status: SourceCommandStatus;
   statusLabel: string;
   command: string;
@@ -42,6 +45,8 @@ export interface SourceCommandView {
   executedAt: string;
   deletedAt: string;
   addedAt: string;
+  /** 任务携带的附件条目 id（source 里 kind:'file' 的条目）。 */
+  files: string[];
 }
 
 /** 条目在队列里的定位信息（提示词与历史都用它）。 */
@@ -62,7 +67,15 @@ export interface CommandAck {
   at: string;
   entry: CommandEntryLocator;
   field: { key: string; label: string };
-  item: { id: string; status: SourceCommandStatus; statusLabel: string };
+  item: {
+    id: string;
+    /** task = 任务；file = 附件（附件同样有入袋回执 ack 与状态）。 */
+    kind: 'task' | 'file';
+    status: SourceCommandStatus;
+    statusLabel: string;
+    /** 任务携带的附件条目 id（task 且有附件时）。 */
+    files?: string[];
+  };
   /** 一条能唯一指回「哪个条目的哪个袋里的哪条命令」的定位串。 */
   locate: string;
   /** 执行完之后原样敲这条回写（--result 换成实际结果）。 */
@@ -75,6 +88,7 @@ function viewOf(item: SourceItem): SourceCommandView {
   const st = commandStatus(item);
   return {
     id: String(item.id || ''),
+    kind: 'task',
     status: st,
     statusLabel: COMMAND_STATUS_LABEL[st],
     command: commandText(item),
@@ -84,6 +98,7 @@ function viewOf(item: SourceItem): SourceCommandView {
     executedAt: String(item.executedAt || ''),
     deletedAt: String(item.deletedAt || ''),
     addedAt: String(item.addedAt || ''),
+    files: taskFiles(item),
   };
 }
 
@@ -100,24 +115,30 @@ export function markCommandOf(entryId: string, itemId: string, status: SourceCom
   return `nx-sk task mark ${entryId} ${itemId} --status ${status} --result "<结果>"`;
 }
 
-/** 造一份 ack（入袋回执 / 回写回执共用）。 */
+/** 造一份 ack（入袋回执 / 回写回执共用）：任务与附件都有 ack。 */
 export function ackOf(
   entry: StoreEntry | { id: string; title?: unknown; desc?: unknown },
   field: { key: string; label?: unknown },
   item: SourceItem,
 ): CommandAck {
   const loc = locatorOf(entry);
-  const st = commandStatus(item);
+  const isFile = isFileItem(item);
+  const st: SourceCommandStatus = isFile ? fileStatus(item) : commandStatus(item);
+  const stLabel = isFile ? FILE_STATUS_LABEL[fileStatus(item)] : COMMAND_STATUS_LABEL[commandStatus(item)];
   const itemId = String(item.id || '');
+  const files = isFile ? [] : taskFiles(item);
+  const key = String(field.key || '');
   return {
     received: true,
     at: commandAckAt(item) || new Date().toISOString(),
     entry: loc,
-    field: { key: String(field.key || ''), label: String(field.label || '原始资料') },
-    item: { id: itemId, status: st, statusLabel: COMMAND_STATUS_LABEL[st] },
-    locate: `entry:${loc.id}/source:${String(field.key || '')}/item:${itemId}`,
-    mark: markCommandOf(loc.id, itemId),
-    message: `已入袋（${loc.title || loc.id} · 资料 ${itemId}）· ${COMMAND_STATUS_LABEL[st]}`,
+    field: { key, label: String(field.label || '原始资料') },
+    item: { id: itemId, kind: isFile ? 'file' : 'task', status: st, statusLabel: stLabel, ...(files.length ? { files } : {}) },
+    locate: `entry:${loc.id}/source:${key}/item:${itemId}`,
+    mark: isFile ? `nx-sk source update ${loc.id} --id ${itemId} --mapped <字段key>` : markCommandOf(loc.id, itemId),
+    message: isFile
+      ? `已入袋（${loc.title || loc.id} · 附件 ${itemId}）· ${stLabel}`
+      : `已入袋（${loc.title || loc.id} · 任务 ${itemId}）· ${stLabel}`,
   };
 }
 
@@ -171,12 +192,14 @@ export async function listSourceCommands(ctx: { ref?: string; status?: string } 
   };
 }
 
-/** `task add`：把一条命令输入袋里，返回 ack（输入 = 提交，状态默认待领取）。 */
+/** `task add`：把一条任务输入袋里，返回 ack（输入 = 提交，状态默认待领取）；可带附件（--file）。 */
 export async function addSourceCommand(ctx: {
   ref?: string;
   command?: string;
   status?: string;
   name?: string;
+  /** 携带的附件（本机路径，可数组）：先进附件库，再作为附件条目入袋并挂到任务 files 上。 */
+  file?: unknown;
   'dry-run'?: boolean;
 } = {}) {
   const store = await loadStore();
@@ -185,23 +208,44 @@ export async function addSourceCommand(ctx: {
   if (!row) throw badInput(`条目「${target.title || target.id}」没有「原始资料」字段（source）——先跑 nx-sk source ensure 补上`);
   const command = normalizeCommandInput(String(ctx.command ?? ''));
   if (!command || command === 'nx-sk') {
-    throw badInput('要给一条命令：nx-sk task add <条目> --command "entry add-field <条目> --name 项目名称 --type text"');
+    throw badInput('要给一条任务：nx-sk task add <条目> --command "entry add-field <条目> --name 项目名称 --type text"');
   }
   const status = String(ctx.status || 'pending').trim();
   if (status !== 'draft' && status !== 'pending') {
     throw badInput('入袋状态只能是 draft（草稿）或 pending（待领取）');
   }
   const items = itemsOf(target, row.key);
-  const item = makeCommandItem(command, { id: newId('s'), status });
+  const rawFiles = ctx.file === undefined || ctx.file === null ? [] : (Array.isArray(ctx.file) ? ctx.file : [ctx.file]);
+  const filePaths = rawFiles.map((x) => String(x || '').trim()).filter(Boolean);
+  if (ctx['dry-run']) {
+    const stub = makeCommandItem(command, { id: newId('s'), status });
+    if (ctx.name) stub.name = String(ctx.name);
+    return {
+      status: 'skipped', dryRun: true, wouldAdd: viewOf(stub), command: viewOf(stub),
+      ack: ackOf(target, row, stub), count: items.length + 1,
+      wouldAttach: filePaths,
+    };
+  }
+  // 先导入附件（与 source add --file 同一条链：原件进附件库，袋里只记 fileId）。
+  const attached: SourceItem[] = [];
+  for (const path of filePaths) {
+    const outcome = await att.importLocalFile(store, { path, copy: true, category: 'other' });
+    if (!outcome.record) continue;
+    if (!outcome.duplicate) await mutateStore((s) => { s.files.push(outcome.record!); });
+    attached.push(makeFileItem(outcome.record.id, { id: newId('s'), name: outcome.record.name }));
+  }
+  const item = makeCommandItem(command, { id: newId('s'), status, files: attached.map((f) => String(f.id)) });
   if (ctx.name) item.name = String(ctx.name);
   const ack = ackOf(target, row, item);
-  if (ctx['dry-run']) return { status: 'skipped', dryRun: true, wouldAdd: viewOf(item), command: viewOf(item), ack, count: items.length + 1 };
-  const next = [...items, item];
+  const next = [...items, ...attached, item];
   await updateEntry(target.id, { set: { [row.key]: next } });
-  return { status: 'ok', ack, command: viewOf(item), count: next.length };
+  return {
+    status: 'ok', ack, command: viewOf(item), attached: attached.map((f) => String(f.id)),
+    count: next.length,
+  };
 }
 
-/** `entry source-mark` / `task mark`：把某条命令的状态/结果写回（原文不改）。 */
+/** `entry source-mark` / `task mark`：把某条任务的状态/结果写回（原文不改；任务完成联动其携带的附件）。 */
 export async function markSourceCommand(ctx: {
   ref?: string;
   item?: string;
@@ -219,27 +263,34 @@ export async function markSourceCommand(ctx: {
   const idx = items.findIndex((it) => String(it.id) === id);
   if (idx < 0) throw notFound(`原始资料里没有 id 为 ${id} 的条目`);
   const cur = items[idx];
-  if (!isCommandItem(cur)) throw badInput(`条目 ${id} 不是命令条目（正文不以 nx-sk 开头）`);
+  if (!isTaskItem(cur)) throw badInput(`条目 ${id} 不是任务条目（source 只有任务 / 附件两种，附件请用 source update）`);
   const from = commandStatus(cur);
   if (!canTransition(from, status)) {
     throw badInput(`状态不能从「${COMMAND_STATUS_LABEL[from]}」直接改成「${COMMAND_STATUS_LABEL[status]}」（先退回待领取再执行）`);
   }
   const at = new Date().toISOString();
-  const nextItem: SourceItem = {
-    ...cur,
+  const patch = {
     status,
     // 结果单独记；`--result` 没给就保留上一次的结果（别把执行痕迹抹掉）
     ...(ctx.result !== undefined ? { result: String(ctx.result) } : {}),
-    ackAt: commandAckAt(cur) || at,
     ...(status === 'done' || status === 'failed' ? { executedAt: at, deletedAt: '' } : {}),
     ...(status === 'draft' || status === 'pending' ? { executedAt: '', deletedAt: '' } : {}),
     ...(status === 'deleted' ? { deletedAt: at } : {}),
   };
-  const next = items.map((it, i) => (i === idx ? nextItem : it));
+  // 唯一写口径（shared 的 applyTaskPatch）：任务完成时它携带的附件一起标 done，退回待领取时退回 pending。
+  const next = applyTaskPatch(items, id, patch, at);
+  const nextItem = next.find((it) => String(it.id) === id)!;
+  const linked = new Set(taskFiles(nextItem));
+  const filesUpdated = next.filter((it, i) => isFileItem(it) && linked.has(String(it.id))
+    && (items[i] as SourceItem)?.status !== it.status).map((it) => String(it.id));
   const ack = ackOf(entry, { key, label }, nextItem);
-  if (ctx['dry-run']) return { status: 'skipped', dryRun: true, wouldChange: viewOf(nextItem), command: viewOf(nextItem), ack };
+  if (ctx['dry-run']) {
+    return {
+      status: 'skipped', dryRun: true, wouldChange: viewOf(nextItem), command: viewOf(nextItem), ack, filesUpdated,
+    };
+  }
   await updateEntry(entry.id, { set: { [key]: next } });
-  return { entry: { id: entry.id, title: entry.title }, command: viewOf(nextItem), ack };
+  return { entry: { id: entry.id, title: entry.title }, command: viewOf(nextItem), ack, filesUpdated };
 }
 
 /** `task update`：显式修改一条命令任务的原文（人点了保存才改；状态回写仍不改原文）。 */
@@ -255,10 +306,10 @@ export async function updateSourceCommand(ctx: {
   const idx = items.findIndex((it) => String(it.id) === id);
   if (idx < 0) throw notFound(`原始资料里没有 id 为 ${id} 的条目`);
   const cur = items[idx];
-  if (!isCommandItem(cur)) throw badInput(`条目 ${id} 不是命令条目（正文不以 nx-sk 开头）`);
+  if (!isTaskItem(cur)) throw badInput(`条目 ${id} 不是任务条目（source 只有任务 / 附件两种）`);
   const command = normalizeCommandInput(String(ctx.command ?? ''));
   if (!command || command === 'nx-sk') {
-    throw badInput('要给新命令：nx-sk task update <条目> <itemId> --command "entry add-field <条目> --name 项目名称 --type text"');
+    throw badInput('要给新任务：nx-sk task update <条目> <itemId> --command "entry add-field <条目> --name 项目名称 --type text"');
   }
   const before = commandText(cur);
   const nextCommand = commandText({ text: command } as SourceItem);
@@ -272,19 +323,17 @@ export async function updateSourceCommand(ctx: {
   const from = commandStatus(cur);
   // 改一条已执行 / 失败 / 软删的任务 = 重新提交：回到待领取并清掉旧结果，避免旧产出挂在新命令上。
   const reset = from === 'done' || from === 'failed' || from === 'deleted';
-  const firstLine = command.split('\n').find((l) => l.trim())?.trim().slice(0, 40) || '命令';
-  const nextItem: SourceItem = {
-    ...cur,
-    text: command,
-    name: firstLine,
-    ...(reset ? { status: 'pending' as const, result: '', executedAt: '', deletedAt: '' } : {}),
-  };
+  const firstLine = taskTitleOf(command);
+  const edited: SourceItem = { ...cur, text: command, name: firstLine };
+  let next = items.map((it, i) => (i === idx ? edited : it));
+  // 重置状态走 applyTaskPatch：已完成的附件也随任务退回 pending（重做时口径一致）。
+  if (reset) next = applyTaskPatch(next, id, { status: 'pending', result: '', executedAt: '', deletedAt: '' });
+  const nextItem = next.find((it) => String(it.id) === id)!;
   const ack = ackOfNext(nextItem);
   const resetFrom = reset ? COMMAND_STATUS_LABEL[from] : '';
   if (ctx['dry-run']) {
     return { status: 'skipped' as const, dryRun: true, wouldChange: viewOf(nextItem), command: viewOf(nextItem), resetFrom, ack };
   }
-  const next = items.map((it, i) => (i === idx ? nextItem : it));
   await updateEntry(entry.id, { set: { [key]: next } });
   return { status: 'ok' as const, entry: { id: entry.id, title: entry.title }, command: viewOf(nextItem), resetFrom, ack };
 }
@@ -370,6 +419,7 @@ export function commandPrompt(tasks: CommandTaskView[]): string {
     '按顺序用 nx-sk CLI 原样执行命令，原文一个字都不要改。',
     '每条完成后回写状态：成功用 --status done，失败用 --status failed 并把原因写进 --result：',
     '  nx-sk task mark <条目id> <资料id> --status done --result "<结果>"',
+    '任务如果携带附件（files），标 done 时这些附件会自动完成（done）。',
     '',
   ];
   tasks.forEach((t, i) => {
@@ -585,11 +635,14 @@ export function renderSourceMark(d: Awaited<ReturnType<typeof markSourceCommand>
   if (d.status === 'skipped') {
     return [`试运行（未落盘）：将把 ${d.wouldChange?.id} 标为「${d.wouldChange?.statusLabel}」`];
   }
-  return [
+  const lines = [
     `已标记 ${d.command.id} 为「${d.command.statusLabel}」`,
-    `  命令：${d.command.command}`,
+    `  任务：${d.command.command}`,
     `  回执：${d.ack.locate}（${d.ack.at}）`,
   ];
+  const linked = (d as { filesUpdated?: string[] }).filesUpdated || [];
+  if (linked.length) lines.push(`  联动附件：${linked.join('、')}`);
+  return lines;
 }
 
 /** CLI 渲染：修改任务原文的结果。 */

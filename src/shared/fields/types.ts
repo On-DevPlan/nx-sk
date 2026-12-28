@@ -105,15 +105,15 @@ export interface TableDoc {
   summary?: boolean;
 }
 
-/** 原始资料袋里的一项。 */
+/** 原始资料袋里的一项（任务 #192：只有任务 task 与附件 file 两种区块；老 text/url 读入归一成 task）。
+ *  text 是任务正文（markdown，命令任务带 nx-sk 前缀），fileId 是附件的附件库 id；ackAt 是入袋回执（两者都有）；
+ *  status：任务 draft/pending/done/failed/deleted，附件 pending/done/deleted；doneAt 随任务完成写入；
+ *  files 是任务携带的附件条目 id。 */
 export interface SourceItem {
-  kind: 'text' | 'file' | 'url';
+  kind: 'task' | 'file';
   name?: string;
-  text?: string;
-  fileId?: string;
-  url?: string;
-  id?: string;
-  addedAt?: string;
+  text?: string; fileId?: string; id?: string; addedAt?: string; ackAt?: string; status?: string;
+  result?: string; executedAt?: string; deletedAt?: string; doneAt?: string; files?: string[];
   mapped?: string[];
   [k: string]: unknown;
 }

@@ -44,9 +44,9 @@ test('状态机：五个状态都有中文标签，非法转移被拒（含「�
 
 test('归一：draft / deleted / ackAt / deletedAt 落得下来；非法状态不落盘', () => {
   const items = normalizeSourceItems([
-    { id: 's1', kind: 'text', text: CMD, status: 'draft', ackAt: '2026-12-18T06:00:00.000Z' },
-    { id: 's2', kind: 'text', text: CMD, status: 'deleted', deletedAt: '2026-12-18T07:00:00.000Z' },
-    { id: 's3', kind: 'text', text: CMD, status: 'oops' },
+    { id: 's1', kind: 'task', text: CMD, status: 'draft', ackAt: '2026-12-18T06:00:00.000Z' },
+    { id: 's2', kind: 'task', text: CMD, status: 'deleted', deletedAt: '2026-12-18T07:00:00.000Z' },
+    { id: 's3', kind: 'task', text: CMD, status: 'oops' },
   ]);
   assert.equal(items[0].status, 'draft');
   assert.equal(items[0].ackAt, '2026-12-18T06:00:00.000Z');
@@ -200,8 +200,8 @@ test('task update：显式修改任务原文；已执行/失败/软删回到待�
   assert.equal(pendingEdit.resetFrom, '');
   let got = await crud.getEntry(id);
   let raw = got.values[SOURCE_FIELD.key].find((x) => x.id === itemId);
-  assert.equal(raw.text, `${COMMAND_PREFIX}entry update 修改任务 --desc 新说明`, '原文显式改成新命令（补前缀）');
-  assert.equal(raw.name, 'nx-sk entry update 修改任务 --desc 新说明');
+  assert.equal(raw.text, `${COMMAND_PREFIX}entry update 修改任务 --desc 新说明`, '原文显式改成新任务（补前缀）');
+  assert.equal(raw.name, 'entry update 修改任务 --desc 新说明', '标题去掉 nx-sk 前缀');
   assert.equal(raw.status, 'pending');
   assert.ok(pendingEdit.ack.locate.includes(itemId));
 
@@ -229,15 +229,15 @@ test('task update：显式修改任务原文；已执行/失败/软删回到待�
   got = await crud.getEntry(id);
   assert.equal(got.values[SOURCE_FIELD.key].find((x) => x.id === itemId).text, `${COMMAND_PREFIX}entry update 修改任务 --desc 再改一次`);
 
-  // 非命令条目 / 不存在 / 空命令 → 可读报错
+  // 非任务（附件）/ 不存在 / 空命令 → 可读报错
   await tasks.addSourceCommand({ ref: id, command: 'entry add-field 修改任务 --name 名称 --type text' });
   await crud.updateEntry(id, { set: { [SOURCE_FIELD.key]: [
     ...got.values[SOURCE_FIELD.key],
-    { id: 's_plain', kind: 'text', text: '普通文字', addedAt: '2026-12-18T06:00:00.000Z' },
+    { id: 's_file', kind: 'file', fileId: 'f_plain', name: '附件.pdf', addedAt: '2026-12-18T06:00:00.000Z' },
   ] } });
-  await assert.rejects(() => tasks.updateSourceCommand({ ref: id, item: 's_plain', command: 'entry update x --desc y' }), /不是命令条目/);
+  await assert.rejects(() => tasks.updateSourceCommand({ ref: id, item: 's_file', command: 'entry update x --desc y' }), /不是任务条目/);
   await assert.rejects(() => tasks.updateSourceCommand({ ref: id, item: 'nope', command: 'entry update x --desc y' }), /没有 id 为 nope/);
-  await assert.rejects(() => tasks.updateSourceCommand({ ref: id, item: itemId, command: '   ' }), /要给新命令/);
+  await assert.rejects(() => tasks.updateSourceCommand({ ref: id, item: itemId, command: '   ' }), /要给新任务/);
 
   // 历史：能看到「修改任务」事件
   const h = await tasks.getCommandHistory({ ref: id });
@@ -245,4 +245,53 @@ test('task update：显式修改任务原文；已执行/失败/软删回到待�
   assert.ok(row, '历史里要有这条任务');
   assert.ok(row.events.some((e) => e.kind === 'edit'), '任务历史应记录修改事件');
   assert.equal(row.command, 'entry update 修改任务 --desc 再改一次', '历史里的命令应是最新原文');
+});
+
+
+test('任务 #192：附件入袋有 ack / 状态；任务携带附件（--file）后完成联动附件完成、退回待领取附件也退回', async () => {
+  const { writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const id = await makeEntry('携带附件');
+  const tmp = join(tmpdir(), `nx-sk-attach-${Date.now()}.md`);
+  writeFileSync(tmp, '# 一份说明\n');
+
+  // task add --file：附件先作为附件条目入袋（记 ack / pending），任务 files 指向它
+  const added = await tasks.addSourceCommand({ ref: id, command: 'entry update 携带附件 --desc 带附件', file: [tmp] });
+  assert.equal(added.status, 'ok');
+  assert.equal(added.attached.length, 1);
+  assert.deepEqual(added.command.files, added.attached);
+  assert.equal(added.ack.item.kind, 'task');
+  assert.deepEqual(added.ack.item.files, added.attached);
+  let got = await crud.getEntry(id);
+  let items = got.values[SOURCE_FIELD.key];
+  const fileItem = items.find((x) => x.id === added.attached[0]);
+  assert.equal(fileItem.kind, 'file');
+  assert.ok(fileItem.ackAt, '附件入袋要记回执时间（ack）');
+  assert.equal(fileItem.status, 'pending', '附件初始状态 = 已收下');
+
+  // 任务完成 → 它携带的附件一起完成
+  const done = await tasks.markSourceCommand({ ref: id, item: added.command.id, status: 'done', result: '已更新' });
+  assert.equal(done.command.status, 'done');
+  assert.deepEqual(done.filesUpdated, added.attached, '任务完成要联动附件');
+  got = await crud.getEntry(id);
+  items = got.values[SOURCE_FIELD.key];
+  assert.equal(items.find((x) => x.id === fileItem.id).status, 'done');
+  assert.ok(items.find((x) => x.id === fileItem.id).doneAt, '附件完成要记时间');
+
+  // 任务退回待领取 → 附件退回待处理
+  const back = await tasks.markSourceCommand({ ref: id, item: added.command.id, status: 'pending' });
+  assert.deepEqual(back.filesUpdated, added.attached);
+  got = await crud.getEntry(id);
+  assert.equal(got.values[SOURCE_FIELD.key].find((x) => x.id === fileItem.id).status, 'pending');
+  assert.equal(Boolean(got.values[SOURCE_FIELD.key].find((x) => x.id === fileItem.id).doneAt), false, 'doneAt 清空');
+
+  // source add --file：独立附件入袋也返回 ack（附件也有回执）
+  const direct = await source.addSourceItem(id, { file: tmp, name: '独立附件.md' });
+  assert.equal(direct.status, 'ok');
+  assert.equal(direct.added.kind, 'file');
+  assert.ok(direct.added.ackAt);
+  assert.equal(direct.added.status, 'pending');
+  assert.equal(direct.ack.item.kind, 'file');
+  assert.match(direct.ack.message, /附件/);
 });

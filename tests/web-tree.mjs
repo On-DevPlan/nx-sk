@@ -118,11 +118,11 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
     await api(`/api/entries/${entryId}`, 'PATCH', {
       set: {
         原始资料: [
-          { kind: 'text', name: '1111', text: '第一条原文', addedAt: '2026-12-10T09:00:00.000Z' },
-          { kind: 'url', name: '321323', url: 'https://example.com/a', addedAt: '2026-12-10T10:00:00.000Z' },
-          { kind: 'text', name: '旧版', text: '被取代的旧原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
-          { kind: 'text', name: '同名', text: '旧的一版', addedAt: '2026-12-08T09:00:00.000Z' },
-          { kind: 'text', name: '同名', text: '新的一版', addedAt: '2026-12-11T09:00:00.000Z' },
+          { kind: 'task', name: '1111', text: '第一条原文', addedAt: '2026-12-10T09:00:00.000Z' },
+          { kind: 'file', name: '321323', fileId: 'f_321323', addedAt: '2026-12-10T10:00:00.000Z' },
+          { kind: 'task', name: '旧版', text: '被取代的旧原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
+          { kind: 'file', name: '同名', fileId: 'f_old', addedAt: '2026-12-08T09:00:00.000Z' },
+          { kind: 'file', name: '同名', fileId: 'f_new', addedAt: '2026-12-11T09:00:00.000Z' },
         ],
       },
     });
@@ -162,9 +162,9 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       assert.equal(await rows.count(), 3, '就地清单只列当前版本');
       // 只断言「种类 + 名字」（时间按本机时区格式化，不钉死具体钟点）
       const texts = (await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
-      assert.ok(texts[0].startsWith('文字 1111'), `第一条应是「文字 1111」：${texts[0]}`);
-      assert.ok(texts[1].startsWith('网址 321323'), `第二条应是「网址 321323」：${texts[1]}`);
-      assert.ok(texts[2].startsWith('文字 同名'), `第三条应是「文字 同名」（同名两条里的新版）：${texts[2]}`);
+      assert.ok(texts[0].startsWith('任务 1111'), `第一条应是「任务 1111」：${texts[0]}`);
+      assert.ok(texts[1].startsWith('附件 321323'), `第二条应是「附件 321323」：${texts[1]}`);
+      assert.ok(texts[2].startsWith('附件 同名'), `第三条应是「附件 同名」（同名两条里的新版）：${texts[2]}`);
       assert.ok((await field.locator('.source-inline-note').innerText()).includes('2 条已被取代'), '旧版只留一句说明');
 
       // 再点一次：收起
@@ -202,8 +202,8 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       await api(`/api/entries/${entryId}`, 'PATCH', {
         set: {
           原始资料: [
-            { kind: 'text', name: '旧甲', text: '旧甲原文', addedAt: '2026-12-08T09:00:00.000Z', superseded: true },
-            { kind: 'text', name: '旧乙', text: '旧乙原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
+            { kind: 'task', name: '旧甲', text: '旧甲原文', addedAt: '2026-12-08T09:00:00.000Z', superseded: true },
+            { kind: 'task', name: '旧乙', text: '旧乙原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
           ],
         },
       });
@@ -220,11 +220,11 @@ test('web 结构树：换序 / 移入 / 并排 / 比例 / 移出 / 嵌套 / 键�
       await api(`/api/entries/${entryId}`, 'PATCH', {
         set: {
           原始资料: [
-            { kind: 'text', name: '1111', text: '第一条原文', addedAt: '2026-12-10T09:00:00.000Z' },
-            { kind: 'url', name: '321323', url: 'https://example.com/a', addedAt: '2026-12-10T10:00:00.000Z' },
-            { kind: 'text', name: '旧版', text: '被取代的旧原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
-            { kind: 'text', name: '同名', text: '旧的一版', addedAt: '2026-12-08T09:00:00.000Z' },
-            { kind: 'text', name: '同名', text: '新的一版', addedAt: '2026-12-11T09:00:00.000Z' },
+            { kind: 'task', name: '1111', text: '第一条原文', addedAt: '2026-12-10T09:00:00.000Z' },
+            { kind: 'file', name: '321323', fileId: 'f_321323', addedAt: '2026-12-10T10:00:00.000Z' },
+            { kind: 'task', name: '旧版', text: '被取代的旧原文', addedAt: '2026-12-09T09:00:00.000Z', superseded: true },
+            { kind: 'file', name: '同名', fileId: 'f_old', addedAt: '2026-12-08T09:00:00.000Z' },
+            { kind: 'file', name: '同名', fileId: 'f_new', addedAt: '2026-12-11T09:00:00.000Z' },
           ],
         },
       });

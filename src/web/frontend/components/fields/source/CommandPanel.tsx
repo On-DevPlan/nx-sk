@@ -1,26 +1,32 @@
-// 命令条目的**执行面板**（任务 #114 / #117 / #178）：在原始资料袋里选中一条命令时显示。
+// 任务条目的**执行面板**（任务 #114 / #117 / #178 / #192）：在原始资料袋里选中一条任务时显示。
 //
-// 口径（协调者确认）：
+// 口径（协调者确认 + 任务 #192）：
 //   · 「领取并执行」走 POST /api/cli（actionId + ctx）**真跑**，但只认白名单
 //     （shared/fields/source/command.ts）；白名单外 / 参数不全 / 有歧义 → **不执行**，
 //     把原因写进 result、状态标「执行失败」，不猜参数、不静默跳过。
 //   · 状态回写不改原文；但人显式点「编辑任务」保存时允许改任务原文（任务 #178）：
 //     保存即落盘；已执行 / 失败 / 软删的任务会回到待领取并清掉旧结果。
+//   · 任务 #192：任务正文按 markdown 渲染 / 编辑（实时预览：CodeMirror live preview，
+//     与 md 字段同一台编辑器）；任务携带的附件以胶囊列出（悬浮看预览）；任务标 done 时
+//     由父组件经 shared 的 applyTaskPatch 联动附件一起完成。
 //   · 状态机：草稿 → 待领取 → 已执行 / 执行失败 → 已删除（软删，可找回）。
-//     只给**合法转移**的按钮（shared 的 canTransition 是唯一判据）；按钮带文字标签
-//     （不再是一排只有图标、语义难分的人工标记钮）。
-import { useEffect, useState } from 'react';
+//     只给**合法转移**的按钮（shared 的 canTransition 是唯一判据）；按钮带文字标签。
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../../api/client.ts';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { useStore } from '../../../store.tsx';
 import {
-  COMMAND_STATUS_LABEL, canTransition, commandResult, commandStatus,
-  commandText, normalizeCommandInput, parseCommand,
+  COMMAND_STATUS_LABEL, FILE_STATUS_LABEL, canTransition, commandResult, commandStatus,
+  commandText, fileStatus, isCommandText, normalizeCommandInput, parseCommand, taskFiles,
 } from '../../../../../shared/fields/source/command.ts';
 import type { SourceCommandStatus } from '../../../../../shared/fields/source/command.ts';
 import type { SourceItem } from '../../../../../shared/fields/types.ts';
-import { InfoDot } from '../../ui/index.tsx';
+import { InfoDot, copyText } from '../../ui/index.tsx';
+import { MdView } from '../../mdView/index.tsx';
+import { MdLiveEditor } from '../../mdLive/index.tsx';
+import type { MdLiveApi } from '../../mdLive/index.tsx';
 import { isDshEmbedded } from '../../../util/dshBridge.ts';
+import { fmtBytes } from './upload.ts';
 
 /** 执行成功后给一句人话（不同 action 的返回形状不同，只取最能确认「真做了」的那句）。 */
 function successSummary(actionId: string, data: any): string {
@@ -53,12 +59,22 @@ const MARK_BUTTONS: Array<{
 
 export default function CommandPanel({
   item,
+  items,
+  fileRecords,
+  byId,
   onPatch,
   onEdit,
   onSendToDsh,
+  onOpenFile,
 }: {
   item: SourceItem;
-  /** 把状态/结果写回这条 item（父组件负责落盘；原文不动）。 */
+  /** 整袋条目：用来把它携带的附件条目（files）找出来展示。 */
+  items?: SourceItem[];
+  /** 附件库记录（按附件 id），用来显示附件名 / 大小 / 缩略图。 */
+  fileRecords?: Record<string, any>;
+  /** MdView / MdLiveEditor 的图片表（附件 id → 附件记录）。 */
+  byId?: Map<string, any>;
+  /** 把状态/结果写回这条 item（父组件负责落盘与联动附件；原文不动）。 */
   onPatch: (patch: {
     status: SourceCommandStatus;
     result?: string;
@@ -69,6 +85,8 @@ export default function CommandPanel({
   onEdit: (text: string) => Promise<boolean | void> | boolean | void;
   /** 在 DSH 面板里：把这条任务连同字段业务场景发给 DSH（新建会话并立即发出；返回是否已交付）。 */
   onSendToDsh?: () => Promise<boolean> | boolean;
+  /** 点附件胶囊：在资料袋里选中那条附件。 */
+  onOpenFile?: (itemId: string) => void;
 }) {
   const { toast } = useStore();
   const [busy, setBusy] = useState(false);
@@ -76,6 +94,8 @@ export default function CommandPanel({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
+  const [peekFile, setPeekFile] = useState<string | null>(null);
+  const editorRef = useRef<MdLiveApi | null>(null);
   const status = commandStatus(item);
   const result = commandResult(item);
   const now = () => new Date().toISOString();
@@ -84,18 +104,25 @@ export default function CommandPanel({
   useEffect(() => {
     setEditing(false);
     setDraft('');
+    setPeekFile(null);
   }, [item.id]);
+
+  const copyMd = async (value: string) => {
+    const ok = await copyText(value);
+    toast(ok ? `已复制 ${value}` : '复制失败：浏览器拒绝了剪贴板访问', ok ? 'ok' : 'bad');
+  };
 
   const startEdit = () => {
     setDraft(commandText(item));
     setEditing(true);
+    requestAnimationFrame(() => editorRef.current?.focus());
   };
 
   const saveEdit = async () => {
     if (saving) return;
     const next = normalizeCommandInput(draft);
     if (!next || next === 'nx-sk') {
-      toast('任务命令不能为空（例如 entry add-field 本条目 --name 项目名称 --type text）', 'bad');
+      toast('任务内容不能为空（例如 entry add-field 本条目 --name 项目名称 --type text）', 'bad');
       return;
     }
     setSaving(true);
@@ -146,7 +173,7 @@ export default function CommandPanel({
     toast(`已标记为「${COMMAND_STATUS_LABEL[next]}」`);
   };
 
-  /** 交给 DSH：宿主新建会话并立即发出（状态回写由 DSH 里的 agent 做；这里只负责交付）。 */
+  /** 交给 DSH：宿主新建 / 复用会话并立即发出（状态回写由 DSH 里的 agent 做；这里只负责交付）。 */
   const sendToDsh = async () => {
     if (sending || !onSendToDsh) return;
     setSending(true);
@@ -160,15 +187,27 @@ export default function CommandPanel({
 
   const canExec = status === 'pending' || status === 'failed';
   const marks = MARK_BUTTONS.filter((b) => b.to !== status && canTransition(status, b.to));
+  const isCli = isCommandText(item.text);
+  // 任务携带的附件条目（source 里 kind:'file'）+ 附件库记录。
+  const linkedIds = taskFiles(item);
+  const linkedFiles = linkedIds
+    .map((id) => (items || []).find((x) => String(x.id) === id))
+    .filter((x): x is SourceItem => !!x && x.kind === 'file');
+  const peekRec = (() => {
+    const it = linkedFiles.find((f) => String(f.id) === peekFile);
+    if (!it) return null;
+    return (it.fileId ? fileRecords?.[String(it.fileId)] : null) || null;
+  })();
+
   return (
     <div className="cmd-panel">
       <div className="cmd-panel-head">
         <span className={`tag cmd-status ${status}`}>{COMMAND_STATUS_LABEL[status]}</span>
         <InfoDot
-          label="命令任务说明"
+          label="任务说明"
           text={(
             <>
-              状态回写不改原文；改任务原文用「编辑任务」（已执行 / 失败 / 软删会回到待领取）。
+              状态回写不改原文；改任务原文用「编辑任务」（已执行 / 失败 / 软删会回到待领取，携带附件也退回待处理）。
               外部 AI 也可以直接 <code>nx-sk task list</code> 领取、用 <code>task mark</code> 回写状态。
             </>
           )}
@@ -179,7 +218,7 @@ export default function CommandPanel({
             type="button"
             className="btn small ghost cmd-panel-edit-btn"
             onClick={startEdit}
-            title="修改这条任务的命令原文（保存即落盘）"
+            title="修改这条任务（markdown 实时预览；保存即落盘）"
           >
             <Icon name="pencil" size="sm" /> 编辑任务
           </button>
@@ -191,37 +230,44 @@ export default function CommandPanel({
             onClick={() => void sendToDsh()}
             disabled={sending || editing}
             data-dsh-send="task"
-            title="把这条任务连同字段业务场景交给 DSH：新建 DSH 会话并立即执行（状态由 DSH 里的 agent 回写）"
+            title="把这条任务连同字段业务场景交给 DSH：新建 / 复用 DSH 会话并立即执行（状态由 DSH 里的 agent 回写）"
           >
             {sending ? '发送中…' : '交给 DSH 处理'}
           </button>
         ) : null}
-        <button
-          type="button"
-          className="btn cmd-panel-run"
-          onClick={() => void exec()}
-          disabled={busy || !canExec || editing}
-          title={canExec ? '按白名单执行这条命令（结果写回这一条，原文不改）' : '只有待领取 / 执行失败的命令才能领取执行'}
-        >
-          {busy ? '执行中…' : '领取并执行'}
-        </button>
+        {isCli ? (
+          <button
+            type="button"
+            className="btn cmd-panel-run"
+            onClick={() => void exec()}
+            disabled={busy || !canExec || editing}
+            title={canExec ? '按白名单执行这条命令（结果写回这一条，原文不改）' : '只有待领取 / 执行失败的命令才能领取执行'}
+          >
+            {busy ? '执行中…' : '领取并执行'}
+          </button>
+        ) : null}
       </div>
 
       {editing ? (
         <div className="cmd-panel-edit-wrap">
-          <textarea
-            className="cmd-panel-edit"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void saveEdit(); }
-              if (e.key === 'Escape') { e.preventDefault(); setEditing(false); setDraft(''); }
-            }}
-            aria-label="任务命令原文"
-            spellCheck={false}
-            rows={4}
-            autoFocus
-          />
+          <div className="cmd-panel-edit-md">
+            <MdLiveEditor
+              ref={editorRef}
+              value={draft}
+              onChange={setDraft}
+              byId={byId}
+              onOpenImage={undefined}
+              onCopy={copyMd}
+              placeholder="任务正文（markdown 实时预览）…"
+              ariaLabel="任务正文（markdown 实时编辑）"
+              onKeyDown={(e: KeyboardEvent) => {
+                // 任务正文允许换行（markdown）：回车不保存，Ctrl+Enter 保存、Esc 取消。
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { void saveEdit(); return true; }
+                if (e.key === 'Escape') { setEditing(false); setDraft(''); return true; }
+                return false;
+              }}
+            />
+          </div>
           <div className="cmd-panel-edit-actions">
             <button type="button" className="btn small" onClick={() => void saveEdit()} disabled={saving || !draft.trim()}>
               {saving ? '保存中…' : '保存修改'}
@@ -229,12 +275,67 @@ export default function CommandPanel({
             <button type="button" className="btn small ghost" onClick={() => { setEditing(false); setDraft(''); }} disabled={saving}>
               取消
             </button>
-            <span className="cmd-panel-edit-hint">nx-sk 前缀会自动补齐；Ctrl+Enter 保存</span>
+            <span className="cmd-panel-edit-hint">markdown 实时预览 · Ctrl+Enter 保存 · Esc 取消</span>
           </div>
         </div>
       ) : (
-        <pre className="cmd-panel-text">{commandText(item)}</pre>
+        <div className="md-preview reading cmd-panel-md" aria-label="任务正文">
+          <MdView
+            text={commandText(item)}
+            byId={byId}
+            onOpenImage={undefined}
+            onToggleTask={undefined}
+            onCopy={copyMd}
+          />
+        </div>
       )}
+
+      {linkedFiles.length ? (
+        <div className="cmd-panel-files">
+          <span className="cmd-panel-files-label">携带附件</span>
+          {linkedFiles.map((f) => {
+            const rec = f.fileId ? fileRecords?.[String(f.fileId)] : null;
+            const on = peekFile === String(f.id);
+            return (
+              <span
+                key={String(f.id)}
+                className={`src-chip-wrap${on ? ' open' : ''}`}
+                tabIndex={0}
+                onMouseEnter={() => setPeekFile(String(f.id))}
+                onMouseLeave={() => setPeekFile((k) => (k === String(f.id) ? null : k))}
+                onFocus={() => setPeekFile(String(f.id))}
+                onBlur={() => setPeekFile((k) => (k === String(f.id) ? null : k))}
+              >
+                <button
+                  type="button"
+                  className="src-chip as-btn"
+                  onClick={() => onOpenFile?.(String(f.id))}
+                  title={`${f.name || rec?.name || '附件'}（点击看这一条）`}
+                >
+                  <span className="src-chip-ico" aria-hidden><Icon name={rec?.isImage ? 'image' : 'book'} size="sm" /></span>
+                  <span className="src-chip-name">{f.name || rec?.name || '附件'}</span>
+                  <span className={`tag cmd-status ${fileStatus(f)}`}>{FILE_STATUS_LABEL[fileStatus(f)]}</span>
+                </button>
+              </span>
+            );
+          })}
+          {peekRec ? (
+            <div className="src-chip-pop" role="tooltip">
+              <div className="src-file-card">
+                {peekRec.url && peekRec.isImage ? (
+                  <img className="src-file-thumb" src={peekRec.url} alt={peekRec.name} />
+                ) : (
+                  <span className="src-file-ico" aria-hidden><Icon name={peekRec.isImage ? 'image' : 'book'} size="lg" /></span>
+                )}
+                <span className="src-file-meta">
+                  <span className="src-file-name">{peekRec.name || '附件'}</span>
+                  <span className="src-file-sub">本地 · {fmtBytes(peekRec.bytes) || (peekRec.ext || '文件')}</span>
+                </span>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {marks.length ? (
         <div className="cmd-panel-marks" role="group" aria-label="人工标记状态">
@@ -256,6 +357,11 @@ export default function CommandPanel({
       ) : null}
 
       {result ? <div className="cmd-panel-result">结果：{result}</div> : null}
+      {!isCli ? (
+        <div className="cmd-panel-result cmd-panel-noncli">
+          这条任务不是 nx-sk 命令原文：点「交给 DSH 处理」让 AI 按业务场景执行，或手工标记状态。
+        </div>
+      ) : null}
     </div>
   );
 }
