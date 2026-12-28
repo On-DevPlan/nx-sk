@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
-const { fieldScenarioText, fieldScenarioOf, hasFieldScenario } = await import('../../src/shared/fieldScenario.ts');
+const { fieldScenarioText, fieldScenarioOf, hasFieldScenario, fieldScenarioAvailable } = await import('../../src/shared/fieldScenario.ts');
 
 const CTX = { entryId: 'e_abc', entryTitle: '项目甲', key: 'f_123', label: '字段', type: 'dbdesign' };
 
@@ -123,6 +123,12 @@ test('没有专属实现的类型：走通用写回口径；有专属实现的�
   assert.equal(hasFieldScenario('source'), true);
   assert.equal(hasFieldScenario('dbdesign'), true);
   assert.equal(hasFieldScenario('text'), false);
+  // 任务 #187：「有没有可发给 DSH 的业务场景提示词」= 非密文字段默认都有（含通用写回口径）。
+  assert.equal(fieldScenarioAvailable({ type: 'text' }), true);
+  assert.equal(fieldScenarioAvailable({ type: 'source' }), true);
+  assert.equal(fieldScenarioAvailable({ type: 'secret' }), false);
+  assert.equal(fieldScenarioAvailable({ type: 'text', sensitive: true }), false);
+  assert.equal(fieldScenarioAvailable({ type: 'debug' }), true, '历史脏类型按 text 口径');
 
   const text = fieldScenarioText({ ...CTX, type: 'text', label: '备注' }, { value: '一段备注' });
   assert.match(text, /nx-sk entry update e_abc --set "f_123=<新值>" --dry-run/);

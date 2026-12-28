@@ -1,11 +1,13 @@
 // dsh-nx-sk · 浏览器半边（lib/client.js）测试。
 //
-// 不启动浏览器：用 vm 提供一个最小的 `window.__ModuleLoader__` 与假的 `require('react')`，
-// 载入手写的 lazy-CJS bundle，断言：
+// 不启动浏览器：用 vm 提供一个最小的 `window.__ModuleLoader__`、内存 localStorage 与假的
+// `require('react')`，载入手写的 lazy-CJS bundle，断言：
 //   1. 注册声明（dsh.client 形状）与模块导出（apply / inject）；
 //   2. 注入点模仿 dsh 自带独立页面插件：`main`（keyed 'nx-sk'）+ `sidebar.panellist`（id 'nx-sk'）；
-//   3. 收到 prompt → ctx.remote.session.create + prompt；不切到 DSH 对话页（只当 AI 内核）；
-//   4. 失败路径（create / prompt 返回 ok:false）会抛出带错误码的异常。
+//   3. 收到 prompt → session.create（不带 workspaceId，不限制工作区）+ 默认切完全权限
+//      （permissionPresets.set danger-full-access）+ prompt；不切到 DSH 对话页（只当 AI 内核）；
+//   4. 同一 entryId 第二次发送复用上次会话（追加任务），旧会话不可用才新建；
+//   5. 失败路径（create / prompt 返回 ok:false）会抛出带错误码的异常。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -18,10 +20,20 @@ const CLIENT_FILE = join(PKG_ROOT, 'lib', 'client.js');
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
+function createStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => { map.set(key, String(value)); },
+    removeItem: (key) => { map.delete(key); },
+  };
+}
+
 function loadClientBundle() {
   const source = readFileSync(CLIENT_FILE, 'utf8');
   let registration = null;
-  const window = { __ModuleLoader__: { load(reg) { registration = reg; } } };
+  const storage = createStorage();
+  const window = { __ModuleLoader__: { load(reg) { registration = reg; } }, localStorage: storage };
   vm.runInNewContext(source, { window, URL, Intl, globalThis: {} }, { filename: CLIENT_FILE });
   assert.ok(registration, 'client bundle 必须调用 window.__ModuleLoader__.load(...)');
   assert.equal(registration.id, 'dsh-nx-sk');
@@ -39,12 +51,13 @@ function loadClientBundle() {
     if (specifier === 'react') return fakeReact;
     throw new Error(`unexpected require: ${specifier}`);
   });
-  return { registration, exports, required };
+  return { registration, exports, required, storage };
 }
 
 function makeClientCtx(overrides = {}) {
   const registered = [];
-  const calls = { create: [], prompt: [], openSession: [], selectPanel: [] };
+  const calls = { create: [], prompt: [], setPreset: [], catalog: [], openSession: [], selectPanel: [], order: [] };
+  let createdCount = 0;
   const ctx = {
     logger: { warn() {}, debug() {} },
     slots: {
@@ -59,19 +72,39 @@ function makeClientCtx(overrides = {}) {
     },
     layout: { selectPanel: (id) => { calls.selectPanel.push(id); } },
     uiWorkspace: { openSession: (id) => { calls.openSession.push(id); } },
-    workspaces: {
-      list: { getSnapshot: () => ({ items: [{ workspaceId: 'w1' }] }) },
-      initializeDefault: async () => ({ workspaceId: 'w-default' }),
-    },
     remote: {
       session: {
         create: async (req) => {
           calls.create.push(req);
-          return overrides.createResult || { ok: true, value: { sessionId: 'sess-1' } };
+          calls.order.push('create');
+          if (overrides.createResult !== undefined) {
+            return typeof overrides.createResult === 'function' ? overrides.createResult(req) : overrides.createResult;
+          }
+          createdCount += 1;
+          return { ok: true, value: { sessionId: `sess-${createdCount}` } };
         },
         prompt: async (req) => {
           calls.prompt.push(req);
-          return overrides.promptResult || { ok: true, value: { accepted: true } };
+          calls.order.push('prompt');
+          if (overrides.promptResult !== undefined) {
+            return typeof overrides.promptResult === 'function' ? overrides.promptResult(req) : overrides.promptResult;
+          }
+          return { ok: true, value: { accepted: true } };
+        },
+      },
+      permissionPresets: {
+        set: async (req) => {
+          calls.setPreset.push(req);
+          calls.order.push('setPreset');
+          if (overrides.setPresetResult !== undefined) {
+            return typeof overrides.setPresetResult === 'function' ? overrides.setPresetResult(req) : overrides.setPresetResult;
+          }
+          return { ok: true, value: { currentValue: req.preset } };
+        },
+        catalog: async () => {
+          calls.catalog.push(true);
+          if (overrides.catalogResult !== undefined) return overrides.catalogResult;
+          return { ok: true, value: { options: [{ value: 'workspace-write', name: 'workspace-write' }, { value: 'danger-full-access', name: 'Full access' }] } };
         },
       },
     },
@@ -85,10 +118,11 @@ test('client bundle：导出 apply/inject，注册 main + sidebar.panellist 两�
   assert.equal(typeof registration.factory, 'function');
   assert.equal(typeof exports.apply, 'function');
   assert.ok(Array.isArray(exports.inject));
-  for (const dep of ['slots', 'remote', 'remote:session', 'workspaces']) {
+  for (const dep of ['slots', 'remote', 'remote:session', 'remote:permissionPresets']) {
     assert.ok(exports.inject.includes(dep), `inject 应包含 ${dep}`);
   }
   assert.ok(!exports.inject.includes('uiWorkspace'), 'DSH 只当 AI 内核：不注入 uiWorkspace、不切对话页');
+  assert.ok(!exports.inject.includes('workspaces'), '不绑工作区：不注入 workspaces');
   assert.equal(exports.PANEL_ID, 'nx-sk');
 
   const { ctx, registered } = makeClientCtx();
@@ -107,7 +141,7 @@ test('client bundle：导出 apply/inject，注册 main + sidebar.panellist 两�
   assert.equal(typeof side.component, 'function');
 });
 
-test('sendPrompt：create({workspaceId}) → prompt(queue 文本)；不切到 DSH 对话页', async () => {
+test('sendPrompt：create({})（不限制工作区）→ setPreset(完全权限) → prompt(queue 文本)；不切对话页', async () => {
   const { exports } = loadClientBundle();
   const { ctx, registered, calls } = makeClientCtx();
   exports.apply(ctx);
@@ -118,9 +152,11 @@ test('sendPrompt：create({workspaceId}) → prompt(queue 文本)；不切到 DS
   assert.equal(typeof face.loadInfo, 'function');
   assert.equal(typeof face.sendPrompt, 'function');
 
-  const sessionId = await face.sendPrompt('  请处理 source 任务  ');
-  assert.equal(sessionId, 'sess-1');
-  assert.deepEqual(plain(calls.create), [{ workspaceId: 'w1' }]);
+  const result = await face.sendPrompt('  请处理 source 任务  ');
+  assert.deepEqual(plain(result), { sessionId: 'sess-1', reused: false });
+  assert.deepEqual(plain(calls.create), [{}], '不传 workspaceId / cwd：不限制工作区');
+  assert.deepEqual(plain(calls.setPreset), [{ sessionId: 'sess-1', preset: 'danger-full-access' }], '默认切完全权限');
+  assert.deepEqual(calls.order, ['create', 'setPreset', 'prompt'], '顺序：建会话 → 完全权限 → 发提示词');
   assert.equal(calls.prompt.length, 1);
   const req = calls.prompt[0];
   assert.equal(req.sessionId, 'sess-1');
@@ -132,15 +168,48 @@ test('sendPrompt：create({workspaceId}) → prompt(queue 文本)；不切到 DS
   assert.deepEqual(calls.selectPanel, [], '不切 DSH 主面板');
 });
 
-test('sendPrompt：没有工作区时先 initializeDefault；空提示词直接报错', async () => {
+test('sendPrompt：同一 entryId 复用上次会话；不同条目新建；空提示词直接报错', async () => {
   const { exports } = loadClientBundle();
   const { ctx, registered, calls } = makeClientCtx();
-  ctx.workspaces.list.getSnapshot = () => ({ items: [] });
   exports.apply(ctx);
   const face = registered.find((r) => r.options.name === 'main').options.inject();
-  await face.sendPrompt('任务');
-  assert.deepEqual(plain(calls.create), [{ workspaceId: 'w-default' }]);
+
+  const first = await face.sendPrompt('任务一', { entryId: 'e_1' });
+  assert.deepEqual(plain(first), { sessionId: 'sess-1', reused: false });
+  const second = await face.sendPrompt('任务二', { entryId: 'e_1' });
+  assert.deepEqual(plain(second), { sessionId: 'sess-1', reused: true }, '同一 entryId 复用上次会话');
+  assert.equal(calls.create.length, 1, '复用时不再新建会话');
+  assert.equal(calls.prompt.length, 2);
+  assert.equal(calls.prompt[1].sessionId, 'sess-1', '追加任务发到同一会话');
+  assert.deepEqual(plain(calls.prompt[1].content), [{ type: 'text', text: '任务二' }]);
+
+  const other = await face.sendPrompt('别的条目', { entryId: 'e_2' });
+  assert.deepEqual(plain(other), { sessionId: 'sess-2', reused: false }, '不同条目各自新建');
+  assert.equal(calls.create.length, 2);
   await assert.rejects(() => face.sendPrompt('   '), /提示词为空/);
+});
+
+test('sendPrompt：旧会话不可用时回退新建并更新映射', async () => {
+  const { exports } = loadClientBundle();
+  let promptCalls = 0;
+  const { ctx, registered, calls } = makeClientCtx({
+    promptResult: () => {
+      promptCalls += 1;
+      // 第二次（复用旧会话）失败 → 应回退新建，再发成功
+      return promptCalls === 2
+        ? { ok: false, error: { code: 'session/not-found', message: 'gone' } }
+        : { ok: true, value: { accepted: true } };
+    },
+  });
+  exports.apply(ctx);
+  const face = registered.find((r) => r.options.name === 'main').options.inject();
+  const first = await face.sendPrompt('任务一', { entryId: 'e_1' });
+  assert.deepEqual(plain(first), { sessionId: 'sess-1', reused: false });
+  const second = await face.sendPrompt('任务二', { entryId: 'e_1' });
+  assert.deepEqual(plain(second), { sessionId: 'sess-2', reused: false }, '复用失败回退新建');
+  assert.equal(calls.create.length, 2);
+  const third = await face.sendPrompt('任务三', { entryId: 'e_1' });
+  assert.deepEqual(plain(third), { sessionId: 'sess-2', reused: true }, '映射已更新到新会话');
 });
 
 test('sendPrompt：create / prompt 失败时抛出带错误码的异常', async () => {

@@ -577,7 +577,7 @@ function SourceDrawer({
                         const res = await sendPromptToDsh(buildFieldScenarioPrompt(fieldCtx, opts, {
                           id: String(selected.id || ''),
                           text: selected.text || selected.url || selected.name || '',
-                        }));
+                        }), { entryId: String(entryId) });
                         if (!res.ok) toast(`交给 DSH 失败：${res.error || '未知错误'}`, 'bad');
                         return res.ok;
                       } : undefined}

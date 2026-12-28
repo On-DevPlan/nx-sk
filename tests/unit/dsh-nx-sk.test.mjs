@@ -6,7 +6,8 @@
 //      一行 insert）+ dsh.client（platform web）+ exports["./client"] + engines.dsh 面向 0.4；
 //   2. 浏览器半边是手写 lazy-CJS bundle：加载后注册 `main`（keyed 'nx-sk'）与
 //      `sidebar.panellist`（id 'nx-sk'）——模仿 dsh 自带独立页面插件的注入点；
-//   3. 「交给 DSH」的契约：main 的 inject face 只调 remote.session.create + prompt（留在 nx-sk 面板，不切对话页）。
+//   3. 「交给 DSH」的契约：main 的 inject face 只调 remote.session.create + permissionPresets.set + prompt
+//      （不绑工作区、默认完全权限、留在 nx-sk 面板，不切对话页）。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +21,14 @@ const PKG = join(ROOT, 'packages', 'dsh-nx-sk');
 function loadClient() {
   const source = readFileSync(join(PKG, 'lib', 'client.js'), 'utf8');
   let registration = null;
-  const window = { __ModuleLoader__: { load(reg) { registration = reg; } } };
+  const storage = new Map();
+  const window = {
+    __ModuleLoader__: { load(reg) { registration = reg; } },
+    localStorage: {
+      getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+      setItem: (key, value) => { storage.set(key, String(value)); },
+    },
+  };
   vm.runInNewContext(source, { window, URL, Intl, globalThis: {} }, { filename: 'client.js' });
   assert.ok(registration, 'client.js 必须调用 window.__ModuleLoader__.load');
   const fakeReact = { createElement: () => null, useRef: (v) => ({ current: v }), useState: (v) => [v, () => {}], useEffect: () => {}, useCallback: (fn) => fn };
@@ -54,21 +62,27 @@ test('dsh-nx-sk 浏览器半边：注册 main + sidebar.panellist，sendPrompt �
   const exports = loadClient();
   assert.equal(typeof exports.apply, 'function');
   assert.equal(exports.PANEL_ID, 'nx-sk');
-  for (const dep of ['slots', 'remote', 'remote:session', 'workspaces']) {
+  for (const dep of ['slots', 'remote', 'remote:session', 'remote:permissionPresets']) {
     assert.ok(exports.inject.includes(dep), `inject 缺 ${dep}`);
   }
+  assert.ok(!exports.inject.includes('workspaces'), '不绑工作区：不注入 workspaces');
   const registered = [];
-  const calls = { create: [], prompt: [], open: [], panel: [] };
+  const calls = { create: [], prompt: [], setPreset: [], open: [], panel: [] };
   const ctx = {
     logger: { warn() {}, debug() {} },
     slots: { inject: (_name, cb) => { cb(); return () => {}; }, register: (options, component) => { registered.push({ options, component }); return () => {}; } },
     layout: { selectPanel: (id) => calls.panel.push(id) },
     uiWorkspace: { openSession: (id) => calls.open.push(id) },
-    workspaces: { list: { getSnapshot: () => ({ items: [{ workspaceId: 'w1' }] }) }, initializeDefault: async () => ({ workspaceId: 'w2' }) },
-    remote: { session: {
-      create: async (req) => { calls.create.push(req); return { ok: true, value: { sessionId: 'sess-9' } }; },
-      prompt: async (req) => { calls.prompt.push(req); return { ok: true, value: { accepted: true } }; },
-    } },
+    remote: {
+      session: {
+        create: async (req) => { calls.create.push(req); return { ok: true, value: { sessionId: 'sess-9' } }; },
+        prompt: async (req) => { calls.prompt.push(req); return { ok: true, value: { accepted: true } }; },
+      },
+      permissionPresets: {
+        set: async (req) => { calls.setPreset.push(req); return { ok: true, value: { currentValue: req.preset } }; },
+        catalog: async () => ({ ok: true, value: { options: [] } }),
+      },
+    },
   };
   exports.apply(ctx);
   assert.deepEqual(calls.panel, ['nx-sk'], '激活时把 nx-sk 设为主面板');
@@ -79,14 +93,20 @@ test('dsh-nx-sk 浏览器半边：注册 main + sidebar.panellist，sendPrompt �
   assert.equal(side.options.id, 'nx-sk');
   assert.equal(side.options.label(), 'nx-sk');
   const face = main.options.inject();
-  const sessionId = await face.sendPrompt('请处理 source 任务');
-  assert.equal(sessionId, 'sess-9');
+  const result = await face.sendPrompt('请处理 source 任务', { entryId: 'e_1' });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { sessionId: 'sess-9', reused: false });
   const plain = (value) => JSON.parse(JSON.stringify(value));
-  assert.deepEqual(plain(calls.create), [{ workspaceId: 'w1' }]);
+  assert.deepEqual(plain(calls.create), [{}], '不传 workspaceId（不限制工作区）');
+  assert.deepEqual(plain(calls.setPreset), [{ sessionId: 'sess-9', preset: 'danger-full-access' }], '默认完全权限');
   const req = calls.prompt[0];
   assert.equal(req.sessionId, 'sess-9');
   assert.equal(req.mode, 'queue');
   assert.deepEqual(plain(req.content), [{ type: 'text', text: '请处理 source 任务' }]);
+  // 同一 entryId 再发一次：复用会话，不新建
+  const again = await face.sendPrompt('请处理 source 任务二', { entryId: 'e_1' });
+  assert.deepEqual(JSON.parse(JSON.stringify(again)), { sessionId: 'sess-9', reused: true });
+  assert.equal(calls.create.length, 1, '同一 entryId 应复用上次会话');
+  assert.equal(calls.prompt[1].sessionId, 'sess-9');
   assert.deepEqual(calls.open, [], '不切到 DSH 对话页（DSH 只当 AI 内核）');
   assert.deepEqual(calls.panel, []);
 });

@@ -27,7 +27,8 @@ import { useEntryBoardDerived } from './useEntryBoardDerived.ts';
 import { jumpToBlock as jumpToBlockImpl } from './blockJump.ts';
 import { useFileDragMask } from './useFileDragMask.ts';
 import { removeFieldWithUndo } from './removeField.ts';
-import { fieldRefClipboard, fieldScenarioClipboard } from './copyFieldRef.ts';
+import { fieldRefClipboard, fieldScenarioArgs, fieldScenarioClipboard } from './copyFieldRef.ts';
+import { buildFieldScenarioPrompt, isDshEmbedded, sendPromptToDsh } from '../../util/dshBridge.ts';
 import type { Draft, EntryDetail } from './viewTypes.ts';
 
 /**
@@ -525,10 +526,36 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     );
   });
 
+  // 任务 #187：交给 DSH——所有有业务场景的字段（非密文）共用这一个动作（块头「⋯」菜单里），
+  // 不按字段类型单独注册；同一 entryId 由 DSH 插件复用之前的会话，追加任务保持上下文连贯。
+  const sendFieldSceneToDsh = guard(async (_key: string, def: FieldDef) => {
+    if (!draft) return;
+    const { ctx, opts } = fieldScenarioArgs(def, {
+      entryId: draft.id,
+      entryTitle: draft.title || current?.title || '',
+      draftValues: draft.values,
+      savedValues: current?.values,
+      settings: boot?.settings,
+    });
+    const res = await sendPromptToDsh(buildFieldScenarioPrompt(ctx, opts), { entryId: draft.id });
+    const label = def.label || def.key;
+    if (res.ok) {
+      toast(res.reused
+        ? `已交给 DSH（复用该条目已有会话）处理「${label}」：完成后回到本页会自动刷新`
+        : `已交给 DSH 处理「${label}」：完成后回到本页会自动刷新`, 'ok');
+    } else {
+      toast(`交给 DSH 失败：${res.error || '未知错误'}`, 'bad');
+    }
+  });
+
   const fieldActions = {
     view: (_key: string, def: FieldDef) => setFieldView({ def }),
     copy: (key: string, def: FieldDef) => { void copyFieldRef(key, def); },
     scene: (key: string, def: FieldDef) => { void copyFieldScene(key, def); },
+    // DSH 只在 (?embed=dsh 的 iframe) 面板里出现；普通网页端不给这个槽位（不留死按钮）。
+    ...(isDshEmbedded()
+      ? { dsh: (key: string, def: FieldDef) => { void sendFieldSceneToDsh(key, def); } }
+      : {}),
     history: (_key: string, def: FieldDef) => setFieldHistory({ def }),
     edit: (_key: string, def: FieldDef) => setFieldEdit({ def }),
     remove: (key: string, def: FieldDef) => { void removeField(key, def); },

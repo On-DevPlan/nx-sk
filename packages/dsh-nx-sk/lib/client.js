@@ -13,12 +13,13 @@
 //
 // 桥（postMessage，跨源：dsh 页面在 :3080，nx-sk 在 :7866）：
 //   子帧 → 宿主：{ source: 'nx-sk', type: 'nx-sk:dsh:ready' }
-//               { source: 'nx-sk', type: 'nx-sk:dsh:prompt', requestId, prompt }
+//               { source: 'nx-sk', type: 'nx-sk:dsh:prompt', requestId, prompt, entryId? }
 //   宿主 → 子帧：{ source: 'dsh-nx-sk', type: 'nx-sk:dsh:host', info: { url, cli } }
-//               { source: 'dsh-nx-sk', type: 'nx-sk:dsh:ack', requestId, ok, sessionId?, error? }
+//               { source: 'dsh-nx-sk', type: 'nx-sk:dsh:ack', requestId, ok, sessionId?, reused?, error? }
 //               { source: 'dsh-nx-sk', type: 'nx-sk:dsh:refresh' }
-//   收到 prompt → ctx.remote.session.create + ctx.remote.session.prompt 直接发起一轮 DSH 会话，
-//   再 ctx.uiWorkspace.openSession(sessionId) 切到该会话（用户只看 source 任务完成，不看流水）。
+//   收到 prompt → 同一 entryId 之前发过就复用那个 DSH 会话（追加任务，保持上下文连贯），
+//   否则新建会话（不带 workspaceId，不限制工作区），切到完全权限（danger-full-access）后
+//   ctx.remote.session.prompt 直接发起一轮 DSH 会话；DSH 只当 nx-sk 的 AI 内核，不切对话页。
 window.__ModuleLoader__.load({id:`dsh-nx-sk`,factory:require=>{const module={exports:{}};const exports=module.exports;Object.defineProperty(exports,Symbol.toStringTag,{value:`Module`});
 const React = require('react');
 const h = React.createElement;
@@ -28,8 +29,34 @@ const INFO_PATH = '/nx-sk-plugin/info';
 const NX_SK_SOURCE = 'nx-sk';
 const DSH_SOURCE = 'dsh-nx-sk';
 
-/** 与 dsh 侧栏导航（会等这些服务）对齐：slots 注册 UI，layout 启动时把 nx-sk 面板设为主面板，remote 发起会话。 */
-const inject = ['slots', 'layout', 'remote', 'remote:session', 'workspaces'];
+/** 与 dsh 侧栏导航（会等这些服务）对齐：slots 注册 UI，layout 启动时把 nx-sk 面板设为主面板，remote 发起会话，permissionPresets 切完全权限。 */
+const inject = ['slots', 'layout', 'remote', 'remote:session', 'remote:permissionPresets'];
+
+const ENTRY_SESSIONS_KEY = 'dsh-nx-sk:entry-sessions';
+const FULL_ACCESS_PRESET = 'danger-full-access';
+
+/** 读「条目 → 上次 DSH 会话」映射（localStorage，按 DSH 页面源持久化；隐私模式失败返回空）。 */
+function readEntrySessions() {
+  try {
+    const storage = typeof window !== 'undefined' ? window.localStorage : undefined;
+    const raw = storage ? storage.getItem(ENTRY_SESSIONS_KEY) : null;
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 写「条目 → 上次 DSH 会话」映射（只留最近 200 条，避免无限增长）。 */
+function writeEntrySessions(map) {
+  try {
+    const storage = typeof window !== 'undefined' ? window.localStorage : undefined;
+    if (!storage) return;
+    const entries = Object.entries(map).slice(-200);
+    storage.setItem(ENTRY_SESSIONS_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch { /* 隐私模式 / 配额满：不持久化，本次仍生效 */ }
+}
 
 function originOf(url) {
   try { return new URL(String(url)).origin; } catch { return '*'; }
@@ -58,31 +85,44 @@ async function fetchInfo() {
 }
 
 /**
- * 把一条提示词发给 dsh：新建会话 → 入队 prompt。
- * DSH 只当 nx-sk 的 AI 内核：**不切到 DSH 的对话页**（用户不在意 dsh 的对话方式），
- * 留在 nx-sk 面板里，由壳轮询 `nx-sk:dsh:refresh` 让 source 任务状态自己刷新。
- * @param {any} ctx 浏览器插件上下文（已注入 remote / workspaces）
- * @param {string} prompt 提示词
- * @returns {Promise<string>} 新会话的 sessionId
+ * 把会话切到「完全权限」（danger-full-access：沙箱不限工作区、审批 never）。
+ * 部署若改了预设表名，再按 catalog 的显示名（Full access / 完全权限）兜底找一次。
+ * 尽力而为：失败只告警，不阻断任务发送（例如复用冷会话时 prompt 前还拿不到 live session）。
  */
-async function submitPrompt(ctx, prompt) {
-  const text = String(prompt || '').trim();
-  if (!text) throw new Error('提示词为空');
-  let workspaceId;
-  try {
-    const list = ctx.workspaces.list.getSnapshot();
-    const first = list && Array.isArray(list.items) ? list.items[0] : undefined;
-    if (first && first.workspaceId) workspaceId = first.workspaceId;
-    if (!workspaceId && typeof ctx.workspaces.initializeDefault === 'function') {
-      const ws = await ctx.workspaces.initializeDefault();
-      if (ws && ws.workspaceId) workspaceId = ws.workspaceId;
-    }
-  } catch (error) {
-    ctx.logger?.warn?.(`nx-sk-dsh: 解析 DSH 工作区失败：${errText(error)}`);
+async function applyFullAccess(ctx, sessionId, options) {
+  const quiet = options && options.quiet === true;
+  const presets = ctx.remote && ctx.remote.permissionPresets;
+  if (!presets || typeof presets.set !== 'function') {
+    if (!quiet) ctx.logger?.warn?.('nx-sk-dsh: 宿主没有 permissionPresets 服务，无法把会话切到完全权限');
+    return false;
   }
-  const created = await ctx.remote.session.create(workspaceId ? { workspaceId } : {});
-  if (!created || created.ok !== true) throw new Error(`创建 DSH 会话失败：${errText(created && created.error)}`);
-  const sessionId = created.value.sessionId;
+  const trySet = async (preset) => {
+    try {
+      const res = await presets.set({ sessionId, preset });
+      return Boolean(res && res.ok === true);
+    } catch {
+      return false;
+    }
+  };
+  if (await trySet(FULL_ACCESS_PRESET)) return true;
+  try {
+    const catalog = typeof presets.catalog === 'function' ? await presets.catalog() : null;
+    const optionsList = catalog && catalog.ok === true && catalog.value && Array.isArray(catalog.value.options)
+      ? catalog.value.options
+      : [];
+    const hit = optionsList.find((option) => option && typeof option.value === 'string' && (
+      option.value === FULL_ACCESS_PRESET
+      || /full\s*access/i.test(String(option.name || ''))
+      || /完全权限/.test(String(option.name || ''))
+    ));
+    if (hit && hit.value !== FULL_ACCESS_PRESET && await trySet(hit.value)) return true;
+  } catch { /* 忽略，按默认 preset 失败处理 */ }
+  if (!quiet) ctx.logger?.warn?.(`nx-sk-dsh: 未能把会话 ${sessionId} 切到完全权限（${FULL_ACCESS_PRESET}）`);
+  return false;
+}
+
+/** 往指定会话入队一条文本 prompt（同一会话追加任务；冷会话由 Host 自行 resume）。 */
+async function promptSession(ctx, sessionId, text) {
   const requestId = (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function')
     ? globalThis.crypto.randomUUID()
     : `nxsk-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -94,6 +134,43 @@ async function submitPrompt(ctx, prompt) {
   const sent = await ctx.remote.session.prompt(request);
   if (!sent || sent.ok !== true) throw new Error(`发送 DSH 提示词失败：${errText(sent && sent.error)}`);
   return String(sessionId);
+}
+
+/**
+ * 把一条提示词发给 dsh：同一 entryId 优先复用之前的会话（追加任务，保持上下文连贯），
+ * 没有或旧会话不可用才新建。新建**不带 workspaceId**（不限制工作区，用 dsh 的默认目录），
+ * 并默认切到完全权限。DSH 只当 nx-sk 的 AI 内核：**不切到 DSH 的对话页**（用户不在意
+ * dsh 的对话方式），留在 nx-sk 面板里，由壳轮询 `nx-sk:dsh:refresh` 让任务状态自己刷新。
+ * @param {any} ctx 浏览器插件上下文（已注入 remote / permissionPresets）
+ * @param {string} prompt 提示词
+ * @param {{ entryId?: string }} [options] 条目 id：同一 entryId 复用上次会话
+ * @returns {Promise<{ sessionId: string, reused: boolean }>}
+ */
+async function submitPrompt(ctx, prompt, options = {}) {
+  const text = String(prompt || '').trim();
+  if (!text) throw new Error('提示词为空');
+  const entryId = typeof options.entryId === 'string' ? options.entryId.trim() : '';
+  const mapped = entryId ? readEntrySessions()[entryId] : '';
+  if (typeof mapped === 'string' && mapped) {
+    // 旧会话能直接用就追加任务；冷会话这里 set 可能失败（静默），prompt 会由 Host resume。
+    await applyFullAccess(ctx, mapped, { quiet: true });
+    try {
+      await promptSession(ctx, mapped, text);
+      await applyFullAccess(ctx, mapped, { quiet: true });
+      return { sessionId: mapped, reused: true };
+    } catch (error) {
+      ctx.logger?.warn?.(`nx-sk-dsh: 复用会话 ${mapped} 失败，改为新建：${errText(error)}`);
+    }
+  }
+  const created = await ctx.remote.session.create({});
+  if (!created || created.ok !== true) throw new Error(`创建 DSH 会话失败：${errText(created && created.error)}`);
+  const sessionId = String(created.value.sessionId);
+  await applyFullAccess(ctx, sessionId);
+  await promptSession(ctx, sessionId, text);
+  if (entryId) {
+    writeEntrySessions({ ...readEntrySessions(), [entryId]: sessionId });
+  }
+  return { sessionId, reused: false };
 }
 
 /** 侧栏入口图标（单色线稿，跟 currentColor 走）。 */
@@ -198,10 +275,13 @@ function NxSkPage(props) {
       if (data.type === 'nx-sk:dsh:ready') { sendHostInfo(); return; }
       if (data.type === 'nx-sk:dsh:prompt') {
         const requestId = data.requestId;
-        Promise.resolve().then(() => sendPrompt(String(data.prompt || ''))).then((sessionId) => {
-          setNotice('已交给 DSH 处理中…');
+        const entryId = typeof data.entryId === 'string' ? data.entryId : '';
+        Promise.resolve().then(() => sendPrompt(String(data.prompt || ''), { entryId })).then((result) => {
+          const sessionId = result && typeof result === 'object' ? result.sessionId : result;
+          const reused = Boolean(result && typeof result === 'object' && result.reused);
+          setNotice(reused ? '已交给 DSH（复用该条目已有会话）处理中…' : '已交给 DSH 处理中…');
           startPolling();
-          postToFrame({ source: DSH_SOURCE, type: 'nx-sk:dsh:ack', requestId, ok: true, sessionId });
+          postToFrame({ source: DSH_SOURCE, type: 'nx-sk:dsh:ack', requestId, ok: true, sessionId, reused });
         }, (error) => {
           const text = errText(error);
           setNotice(`交给 DSH 失败：${text}`);
@@ -293,7 +373,7 @@ function apply(ctx) {
       key: PANEL_ID,
       inject: () => ({
         loadInfo: fetchInfo,
-        sendPrompt: (prompt) => submitPrompt(ctx, prompt),
+        sendPrompt: (prompt, options) => submitPrompt(ctx, prompt, options),
       }),
     }, NxSkPage);
     // 打开 dsh Web 时默认落在 nx-sk 面板（dsh 只当 AI 内核，不把对话页摆在主位）；

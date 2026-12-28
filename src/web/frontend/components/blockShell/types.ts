@@ -21,6 +21,11 @@ export interface FieldActions {
    * （shared/fieldScenario.ts 的模板方法；字段类型自己实现「特殊含义」，没有实现的走通用写回口径）。
    */
   scene: (key: string, def: FieldDef) => void;
+  /**
+   * 任务 #187：「交给 DSH」——把业务场景直接发给 DSH 会话（DSH 面板里才提供；页面注入，
+   * 壳不认识具体字段类型；有业务场景的字段（非密文）默认都有这个槽位，不需要逐类型注册）。
+   */
+  dsh?: (key: string, def: FieldDef) => void;
   /** 看这个字段的历史版本并恢复。 */
   history: (key: string, def: FieldDef) => void;
   /** 编辑这个字段的属性（显示名 / 描述）——只作用于本条目。 */

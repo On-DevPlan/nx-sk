@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Dropdown } from 'antd';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
+import { fieldScenarioAvailable } from '../../../../shared/fieldScenario.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { useDraggable, useDroppable, useDragState, type DropEdge } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
@@ -120,6 +121,14 @@ function fieldMenuItems(actions: FieldActions, def: FieldDef): MoreMenuEntry[] {
       key: 'scene', icon: 'book', label: '业务场景复制（给 AI / 终端）',
       keywords: 'copy scenario sop business ai', onClick: () => actions.scene(def.key, def),
     },
+    // 任务 #187：DSH 面板里，有业务场景（非密文）的字段默认都带「交给 DSH」槽位——
+    // 由页面注入 actions.dsh（不在 DSH 里时不给），不按字段类型逐个注册。
+    ...(actions.dsh && fieldScenarioAvailable(def)
+      ? [({
+        key: 'dsh', icon: 'send', label: '交给 DSH（业务场景）',
+        keywords: 'dsh ai send scenario', onClick: () => actions.dsh?.(def.key, def),
+      } satisfies MoreMenuEntry)]
+      : []),
     { key: 'history', icon: 'history', label: '变化历史…', onClick: () => actions.history(def.key, def) },
     { key: 'edit', icon: 'pencil', label: '编辑字段属性…', onClick: () => actions.edit(def.key, def) },
     ...(actions.extra ? actions.extra(def.key, def) : []),

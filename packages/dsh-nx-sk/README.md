@@ -79,8 +79,14 @@ dsh 0.4 里自带几个自己控制整页的插件，本包照抄它们的注入
 
 - `NxSkPage`：状态条（已连接 DSH / 刷新）+ `iframe[data-nx-sk-frame]`（`?embed=dsh`）+ 错误重试；
 - 跨源桥（postMessage，协议见 `lib/client.js` 顶部注释与 `src/web/frontend/util/dshBridge.ts`）：
-  收到 `nx-sk:dsh:prompt` → `ctx.remote.session.create({ workspaceId })` →
-  `ctx.remote.session.prompt({ requestId, sessionId, mode: 'queue', content: [{ type: 'text', text }] })`。
+  收到 `nx-sk:dsh:prompt`（可带 `entryId`）→
+  - **同一 `entryId` 优先复用上次会话**（映射存 `localStorage` 的 `dsh-nx-sk:entry-sessions`，旧会话不可用才新建），
+    直接 `ctx.remote.session.prompt` 追加任务，提高会话连贯性；
+  - 新建会话调 `ctx.remote.session.create({})`——**不传 `workspaceId`/`cwd`**，不限制工作区；
+  - 建好（或复用）后调 `ctx.remote.permissionPresets.set({ sessionId, preset: 'danger-full-access' })`：
+    **默认完全权限**（沙箱不限工作区 + 审批 never）；预设表改了名会按 catalog 的 Full access / 完全权限兜底；
+  - 再 `ctx.remote.session.prompt({ requestId, sessionId, mode: 'queue', content: [{ type: 'text', text }] })`
+    入队；ack 回带 `{ sessionId, reused }`。
   **DSH 只当 nx-sk 的 AI 内核**：不调用 `openSession` / 不切到 DSH 的对话页，界面始终留在 nx-sk 面板；
 - 发出提示词后壳轮询（1.5s 一次，最多 2 分钟）向 iframe 发 `nx-sk:dsh:refresh`，nx-sk 前端重读条目数据，
   source 任务状态（已执行 / 结果）自动刷新；面板切回前台或窗口重新聚焦时也刷新一次。
@@ -92,8 +98,10 @@ dsh 0.4 里自带几个自己控制整页的插件，本包照抄它们的注入
 - `isDshEmbedded()`：`?embed=dsh` 且不在顶层窗口；
 - `buildFieldScenarioPrompt(...)`：提示词 = `shared/fieldScenario.ts` 的字段业务场景（与「业务场景复制」同一份，
   source 就是领取/执行/回写 SOP）+ 可选的「本次优先处理的任务」（资料 id + 原命令）；
-- 两个入口（都只在 dsh 面板里出现）：
+- 三个入口（**都只在 dsh 面板里出现，且所有有业务场景的非密文字段默认都自动有，不需要按类型单独注册**）：
   - 字段 Peek 头部「交给 DSH」（`[data-dsh-send="field"]`，`CopyFieldRefButton.tsx`）——整字段场景；
+  - 块头「⋯」菜单「交给 DSH（业务场景）」（`BlockShell.tsx` 的公共字段菜单，由页面统一注入 `actions.dsh`；
+    非 DSH 面板里不显示该菜单项）——所有字段类型共用；
   - source 命令面板「交给 DSH 处理」（`[data-dsh-send="task"]` / `.cmd-panel-dsh`，`CommandPanel.tsx`）——带当前任务。
 
 ## 发布与开发
@@ -103,8 +111,9 @@ dsh 0.4 里自带几个自己控制整页的插件，本包照抄它们的注入
 - **开发期始终用最新**：`pnpm run enable:dsh` 用 `link:` 把 profile 里的插件指向本仓库目录
   （改 `lib/` 立即生效，无需重装）；`pnpm run build` 末尾的 `enable:dsh --auto` 会在每次构建后
   自动把 link 修复回本仓库（装的是发布版或其他形态时一并迁回）。
-- 版本随仓库根 package.json 一起走 GitHub Actions（`npm-publish.yml` 只发根包 `nx-sk`；
-  本包发版 = 改这里 version 后在仓库根 `npm publish packages/dsh-nx-sk` 或交给 CI 扩展）。
+- 版本随仓库根 package.json 一起走 GitHub Actions：`npm-publish.yml` 同一条 push main 链路依次发布
+  根包 `nx-sk` 与本包 `dsh-nx-sk`（各自按 npm 上该版本是否已存在幂等跳过，带 `--provenance`；
+  发版 = 改对应 package.json 的 version 后 push）。
 
 ## 安装（dsh 0.4.0-rc.1）
 

@@ -215,6 +215,8 @@ async function main() {
     const added = runNx(nxEnv, ['task', 'add', '命令条目测试', '--command', command, '--json']);
     const itemId = added.ack?.item?.id;
     assert.ok(itemId, `投递命令任务失败：${JSON.stringify(added)}`);
+    // 任务 #187：给条目加一个普通 text 字段，验证 DSH 面板里「所有有业务场景的字段」都默认有「交给 DSH」菜单槽位。
+    runNx(nxEnv, ['entry', 'add-field', entryId, '--name', '备注', '--type', 'text', '--value', '一段备注（e2e）', '--json']);
     console.log(`[e2e] nx-sk 种子：entry=${entryId} item=${itemId} port=${nxPort}`);
 
     // ── 2. 假模型 ──────────────────────────────────────────────────────────────
@@ -279,7 +281,9 @@ async function main() {
     browser = await chromium.launch({ executablePath: chrome, headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const pageErrors = [];
+    const consoleMessages = [];
     page.on('pageerror', (e) => pageErrors.push(e.message));
+    page.on('console', (m) => consoleMessages.push(`${m.type()}: ${m.text()}`));
     await page.goto(webUrl, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(5000);
     await dismissDialogs(page);
@@ -295,6 +299,23 @@ async function main() {
     assert.equal(await frame.locator('[data-dsh-send="field"]').count(), 1, 'Peek 头部应有「交给 DSH」');
     assert.equal(await frame.locator('.cmd-panel-dsh').count(), 1, '命令面板应有「交给 DSH 处理」');
     assert.equal((await frame.locator('.cmd-status').first().innerText()).trim(), '待领取');
+
+    // 任务 #187：普通 text 字段（非密文）在 DSH 面板里也默认有「交给 DSH（业务场景）」菜单槽位，
+    // 不需要按字段类型单独注册。点开 ⋯ 菜单确认后关掉。
+    await frame.locator('.source-drawer').waitFor({ state: 'hidden', timeout: 5_000 }).catch(() => {});
+    await page.keyboard.press('Escape');
+    const noteBlock = frame.locator('[data-name="备注"]').first();
+    await noteBlock.waitFor({ timeout: 10_000 });
+    await noteBlock.hover();
+    await noteBlock.locator('.blk-menu-btn').click();
+    const dshMenuItem = frame.getByRole('menuitem', { name: /交给 DSH/ }).first();
+    await dshMenuItem.waitFor({ timeout: 10_000 });
+    assert.ok(await dshMenuItem.count() >= 1, 'DSH 面板里普通字段也应默认带「交给 DSH」槽位');
+    await page.keyboard.press('Escape');
+    if (!(await frame.locator('.cmd-panel').count())) {
+      await frame.locator('.source-strip').first().click();
+    }
+    await frame.locator('.cmd-panel').waitFor({ timeout: 15_000 });
 
     await frame.locator('.cmd-panel-dsh').click();
 
@@ -327,6 +348,9 @@ async function main() {
     await waitFor(async () => (await frame.locator('.cmd-status').first().innerText().catch(() => '')).includes('已执行'), { label: 'nx-sk 面板自动刷新为已执行', timeout: 20_000 });
     assert.match(await frame.locator('.cmd-panel-result').innerText(), /已添加字段 项目名称（e2e mock）/);
     assert.equal(pageErrors.length, 0, `页面不应有未捕获异常：${pageErrors.join(' | ')}`);
+    // 任务 #187：切完全权限失败才告警（ctx.logger.warn）；正常不应出现。
+    const permissionWarnings = consoleMessages.filter((m) => /未能把会话|permissionPresets|切到完全权限/.test(m));
+    assert.deepEqual(permissionWarnings, [], `完全权限切换不应告警：${permissionWarnings.join(' | ')}`);
 
     if (process.env.NX_SK_E2E_SHOT) await page.screenshot({ path: process.env.NX_SK_E2E_SHOT });
     console.log('[e2e] PASS：点「交给 DSH 处理」→ DSH 新建会话执行 → source 任务已执行并回写结果');

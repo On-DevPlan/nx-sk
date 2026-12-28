@@ -2,6 +2,28 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-28 交给 DSH 默认完全权限/不限制工作区 + 同条目复用会话 + 全字段默认槽位（任务 #187）
+
+### Changed
+
+- **交给 DSH 的任务默认完全权限、不限制工作区**（`packages/dsh-nx-sk/lib/client.js`）：
+  - 新建会话 `ctx.remote.session.create({})`——不再取首个 workspace 传 `workspaceId`，用 dsh 默认目录；
+  - 建好/复用会话后调 `ctx.remote.permissionPresets.set({ sessionId, preset: 'danger-full-access' })`
+    （沙箱 `danger-full-access` + 审批 `never`，即「完全权限」；预设表改名时按 catalog 的
+    Full access / 完全权限显示名兜底），插件 `inject` 增加 `remote:permissionPresets`、去掉 `workspaces`。
+- **同一 entryId 追加发布任务优先复用上次会话**：nx-sk 前端把 `entryId` 随 `nx-sk:dsh:prompt` 传给宿主，
+  宿主用 `localStorage`（`dsh-nx-sk:entry-sessions`）记「条目 → 上次 sessionId」；再次发送直接向旧会话
+  `session.prompt` 追加任务（`reused: true`），旧会话不可用才回退新建并更新映射；ack 回带 `reused`，
+  前端 toast 区分「复用已有会话」。
+- **所有有 scenario 的字段默认都有「交给 DSH」，不再逐字段注册**：
+  - `shared/fieldScenario.ts` 新增 `fieldScenarioAvailable(def)`（非密文字段均有业务场景提示词——专属 SOP
+    或通用写回口径；密文按设计不给）；
+  - 块头「⋯」公共菜单新增「交给 DSH（业务场景）」（`BlockShell` 从页面注入的 `actions.dsh` 读，
+    仅在 DSH 面板里提供；普通网页端不出现）；Peek 头部按钮同一判据自动出现；
+  - `buildFieldScenarioPrompt` 抬头按字段类型区分（source 保留领取/回写 source 口径，其余字段用通用写回口径）；
+  - 条目页新增统一的 `sendFieldSceneToDsh`（与「业务场景复制」共用 `fieldScenarioArgs`），覆盖所有字段类型。
+- 文档同步：`packages/dsh-nx-sk/README.md` 的桥协议 / 入口 / 发布链路说明。
+
 ## [0.49.0] - 2026-12-28 汇总 #178–#186 未发布改动 + dsh 插件发布为 `dsh-nx-sk` + 全链路 npm 发布
 
 ### Changed（发布链路）

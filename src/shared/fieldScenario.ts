@@ -68,6 +68,17 @@ export function hasFieldScenario(type: string): boolean {
 }
 
 /**
+ * 这个字段有没有「业务场景提示词」可发给 AI / DSH。
+ *
+ * 非密文字段都有（有专属 scenario 用专属，没有走的通用写回口径也在 fieldScenarioText 里）；
+ * 密文字段按设计不给业务场景（见文件头）。面板侧按钮与「交给 DSH」槽位统一用它判断，
+ * 不写 `type === 'secret'` 这类分支。
+ */
+export function fieldScenarioAvailable(def: { type?: unknown; sensitive?: boolean }): boolean {
+  return def.sensitive !== true && canonicalFieldType(String(def.type ?? '')) !== 'secret';
+}
+
+/**
  * 字段 → 「业务场景复制」文本（模板方法）。
  *
  * 骨架固定：抬头 → 定位符 → 读命令 →（类型的业务场景段 | 通用写回口径）→ 可选 JSON。

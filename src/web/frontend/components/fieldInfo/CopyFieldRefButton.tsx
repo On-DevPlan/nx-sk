@@ -15,7 +15,7 @@ import { useStore } from '../../store.tsx';
 import { copyText } from '../ui/index.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
 import { fieldRefText } from '../../../../shared/fieldRef.ts';
-import { fieldScenarioText } from '../../../../shared/fieldScenario.ts';
+import { fieldScenarioText, fieldScenarioAvailable } from '../../../../shared/fieldScenario.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import { buildFieldScenarioPrompt, isDshEmbedded, sendPromptToDsh } from '../../util/dshBridge.ts';
 
@@ -93,8 +93,9 @@ export function CopyFieldScenarioButton(props: CopyFieldScenarioButtonProps) {
 
 /**
  * 「交给 DSH」：把该字段的业务场景（与「业务场景复制」同一份文本，source 即领取任务的 SOP）
- * 直接发给 DSH 宿主——宿主新建一个 DSH 会话并立刻发出，agent 执行完回写 source 状态。
- * 只在 DSH 的 nx-sk 面板（iframe，?embed=dsh）里显示；单独打开 nx-sk 网页时返回 null。
+ * 直接发给 DSH 宿主——同一 entryId 复用该条目之前的 DSH 会话（追加任务，保持上下文连贯），
+ * 没有就新建；默认完全权限。只在 DSH 的 nx-sk 面板（iframe，?embed=dsh）里显示，
+ * 且所有有业务场景（非密文）的字段都自动出现，不需要各字段单独注册。
  */
 export function SendFieldScenarioToDshButton({
   def, entryId, entryTitle, value, unsaved, className = '',
@@ -102,7 +103,7 @@ export function SendFieldScenarioToDshButton({
   const { boot, toast } = useStore();
   const [busy, setBusy] = useState(false);
   const id = String(entryId ?? '').trim();
-  if (!isDshEmbedded() || !id) return null;
+  if (!isDshEmbedded() || !id || !fieldScenarioAvailable(def)) return null;
   const label = def.label || def.key;
   const run = async () => {
     if (busy) return;
@@ -117,9 +118,14 @@ export function SendFieldScenarioToDshButton({
         sensitive: def.sensitive === true || def.type === 'secret',
       };
       const opts = { value, includeJson: boot?.settings?.fieldCopyIncludeJson === true, unsaved };
-      const res = await sendPromptToDsh(buildFieldScenarioPrompt(ctx, opts));
-      if (res.ok) toast(`已交给 DSH 处理「${label}」：任务完成后回到本页会自动刷新`, 'ok');
-      else toast(`交给 DSH 失败：${res.error || '未知错误'}`, 'bad');
+      const res = await sendPromptToDsh(buildFieldScenarioPrompt(ctx, opts), { entryId: id });
+      if (res.ok) {
+        toast(res.reused
+          ? `已交给 DSH（复用该条目已有会话）处理「${label}」：任务完成后回到本页会自动刷新`
+          : `已交给 DSH 处理「${label}」：任务完成后回到本页会自动刷新`, 'ok');
+      } else {
+        toast(`交给 DSH 失败：${res.error || '未知错误'}`, 'bad');
+      }
     } finally {
       setBusy(false);
     }
@@ -131,7 +137,7 @@ export function SendFieldScenarioToDshButton({
       onClick={() => { void run(); }}
       disabled={busy}
       data-dsh-send="field"
-      title="把该字段的业务场景直接发给 DSH：新建会话并立即执行"
+      title="把该字段的业务场景直接发给 DSH：同一标目复用会话，默认完全权限"
       aria-label={`交给 DSH：${label}`}
     >
       <Icon name="send" size="sm" />{busy ? '发送中…' : '交给 DSH'}

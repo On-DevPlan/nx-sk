@@ -547,7 +547,7 @@ pnpm test        # = lint + build + 冒烟 + 单测
 | `src/web/frontend/` | `pages/<域>/index.tsx`（页面）+ `components/<组件>/index.tsx` + `route/`（视图登记与解析）+ `api/`（客户端）+ `util/`（纯函数工具） |
 | `assets/nx-sk/` | 随包分发的 skill（SKILL.md + references/） |
 | `tests/unit/` · `tests/smoke.mjs` | 一致性断言 + 端到端冒烟 |
-| `packages/dsh-nx-sk/` | DeepSeek Harness（dsh 0.4）Web 插件（npm 包名 `dsh-nx-sk`）：nx-sk 面板完整嵌入 dsh（iframe 壳，改前端一处两边生效）+ source「交给 DSH」桥；见该目录 README；一键启用 `pnpm run enable:dsh`（幂等自检 + 旧包名迁移，装完重启 `dsh web`）；build 链路末尾自动把 profile 与 skill 指回本仓库（`--auto`） |
+| `packages/dsh-nx-sk/` | DeepSeek Harness（dsh 0.4）Web 插件（npm 包名 `dsh-nx-sk`）：nx-sk 面板完整嵌入 dsh（iframe 壳，改前端一处两边生效）+ 所有有 scenario 的字段默认带「交给 DSH」槽位（source 命令面板 / Peek 头部 / 块头菜单）；统一默认完全权限、不限制工作区，同一 entryId 复用上次 DSH 会话；见该目录 README；一键启用 `pnpm run enable:dsh`（幂等自检 + 旧包名迁移，装完重启 `dsh web`）；build 链路末尾自动把 profile 与 skill 指回本仓库（`--auto`） |
 
 **加一个功能域要碰的 12 处**（其中 3 处没有任何断言会替你发现）属于**开发规范、不属于随包分发的
 agent 手册** —— 它写在创建本项目的脚手架 skill `server-cli-web-scaffold` 的

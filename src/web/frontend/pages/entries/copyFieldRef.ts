@@ -13,6 +13,7 @@
 //     免得 AI 读到库里旧值以为复制错了。
 import { fieldRefText } from '../../../../shared/fieldRef.ts';
 import { fieldScenarioText } from '../../../../shared/fieldScenario.ts';
+import type { FieldRefContext, FieldRefOptions } from '../../../../shared/fieldRef.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { Settings } from '../../../../shared/model.ts';
 import { stableStringify } from '../../../../shared/json.ts';
@@ -57,11 +58,11 @@ export function fieldRefClipboard(def: FieldDef, deps: CopyFieldRefDeps): string
   );
 }
 
-/** 一个字段 → 业务场景复制文本（纯函数；模板方法在 shared/fieldScenario.ts）。 */
-export function fieldScenarioClipboard(def: FieldDef, deps: CopyFieldRefDeps): string {
+/** 一个字段 → 业务场景的参数（定位上下文 + 附带偏好/草稿脏标记）；复制与「交给 DSH」共用一份。 */
+export function fieldScenarioArgs(def: FieldDef, deps: CopyFieldRefDeps): { ctx: FieldRefContext; opts: FieldRefOptions } {
   const key = String(def.key);
-  return fieldScenarioText(
-    {
+  return {
+    ctx: {
       entryId: deps.entryId,
       entryTitle: deps.entryTitle,
       key,
@@ -69,10 +70,16 @@ export function fieldScenarioClipboard(def: FieldDef, deps: CopyFieldRefDeps): s
       type: def.type,
       sensitive: def.sensitive === true || def.type === 'secret',
     },
-    {
+    opts: {
       value: deps.draftValues?.[key],
       includeJson: deps.settings?.fieldCopyIncludeJson === true,
       unsaved: draftUnsaved(def, deps),
     },
-  );
+  };
+}
+
+/** 一个字段 → 业务场景复制文本（纯函数；模板方法在 shared/fieldScenario.ts）。 */
+export function fieldScenarioClipboard(def: FieldDef, deps: CopyFieldRefDeps): string {
+  const { ctx, opts } = fieldScenarioArgs(def, deps);
+  return fieldScenarioText(ctx, opts);
 }

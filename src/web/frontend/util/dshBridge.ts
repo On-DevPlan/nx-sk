@@ -3,15 +3,17 @@
 // 形态：DSH 的 Web 页面（:3080）用 main 面板 iframe 载入本前端（:7866/?embed=dsh）。
 // 跨源只走 postMessage，协议（与 packages/dsh-nx-sk/lib/client.js 的注释同一份）：
 //   子帧 → 宿主：{ source: 'nx-sk', type: 'nx-sk:dsh:ready' }
-//               { source: 'nx-sk', type: 'nx-sk:dsh:prompt', requestId, prompt }
+//               { source: 'nx-sk', type: 'nx-sk:dsh:prompt', requestId, prompt, entryId? }
 //   宿主 → 子帧：{ source: 'dsh-nx-sk', type: 'nx-sk:dsh:host', info: { url, cli } }
-//               { source: 'dsh-nx-sk', type: 'nx-sk:dsh:ack', requestId, ok, sessionId?, error? }
+//               { source: 'dsh-nx-sk', type: 'nx-sk:dsh:ack', requestId, ok, sessionId?, reused?, error? }
 //               { source: 'dsh-nx-sk', type: 'nx-sk:dsh:refresh' }
 //
 // 只有「在 DSH 里被 iframe 托管」时（location.search 含 embed=dsh 且不在顶层窗口）才启用：
 // 单独打开 nx-sk 网页时不挂桥、不显示「交给 DSH」按钮（不留死按钮）。
 // 提示词文本 = 字段的业务场景（shared/fieldScenario.ts，与「业务场景复制」同一份），
-// 所以 scenario 一变，两边同时变。
+// 所以 scenario 一变，两边同时变。任务 #187：在 DSH 面板里，所有有业务场景的字段（非密文）默认
+// 自动获得「交给 DSH」槽位（Peek 头部 + 块头「⋯」菜单），不需要按字段类型单独注册；
+// 同一个条目（entryId）再次发送时带 entryId，宿主复用上次的 DSH 会话（追加任务保持上下文连贯）。
 import { fieldScenarioText } from '../../../shared/fieldScenario.ts';
 import type { FieldRefContext, FieldRefOptions } from '../../../shared/fieldRef.ts';
 import { REFRESH_EVENT } from '../store.tsx';
@@ -30,6 +32,8 @@ export interface DshHostInfo {
 export interface DshSendResult {
   ok: boolean;
   sessionId?: string;
+  /** 复用了该条目之前发布的 DSH 会话（而不是新建）。 */
+  reused?: boolean;
   error?: string;
 }
 
@@ -88,7 +92,11 @@ function install(): void {
       pending.delete(data.requestId);
       clearTimeout(hit.timer);
       hit.resolve(data.ok === true
-        ? { ok: true, sessionId: typeof data.sessionId === 'string' ? data.sessionId : undefined }
+        ? {
+          ok: true,
+          sessionId: typeof data.sessionId === 'string' ? data.sessionId : undefined,
+          reused: data.reused === true,
+        }
         : { ok: false, error: typeof data.error === 'string' && data.error ? data.error : 'DSH 拒绝了这次请求' });
       return;
     }
@@ -106,12 +114,16 @@ export function dshHostInfo(): DshHostInfo {
   return hostInfo;
 }
 
-/** 把一段提示词交给 DSH 宿主：新建一个 DSH 会话并直接发出（宿主用 remote.session.create + prompt）。 */
-export function sendPromptToDsh(prompt: string): Promise<DshSendResult> {
+/**
+ * 把一段提示词交给 DSH 宿主：同一 entryId 之前发过就复用那个会话（追加任务，保持上下文连贯），
+ * 否则新建一个 DSH 会话；宿主负责新建/复用 + 默认完全权限 + prompt。
+ */
+export function sendPromptToDsh(prompt: string, opts: { entryId?: string } = {}): Promise<DshSendResult> {
   install();
   const text = String(prompt || '').trim();
   if (!text) return Promise.resolve({ ok: false, error: '提示词为空' });
   if (!isDshEmbedded()) return Promise.resolve({ ok: false, error: '当前不在 DSH 面板中' });
+  const entryId = String(opts.entryId ?? '').trim();
   const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   return new Promise<DshSendResult>((resolve) => {
     const timer = setTimeout(() => {
@@ -119,7 +131,7 @@ export function sendPromptToDsh(prompt: string): Promise<DshSendResult> {
       resolve({ ok: false, error: 'DSH 宿主没有响应（超时）' });
     }, ACK_TIMEOUT_MS);
     pending.set(requestId, { resolve, timer });
-    if (!postToParent({ type: 'nx-sk:dsh:prompt', requestId, prompt: text })) {
+    if (!postToParent({ type: 'nx-sk:dsh:prompt', requestId, prompt: text, ...(entryId ? { entryId } : {}) })) {
       pending.delete(requestId);
       clearTimeout(timer);
       resolve({ ok: false, error: '找不到 DSH 宿主窗口' });
@@ -133,8 +145,11 @@ export function buildFieldScenarioPrompt(
   opts: FieldRefOptions = {},
   task?: { id?: string; text?: string },
 ): string {
+  const isSource = String(ctx.type ?? '') === 'source';
   const lines: string[] = [
-    '请处理这个 nx-sk 字段的业务场景：按下面的说明领取任务、执行，并把 status / result 回写到 source 字段（做完后 nx-sk task list 里不应再有待领取）。',
+    isSource
+      ? '请处理这个 nx-sk 字段的业务场景：按下面的说明领取任务、执行，并把 status / result 回写到 source 字段（做完后 nx-sk task list 里不应再有待领取）。'
+      : '请处理这个 nx-sk 字段的业务场景：按下面的说明读取这个字段、完成任务，并把结果写回该字段。',
     '',
     fieldScenarioText(ctx, opts),
   ];
