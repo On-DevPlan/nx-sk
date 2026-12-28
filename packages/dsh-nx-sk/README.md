@@ -69,7 +69,8 @@ dsh 0.4 里自带几个自己控制整页的插件，本包照抄它们的注入
 **Host 半边 `lib/index.js`**（`inject: ['webServer']`，零外部依赖）：
 
 - 注册同源路由 `GET /nx-sk-plugin/info`（`auth: 'required'`，只给 owner）：
-  返回 `{ name, url, cli, status, error, cwd }`，浏览器半边据此拿到 nx-sk 地址与状态；
+  返回 `{ name, url, cli, status, error, workDir, hostCwd }`，浏览器半边据此拿到 nx-sk 地址、状态
+  与交给 DSH 的会话工作目录 `workDir`（`hostCwd` 是 Host 进程 cwd，仅用于诊断）；
 - 绑定 nx-sk 生命周期：探测 `nxSkUrl` 不可达且 `autoStart` 为真时，
   拉起 `nx-sk serve --port <port> --no-open`（可用 `nxSkBin` / `nxSkHome` 指定入口与数据目录），
   插件卸载或宿主进程退出时回收子进程；
@@ -82,7 +83,9 @@ dsh 0.4 里自带几个自己控制整页的插件，本包照抄它们的注入
   收到 `nx-sk:dsh:prompt`（可带 `entryId`）→
   - **同一 `entryId` 优先复用上次会话**（映射存 `localStorage` 的 `dsh-nx-sk:entry-sessions`，旧会话不可用才新建），
     直接 `ctx.remote.session.prompt` 追加任务，提高会话连贯性；
-  - 新建会话调 `ctx.remote.session.create({})`——**不传 `workspaceId`/`cwd`**，不限制工作区；
+  - 新建会话调 `ctx.remote.session.create({ cwd: workDir })`——`workDir` 来自 Host info（插件配置 `workDir`，
+    缺省是 nx-sk 的工作目录），只设会话起始目录；**不传 `workspaceId`**，不绑定工作区；
+    未拿到 `workDir` 时退回 `create({})` 用 dsh 默认目录；
   - 建好（或复用）后调 `ctx.remote.permissionPresets.set({ sessionId, preset: 'danger-full-access' })`：
     **默认完全权限**（沙箱不限工作区 + 审批 never）；预设表改了名会按 catalog 的 Full access / 完全权限兜底；
   - 再 `ctx.remote.session.prompt({ requestId, sessionId, mode: 'queue', content: [{ type: 'text', text }] })`
@@ -150,6 +153,8 @@ dsh web
     autoStart: true                   # 地址不可达时自动拉起 nx-sk serve（默认）
     nxSkBin: ''                       # 可选：bin/nx-sk.mjs 绝对路径（.mjs 用当前 node 跑）
     nxSkHome: ''                      # 可选：自动拉起时传的 NX_SK_HOME（隔离数据）
+    workDir: ''                       # 可选：交给 DSH 的会话默认工作目录（cwd），支持 ~ 与相对路径；
+                                      # 留空 = nx-sk 工作目录（仓库根，npm 安装形态退回 nxSkHome / NX_SK_HOME / ~/nx-sk）
     startTimeoutMs: 15000             # 可选：自动拉起就绪等待上限
 ```
 

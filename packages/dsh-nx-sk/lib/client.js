@@ -18,7 +18,8 @@
 //               { source: 'dsh-nx-sk', type: 'nx-sk:dsh:ack', requestId, ok, sessionId?, reused?, error? }
 //               { source: 'dsh-nx-sk', type: 'nx-sk:dsh:refresh' }
 //   收到 prompt → 同一 entryId 之前发过就复用那个 DSH 会话（追加任务，保持上下文连贯），
-//   否则新建会话（不带 workspaceId，不限制工作区），切到完全权限（danger-full-access）后
+//   否则新建会话（传 cwd = 插件配置的 workDir，缺省为 nx-sk 的工作目录；不带 workspaceId，
+//   不限制工作区），切到完全权限（danger-full-access）后
 //   ctx.remote.session.prompt 直接发起一轮 DSH 会话；DSH 只当 nx-sk 的 AI 内核，不切对话页。
 window.__ModuleLoader__.load({id:`dsh-nx-sk`,factory:require=>{const module={exports:{}};const exports=module.exports;Object.defineProperty(exports,Symbol.toStringTag,{value:`Module`});
 const React = require('react');
@@ -138,18 +139,20 @@ async function promptSession(ctx, sessionId, text) {
 
 /**
  * 把一条提示词发给 dsh：同一 entryId 优先复用之前的会话（追加任务，保持上下文连贯），
- * 没有或旧会话不可用才新建。新建**不带 workspaceId**（不限制工作区，用 dsh 的默认目录），
+ * 没有或旧会话不可用才新建。新建带 `cwd`（Host info 给的 workDir，缺省是 nx-sk 的工作目录），
+ * **不带 workspaceId**（不绑定工作区、完全权限）；未给 cwd 时退回 `{}` 用 dsh 默认目录。
  * 并默认切到完全权限。DSH 只当 nx-sk 的 AI 内核：**不切到 DSH 的对话页**（用户不在意
  * dsh 的对话方式），留在 nx-sk 面板里，由壳轮询 `nx-sk:dsh:refresh` 让任务状态自己刷新。
  * @param {any} ctx 浏览器插件上下文（已注入 remote / permissionPresets）
  * @param {string} prompt 提示词
- * @param {{ entryId?: string }} [options] 条目 id：同一 entryId 复用上次会话
+ * @param {{ entryId?: string, workDir?: string }} [options] 条目 id（同 entryId 复用会话）+ 会话工作目录
  * @returns {Promise<{ sessionId: string, reused: boolean }>}
  */
 async function submitPrompt(ctx, prompt, options = {}) {
   const text = String(prompt || '').trim();
   if (!text) throw new Error('提示词为空');
   const entryId = typeof options.entryId === 'string' ? options.entryId.trim() : '';
+  const workDir = typeof options.workDir === 'string' ? options.workDir.trim() : '';
   const mapped = entryId ? readEntrySessions()[entryId] : '';
   if (typeof mapped === 'string' && mapped) {
     // 旧会话能直接用就追加任务；冷会话这里 set 可能失败（静默），prompt 会由 Host resume。
@@ -162,7 +165,7 @@ async function submitPrompt(ctx, prompt, options = {}) {
       ctx.logger?.warn?.(`nx-sk-dsh: 复用会话 ${mapped} 失败，改为新建：${errText(error)}`);
     }
   }
-  const created = await ctx.remote.session.create({});
+  const created = await ctx.remote.session.create(workDir ? { cwd: workDir } : {});
   if (!created || created.ok !== true) throw new Error(`创建 DSH 会话失败：${errText(created && created.error)}`);
   const sessionId = String(created.value.sessionId);
   await applyFullAccess(ctx, sessionId);
@@ -367,14 +370,29 @@ function NxSkPage(props) {
  * @param {any} ctx dsh Web Client 的 Cordis 上下文
  */
 function apply(ctx) {
+  // 最近一次读到的 Host info（含 workDir）：交给 DSH 新建会话时作为 cwd 传给 session.create。
+  let hostInfo = null;
+  const loadInfo = () => Promise.resolve().then(() => fetchInfo()).then((info) => {
+    hostInfo = info;
+    return info;
+  });
   ctx.slots.inject('main', () => {
+    let face = null;
     const dispose = ctx.slots.register({
       name: 'main',
       key: PANEL_ID,
-      inject: () => ({
-        loadInfo: fetchInfo,
-        sendPrompt: (prompt, options) => submitPrompt(ctx, prompt, options),
-      }),
+      inject: () => {
+        if (!face) {
+          face = {
+            loadInfo,
+            sendPrompt: (prompt, options) => submitPrompt(ctx, prompt, {
+              ...(options && typeof options === 'object' ? options : {}),
+              workDir: (options && typeof options === 'object' && options.workDir) || (hostInfo && hostInfo.workDir) || '',
+            }),
+          };
+        }
+        return face;
+      },
     }, NxSkPage);
     // 打开 dsh Web 时默认落在 nx-sk 面板（dsh 只当 AI 内核，不把对话页摆在主位）；
     // 点侧栏里的 DSH 会话仍会正常切到对话页。注册完成后立刻选中。

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -160,4 +160,41 @@ test('nxSkUrl 尾斜杠归一化：info 返回的 url 不带尾斜杠', async ()
   const info = await callInfo();
   assert.equal(info.json.url, 'http://127.0.0.1:65530');
   await disposeAll();
+});
+
+test('workDir：info 默认给 nx-sk 工作目录（仓库根），插件配置可覆写（支持 ~ 与相对路径）', async () => {
+  // 默认：本仓库里跑时插件位于仓库内，默认工作目录 = 仓库根（bin/nx-sk.mjs 所在目录）。
+  const first = makeHostCtx();
+  apply(first.ctx, { nxSkUrl: 'http://127.0.0.1:1', autoStart: false });
+  const info = await first.callInfo();
+  assert.equal(info.json.workDir, REPO_ROOT, '默认 workDir 应为 nx-sk 仓库根');
+  assert.equal(info.json.hostCwd, process.cwd(), '同时保留 hostCwd 供诊断');
+  assert.equal('cwd' in info.json, false, '旧的 cwd 字段改名为 workDir + hostCwd');
+  await first.disposeAll();
+
+  // 显式配置 workDir 覆写默认值。
+  const second = makeHostCtx();
+  apply(second.ctx, { nxSkUrl: 'http://127.0.0.1:1', autoStart: false, workDir: join(tmpdir(), 'nx-sk-work-override') });
+  const overridden = await second.callInfo();
+  assert.equal(overridden.json.workDir, resolve(join(tmpdir(), 'nx-sk-work-override')));
+  await second.disposeAll();
+
+  // ~ 展开；相对路径按 Host 进程 cwd 解析。
+  const { resolveWorkDir } = await import('../lib/index.js');
+  assert.equal(resolveWorkDir({ workDir: '~/nx-sk-custom' }), join(homedir(), 'nx-sk-custom'));
+  assert.equal(resolveWorkDir({ workDir: 'relative-work-dir' }), resolve('relative-work-dir'));
+  // nxSkBin 指向仓库 bin/nx-sk.mjs 时也能推出仓库根。
+  assert.equal(resolveWorkDir({ nxSkBin: NX_SK_BIN }, '/no/such/plugin-root'), REPO_ROOT);
+  // 非仓库安装形态（npm 包）：回退 nx-sk 数据根目录（nxSkHome → NX_SK_HOME → ~/nx-sk）。
+  const oldHome = process.env.NX_SK_HOME;
+  delete process.env.NX_SK_HOME;
+  try {
+    assert.equal(resolveWorkDir({}, '/no/such/plugin-root'), join(homedir(), 'nx-sk'));
+    assert.equal(resolveWorkDir({ nxSkHome: join(tmpdir(), 'nx-home') }, '/no/such/plugin-root'), resolve(join(tmpdir(), 'nx-home')));
+    process.env.NX_SK_HOME = join(tmpdir(), 'env-nx-home');
+    assert.equal(resolveWorkDir({ nxSkHome: '', workDir: '' }, '/no/such/plugin-root'), resolve(join(tmpdir(), 'env-nx-home')));
+  } finally {
+    if (oldHome === undefined) delete process.env.NX_SK_HOME;
+    else process.env.NX_SK_HOME = oldHome;
+  }
 });

@@ -2,6 +2,20 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-28 交给 DSH 的会话工作目录默认 nx-sk 工作目录 + workDir 插件配置（任务 #189）
+
+### Changed
+
+- **交给 DSH 的会话工作目录可配置，默认 nx-sk 的工作目录**：
+  - `packages/dsh-nx-sk/lib/index.js`：新增插件配置项 `workDir`（支持 `~` 与相对路径，覆写默认值）；
+    缺省解析顺序 `workDir` → `nxSkBin` 推出的仓库根 → 插件所在仓库根（须含 `bin/nx-sk.mjs`，npm 装包形态不误判）
+    → `nxSkHome` / `NX_SK_HOME` / `~/nx-sk`；`/nx-sk-plugin/info` 返回 `workDir`，原 `cwd` 改名 `hostCwd` 仅作诊断。
+  - `packages/dsh-nx-sk/lib/client.js`：浏览器半边在 `loadInfo` 缓存 `workDir`，新建 DSH 会话时
+    `ctx.remote.session.create({ cwd: workDir })`（只设起始目录，仍不传 `workspaceId`、不绑工作区；完全权限不变）；
+    未拿到 `workDir` 时退回 `create({})`。同一 entryId 复用旧会话的逻辑不变（旧会话保留原目录）。
+- 文档与测试同步：`packages/dsh-nx-sk/README.md` 配置/桥协议说明；client / host / 根单元测试覆盖
+  `workDir` 默认值、配置覆写、`~` 展开与非仓库安装的回退链。
+
 ## [Unreleased] - 2026-12-28 左侧栏基础配色改为 #f9fafb（任务 #188）
 
 ### Changed

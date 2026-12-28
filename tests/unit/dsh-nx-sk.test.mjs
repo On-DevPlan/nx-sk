@@ -6,8 +6,8 @@
 //      一行 insert）+ dsh.client（platform web）+ exports["./client"] + engines.dsh 面向 0.4；
 //   2. 浏览器半边是手写 lazy-CJS bundle：加载后注册 `main`（keyed 'nx-sk'）与
 //      `sidebar.panellist`（id 'nx-sk'）——模仿 dsh 自带独立页面插件的注入点；
-//   3. 「交给 DSH」的契约：main 的 inject face 只调 remote.session.create + permissionPresets.set + prompt
-//      （不绑工作区、默认完全权限、留在 nx-sk 面板，不切对话页）。
+//   3. 「交给 DSH」的契约：main 的 inject face 只调 remote.session.create（cwd = workDir，不绑工作区）+
+//      permissionPresets.set + prompt（默认完全权限、留在 nx-sk 面板，不切对话页）。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -93,10 +93,10 @@ test('dsh-nx-sk 浏览器半边：注册 main + sidebar.panellist，sendPrompt �
   assert.equal(side.options.id, 'nx-sk');
   assert.equal(side.options.label(), 'nx-sk');
   const face = main.options.inject();
-  const result = await face.sendPrompt('请处理 source 任务', { entryId: 'e_1' });
+  const result = await face.sendPrompt('请处理 source 任务', { entryId: 'e_1', workDir: 'D:\\work\\nx-sk' });
   assert.deepEqual(JSON.parse(JSON.stringify(result)), { sessionId: 'sess-9', reused: false });
   const plain = (value) => JSON.parse(JSON.stringify(value));
-  assert.deepEqual(plain(calls.create), [{}], '不传 workspaceId（不限制工作区）');
+  assert.deepEqual(plain(calls.create), [{ cwd: 'D:\\work\\nx-sk' }], 'cwd 用插件 workDir；不传 workspaceId');
   assert.deepEqual(plain(calls.setPreset), [{ sessionId: 'sess-9', preset: 'danger-full-access' }], '默认完全权限');
   const req = calls.prompt[0];
   assert.equal(req.sessionId, 'sess-9');
@@ -134,6 +134,8 @@ test('dsh-nx-sk Host 半边：info 路由形状与权限（autoStart=false，不
   assert.equal(ok.json.name, 'dsh-nx-sk');
   assert.equal(ok.json.url, 'http://127.0.0.1:1');
   assert.equal(ok.json.status, 'stopped');
+  assert.equal(typeof ok.json.workDir, 'string');
+  assert.ok(ok.json.workDir.length > 0, 'info 应带 workDir（默认 nx-sk 工作目录）');
   assert.equal((await call({ principal: { kind: 'guest' } })).status, 403);
   assert.equal((await call({ principal: { kind: 'owner' } }, 'POST')).status, 405);
 });

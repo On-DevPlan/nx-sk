@@ -4,8 +4,8 @@
 // `require('react')`，载入手写的 lazy-CJS bundle，断言：
 //   1. 注册声明（dsh.client 形状）与模块导出（apply / inject）；
 //   2. 注入点模仿 dsh 自带独立页面插件：`main`（keyed 'nx-sk'）+ `sidebar.panellist`（id 'nx-sk'）；
-//   3. 收到 prompt → session.create（不带 workspaceId，不限制工作区）+ 默认切完全权限
-//      （permissionPresets.set danger-full-access）+ prompt；不切到 DSH 对话页（只当 AI 内核）；
+//   3. 收到 prompt → session.create（带 Host info 的 workDir 作为 cwd；不传 workspaceId，不限制工作区）
+//      + 默认切完全权限（permissionPresets.set danger-full-access）+ prompt；不切到 DSH 对话页（只当 AI 内核）；
 //   4. 同一 entryId 第二次发送复用上次会话（追加任务），旧会话不可用才新建；
 //   5. 失败路径（create / prompt 返回 ok:false）会抛出带错误码的异常。
 import assert from 'node:assert/strict';
@@ -29,12 +29,12 @@ function createStorage() {
   };
 }
 
-function loadClientBundle() {
+function loadClientBundle(globals = {}) {
   const source = readFileSync(CLIENT_FILE, 'utf8');
   let registration = null;
   const storage = createStorage();
   const window = { __ModuleLoader__: { load(reg) { registration = reg; } }, localStorage: storage };
-  vm.runInNewContext(source, { window, URL, Intl, globalThis: {} }, { filename: CLIENT_FILE });
+  vm.runInNewContext(source, { window, URL, Intl, globalThis: {}, ...globals }, { filename: CLIENT_FILE });
   assert.ok(registration, 'client bundle 必须调用 window.__ModuleLoader__.load(...)');
   assert.equal(registration.id, 'dsh-nx-sk');
   assert.equal(typeof registration.factory, 'function');
@@ -141,7 +141,7 @@ test('client bundle：导出 apply/inject，注册 main + sidebar.panellist 两�
   assert.equal(typeof side.component, 'function');
 });
 
-test('sendPrompt：create({})（不限制工作区）→ setPreset(完全权限) → prompt(queue 文本)；不切对话页', async () => {
+test('sendPrompt：create({ cwd })（workDir，不传 workspaceId）→ setPreset(完全权限) → prompt(queue 文本)；不切对话页', async () => {
   const { exports } = loadClientBundle();
   const { ctx, registered, calls } = makeClientCtx();
   exports.apply(ctx);
@@ -152,9 +152,9 @@ test('sendPrompt：create({})（不限制工作区）→ setPreset(完全权限)
   assert.equal(typeof face.loadInfo, 'function');
   assert.equal(typeof face.sendPrompt, 'function');
 
-  const result = await face.sendPrompt('  请处理 source 任务  ');
+  const result = await face.sendPrompt('  请处理 source 任务  ', { workDir: 'D:\\work\\nx-sk' });
   assert.deepEqual(plain(result), { sessionId: 'sess-1', reused: false });
-  assert.deepEqual(plain(calls.create), [{}], '不传 workspaceId / cwd：不限制工作区');
+  assert.deepEqual(plain(calls.create), [{ cwd: 'D:\\work\\nx-sk' }], '带 cwd=workDir；不传 workspaceId');
   assert.deepEqual(plain(calls.setPreset), [{ sessionId: 'sess-1', preset: 'danger-full-access' }], '默认切完全权限');
   assert.deepEqual(calls.order, ['create', 'setPreset', 'prompt'], '顺序：建会话 → 完全权限 → 发提示词');
   assert.equal(calls.prompt.length, 1);
@@ -166,6 +166,27 @@ test('sendPrompt：create({})（不限制工作区）→ setPreset(完全权限)
   assert.ok(req.requestId.length > 0);
   assert.deepEqual(calls.openSession, [], '不调用 openSession（留在 nx-sk 面板）');
   assert.deepEqual(calls.selectPanel, [], '不切 DSH 主面板');
+});
+
+test('sendPrompt：没拿到 workDir 时 create({}) 用 dsh 默认目录；loadInfo 后自动带 Host 配置的 workDir 作 cwd', async () => {
+  const { exports } = loadClientBundle({
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({ name: 'dsh-nx-sk', url: 'http://127.0.0.1:7866', cli: 'nx-sk', status: 'running', workDir: 'C:\\Users\\me\\nx-sk' }),
+    }),
+  });
+  const { ctx, registered, calls } = makeClientCtx();
+  exports.apply(ctx);
+  const face = registered.find((r) => r.options.name === 'main').options.inject();
+  assert.equal(face, registered.find((r) => r.options.name === 'main').options.inject(), 'inject face 同一份（loadInfo 引用稳定，不触发重复加载）');
+  const bare = await face.sendPrompt('任务零');
+  assert.deepEqual(plain(bare), { sessionId: 'sess-1', reused: false });
+  assert.deepEqual(plain(calls.create), [{}], '没有 workDir：不传 cwd（用 dsh 默认目录）');
+  const info = await face.loadInfo();
+  assert.equal(info.workDir, 'C:\\Users\\me\\nx-sk');
+  const withDir = await face.sendPrompt('任务一');
+  assert.deepEqual(plain(withDir), { sessionId: 'sess-2', reused: false });
+  assert.deepEqual(plain(calls.create[1]), { cwd: 'C:\\Users\\me\\nx-sk' }, 'Host info 的 workDir 作为 cwd');
 });
 
 test('sendPrompt：同一 entryId 复用上次会话；不同条目新建；空提示词直接报错', async () => {

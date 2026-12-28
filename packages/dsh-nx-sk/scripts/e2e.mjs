@@ -16,7 +16,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -193,6 +193,9 @@ async function main() {
   const base = await mkdtemp(join(tmpdir(), 'nx-sk-dsh-e2e-'));
   const dshHome = join(base, 'dsh-home');
   const nxHome = join(base, 'nxsk-home');
+  // 任务 #189：交给 DSH 的会话工作目录由插件配置 workDir 覆写（默认是 nx-sk 工作目录）；e2e 用隔离目录验证。
+  const workDir = join(base, 'nx-work');
+  const cwdFile = join(base, 'dsh-cwd.txt');
   await mkdir(dshHome, { recursive: true });
   await mkdir(nxHome, { recursive: true });
   const nxEnv = { NX_SK_HOME: nxHome, NX_SK_STORE_DB: join(nxHome, 'nxsk.db') };
@@ -225,10 +228,12 @@ async function main() {
     const homeQ = nxHome.replace(/'/g, "''");
     const dbQ = join(nxHome, 'nxsk.db').replace(/'/g, "''");
     const resultText = '已添加字段 项目名称（e2e mock）';
+    const cwdQ = cwdFile.replace(/'/g, "''");
     const toolCommand = [
       `$env:NX_SK_HOME='${homeQ}'`,
       `$env:NX_SK_STORE_DB='${dbQ}'`,
       `& '${nodeQ}' '${nxBinQ}' task mark ${entryId} ${itemId} --status done --result '${resultText}'`,
+      `(Get-Location).Path | Out-File -FilePath '${cwdQ}' -Encoding utf8`,
     ].join('; ');
     mock = await startMockLlm(mockPort, { description: '标记 nx-sk source 任务已完成', command: toolCommand });
     console.log(`[e2e] 假模型 port=${mockPort}`);
@@ -243,6 +248,7 @@ async function main() {
       '  config:',
       `    nxSkUrl: http://127.0.0.1:${nxPort}`,
       '    autoStart: false',
+      `    workDir: ${JSON.stringify(workDir)}`,
       '# 标记「预览版说明」已读，避免启动时的欢迎弹窗盖住 nx-sk 面板（真实 profile 里点过「继续」后也是这一条）',
       '- id: ui-settings-general',
       '  config:',
@@ -336,6 +342,13 @@ async function main() {
     assert.equal(finalItem.status, 'done');
     assert.equal(finalItem.result, resultText);
     assert.equal(finalItem.text, `nx-sk ${command}`, '任务原文不改');
+    // 任务 #189：会话工作目录 = 插件配置的 workDir（agent 的 pwsh 工具在 workDir 里跑）。
+    const ranIn = (await readFile(cwdFile, 'utf8')).trim();
+    const samePath = (a, b) => {
+      const norm = (p) => { const s = resolve(String(p).trim().replace(/^\uFEFF/, '')); return process.platform === 'win32' ? s.toLowerCase() : s; };
+      return norm(a) === norm(b);
+    };
+    assert.ok(samePath(ranIn, workDir), `DSH 会话应在 workDir 里执行：期望 ${workDir}，实际 ${ranIn}`);
 
     // 假模型第二轮看到 tool 结果；第一轮的提示词 = source 业务场景 + 本次任务
     await waitFor(() => mock.state.requests.length >= 2, { label: '假模型收到第二轮（tool 结果回传）', timeout: 20_000 });

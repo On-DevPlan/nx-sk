@@ -18,9 +18,15 @@
 //   autoStart    boolean 地址不可达时是否自动拉起 nx-sk serve，默认 true
 //   nxSkBin      string  可选：nx-sk 的 bin/nx-sk.mjs 绝对路径（.mjs/.js 用当前 node 跑）
 //   nxSkHome     string  可选：自动拉起时传给 nx-sk 的 NX_SK_HOME（隔离数据目录）
+//   workDir      string  可选：交给 DSH 的会话默认工作目录（session.create 的 cwd）。
+//                        留空 = nx-sk 的工作目录：nx-sk 仓库根（bin/nx-sk.mjs 所在目录），
+//                        装成 npm 包时退回 nxSkHome / NX_SK_HOME / ~/nx-sk
 //   startTimeoutMs number 自动拉起的就绪等待上限，默认 15000
 import { spawn, spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const name = 'nx-sk-dsh';
 
@@ -29,14 +35,62 @@ export const inject = ['webServer'];
 
 const INFO_PATH = '/nx-sk-plugin/info';
 
+/** 本包所在目录（packages/dsh-nx-sk）与仓库根（packages/dsh-nx-sk → 上两级）。 */
+const PKG_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const PLUGIN_REPO_ROOT = resolve(PKG_ROOT, '..', '..');
+
 const DEFAULTS = {
   nxSkUrl: 'http://127.0.0.1:7866',
   cli: 'nx-sk',
   autoStart: true,
   nxSkBin: '',
   nxSkHome: '',
+  workDir: '',
   startTimeoutMs: 15000,
 };
+
+/** 展开 `~` / `~/x` / `~\x`，其余原样返回（相对路径由 resolve 按 Host 进程 cwd 解析）。 */
+function expandHome(input) {
+  const raw = String(input || '').trim();
+  if (raw === '~') return homedir();
+  if (raw.startsWith('~/') || raw.startsWith('~\\')) return join(homedir(), raw.slice(2));
+  return raw;
+}
+
+function toAbsolute(input) {
+  const expanded = expandHome(input);
+  return expanded ? resolve(expanded) : '';
+}
+
+/** 某个目录是不是 nx-sk 仓库/安装根（判据：存在 bin/nx-sk.mjs）。 */
+function isNxSkRoot(dir) {
+  if (!dir) return false;
+  try { return existsSync(join(dir, 'bin', 'nx-sk.mjs')); } catch { return false; }
+}
+
+/**
+ * 解析交给 DSH 的会话工作目录（session.create 的 cwd），优先级：
+ *   1. 插件配置 `workDir`（显式覆写，支持 `~` 与相对路径）；
+ *   2. `nxSkBin`（如 .../nx-sk/bin/nx-sk.mjs）上两级的 nx-sk 仓库根；
+ *   3. 本插件位置推导出的仓库根（仅当它真的含 bin/nx-sk.mjs；npm 包安装形态下不成立，不会误判）；
+ *   4. nx-sk 数据根目录：`nxSkHome` → `NX_SK_HOME` → `~/nx-sk`（与 nx-sk 自身 appHome() 一致）。
+ * @param {typeof DEFAULTS} cfg 合并缺省后的配置
+ * @param {string} [pluginRoot] 本插件所在仓库根（测试注入用；缺省为按本文件位置推导）
+ * @returns {string} 绝对路径
+ */
+export function resolveWorkDir(cfg, pluginRoot = PLUGIN_REPO_ROOT) {
+  const explicit = toAbsolute(cfg && cfg.workDir);
+  if (explicit) return explicit;
+  const bin = String((cfg && cfg.nxSkBin) || '').trim();
+  if (bin) {
+    const candidate = resolve(dirname(toAbsolute(bin)), '..');
+    if (isNxSkRoot(candidate)) return candidate;
+  }
+  if (isNxSkRoot(pluginRoot)) return pluginRoot;
+  const nxHome = String((cfg && cfg.nxSkHome) || '').trim() || String(process.env.NX_SK_HOME || '').trim();
+  if (nxHome) return toAbsolute(nxHome);
+  return join(homedir(), 'nx-sk');
+}
 
 function normalizeBase(input) {
   const raw = String(input || DEFAULTS.nxSkUrl).trim().replace(/\/+$/, '');
@@ -67,6 +121,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export function apply(ctx, config = {}) {
   const cfg = { ...DEFAULTS, ...(config && typeof config === 'object' ? config : {}) };
   const baseUrl = normalizeBase(cfg.nxSkUrl);
+  const workDir = resolveWorkDir(cfg);
   let child = null;
   let starting = null;
   let lastError = null;
@@ -192,7 +247,8 @@ export function apply(ctx, config = {}) {
         cli: String(cfg.cli || 'nx-sk'),
         status,
         error: lastError,
-        cwd: process.cwd(),
+        workDir,
+        hostCwd: process.cwd(),
       });
     },
   }), `nx-sk-dsh: GET ${INFO_PATH}`);
