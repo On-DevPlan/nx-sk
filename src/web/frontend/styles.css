@@ -887,14 +887,22 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 }
 .src-composer:hover { border-color: var(--line-strong); }
 .src-composer:focus-within { border-color: var(--accent); box-shadow: var(--shadow-hover); }
+/* 任务 #195：输入区是 contenteditable 正文，附件胶囊直接嵌在正文里（跟着文字换行、随光标插入）；
+   高度随内容长、最多 160px，超出在框内滚动；空时用 ::before 画 placeholder（contenteditable 没有
+   placeholder 属性）。右侧 56px 仍是给通用字段控制 chip 留的位（见 .blk-head--float）。 */
 .src-composer-input {
-  width: 100%; min-height: 46px; max-height: 160px; resize: none;
+  width: 100%; min-height: 46px; max-height: 160px;
+  overflow-x: hidden; overflow-y: auto;
   border: 0; outline: none; background: transparent;
   font: inherit; font-size: 13.5px; line-height: 1.75; color: var(--ink);
-  /* 右上角给通用字段控制 chip（把手 + ⋯，约 44px 宽）留位：长文本不钻到它下面 */
+  white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
+  cursor: text;
   padding: 2px 56px 4px 2px;
 }
-.src-composer-input::placeholder { color: var(--mid); opacity: .8; }
+.src-composer-input.is-empty::before {
+  content: attr(data-placeholder);
+  color: var(--mid); opacity: .8; pointer-events: none;
+}
 .src-composer-tools { display: flex; align-items: center; gap: 2px; }
 .src-composer-caret {
   display: grid; place-items: center; width: 22px; height: 22px;
@@ -975,14 +983,16 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 }
 .cmd-panel-result { font-size: 12.5px; line-height: 1.65; color: var(--ink); }
 
-/* ── 任务 #192：source 只有任务 / 附件两种区块；任务输入窗口 = 胶囊附件 + 悬浮预览 ──
-   输入框内：上面一排附件胶囊（图标 + 文件名 + 移除按钮），下面自适应高度的文本框（有上限，超出框内滚动）。
+/* ── 任务 #192 / #195：source 只有任务 / 附件两种区块；任务输入窗口 = 正文内嵌胶囊 + 悬浮预览 ──
+   胶囊是正文里的行内节点（contenteditable=false），随文字排版；宿主节点是 .src-chip-wrap。
    胶囊悬浮 / 聚焦时在上方弹出预览卡片（图片看缩略图，其它看「图标 + 文件名 + 本地 · 大小」）。 */
 .src-composer { position: relative; }
-.src-composer-body { max-height: 220px; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+.src-composer-body { min-width: 0; }
 .src-composer.drag { outline: 2px dashed var(--mid); outline-offset: -3px; background: var(--hover); }
-.src-composer-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 56px 6px 2px; }
-.src-chip-wrap { position: relative; display: inline-flex; max-width: 100%; border-radius: 999px; }
+.src-chip-wrap {
+  position: relative; display: inline-flex; max-width: 100%;
+  vertical-align: middle; margin: 0 1px; border-radius: 999px;
+}
 .src-chip-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .src-chip {
   display: inline-flex; align-items: center; gap: 5px; max-width: 220px; height: 28px;

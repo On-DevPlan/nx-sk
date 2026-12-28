@@ -1,16 +1,23 @@
-// source 字段的任务输入窗口（任务 #115 / #178 / #192）：主页面卡片与 Peek 左栏**同一套组件**。
+// source 字段的任务输入窗口（任务 #115 / #178 / #192 / #195）：主页面卡片与 Peek 左栏**同一套组件**。
 //
 // 形态（对应「对话框输入 + 胶囊附件 + 悬浮预览」）：
-//   · 框内上方是一排**附件胶囊**（图标 + 文件名 + 移除按钮），鼠标悬停 / 键盘聚焦弹出预览卡片
-//     （图片缩略图或「图标 + 文件名 + 本地 · 4.7 KB」）；
-//   · 下方是自适应高度的 markdown 文本框：随内容长高，但**有上限**（超过上限在框内滚动）；
-//   · 附件可「选文件 / 粘贴 / 拖入」进入胶囊（立即上传附件库，拿到附件 id）；发送时附件先成为
+//   · 输入框本体是一块 **contenteditable 正文**：附件胶囊（图标 + 文件名 + 移除按钮）是**嵌在正文里的
+//     行内节点**（`data-src-chip`，contenteditable=false），光标停在哪就插到哪，胶囊前后接着打字，
+//     视觉上就是「文字 [胶囊] 文字」（任务 #195 反馈：胶囊要嵌套在正文里面，不是正文上方单独一排）；
+//   · 鼠标悬停 / 键盘聚焦胶囊弹出预览卡片（图片缩略图或「图标 + 文件名 + 本地 · 4.7 KB」）；
+//   · 正文随内容长高，但**有上限**（超过上限在框内滚动）；Shift+回车换行，回车 = 入袋（不自动执行）；
+//   · 附件可「选文件 / 粘贴 / 拖入」进入正文胶囊（立即上传附件库，拿到附件 id）；发送时附件先成为
 //     source 里的附件条目（记回执 ack），任务条目携带它们（files）——任务完成时附件一起完成；
-//   · 回车 = 入袋（不自动执行）；Shift+回车 = 换行；
+//     入正文的胶囊不把文件名写进任务原文（正文只取文字节点，胶囊按一个词位收成空格）；
 //   · 工具栏：资料袋入口（卡片模式）、条数 / 待领取、就地清单箭头、交给 DSH（DSH 面板里）、发送；
 //   · 入袋后显示回执（ack）：任务 id + 携带附件数，几秒后自动退场。
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ClipboardEvent, DragEvent, Ref } from 'react';
+//
+// 为什么不用 React 管 contenteditable 的子节点：React 重渲染会跟浏览器自己插入的文字 / 换行打架，
+// 光标会跳。这里正文 DOM 由本组件命令式维护（文字靠浏览器编辑，胶囊节点自己插 / 删），
+// React 只通过 portal 往每个胶囊宿主节点里画内容和挂事件。
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ClipboardEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent, Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { useStore } from '../../../store.tsx';
 import { fmtBytes, looksImage, uploadToLibrary } from './upload.ts';
@@ -26,10 +33,52 @@ interface Chip {
   uploading: boolean;
   error?: string;
   rec?: UploadedFile;
+  /** 嵌在正文里的宿主节点（`.src-chip-wrap`，contenteditable=false）。 */
+  el?: HTMLElement;
 }
 
 let chipSeq = 0;
 const nextChipKey = () => `chip_${Date.now().toString(36)}_${(chipSeq += 1)}`;
+
+const CHIP_ATTR = 'data-src-chip';
+/** 序列化时的胶囊占位符（不会出现在用户文字里）。 */
+const CHIP_SENTINEL = '\u0001';
+
+/**
+ * 把 contenteditable 正文读成「纯文本 + 胶囊顺序」：
+ *   · 只收文字节点（胶囊节点不进正文，按一个词位收成空格，相邻的重复空格合并）；
+ *   · `<br>` 与块级换行（浏览器回车可能产生 div）读成 `\n`；
+ *   · 末尾的 `\n` 多是浏览器给光标垫的 `<br>`，不算用户输入。
+ */
+function readEditor(root: HTMLElement): { text: string; keys: string[] } {
+  let out = '';
+  const keys: string[] = [];
+  const walk = (n: ChildNode) => {
+    if (n.nodeType === 3) {
+      out += (n.nodeValue || '').replace(/\u00a0/g, ' ');
+      return;
+    }
+    if (n.nodeType !== 1) return;
+    const el = n as HTMLElement;
+    const key = el.getAttribute?.(CHIP_ATTR);
+    if (key) {
+      keys.push(key);
+      out += CHIP_SENTINEL;
+      return;
+    }
+    const tag = el.tagName;
+    if (tag === 'BR') {
+      out += '\n';
+      return;
+    }
+    if ((tag === 'DIV' || tag === 'P') && out && !out.endsWith('\n')) out += '\n';
+    for (const ch of Array.from(el.childNodes)) walk(ch);
+  };
+  for (const ch of Array.from(root.childNodes)) walk(ch);
+  let text = out.replace(new RegExp(`[ \\t]*${CHIP_SENTINEL}(?:[ \\t]*${CHIP_SENTINEL})*[ \\t]*`, 'g'), ' ');
+  text = text.replace(/\n+$/, '');
+  return { text, keys };
+}
 
 export default function TaskComposer({
   label = '原始资料',
@@ -79,16 +128,20 @@ export default function TaskComposer({
   const [text, setText] = useState('');
   const [chips, setChips] = useState<Chip[]>([]);
   const preview = useChipPreview();
+  const previewRef = useRef(preview);
+  previewRef.current = preview;
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [ack, setAck] = useState('');
   const ackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const taRef = useRef<HTMLTextAreaElement | null>(null);
+  const editorRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const dragDepth = useRef(0);
   const previewUrls = useRef<Set<string>>(new Set());
   const chipsRef = useRef<Chip[]>([]);
   chipsRef.current = chips;
+  /** 最近一次落在正文里的选区：点「＋」选文件时焦点会离开正文，胶囊仍要插回光标处。 */
+  const savedRange = useRef<Range | null>(null);
 
   // 回执不是常驻文字：它是「刚才那次输入被收下了」的确认，过几秒就该退场。
   useEffect(() => () => {
@@ -97,40 +150,145 @@ export default function TaskComposer({
     previewUrls.current.clear();
   }, []);
 
-  useEffect(() => { if (autoFocus) taRef.current?.focus(); }, [autoFocus]);
+  useEffect(() => { if (autoFocus) editorRef.current?.focus(); }, [autoFocus]);
 
-  // 自适应高度（最多约 6 行；再长就在框内滚动）：输入一行时也是一台「输入框」，不是一条细线。
-  useLayoutEffect(() => {
-    const el = taRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.max(46, Math.min(el.scrollHeight, 160))}px`;
-  }, [text]);
+  // 记下正文里的选区（只认落在编辑器里的 selectionchange；点到工具栏不会把它冲掉）。
+  useEffect(() => {
+    const onSel = () => {
+      const ed = editorRef.current;
+      const sel = window.getSelection();
+      if (!ed || !sel || !sel.rangeCount) return;
+      const r = sel.getRangeAt(0);
+      if (ed.contains(r.commonAncestorContainer)) savedRange.current = r.cloneRange();
+    };
+    document.addEventListener('selectionchange', onSel);
+    return () => document.removeEventListener('selectionchange', onSel);
+  }, []);
 
-  const uploading = chips.some((c) => c.uploading);
-  const badChips = chips.some((c) => c.error);
-  const readyFiles = () => chips.filter((c) => c.rec && !c.uploading && !c.error).map((c) => c.rec!);
-  const canSend = !disabled && !busy && !uploading && !badChips && text.trim().length > 0;
-  const canDsh = !!onSendToDsh && !disabled && !busy && !uploading && !badChips && (dshEmptyOk || text.trim().length > 0);
-
-  const revokeChip = (chip: Chip) => {
+  const revokeChip = useCallback((chip: Chip) => {
     if (chip.previewUrl && previewUrls.current.has(chip.previewUrl)) {
       URL.revokeObjectURL(chip.previewUrl);
       previewUrls.current.delete(chip.previewUrl);
     }
+  }, []);
+
+  /** 从正文 DOM 重新读一次状态：文字进 state；被键盘删掉的胶囊同步清理（撤销预览 URL）。 */
+  const syncFromEditor = useCallback(() => {
+    const ed = editorRef.current;
+    if (!ed) return;
+    const { text: next } = readEditor(ed);
+    setText(next);
+    setChips((prev) => {
+      const alive = prev.filter((c) => c.el && c.el.isConnected);
+      if (alive.length === prev.length) return prev;
+      for (const c of prev) {
+        if (!c.el || !c.el.isConnected) {
+          revokeChip(c);
+          previewRef.current.hide(c.key);
+        }
+      }
+      return alive;
+    });
+  }, [revokeChip]);
+
+  const uploading = chips.some((c) => c.uploading);
+  const badChips = chips.some((c) => c.error);
+  const empty = !text.trim() && !chips.length;
+  const canSend = !disabled && !busy && !uploading && !badChips && text.trim().length > 0;
+  const canDsh = !!onSendToDsh && !disabled && !busy && !uploading && !badChips && (dshEmptyOk || text.trim().length > 0);
+  const placeholderText = placeholder || (variant === 'pane' ? '输入任务，回车入袋（Shift+Enter 换行）' : '输入任务，回车入袋（可带附件）');
+
+  /** 正文当前值 + 按正文里胶囊出现顺序取到的已上传附件。 */
+  const readPayload = () => {
+    const ed = editorRef.current;
+    if (!ed) return { text: '', files: [] as UploadedFile[] };
+    const { text: curText, keys } = readEditor(ed);
+    const map = new Map(chipsRef.current.map((c) => [c.key, c]));
+    const files: UploadedFile[] = [];
+    for (const k of keys) {
+      const c = map.get(k);
+      if (c && c.rec && !c.uploading && !c.error) files.push(c.rec);
+    }
+    return { text: curText, files };
+  };
+
+  /** 往正文光标处插入一个胶囊宿主节点，并把光标落到胶囊后面（没有选区就落到正文末尾）。 */
+  const insertChipElement = (el: HTMLElement) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const sel = window.getSelection();
+    let range: Range | null = null;
+    if (sel && sel.rangeCount) {
+      const r = sel.getRangeAt(0);
+      if (editor.contains(r.commonAncestorContainer)) range = r.cloneRange();
+    }
+    if (!range && savedRange.current && editor.contains(savedRange.current.commonAncestorContainer)) {
+      range = savedRange.current.cloneRange();
+    }
+    if (range) {
+      range.collapse(false);
+      range.insertNode(el);
+    } else {
+      editor.appendChild(el);
+    }
+    // 胶囊后要有一个可落脚的空白，否则后续输入会直接粘在胶囊边上。
+    const next = el.nextSibling;
+    const nextIsBreak = !!next && next.nodeType === 1 && /^(BR|DIV|P)$/.test((next as HTMLElement).tagName);
+    const nextIsText = !!next && next.nodeType === 3;
+    const nextStartsSpace = nextIsText && /^[\s\u00a0]/.test((next as Text).nodeValue || '');
+    let spacer: Text | null = null;
+    if (!next || (!nextIsBreak && !nextStartsSpace)) {
+      spacer = document.createTextNode(' ');
+      el.parentNode?.insertBefore(spacer, next);
+    }
+    const caret = document.createRange();
+    if (spacer) {
+      caret.setStartAfter(spacer);
+    } else if (nextIsText && nextStartsSpace) {
+      const lead = /^[\s\u00a0]*/.exec((next as Text).nodeValue || '')![0];
+      caret.setStart(next as Text, lead.length);
+    } else {
+      caret.setStartAfter(el);
+    }
+    caret.collapse(true);
+    editor.focus({ preventScroll: true });
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(caret);
+    }
+    savedRange.current = caret.cloneRange();
+  };
+
+  const makeChipElement = (key: string): HTMLElement => {
+    const el = document.createElement('span');
+    el.className = 'src-chip-wrap';
+    el.setAttribute('contenteditable', 'false');
+    el.setAttribute(CHIP_ATTR, key);
+    el.setAttribute('tabindex', '0');
+    el.addEventListener('mouseenter', () => previewRef.current.show(key, el));
+    el.addEventListener('mouseleave', () => previewRef.current.hide(key));
+    el.addEventListener('focusin', () => previewRef.current.show(key, el));
+    el.addEventListener('focusout', () => previewRef.current.hide(key));
+    el.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') previewRef.current.hide(key); });
+    return el;
   };
 
   const removeChip = (key: string) => {
     const hit = chipsRef.current.find((c) => c.key === key);
-    if (hit) revokeChip(hit);
+    if (hit) {
+      revokeChip(hit);
+      hit.el?.parentNode?.removeChild(hit.el);
+    }
     setChips((prev) => prev.filter((c) => c.key !== key));
-    preview.hide(key);
+    previewRef.current.hide(key);
+    syncFromEditor();
   };
 
   const addFiles = async (fileList: File[] | FileList | null | undefined) => {
     const picked = [...(fileList || [])].filter(Boolean);
-    if (!picked.length) return;
+    if (!picked.length || !editorRef.current) return;
     const fresh: Chip[] = picked.map((file) => {
+      const key = nextChipKey();
       const isImage = looksImage(file);
       let previewUrl: string | undefined;
       if (isImage) {
@@ -139,16 +297,20 @@ export default function TaskComposer({
           previewUrls.current.add(previewUrl);
         } catch { /* 隐私模式 / 无 objectURL：不预览图 */ }
       }
+      const el = makeChipElement(key);
+      insertChipElement(el);
       return {
-        key: nextChipKey(),
+        key,
         name: file.name || '未命名附件',
         size: Number(file.size) || 0,
         isImage,
         previewUrl,
         uploading: true,
+        el,
       };
     });
     setChips((prev) => [...prev, ...fresh]);
+    syncFromEditor();
     for (let i = 0; i < picked.length; i += 1) {
       const chip = fresh[i];
       try {
@@ -164,8 +326,10 @@ export default function TaskComposer({
 
   const clearComposer = () => {
     for (const c of chipsRef.current) revokeChip(c);
+    editorRef.current?.replaceChildren();
+    savedRange.current = null;
     setChips([]);
-    preview.clear();
+    previewRef.current.clear();
     setText('');
   };
 
@@ -176,10 +340,12 @@ export default function TaskComposer({
   };
 
   const send = async () => {
-    if (!canSend) return;
+    if (disabled || busy || uploading || badChips) return;
+    const { text: curText, files } = readPayload();
+    if (!curText.trim()) return;
     setBusy(true);
     try {
-      const message = await onSend(text, readyFiles());
+      const message = await onSend(curText, files);
       if (message) {
         clearComposer();
         flashAck(message);
@@ -190,17 +356,61 @@ export default function TaskComposer({
   };
 
   const sendDsh = async () => {
-    if (!canDsh || !onSendToDsh) return;
+    if (!onSendToDsh || disabled || busy || uploading || badChips) return;
+    const { text: curText, files } = readPayload();
+    if (!dshEmptyOk && !curText.trim()) return;
     setBusy(true);
     try {
-      const message = await onSendToDsh(text, readyFiles());
+      const message = await onSendToDsh(curText, files);
       if (message) {
-        if (text.trim() || chipsRef.current.length) clearComposer();
+        if (curText.trim() || chipsRef.current.length) clearComposer();
         flashAck(message);
       }
     } finally {
       setBusy(false);
     }
+  };
+
+  /** 往正文光标处插入纯文本（粘贴 / Shift+Enter 的兜底），不落 HTML。 */
+  const insertPlainText = (value: string) => {
+    if (!value) return;
+    let ok = false;
+    try { ok = document.execCommand('insertText', false, value); } catch { ok = false; }
+    if (!ok) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount) {
+        const r = sel.getRangeAt(0);
+        r.deleteContents();
+        const node = document.createTextNode(value);
+        r.insertNode(node);
+        r.setStartAfter(node);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+    }
+    syncFromEditor();
+  };
+
+  const insertLineBreak = () => {
+    let ok = false;
+    try { ok = document.execCommand('insertLineBreak'); } catch { ok = false; }
+    if (!ok) insertPlainText('\n');
+    syncFromEditor();
+  };
+
+  const onEditorKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter') {
+      if (e.nativeEvent.isComposing) return;
+      e.preventDefault();
+      if (e.shiftKey) {
+        insertLineBreak();
+      } else {
+        void send();
+      }
+      return;
+    }
+    if (e.key === 'Escape') previewRef.current.clear();
   };
 
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
@@ -213,9 +423,18 @@ export default function TaskComposer({
       if (f) files.push(f);
     }
     if (!files.length && dt.files?.length) files.push(...[...dt.files]);
-    if (!files.length) return;
-    e.preventDefault();
-    void addFiles(files);
+    if (files.length) {
+      e.preventDefault();
+      void addFiles(files);
+      return;
+    }
+    const ed = editorRef.current;
+    if (!ed || !ed.contains(e.target as Node)) return;
+    const plain = dt.getData('text/plain');
+    if (plain) {
+      e.preventDefault();
+      insertPlainText(plain);
+    }
   };
 
   const onDragEnter = (e: DragEvent<HTMLDivElement>) => {
@@ -245,6 +464,11 @@ export default function TaskComposer({
 
   const peekChip = preview.active ? chips.find((c) => c.key === preview.active!.key) || null : null;
 
+  // 预览开合时给对应胶囊宿主节点挂 .open（样式沿用旧胶囊）。
+  useEffect(() => {
+    for (const c of chips) c.el?.classList.toggle('open', preview.active?.key === c.key);
+  }, [chips, preview.active]);
+
   return (
     <div
       className={`src-composer${variant === 'pane' ? ' pane' : ''}${dragOver ? ' drag' : ''}`}
@@ -256,61 +480,46 @@ export default function TaskComposer({
       onDrop={onDrop}
     >
       <div className="src-composer-body">
-        {chips.length ? (
-          <div className="src-composer-chips" role="list" aria-label="待入袋的附件">
-            {chips.map((c) => (
-              <span
-                key={c.key}
-                role="listitem"
-                className={`src-chip-wrap${preview.active?.key === c.key ? ' open' : ''}${c.error ? ' bad' : ''}`}
-                tabIndex={0}
-                onMouseEnter={(e) => preview.show(c.key, e.currentTarget)}
-                onMouseLeave={() => preview.hide(c.key)}
-                onFocus={(e) => preview.show(c.key, e.currentTarget)}
-                onBlur={() => preview.hide(c.key)}
-                onKeyDown={(e) => { if (e.key === 'Escape') preview.hide(c.key); }}
-              >
-                <span className="src-chip">
-                  <span className="src-chip-ico" aria-hidden>
-                    <Icon name={c.isImage ? 'image' : 'book'} size="sm" />
-                  </span>
-                  <span className="src-chip-name" title={c.name}>{c.name}</span>
-                  {c.uploading ? <span className="src-chip-state">上传中…</span> : null}
-                  {c.error ? <span className="src-chip-state bad">失败</span> : null}
-                  <button
-                    type="button"
-                    className="src-chip-x"
-                    onClick={(e) => { e.stopPropagation(); removeChip(c.key); }}
-                    title="移除这个附件"
-                    aria-label={`移除附件 ${c.name}`}
-                  >
-                    <Icon name="x" size="sm" />
-                  </button>
-                </span>
-              </span>
-            ))}
-          </div>
-        ) : null}
-        <textarea
-          ref={taRef}
-          className="src-composer-input"
-          value={text}
-          rows={1}
-          placeholder={placeholder || (variant === 'pane' ? '输入任务，回车入袋（Shift+Enter 换行）' : '输入任务，回车入袋（可带附件）')}
-          title="任务正文按 markdown 写（命令任务按 nx-sk CLI 原样写，例如：entry add-field 本条目 --name 项目名称 --type text）"
+        {/* 正文 + 内嵌附件胶囊：同一块 contenteditable，胶囊插在光标处、随文字换行。 */}
+        <div
+          ref={editorRef}
+          className={`src-composer-input${empty ? ' is-empty' : ''}`}
+          contentEditable={!disabled}
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
           aria-label="任务输入（入原始资料袋）"
+          aria-disabled={disabled || undefined}
+          data-placeholder={placeholderText}
+          title="任务正文按 markdown 写（命令任务按 nx-sk CLI 原样写，例如：entry add-field 本条目 --name 项目名称 --type text）"
           spellCheck={false}
-          disabled={disabled}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            // 回车 = 发送；Shift+回车 = 换行（长任务 / markdown 段落都还能写）。
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void send();
-            }
-          }}
+          onInput={() => syncFromEditor()}
+          onKeyDown={onEditorKeyDown}
         />
       </div>
+
+      {/* 每个胶囊的内容用 portal 画进正文里的宿主节点（.src-chip-wrap），React 不碰正文的文字节点。 */}
+      {chips.map((c) => (c.el ? createPortal(
+        <span className={`src-chip${c.error ? ' bad' : ''}`}>
+          <span className="src-chip-ico" aria-hidden>
+            <Icon name={c.isImage ? 'image' : 'book'} size="sm" />
+          </span>
+          <span className="src-chip-name" title={c.name}>{c.name}</span>
+          {c.uploading ? <span className="src-chip-state">上传中…</span> : null}
+          {c.error ? <span className="src-chip-state bad">失败</span> : null}
+          <button
+            type="button"
+            className="src-chip-x"
+            onClick={(e) => { e.stopPropagation(); removeChip(c.key); }}
+            title="移除这个附件"
+            aria-label={`移除附件 ${c.name}`}
+          >
+            <Icon name="x" size="sm" />
+          </button>
+        </span>,
+        c.el,
+        c.key,
+      ) : null))}
 
       {/* 悬浮预览（portal 到 body，不会被卡片的 overflow 裁掉）：图片看缩略图，其它看「图标 + 文件名 + 大小」。 */}
       <ChipPreview
@@ -324,7 +533,7 @@ export default function TaskComposer({
       />
 
       <div className="src-composer-tools">
-        {/* 附件入口：选文件进胶囊（也可以直接粘贴 / 拖进输入框） */}
+        {/* 附件入口：选文件进正文胶囊（也可以直接粘贴 / 拖进输入框） */}
         <button
           type="button"
           className="src-composer-attach"

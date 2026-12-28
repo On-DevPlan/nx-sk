@@ -103,12 +103,43 @@ test('source 任务：胶囊附件 / 联动完成 / md 编辑 / 共用输入组�
     assert.ok(sizes.sh > sizes.h, '超出上限时在框内滚动');
     await input.fill('');
 
-    // ③ 附件胶囊 + 悬浮预览：选文件后出现胶囊；悬停弹出预览卡片（文件名 + 本地 · 大小）。
+    // ③ 附件胶囊内嵌在正文里（任务 #195）：在光标处插入胶囊，胶囊是正文的子节点，
+    //    前面打的字留在前面、后面打的字接在后面；悬停弹出预览卡片（文件名 + 本地 · 大小）。
+    await input.click();
+    await page.keyboard.type('先看这个 ');
     await composer.locator('input[type=file]').setInputFiles(sample);
-    const chip = composer.locator('.src-chip').first();
+    const chip = composer.locator('.src-composer-input .src-chip').first();
     await chip.waitFor({ timeout: 10_000 });
     await page.waitForFunction(() => !document.querySelector('.src-composer .src-chip-state'), null, { timeout: 10_000 });
     assert.match(await chip.innerText(), /结算单\.txt/);
+    assert.equal(await composer.locator('.src-composer-input .src-chip-wrap').count(), 1, '附件胶囊应嵌套在正文（contenteditable）里面');
+    assert.equal(await composer.locator('.src-composer-chips').count(), 0, '不再有正文之外单独一排胶囊');
+    await page.keyboard.type('核对日期');
+    const inlineInfo = await input.evaluate((el) => {
+      const wrap = el.querySelector('.src-chip-wrap');
+      const box = el.getBoundingClientRect();
+      const cb = wrap?.getBoundingClientRect();
+      const kids = [...el.childNodes];
+      const chipAt = kids.findIndex((n) => n.nodeType === 1 && n.getAttribute('data-src-chip'));
+      const before = kids.slice(0, chipAt).map((n) => n.textContent).join('');
+      const after = kids.slice(chipAt + 1).map((n) => n.textContent).join('');
+      return {
+        inside: !!wrap && el.contains(wrap),
+        inBox: !!cb && cb.top >= box.top - 1 && cb.bottom <= box.bottom + 1 && cb.left >= box.left - 1 && cb.right <= box.right + 1,
+        before,
+        after,
+        text: el.innerText,
+      };
+    });
+    assert.equal(inlineInfo.inside, true, '胶囊应是正文的子节点');
+    assert.equal(inlineInfo.inBox, true, `胶囊应落在正文框内：${JSON.stringify(inlineInfo)}`);
+    assert.match(inlineInfo.before, /先看这个/, '胶囊前面的文字应留在前面');
+    assert.match(inlineInfo.after, /核对日期/, '胶囊后面的文字应接在后面');
+    assert.ok(
+      inlineInfo.text.indexOf('先看这个') < inlineInfo.text.indexOf('结算单.txt')
+      && inlineInfo.text.indexOf('结算单.txt') < inlineInfo.text.indexOf('核对日期'),
+      `正文顺序应是 文字 → 胶囊 → 文字：${inlineInfo.text}`,
+    );
     await chip.hover();
     // 任务 #194：预览 portal 到 body（fixed 定位），不能被卡片正文的 overflow 裁掉。
     const pop = page.locator('.src-chip-pop');
@@ -175,16 +206,24 @@ test('source 任务：胶囊附件 / 联动完成 / md 编辑 / 共用输入组�
     await imgChip.locator('.src-chip-x').click();
     await page.mouse.move(5, 5);
 
-    // ④ 发送：任务携带附件入袋（附件先成为附件条目，记 ack），回执带附件数。
+    // ④ 发送：正文里内嵌的附件胶囊随任务入袋（附件先成为附件条目，记 ack），回执带附件数；
+    //    任务原文只取正文文字，胶囊不把文件名拼进正文。
     const cmd = `entry update ${id} --desc 带附件的任务`;
     await input.fill(cmd);
+    await page.waitForFunction(() => !document.querySelector('.src-composer-input .src-chip-wrap'), null, { timeout: 5_000 });
+    await input.click();
+    await page.keyboard.press('End');
+    await composer.locator('input[type=file]').setInputFiles(sample);
+    await composer.locator('.src-composer-input .src-chip').first().waitFor({ timeout: 10_000 });
+    await page.waitForFunction(() => !document.querySelector('.src-composer .src-chip-state'), null, { timeout: 10_000 });
+    assert.equal(await composer.locator('.src-composer-input .src-chip-wrap').count(), 1, '发送前胶囊嵌在正文里');
     await input.press('Enter');
     await page.waitForFunction(() => /携带附件 1 个/.test(document.querySelector('.src-composer-ack')?.textContent || ''), null, { timeout: 10_000 });
     let src = await readSource(id);
     const task = src.items.find((x) => x.kind === 'task');
     const file = src.items.find((x) => x.kind === 'file');
     assert.ok(task && file, '应有任务与附件两种条目');
-    assert.equal(task.text, `nx-sk ${cmd}`, '任务原文入袋（补 nx-sk 前缀）');
+    assert.equal(task.text, `nx-sk ${cmd}`, '任务原文入袋（补 nx-sk 前缀；胶囊文件名不混进正文）');
     assert.equal(task.status, 'pending');
     assert.deepEqual(task.files, [file.id], '任务携带附件（files 指向附件条目）');
     assert.ok(file.ackAt, '附件入袋要记回执 ackAt');

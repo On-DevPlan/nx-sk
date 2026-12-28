@@ -45,6 +45,16 @@
   - 软删（已删除）的条目不再混在当前清单，收进可展开的「已删除 N 条（可找回）」栏（附件视图可恢复为已收下）；
   - 测试：`web-source-task` 新增悬浮预览 portal / 视口内 / 不压胶囊 / 图片缩略图断言，新增
     `web-source-remove`（旧文字移除落盘持久化 + 软删收栏与找回），单测补 `removeBagItem` 悬空引用回归。
+- **反馈第 3 轮（任务 #195）**：
+  - 任务输入窗口的附件胶囊改成**嵌在正文里面**：输入区从「正文上方单独一排胶囊 + textarea」换成一块
+    contenteditable 正文，胶囊是正文里的行内节点（`contenteditable=false`，带 `data-src-chip`）——
+    在光标处插入、前后接着打字、随文字换行；选文件 / 粘贴 / 拖入都插到当前光标处（光标离开正文时用最近一次
+    正文选区落位）；Backspace / 选中删除整颗删胶囊并清理预览 URL；回车 = 发送、Shift+Enter 换行、粘贴只进纯文本；
+  - 任务原文序列化只取正文文字（胶囊按一个词位收成空格、不把文件名拼进正文），携带附件按胶囊在正文里的顺序入袋；
+  - 胶囊内容用 `createPortal` 画进正文宿主节点（React 不接管 contenteditable 的文字子节点，避免光标跳动）；
+    悬浮预览（`FilePreview`）与 `.src-chip` / `.src-chip-wrap` 样式沿用；空正文用 `is-empty` + `::before` 画 placeholder；
+  - 测试：`web-source-task` 改为断言胶囊是 `.src-composer-input` 的子节点、夹在两段文字中间且落在正文框内，
+    发送时任务原文不含胶囊文件名、携带附件数不变；同步 B05 / SOP / 字段长描述生成物。
 
 ## [Unreleased] - 2026-12-28 条目头部 / source Peek 头部收口（任务 #191）
 
