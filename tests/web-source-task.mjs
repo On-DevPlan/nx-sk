@@ -206,6 +206,49 @@ test('source 任务：胶囊附件 / 联动完成 / md 编辑 / 共用输入组�
     await imgChip.locator('.src-chip-x').click();
     await page.mouse.move(5, 5);
 
+    // ③c 长文本粘贴（任务 #197）：超过 300 行的文本不塞进正文，直接存成 .txt 附件并以文件胶囊嵌进正文；
+    //     300 行及以内仍按普通文本粘贴。
+    const pastePlain = async (text) => {
+      await input.evaluate((el, value) => {
+        el.focus();
+        const dt = new DataTransfer();
+        dt.setData('text/plain', value);
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      }, text);
+    };
+    await input.fill('');
+    const lines300 = Array.from({ length: 300 }, (_, i) => `第 ${i + 1} 行`).join('\n');
+    await pastePlain(lines300);
+    await page.waitForFunction(() => (document.querySelector('.src-composer-input')?.innerText || '').includes('第 300 行'), null, { timeout: 5_000 });
+    assert.equal(await composer.locator('.src-composer-input .src-chip-wrap').count(), 0, '300 行文本仍按正文粘贴，不转附件');
+    await input.fill('');
+    const lines301 = Array.from({ length: 301 }, (_, i) => `第 ${i + 1} 行`).join('\n');
+    await pastePlain(lines301);
+    const bigChip = composer.locator('.src-composer-input .src-chip').filter({ hasText: '粘贴文本-' });
+    await bigChip.waitFor({ timeout: 10_000 });
+    await page.waitForFunction(() => !document.querySelector('.src-composer .src-chip-state'), null, { timeout: 10_000 });
+    const bigState = await input.evaluate((el) => ({
+      chips: el.querySelectorAll('.src-chip-wrap').length,
+      text: el.innerText,
+    }));
+    assert.equal(bigState.chips, 1, '超过 300 行的粘贴应变成一颗嵌在正文里的文件胶囊');
+    assert.ok(bigState.text.length < 200, `长文本不应塞进正文：${bigState.text.length}`);
+    assert.match(await bigChip.innerText(), /粘贴文本-.*\.txt/);
+    await bigChip.hover();
+    const bigPop = page.locator('.src-chip-pop');
+    await bigPop.waitFor({ state: 'visible', timeout: 5_000 });
+    assert.match(await bigPop.innerText(), /粘贴文本-.*\.txt/, '长文本胶囊悬浮预览显示 txt 文件名');
+    assert.match(await bigPop.innerText(), /本地 ·/, '长文本胶囊悬浮预览显示本地与大小');
+    await page.mouse.move(5, 5);
+    const fileList = await api('/api/files');
+    const pastedFile = (fileList.files || []).find((f) => /^粘贴文本-.*\.txt$/.test(f.name || ''));
+    assert.ok(pastedFile, '长文本应真的存进附件库成为 .txt 文件');
+    const pastedBody = await fetch(`${base}/api/files/${encodeURIComponent(pastedFile.id)}/content`).then((r) => r.text());
+    assert.match(pastedBody, /第 1 行/, '附件本体保留粘贴进来全文');
+    assert.match(pastedBody, /第 301 行/, '附件本体保留粘贴进来全文（末行）');
+    await bigChip.locator('.src-chip-x').click();
+    await page.waitForFunction(() => !document.querySelector('.src-composer-input .src-chip-wrap'), null, { timeout: 5_000 });
+
     // ④ 发送：正文里内嵌的附件胶囊随任务入袋（附件先成为附件条目，记 ack），回执带附件数；
     //    任务原文只取正文文字，胶囊不把文件名拼进正文。
     const cmd = `entry update ${id} --desc 带附件的任务`;

@@ -40,6 +40,24 @@ interface Chip {
 let chipSeq = 0;
 const nextChipKey = () => `chip_${Date.now().toString(36)}_${(chipSeq += 1)}`;
 
+/** 粘贴的纯文本超过这么多行就转成 .txt 附件胶囊（任务 #197：不把长文本塞进正文）。 */
+const LARGE_PASTE_LINES = 300;
+let pasteNameSeq = 0;
+
+function countLines(value: string): number {
+  if (!value) return 0;
+  return value.split(/\r\n|\r|\n/).length;
+}
+
+/** 长文本转附件时的文件名：粘贴文本-YYYYMMDD-HHmmss.txt（同一秒多次粘贴加序号）。 */
+function pastedTextFileName(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  pasteNameSeq += 1;
+  return `粘贴文本-${stamp}${pasteNameSeq > 1 ? `-${pasteNameSeq}` : ''}.txt`;
+}
+
 const CHIP_ATTR = 'data-src-chip';
 /** 序列化时的胶囊占位符（不会出现在用户文字里）。 */
 const CHIP_SENTINEL = '\u0001';
@@ -433,6 +451,14 @@ export default function TaskComposer({
     const plain = dt.getData('text/plain');
     if (plain) {
       e.preventDefault();
+      if (countLines(plain) > LARGE_PASTE_LINES) {
+        // 超过 300 行的长文本别塞进正文：直接存成 .txt 附件，以文件胶囊插在光标处（链接到附件库）。
+        const name = pastedTextFileName();
+        const file = new File([plain], name, { type: 'text/plain;charset=utf-8' });
+        void addFiles([file]);
+        toast(`粘贴文本超过 ${LARGE_PASTE_LINES} 行，已存成附件「${name}」并插入胶囊`);
+        return;
+      }
       insertPlainText(plain);
     }
   };
