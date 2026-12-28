@@ -105,16 +105,16 @@ test('标量字段的长描述是完整手册（不是一句话）：值形状 /
   }
 });
 
-test('describeField：返回短描述 + 长描述 + 子命令 + 三层落点；render 文本包含四块', () => {
+test('describeField：返回短描述 + 长描述 + 子命令；输出不讲源码知识（无 src 路径 / 钩子 / 三层落点）', () => {
   const d = describeField('html-hub');
   assert.equal(d.type, 'html-hub');
   assert.equal(d.label, FIELD_TYPE_LABELS['html-hub']);
   assert.ok(d.short.includes('HTML 原型库'));
   assert.ok(d.long.includes('html-hub'));
   assert.ok(d.subcommands.some((s) => s.cli === 'html-hub put'));
-  assert.equal(d.layers.behavior, 'src/core/fields/html-hub/index.ts');
-  assert.equal(d.layers.control, 'src/web/frontend/components/fields/html-hub/');
-  assert.ok(Array.isArray(d.hooks) && d.hooks.includes('coerce'));
+  assert.equal('layers' in d, false, 'CLI 自描述不暴露源码目录落点');
+  assert.equal('hooks' in d, false, 'CLI 自描述不暴露实现钩子名');
+  assert.equal('architecture' in d, false);
 
   const text = renderFieldDescribe(d);
   assert.ok(text.includes('字段类型：html-hub'));
@@ -122,12 +122,12 @@ test('describeField：返回短描述 + 长描述 + 子命令 + 三层落点；r
   assert.ok(text.includes('nx-sk html-hub put'));
   assert.ok(text.includes('—— 长描述（完整字段手册）——'));
   assert.ok(text.includes('HTML 原型库'));
+  assert.doesNotMatch(text, /src\/|三层落点|FIELD_BEHAVIOR|hooks/i, 'describe 输出不应讲解源码知识');
 
   // 二进制资产字段的子命令（迁移自 nx-ft 的 rive / blender）
   const riveD = describeField('rive');
   assert.ok(riveD.short.includes('Rive'));
   assert.ok(riveD.subcommands.some((s) => s.cli === 'rive put'));
-  assert.equal(riveD.layers.behavior, 'src/core/fields/rive/index.ts');
   const blenderD = describeField('blender');
   assert.ok(blenderD.short.includes('Blender'));
   assert.ok(blenderD.subcommands.some((s) => s.cli === 'blender put'));
@@ -137,15 +137,16 @@ test('describeField：返回短描述 + 长描述 + 子命令 + 三层落点；r
   assert.equal(describeField('html_hub').type, 'html-hub');
 });
 
-test('field list 的总览输出带整体架构 + 全部短描述；未知类型报可读错误', () => {
+test('field list 的总览输出：用户视角字段系统总览 + 全部短描述，不讲源码知识；未知类型报可读错误', () => {
   const list = listFields();
   const text = renderFieldList(list);
   assert.ok(text.includes('字段系统总览'));
-  assert.ok(text.includes('三层结构'));
-  assert.ok(text.includes('FIELD_BEHAVIOR'));
   assert.ok(text.includes('Peek 子页'));
+  assert.ok(text.includes('通用 CLI'));
   for (const type of FIELD_TYPES) assert.ok(text.includes(type), `总览缺 ${type}`);
+  // 任务 #190：field list 是给用户/agent 看的命令，不讲解源码结构（目录 / 注册表 / 钩子）。
+  assert.doesNotMatch(text, /src\/|FIELD_|注册表|三层结构|hooks|core\/fields|components\/fields/);
+  assert.deepEqual(Object.keys(list.architecture).sort(), ['cli', 'model', 'peek']);
 
   assert.throws(() => describeField('no-such-field'), /未知字段类型/);
-  assert.equal(list.architecture.layers.length, 3);
 });

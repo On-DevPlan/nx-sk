@@ -2,41 +2,31 @@
 //
 // 每个字段实现类在代码层面自带 `behavior.describe`（短描述 / 长描述 / 专属子命令）；
 // 这里把它们收成一条 CLI 命令 `nx-sk field describe [类型]`：
-//   · 不带类型：字段系统的整体架构 + 所有字段的短描述（帮助 agent 确认「该用哪个字段」）；
-//   · 带类型：该字段的短描述 + 长描述（完整字段手册）+ 专属子命令 + 三层落点。
+//   · 不带类型：字段系统总览（是什么 / Peek / 通用 CLI）+ 所有字段的短描述（帮助 agent 确认「该用哪个字段」）；
+//   · 带类型：该字段的短描述 + 长描述（完整字段手册）+ 专属子命令。
+//
+// 输出只讲用户/agent 用得上的业务概念与用法，**不讲源码知识**（目录落点、注册表、钩子名等实现细节
+// 留在 docs/field-architecture.md，不塞进 CLI 输出）。
 //
 // 为什么单独成模块而不是塞进 entries：描述是「字段类型」这一层的元信息，不读写任何条目；
 // 模块之间不许互相 import，这里只依赖 shared 词汇表 + core 字段注册表。
 import { badInput } from '../../core/errors.ts';
-import { describeOf, FIELD_BEHAVIOR_HOOKS } from '../../core/fields/registry.ts';
+import { describeOf } from '../../core/fields/registry.ts';
 import { canonicalFieldType, FIELD_TYPES } from '../../shared/fields/types.ts';
 import { FIELD_TYPE_LABELS } from '../../shared/fields/spec.ts';
 import type { FieldSubcommand, FieldType } from '../../shared/fields/types.ts';
 
-/** 字段系统的整体架构（`field describe` 不带类型时与带类型时都会给出一份）。 */
+/** 字段系统的整体总览（`field list` 与 `field describe` 不带类型时给出一份）。 */
 export interface FieldArchitecture {
   model: string;
-  layers: Array<{ layer: string; path: string; what: string }>;
-  registries: string[];
   peek: string;
   cli: string;
 }
 
 export function fieldArchitecture(): FieldArchitecture {
   return {
-    model: '条目 = 结构树 + 字段值；字段 = 条目里的一格（字段定义 FieldDef + 值）。字段类型是封闭枚举 FIELD_TYPES（'
-      + `${FIELD_TYPES.length} 种），顺序即面板下拉顺序；未知脏类型读时兜底到 text，不崩。`,
-    layers: [
-      { layer: '规格 shared', path: 'src/shared/fields/<type>/manifest.ts + description.generated.ts', what: '每类型 manifest：标签 / 短长描述 / 业务场景 / 专用读命令 / detector（零依赖，前后端共用）' },
-      { layer: '行为 core', path: 'src/core/fields/<type>/index.ts', what: 'defineBehavior 导出 behavior + seal：8 个钩子；describe 来自 shared manifest' },
-      { layer: '控件 web', path: 'src/web/frontend/components/fields/<type>/（控件 + UI manifest）', what: '面板控件 + UI manifest（控件 / 文档 / 能力 / 字形）；内容多的字段通过 Peek 子页承载' },
-    ],
-    registries: [
-      'FIELD_MANIFESTS（shared/fields/spec.ts）：每类型规格，机械聚合；FIELD_TYPE_LABELS / FIELD_DETECTORS 由它派生',
-      'FIELD_BEHAVIOR（core/fields/registry.ts）：每类型 behavior 机械聚合，8 钩子，带启动期自检',
-      'FIELD_SEAL（core/fields/registry.ts）：每类型 defineBehavior 里的 seal（null = 无类型级封装）',
-      'FIELD_UI（web/components/fields/uiManifest.ts）：每类型 UI manifest；FIELD_CONTROLS / FIELD_CAPS / FIELD_GLYPHS / 文档适配均由它机械派生',
-    ],
+    model: `条目 = 结构树 + 字段值；字段 = 条目里的一格（字段名 + 类型 + 值）。字段类型共 ${FIELD_TYPES.length} 种，`
+      + '面板下拉与下面的列表顺序一致。',
     peek: '主页面（卡片 / 文档视图）只做呈现；多内容字段（grill / shortcut / source / artifact / quick / dbdesign / mindmap / visualize / svg-hub / html-hub）点开进入 Peek 子页，形态有侧边预览 / 居中预览 / 整页。',
     cli: '读写通用值：nx-sk entry fields 看台账 → nx-sk entry get <条目> --json 读值 → nx-sk entry update <条目> --set 字段=值（或 --data @file.json）写回；特殊字段另有自己的子命令（见各字段子命令表）。',
   };
@@ -67,7 +57,7 @@ export function listFields() {
   };
 }
 
-/** 读一个字段类型的完整自描述（短描述 + 长描述 + 子命令 + 三层落点）。 */
+/** 读一个字段类型的完整自描述（短描述 + 长描述 + 子命令）。 */
 export function describeField(raw: unknown) {
   const type = assertFieldType(raw);
   const describe = describeOf(type);
@@ -77,14 +67,6 @@ export function describeField(raw: unknown) {
     short: describe.short,
     long: describe.long,
     subcommands: describe.subcommands,
-    layers: {
-      spec: `src/shared/fields/${type}/`,
-      behavior: `src/core/fields/${type}/index.ts`,
-      control: `src/web/frontend/components/fields/${type}/`,
-      snapshot: '#/entries?entry=<条目id>&peek=<字段key>',
-    },
-    architecture: fieldArchitecture(),
-    hooks: [...FIELD_BEHAVIOR_HOOKS],
   };
 }
 
@@ -97,12 +79,6 @@ function renderArchitecture(a: FieldArchitecture): string[] {
   return [
     '字段系统总览',
     `  ${a.model}`,
-    '',
-    '三层结构（一个字段类型 = 三层同名目录）：',
-    ...a.layers.map((l) => `  ${l.layer.padEnd(10)} ${l.path}  —  ${l.what}`),
-    '',
-    '注册表（Record<FieldType, …> 穷举，加类型漏一处编译期就红）：',
-    ...a.registries.map((r) => `  - ${r}`),
     '',
     `Peek 子页：${a.peek}`,
     `通用 CLI：${a.cli}`,
@@ -127,12 +103,6 @@ export function renderFieldDescribe(d: ReturnType<typeof describeField>) {
     `字段类型：${d.type}（${d.label}）`,
     `短描述：${d.short}`,
     ...renderSubcommands(d.subcommands),
-    '',
-    '三层落点：',
-    `  shared 规格  ${d.layers.spec}`,
-    `  core   行为  ${d.layers.behavior}`,
-    `  web    控件  ${d.layers.control}`,
-    `  面板入口     ${d.layers.snapshot}`,
     '',
     '—— 长描述（完整字段手册）——',
     d.long.trim(),

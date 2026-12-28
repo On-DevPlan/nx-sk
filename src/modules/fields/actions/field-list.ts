@@ -9,7 +9,7 @@ const spec = actionSpec({
   id: 'field.list',
   cli: ['field', 'list'],
   http: ['GET', '/api/fields'],
-  summary: '列出全部字段类型（定位短描述 + 专属子命令）与字段系统整体架构',
+  summary: '列出全部字段类型（定位短描述 + 专属子命令）与字段系统总览',
   flags: {},
   render: (d: ReturnType<typeof service.listFields>) => service.renderFieldList(d)
 });

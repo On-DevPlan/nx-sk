@@ -2,6 +2,18 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-28 field list / field describe 不再讲解源码知识（任务 #190）
+
+### Changed
+
+- **`nx-sk field list` / `nx-sk field describe` 只讲用户/agent 用得上的字段业务知识**（`src/modules/fields/service.ts`）：
+  - `field list` 总览去掉「三层结构（src/shared / core / web 目录落点）」「注册表（FIELD_MANIFESTS / FIELD_BEHAVIOR /
+    FIELD_SEAL / FIELD_UI）」等源码实现说明；保留字段系统总览（条目/字段模型、Peek 子页、通用 CLI）与 26 种字段短描述。
+  - `field describe <类型>` 去掉「三层落点」（shared/core/web 路径）与 JSON 里的 `layers` / `hooks` / `architecture`，
+    只留类型、显示名、短描述、长描述（完整字段手册）、专属子命令；`--json` 输出同步收敛为 `type/label/short/long/subcommands`。
+  - 同步 `field.list` / `field.describe` action summary、随包手册 `assets/nx-sk/references/A04-字段使用SOP.md` 与单测
+    （新增回归断言：输出不含 `src/`、`FIELD_*`、`三层结构`、`hooks` 等源码知识）。
+
 ## [Unreleased] - 2026-12-28 交给 DSH 的会话工作目录默认 nx-sk 工作目录 + workDir 插件配置（任务 #189）
 
 ### Changed
