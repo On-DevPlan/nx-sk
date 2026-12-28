@@ -36,6 +36,15 @@
 - 文档与测试同步：`assets/nx-sk/references/{B05-原始资料,A01-领取source命令}.md`、`docs/source-command-sop.md`、
   `src/shared/fields/source/description.generated.ts`；单测 `source-{normalize,command,task,command-cli}` /
   `field-scenario` 改为任务 / 附件口径并新增「附件 ack + 任务完成联动附件 + 退回」回归。
+- **反馈第 2 轮（任务 #194）**：
+  - 附件胶囊的悬浮预览改成共享的 `FilePreview`（`createPortal` 到 body + fixed 按胶囊 rect 摆放）——
+    主页面卡片上不再被 `.blk-body` 的 overflow 裁掉，也正确锚在悬停的那颗胶囊上；图片胶囊悬停显示真实
+    缩略图（最大 232×160，contain），其它文件仍是「图标 + 文件名 + 本地 · 大小」，随图片加载后重新摆位；
+  - 资料袋清单的「移除」立刻落盘（之前只改本地草稿，刷新后旧的「文字」资料又回来，等于删不掉）；
+    移除附件时同步摘掉任务 `files` 里的悬空引用（`shared` 的 `removeBagItem`，`source remove` 与服务端同口径）；
+  - 软删（已删除）的条目不再混在当前清单，收进可展开的「已删除 N 条（可找回）」栏（附件视图可恢复为已收下）；
+  - 测试：`web-source-task` 新增悬浮预览 portal / 视口内 / 不压胶囊 / 图片缩略图断言，新增
+    `web-source-remove`（旧文字移除落盘持久化 + 软删收栏与找回），单测补 `removeBagItem` 悬空引用回归。
 
 ## [Unreleased] - 2026-12-28 条目头部 / source Peek 头部收口（任务 #191）
 

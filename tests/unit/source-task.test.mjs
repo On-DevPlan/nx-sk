@@ -295,3 +295,35 @@ test('任务 #192：附件入袋有 ack / 状态；任务携带附件（--file�
   assert.equal(direct.ack.item.kind, 'file');
   assert.match(direct.ack.message, /附件/);
 });
+
+test('任务 #194：移除附件时同步摘掉任务 files 里的引用，不留悬空；移除任务时附件仍留在袋里', async () => {
+  const { removeBagItem, taskFiles } = await import('../../src/shared/fields/source/command.ts');
+  const base = [
+    { id: 's_t', kind: 'task', text: 'nx-sk entry update x --desc y', name: 't', addedAt: '2026-12-18T06:00:00.000Z', files: ['s_f1', 's_f2'] },
+    { id: 's_f1', kind: 'file', fileId: 'f_1', name: 'a', addedAt: '2026-12-18T06:00:00.000Z' },
+    { id: 's_f2', kind: 'file', fileId: 'f_2', name: 'b', addedAt: '2026-12-18T06:00:00.000Z' },
+  ];
+  const afterFile = removeBagItem(base, 's_f1');
+  assert.deepEqual(afterFile.map((x) => x.id), ['s_t', 's_f2']);
+  assert.deepEqual(taskFiles(afterFile.find((x) => x.id === 's_t')), ['s_f2'], '任务 files 摘掉被移除的附件');
+  const afterAll = removeBagItem(removeBagItem(afterFile, 's_f2'), 's_f2');
+  assert.deepEqual(taskFiles(afterAll.find((x) => x.id === 's_t')), [], '附件摘空后不悬空');
+  assert.equal(afterAll.find((x) => x.id === 's_t').files, undefined, 'files 摘空不写空数组');
+  const afterTask = removeBagItem(base, 's_t');
+  assert.deepEqual(afterTask.map((x) => x.id), ['s_f1', 's_f2'], '移除任务时附件仍留在袋里');
+
+  // 服务端 source remove 走同一口径：删掉任务携带的附件后，任务 files 不再指向它。
+  const { writeFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const id = await makeEntry('移除附件引用');
+  const tmp = join(tmpdir(), `nx-sk-detach-${Date.now()}.txt`);
+  writeFileSync(tmp, 'detach\n');
+  const added = await tasks.addSourceCommand({ ref: id, command: 'entry update 移除附件引用 --desc 带附件', file: [tmp] });
+  assert.equal(added.attached.length, 1);
+  await source.removeSourceItem(id, { id: added.attached[0] });
+  const got = await crud.getEntry(id);
+  const task = got.values[SOURCE_FIELD.key].find((x) => x.id === added.command.id);
+  assert.deepEqual(taskFiles(task), [], 'source remove 移除附件后任务 files 应摘掉它');
+  assert.equal(task.files, undefined, 'files 摘空不写空数组');
+});

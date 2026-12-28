@@ -235,6 +235,30 @@ export function cascadeTaskFiles(
   return items;
 }
 
+/**
+ * 从袋里彻底移除一条（面板「移除」与 `source remove` 共用同一份口径）：
+ *   · 移除的是任务 → 它携带的附件仍留在袋里（附件是独立条目，有自己的 ack / 状态）；
+ *   · 移除的是附件 → 把它的 id 从所有任务的 `files` 里摘掉，不留悬空引用；摘空了就不写 files。
+ * 不修改传入的数组。
+ */
+export function removeBagItem(items: SourceItem[], id: string): SourceItem[] {
+  const key = String(id);
+  const target = items.find((x) => String(x.id) === key);
+  if (!target) return items;
+  const out = items.filter((x) => String(x.id) !== key);
+  if (!isFileItem(target)) return out;
+  return out.map((it) => {
+    if (!isTaskItem(it)) return it;
+    const files = taskFiles(it);
+    if (!files.includes(key)) return it;
+    const rest = files.filter((x) => x !== key);
+    const next: SourceItem = { ...it };
+    if (rest.length) next.files = rest;
+    else delete (next as { files?: string[] }).files;
+    return next;
+  });
+}
+
 /** 任务状态回写 patch（原文不动；状态 / 结果 / 时间各自落字段）。 */
 export interface TaskPatch {
   status: SourceCommandStatus;

@@ -21,15 +21,21 @@ interface InlineListProps {
 }
 
 export default function SourceInlineList({ items, onOpen }: InlineListProps) {
-  // 只列**当前版本**：被取代的旧条是留痕，不是现状（与工具栏条数、抽屉左栏同一口径）。
-  const current = items.filter((x) => !x.superseded);
+  // 只列**当前版本**：被取代的旧条是留痕、软删（已删除）的条目要找回才看，都不进就地清单。
+  const isDeleted = (x: any) => (kindOf(x) === 'file' ? fileStatus(x) === 'deleted' : commandStatus(x) === 'deleted');
+  const current = items.filter((x) => !x.superseded && !isDeleted(x));
   const olds = items.filter((x) => x.superseded);
+  const deleted = items.filter((x) => !x.superseded && isDeleted(x));
 
-  // 袋里有东西、但全是旧版：不能让人以为袋是空的。
+  // 袋里有东西、但全是旧版 / 已删除：不能让人以为袋是空的。
   if (!current.length) {
+    let note = '';
+    if (olds.length && !deleted.length) note = `袋里的 ${olds.length} 条都已被取代（旧版留痕），在资料袋里翻。`;
+    else if (deleted.length && !olds.length) note = `袋里的 ${deleted.length} 条都已删除（可找回），在资料袋里翻。`;
+    else if (olds.length && deleted.length) note = `袋里的 ${olds.length} 条已被取代（旧版留痕）、${deleted.length} 条已删除（可找回），都在资料袋里翻。`;
     return (
       <div className="source-inline">
-        <div className="source-inline-note">袋里的 {olds.length} 条都已被取代（旧版留痕），在资料袋里翻。</div>
+        <div className="source-inline-note">{note || '袋里没有可看的条目，在资料袋里翻。'}</div>
       </div>
     );
   }
@@ -61,6 +67,9 @@ export default function SourceInlineList({ items, onOpen }: InlineListProps) {
       })}
       {olds.length ? (
         <div className="source-inline-note">另有 {olds.length} 条已被取代（旧版留痕），在资料袋里翻。</div>
+      ) : null}
+      {deleted.length ? (
+        <div className="source-inline-note">另有 {deleted.length} 条已删除（可找回），在资料袋里翻。</div>
       ) : null}
     </div>
   );

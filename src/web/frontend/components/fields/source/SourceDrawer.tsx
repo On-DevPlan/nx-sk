@@ -21,7 +21,7 @@ import CommandPanel from './CommandPanel.tsx';
 import TaskHistory, { SourceHistoryButton } from './TaskHistory.tsx';
 import {
   COMMAND_STATUS_LABEL, FILE_STATUS_LABEL, applyTaskPatch, commandStatus, fileStatus,
-  isTaskItem, taskFiles,
+  isTaskItem, removeBagItem, taskFiles,
 } from '../../../../../shared/fields/source/command.ts';
 import { makeFileItem } from '../../../../../shared/fields/source/command.ts';
 import { KIND_LABEL, KIND_TAG, fmtTime, kindOf, titleOf } from './meta.ts';
@@ -150,9 +150,13 @@ export default function SourceDrawer({
 
   const byId = useMemo(() => new Map(Object.entries(files)), [files]);
   const selected = useMemo(() => items.find((x) => x.id === selId) || items[0] || null, [items, selId]);
-  const current = useMemo(() => items.filter((x) => !x.superseded), [items]);
+  // 任务 #194：软删（已删除）的条目不再混在清单正文里——单独收进可展开的一栏，想看 / 找回再点开。
+  const isDeletedItem = (x: any) => (kindOf(x) === 'file' ? fileStatus(x) === 'deleted' : commandStatus(x) === 'deleted');
+  const current = useMemo(() => items.filter((x) => !x.superseded && !isDeletedItem(x)), [items]);
+  const deleted = useMemo(() => items.filter((x) => !x.superseded && isDeletedItem(x)), [items]);
   const olds = useMemo(() => items.filter((x) => x.superseded), [items]);
   const [showOld, setShowOld] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
 
   /** 面板提交一条任务（可携带附件）：附件先成为附件条目（记 ack），任务带着它们的 id 入袋。 */
   const sendTask = async (text: string, uploads: UploadedFile[]): Promise<string | null> => {
@@ -228,11 +232,24 @@ export default function SourceDrawer({
     if (onCommit) await onCommit(next);
   }, [items, onChange, onCommit]);
 
-  const removeSel = () => {
+  /** 从袋里移除这一条：**立刻落盘**（不能只改本地草稿——刷新又回来等于删不掉）。 */
+  const removeSel = async () => {
     if (!selected) return;
-    const next = items.filter((x) => x.id !== selected.id);
+    const name = titleOf(selected);
+    const next = removeBagItem(items, String(selected.id));
     onChange(next);
-    setSelId(next[0]?.id || null);
+    const still = next.filter((x) => !x.superseded && !isDeletedItem(x));
+    setSelId(String(still[0]?.id || next[0]?.id || '') || null);
+    if (onCommit) {
+      const ok = await onCommit(next);
+      if (ok === false) {
+        onChange(items);
+        setSelId(String(selected.id));
+        toast('移除失败，未落盘', 'bad');
+        return;
+      }
+    }
+    toast(`已从袋里移除「${name.slice(0, 20)}」`);
   };
 
   const onDrop = async (e: any) => {
@@ -320,7 +337,11 @@ export default function SourceDrawer({
             </div>
 
             <div className="source-items" ref={setListRef}>
-              {current.length ? current.map((it) => {
+              {!current.length && !deleted.length && !olds.length ? (
+                <div className="hint pad">袋子是空的。输入一条任务（可带附件），或把文件拖到这一栏成为附件。</div>
+              ) : null}
+
+              {current.map((it) => {
                 const kind = kindOf(it);
                 const nFiles = kind === 'task' ? taskFiles(it).length : 0;
                 return (
@@ -341,9 +362,28 @@ export default function SourceDrawer({
                     {it.at || it.addedAt ? <span className="source-item-time">{fmtTime(it.at || it.addedAt)}</span> : null}
                   </button>
                 );
-              }) : (
-                <div className="hint pad">袋子是空的。输入一条任务（可带附件），或把文件拖到这一栏成为附件。</div>
-              )}
+              })}
+
+              {deleted.length ? (
+                <>
+                  <button type="button" className="source-old-toggle" onClick={() => setShowDeleted((v) => !v)}>
+                    {showDeleted ? '▾' : '▸'} 已删除的 {deleted.length} 条（可找回）
+                  </button>
+                  {showDeleted ? deleted.map((it) => (
+                    <button
+                      type="button"
+                      key={it.id}
+                      className={`source-item old${selected?.id === it.id ? ' sel' : ''}`}
+                      onClick={() => setSelId(it.id)}
+                      title="已删除（软删）；点开可找回"
+                    >
+                      <span className={`tag ${KIND_TAG[kindOf(it)] || ''}`}>{KIND_LABEL[kindOf(it)] || kindOf(it)}</span>
+                      <span className="source-item-name">{titleOf(it)}</span>
+                      <span className="source-item-time">{fmtTime(it.at || it.addedAt)}</span>
+                    </button>
+                  )) : null}
+                </>
+              ) : null}
 
               {olds.length ? (
                 <>
@@ -394,7 +434,7 @@ export default function SourceDrawer({
                   {kindOf(selected) === 'task' ? (
                     <Copyable className="tag" text={String(selected.text || '')} title="点击复制任务原文"><Icon name="copy" size="sm" /></Copyable>
                   ) : null}
-                  <button type="button" className="btn small ghost icon-btn" onClick={removeSel} title="从袋里移除" aria-label="移除"><Icon name="x" size="sm" /></button>
+                  <button type="button" className="btn small ghost icon-btn" onClick={() => void removeSel()} title="从袋里移除" aria-label="移除"><Icon name="x" size="sm" /></button>
                 </div>
 
                 <div className="source-view-body">
@@ -434,7 +474,16 @@ export default function SourceDrawer({
                           >
                             改回待处理
                           </button>
-                        ) : fileStatus(selected) !== 'deleted' ? (
+                        ) : fileStatus(selected) === 'deleted' ? (
+                          <button
+                            type="button"
+                            className="btn small"
+                            onClick={() => void patchFileItem(String(selected.id), { status: 'pending', doneAt: '' })}
+                            title="从已删除找回为「已收下」待处理"
+                          >
+                            恢复为已收下
+                          </button>
+                        ) : (
                           <button
                             type="button"
                             className="btn small"
@@ -443,7 +492,7 @@ export default function SourceDrawer({
                           >
                             标记已完成
                           </button>
-                        ) : null}
+                        )}
                       </div>
                       {fileRec ? (
                         <div className="stack">

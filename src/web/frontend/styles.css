@@ -1000,15 +1000,23 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   background: transparent; color: var(--mid); cursor: pointer; flex: 0 0 auto;
 }
 .src-chip-x:hover { background: var(--hover); color: var(--ink); }
+/* 任务 #194：悬浮预览 portal 到 body（fixed 定位，按胶囊 rect 摆），不受 .blk-body / .peek 的
+   overflow 裁剪；图片给真实缩略图（最大 232×160，contain），其它文件给「图标 + 文件名 + 本地 · 大小」。 */
 .src-chip-pop {
-  position: absolute; left: 8px; bottom: calc(100% + 6px); z-index: 30;
-  min-width: 200px; max-width: 280px; padding: 8px;
+  position: fixed; z-index: 56;
+  width: max-content; max-width: 260px; padding: 8px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
   box-shadow: var(--shadow-float); pointer-events: none;
 }
-.src-composer.pane .src-chip-pop { bottom: auto; top: calc(100% + 6px); }
+.src-chip-pop.has-image { padding: 6px; }
 .src-file-card { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.src-file-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); flex: 0 0 auto; }
+.src-file-card.has-image { flex-direction: column; align-items: flex-start; gap: 6px; }
+.src-file-card.has-image .src-file-meta { padding: 0 2px 2px; max-width: 232px; }
+.src-file-thumb {
+  display: block; max-width: 232px; max-height: 160px; width: auto; height: auto;
+  object-fit: contain; border-radius: 6px; border: 1px solid var(--line); flex: 0 0 auto;
+  background: var(--soft);
+}
 .src-file-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--soft); color: var(--mid); flex: 0 0 auto; }
 .src-file-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .src-file-name { font-size: 12.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1037,7 +1045,6 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .cmd-panel-edit-md .md-live { min-height: 76px; padding: 8px 10px; font-size: 13.5px; line-height: 1.65; }
 .cmd-panel-files { position: relative; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .cmd-panel-files-label { color: var(--mid); font-size: 11.5px; }
-.cmd-panel-files .src-chip-pop { top: calc(100% + 6px); bottom: auto; left: 0; }
 .cmd-panel-noncli { color: var(--mid); }
 .source-item-files { font-size: 11px; color: var(--mid); white-space: nowrap; }
 .source-file-view { display: flex; flex-direction: column; gap: 8px; }

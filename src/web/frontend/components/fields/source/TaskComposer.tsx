@@ -15,6 +15,7 @@ import { Icon } from '../../../asset/icon/index.tsx';
 import { useStore } from '../../../store.tsx';
 import { fmtBytes, looksImage, uploadToLibrary } from './upload.ts';
 import type { UploadedFile } from './upload.ts';
+import { ChipPreview, useChipPreview } from './FilePreview.tsx';
 
 interface Chip {
   key: string;
@@ -77,7 +78,7 @@ export default function TaskComposer({
   const { toast } = useStore() as any;
   const [text, setText] = useState('');
   const [chips, setChips] = useState<Chip[]>([]);
-  const [peekKey, setPeekKey] = useState<string | null>(null);
+  const preview = useChipPreview();
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [ack, setAck] = useState('');
@@ -123,7 +124,7 @@ export default function TaskComposer({
     const hit = chipsRef.current.find((c) => c.key === key);
     if (hit) revokeChip(hit);
     setChips((prev) => prev.filter((c) => c.key !== key));
-    if (peekKey === key) setPeekKey(null);
+    preview.hide(key);
   };
 
   const addFiles = async (fileList: File[] | FileList | null | undefined) => {
@@ -164,7 +165,7 @@ export default function TaskComposer({
   const clearComposer = () => {
     for (const c of chipsRef.current) revokeChip(c);
     setChips([]);
-    setPeekKey(null);
+    preview.clear();
     setText('');
   };
 
@@ -242,7 +243,7 @@ export default function TaskComposer({
     void addFiles([...e.dataTransfer.files]);
   };
 
-  const peekChip = peekKey ? chips.find((c) => c.key === peekKey) || null : null;
+  const peekChip = preview.active ? chips.find((c) => c.key === preview.active!.key) || null : null;
 
   return (
     <div
@@ -261,13 +262,13 @@ export default function TaskComposer({
               <span
                 key={c.key}
                 role="listitem"
-                className={`src-chip-wrap${peekKey === c.key ? ' open' : ''}${c.error ? ' bad' : ''}`}
+                className={`src-chip-wrap${preview.active?.key === c.key ? ' open' : ''}${c.error ? ' bad' : ''}`}
                 tabIndex={0}
-                onMouseEnter={() => setPeekKey(c.key)}
-                onMouseLeave={() => setPeekKey((k) => (k === c.key ? null : k))}
-                onFocus={() => setPeekKey(c.key)}
-                onBlur={() => setPeekKey((k) => (k === c.key ? null : k))}
-                onKeyDown={(e) => { if (e.key === 'Escape') setPeekKey(null); }}
+                onMouseEnter={(e) => preview.show(c.key, e.currentTarget)}
+                onMouseLeave={() => preview.hide(c.key)}
+                onFocus={(e) => preview.show(c.key, e.currentTarget)}
+                onBlur={() => preview.hide(c.key)}
+                onKeyDown={(e) => { if (e.key === 'Escape') preview.hide(c.key); }}
               >
                 <span className="src-chip">
                   <span className="src-chip-ico" aria-hidden>
@@ -311,24 +312,16 @@ export default function TaskComposer({
         />
       </div>
 
-      {/* 悬浮预览：图片看缩略图，其它文件看「图标 + 文件名 + 大小」的卡片（与对话框输入法一致）。 */}
-      {peekChip ? (
-        <div className="src-chip-pop" role="tooltip">
-          <div className="src-file-card">
-            {peekChip.previewUrl ? (
-              <img className="src-file-thumb" src={peekChip.previewUrl} alt={peekChip.name} />
-            ) : (
-              <span className="src-file-ico" aria-hidden><Icon name={peekChip.isImage ? 'image' : 'book'} size="lg" /></span>
-            )}
-            <span className="src-file-meta">
-              <span className="src-file-name">{peekChip.name}</span>
-              <span className="src-file-sub">
-                {peekChip.uploading ? '上传中…' : peekChip.error ? `上传失败：${peekChip.error}` : `本地 · ${fmtBytes(peekChip.rec?.bytes ?? peekChip.size)}`}
-              </span>
-            </span>
-          </div>
-        </div>
-      ) : null}
+      {/* 悬浮预览（portal 到 body，不会被卡片的 overflow 裁掉）：图片看缩略图，其它看「图标 + 文件名 + 大小」。 */}
+      <ChipPreview
+        anchor={peekChip && preview.active ? preview.active : null}
+        name={peekChip?.name || ''}
+        sub={peekChip ? (
+          peekChip.uploading ? '上传中…' : peekChip.error ? `上传失败：${peekChip.error}` : `本地 · ${fmtBytes(peekChip.rec?.bytes ?? peekChip.size)}`
+        ) : ''}
+        imageUrl={peekChip?.previewUrl}
+        isImage={peekChip?.isImage}
+      />
 
       <div className="src-composer-tools">
         {/* 附件入口：选文件进胶囊（也可以直接粘贴 / 拖进输入框） */}

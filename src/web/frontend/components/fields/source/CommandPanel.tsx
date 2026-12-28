@@ -27,6 +27,7 @@ import { MdLiveEditor } from '../../mdLive/index.tsx';
 import type { MdLiveApi } from '../../mdLive/index.tsx';
 import { isDshEmbedded } from '../../../util/dshBridge.ts';
 import { fmtBytes } from './upload.ts';
+import { ChipPreview, useChipPreview } from './FilePreview.tsx';
 
 /** 执行成功后给一句人话（不同 action 的返回形状不同，只取最能确认「真做了」的那句）。 */
 function successSummary(actionId: string, data: any): string {
@@ -94,7 +95,8 @@ export default function CommandPanel({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
-  const [peekFile, setPeekFile] = useState<string | null>(null);
+  const preview = useChipPreview();
+  const clearPreview = preview.clear;
   const editorRef = useRef<MdLiveApi | null>(null);
   const status = commandStatus(item);
   const result = commandResult(item);
@@ -104,8 +106,8 @@ export default function CommandPanel({
   useEffect(() => {
     setEditing(false);
     setDraft('');
-    setPeekFile(null);
-  }, [item.id]);
+    clearPreview();
+  }, [item.id, clearPreview]);
 
   const copyMd = async (value: string) => {
     const ok = await copyText(value);
@@ -194,7 +196,9 @@ export default function CommandPanel({
     .map((id) => (items || []).find((x) => String(x.id) === id))
     .filter((x): x is SourceItem => !!x && x.kind === 'file');
   const peekRec = (() => {
-    const it = linkedFiles.find((f) => String(f.id) === peekFile);
+    const key = preview.active?.key;
+    if (!key) return null;
+    const it = linkedFiles.find((f) => String(f.id) === key);
     if (!it) return null;
     return (it.fileId ? fileRecords?.[String(it.fileId)] : null) || null;
   })();
@@ -295,16 +299,17 @@ export default function CommandPanel({
           <span className="cmd-panel-files-label">携带附件</span>
           {linkedFiles.map((f) => {
             const rec = f.fileId ? fileRecords?.[String(f.fileId)] : null;
-            const on = peekFile === String(f.id);
+            const on = preview.active?.key === String(f.id);
             return (
               <span
                 key={String(f.id)}
                 className={`src-chip-wrap${on ? ' open' : ''}`}
                 tabIndex={0}
-                onMouseEnter={() => setPeekFile(String(f.id))}
-                onMouseLeave={() => setPeekFile((k) => (k === String(f.id) ? null : k))}
-                onFocus={() => setPeekFile(String(f.id))}
-                onBlur={() => setPeekFile((k) => (k === String(f.id) ? null : k))}
+                onMouseEnter={(e) => preview.show(String(f.id), e.currentTarget)}
+                onMouseLeave={() => preview.hide(String(f.id))}
+                onFocus={(e) => preview.show(String(f.id), e.currentTarget)}
+                onBlur={() => preview.hide(String(f.id))}
+                onKeyDown={(e) => { if (e.key === 'Escape') preview.hide(String(f.id)); }}
               >
                 <button
                   type="button"
@@ -320,19 +325,13 @@ export default function CommandPanel({
             );
           })}
           {peekRec ? (
-            <div className="src-chip-pop" role="tooltip">
-              <div className="src-file-card">
-                {peekRec.url && peekRec.isImage ? (
-                  <img className="src-file-thumb" src={peekRec.url} alt={peekRec.name} />
-                ) : (
-                  <span className="src-file-ico" aria-hidden><Icon name={peekRec.isImage ? 'image' : 'book'} size="lg" /></span>
-                )}
-                <span className="src-file-meta">
-                  <span className="src-file-name">{peekRec.name || '附件'}</span>
-                  <span className="src-file-sub">本地 · {fmtBytes(peekRec.bytes) || (peekRec.ext || '文件')}</span>
-                </span>
-              </div>
-            </div>
+            <ChipPreview
+              anchor={preview.active}
+              name={peekRec.name || '附件'}
+              sub={`本地 · ${fmtBytes(peekRec.bytes) || (peekRec.ext || '文件')}`}
+              imageUrl={peekRec.url && peekRec.isImage ? peekRec.url : undefined}
+              isImage={!!peekRec.isImage}
+            />
           ) : null}
         </div>
       ) : null}

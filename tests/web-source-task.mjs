@@ -110,11 +110,70 @@ test('source 任务：胶囊附件 / 联动完成 / md 编辑 / 共用输入组�
     await page.waitForFunction(() => !document.querySelector('.src-composer .src-chip-state'), null, { timeout: 10_000 });
     assert.match(await chip.innerText(), /结算单\.txt/);
     await chip.hover();
-    const pop = composer.locator('.src-chip-pop');
-    await pop.waitFor({ timeout: 5_000 });
+    // 任务 #194：预览 portal 到 body（fixed 定位），不能被卡片正文的 overflow 裁掉。
+    const pop = page.locator('.src-chip-pop');
+    await pop.waitFor({ state: 'visible', timeout: 5_000 });
     const popText = await pop.innerText();
     assert.match(popText, /结算单\.txt/, '悬浮预览应显示文件名');
     assert.match(popText, /本地 ·/, '悬浮预览应显示本地与大小');
+    const popGeo = await pop.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        parentIsBody: el.parentElement === document.body,
+        inViewport: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+      };
+    });
+    assert.equal(popGeo.parentIsBody, true, '悬浮预览应 portal 到 body（不被 .blk-body 的 overflow 裁剪）');
+    assert.equal(popGeo.inViewport, true, '悬浮预览应完整落在视口内');
+    const chipBox0 = await chip.boundingBox();
+    const popBox0 = await pop.boundingBox();
+    assert.ok(
+      popBox0.y + popBox0.height <= chipBox0.y + 1 || popBox0.y >= chipBox0.y + chipBox0.height - 1,
+      `悬浮预览应贴在胶囊上方或下方，不压住胶囊：pop=${JSON.stringify(popBox0)} chip=${JSON.stringify(chipBox0)}`,
+    );
+    await page.mouse.move(5, 5);
+
+    // ③b 图片胶囊：悬浮预览按参考图显示真实缩略图（不是小图标）。
+    const png = join(home, '预览图.png');
+    await writeFile(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+    await composer.locator('input[type=file]').setInputFiles(png);
+    const imgChip = composer.locator('.src-chip').filter({ hasText: '预览图.png' });
+    await imgChip.waitFor({ timeout: 10_000 });
+    await page.waitForFunction(() => !document.querySelector('.src-composer .src-chip-state'), null, { timeout: 10_000 });
+    await imgChip.hover();
+    const imgPop = page.locator('.src-chip-pop');
+    await imgPop.waitFor({ state: 'visible', timeout: 5_000 });
+    const thumb = imgPop.locator('img.src-file-thumb');
+    await thumb.waitFor({ timeout: 5_000 });
+    await page.waitForFunction(
+      () => {
+        const img = document.querySelector('.src-chip-pop img.src-file-thumb');
+        return !!img && img.complete && img.naturalWidth > 0;
+      },
+      null,
+      { timeout: 5_000 },
+    );
+    const imgInfo = await imgPop.evaluate((el) => {
+      const img = el.querySelector('img');
+      const ir = img?.getBoundingClientRect();
+      return {
+        hasImg: !!img,
+        loaded: !!img && img.complete && img.naturalWidth > 0,
+        w: ir?.width || 0,
+        h: ir?.height || 0,
+      };
+    });
+    assert.equal(imgInfo.hasImg, true, '图片胶囊悬浮预览应渲染 img 缩略图');
+    assert.equal(imgInfo.loaded, true, '图片胶囊悬浮预览的缩略图应真的加载出来');
+    assert.ok(imgInfo.w > 0 && imgInfo.h > 0, '缩略图要有尺寸');
+    const imgChipBox = await imgChip.boundingBox();
+    const imgPopBox = await imgPop.boundingBox();
+    assert.ok(
+      imgPopBox.y + imgPopBox.height <= imgChipBox.y + 1 || imgPopBox.y >= imgChipBox.y + imgChipBox.height - 1,
+      `缩略图加载后预览应重新摆位、不压住胶囊：pop=${JSON.stringify(imgPopBox)} chip=${JSON.stringify(imgChipBox)}`,
+    );
+    await imgChip.locator('.src-chip-x').click();
+    await page.mouse.move(5, 5);
 
     // ④ 发送：任务携带附件入袋（附件先成为附件条目，记 ack），回执带附件数。
     const cmd = `entry update ${id} --desc 带附件的任务`;

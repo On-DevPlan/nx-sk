@@ -8,7 +8,7 @@ import { displayPath } from '../../core/paths.ts';
 import { normalizeSourceItem, normalizeSourceItems, resolveSourceConflicts, sourceItemTimeLabel } from '../../core/fields/source/normalize.ts';
 import {
   COMMAND_STATUS_LABEL, FILE_STATUS_LABEL, commandAckAt, commandResult, commandStatus,
-  fileStatus, isFileItem, isTaskItem, taskFiles,
+  fileStatus, isFileItem, isTaskItem, removeBagItem, taskFiles,
 } from '../../shared/fields/source/command.ts';
 import { ackOf } from './source-commands.ts';
 import type { FieldDef, SourceItem } from '../../shared/fields/types.ts';
@@ -199,14 +199,15 @@ export async function removeSourceItem(ref: unknown, { id, 'dry-run': dryRun }: 
     const hint = items.length ? `袋里有 ${items.length} 条，用 nx-sk source get ${target.id} 看 id` : '袋是空的';
     throw notFound(`袋里没有这条资料: ${key}（${hint}）`);
   }
-  const [gone] = items.splice(idx, 1);
+  const gone = items[idx];
+  const next = removeBagItem(items, key);
   if (dryRun) return { status: 'skipped', dryRun: true, wouldRemove: gone };
   await mutateStore((s) => {
     const e = s.entries.find((x) => x.id === target.id)!;
-    e.values[SOURCE_FIELD.key] = items.length ? items : null;
+    e.values[SOURCE_FIELD.key] = next.length ? next : null;
     e.updatedAt = nowIso();
   });
-  return { status: 'ok', removed: gone, count: items.length, id: target.id, title: target.title };
+  return { status: 'ok', removed: gone, count: next.length, id: target.id, title: target.title };
 }
 
 /**
