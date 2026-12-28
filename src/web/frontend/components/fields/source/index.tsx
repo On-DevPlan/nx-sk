@@ -33,7 +33,7 @@ import type { ControlProps } from '../types.ts';
 import SourceInlineList from './InlineList.tsx';
 import SourceComposer from './Composer.tsx';
 import CommandPanel from './CommandPanel.tsx';
-import TaskHistory from './TaskHistory.tsx';
+import TaskHistory, { SourceHistoryButton } from './TaskHistory.tsx';
 import { COMMAND_STATUS_LABEL, commandStatus, isCommandItem, makeCommandItem, normalizeCommandInput } from '../../../../../shared/fields/source/command.ts';
 import { KIND_LABEL, KIND_TAG, fmtTime, titleOf } from './meta.ts';
 import { applyTaskEdit } from './taskEdit.ts';
@@ -415,24 +415,7 @@ function SourceDrawer({
         ariaLabel="原始资料（侧边栏）"
         title="原始资料"
         entryTitle={title || undefined}
-        subtitle="资料袋"
-        meta={(
-          <>
-            <span className="tag">{items.length} 条</span>
-            {entryId ? (
-              <button
-                type="button"
-                className={`btn small ghost icon-btn${showHistory ? ' on' : ''}`}
-                onClick={() => setShowHistory((v) => !v)}
-                title={showHistory ? '返回资料清单' : '看命令任务历史与完成进度'}
-                aria-label={showHistory ? '返回资料清单' : '命令任务历史'}
-                aria-pressed={showHistory}
-              >
-                <Icon name="history" size="sm" />
-              </button>
-            ) : null}
-          </>
-        )}
+        meta={items.length ? <span className="tag">{items.length} 条</span> : undefined}
         fieldCopy={fieldDef && entryId
           ? { def: fieldDef as any, entryId: String(entryId), entryTitle: title, value: items }
           : undefined}
@@ -519,6 +502,10 @@ function SourceDrawer({
                 </>
               ) : null}
             </div>
+            {/* 任务 #191：命令任务历史从 Peek 头部收进资料袋自身的底部——
+                它是资料袋的内容视图（与清单 / 正文同层），不是字段级通用动作；
+                头部只留「这是哪个字段 + 字段操作 + 打开方式 + 关闭」。 */}
+            {entryId ? <SourceHistoryButton active={showHistory} onToggle={() => setShowHistory((v) => !v)} /> : null}
           </div>
 
           {/* 分栏线：左右都能拖（清单宽度记忆在 localStorage，双击回默认） */}
@@ -542,7 +529,8 @@ function SourceDrawer({
             ) : (
               <>
                 <div className="source-view-head">
-                  <span className={`tag ${KIND_TAG[selected.kind] || ''}`}>{KIND_LABEL[selected.kind] || selected.kind}</span>
+                  {/* 任务 #191：种类标签只留在左侧清单里（当前条已高亮选中），
+                      右侧标题行不再重复一枚「文字 / 附件」小标。 */}
                   <strong className="grow source-view-title" title={titleOf(selected)}>{titleOf(selected)}</strong>
                   {selected.superseded ? <span className="tag bad">已被取代</span> : null}
                   {/* 时间只在左侧清单里出现一次（任务 #121）：右侧标题优先，不再被时间挤掉。 */}

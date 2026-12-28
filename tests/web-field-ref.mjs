@@ -4,8 +4,8 @@
 //   · 块头「⋯ → 定位复制」把所有字段共用的通用动作复制到剪贴板：
 //     定位符 + 读条目命令 + 按类型选的读字段命令；
 //   · 偏好 fieldCopyIncludeJson 默认关（不带原文 JSON），打开后附带当前值 JSON；
-//   · source / dbdesign / shortcut 等 Peek 字段的边框也有「定位复制」按钮
-//     （用户原话：「定位卡手」——不用先关面板再找块头）。
+//   · source / dbdesign / shortcut 等 Peek 字段的边框也有「字段操作」⋯ 菜单里的「定位复制」
+//     （任务 #191 起从排一排按钮收进统一菜单；用户原话：「定位卡手」——不用先关面板再找块头）。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
@@ -104,12 +104,14 @@ test('web 复制字段定位：块头通用动作 + 偏好附带 JSON + source /
     assert.match(withJson, /当前值（JSON）：/, '打开偏好后应附带当前值 JSON');
     assert.match(withJson, /一段备注/, '附带 JSON 里应是当前值');
 
-    // ④ source：正文在 Peek 里，Peek 头部也要能复制（否则得先关面板再找块头）。
+    // ④ source：正文在 Peek 里，Peek 头部的「字段操作」菜单也要能复制（否则得先关面板再找块头）。
+    // 任务 #191：Peek 边框的定位复制 / 业务场景复制收进统一的 ⋯「字段操作」菜单。
     // 任务 #178：空 source 也始终展开成输入框（带资料袋入口），不再先点「写入」。
     await page.locator('.src-composer').first().waitFor({ timeout: 10_000 });
     await page.getByRole('button', { name: /打开资料袋/ }).first().click();
     await page.locator('.source-drawer').waitFor({ timeout: 10_000 });
-    await page.getByRole('button', { name: '定位复制：原始资料' }).click();
+    await page.locator('.source-drawer .peek-head').getByRole('button', { name: '字段操作' }).click();
+    await page.getByRole('menuitem', { name: '定位复制（给 AI / 终端）' }).last().click();
     await page.waitForTimeout(120);
     const sourceText = await readClipboard();
     assert.match(sourceText, new RegExp(`nx-sk source get ${created.id} --json`), 'source 应给专用读命令');
@@ -117,15 +119,16 @@ test('web 复制字段定位：块头通用动作 + 偏好附带 JSON + source /
     await page.keyboard.press('Escape');
     await page.locator('.source-drawer').waitFor({ state: 'detached', timeout: 5_000 });
 
-    // ⑤ dbdesign：Peek 头部同样有一颗。空画布先载入示例（载入即打开画布）。
+    // ⑤ dbdesign：Peek 头部的「字段操作」菜单同样有一颗。空画布先载入示例（载入即打开画布）。
     await page.locator('.dbd-empty').waitFor({ timeout: 10_000 });
     await page.getByRole('button', { name: '载入 RBAC 示例' }).click();
     await page.locator('.dbd-peek').waitFor({ timeout: 15_000 });
-    await page.getByRole('button', { name: '定位复制：数据库设计' }).click();
+    await page.locator('.dbd-peek .peek-head').getByRole('button', { name: '字段操作' }).click();
+    await page.getByRole('menuitem', { name: '定位复制（给 AI / 终端）' }).last().click();
     await page.waitForTimeout(120);
     const designPeekText = await readClipboard();
     assert.match(designPeekText, new RegExp(`nx-sk dbdesign get --entry ${created.id} --field ${design.added.key} --json`),
-      'dbdesign Peek 的复制按钮应给出专用读命令');
+      'dbdesign Peek 的复制动作应给出专用读命令');
 
     assert.deepEqual(errors, [], `页面报错：\n${errors.join('\n')}`);
   } finally {

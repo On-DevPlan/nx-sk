@@ -2,6 +2,21 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-28 条目头部 / source Peek 头部收口（任务 #191）
+
+### Changed
+
+- **条目页头部收成一行**：删掉独立的「条目 · N 条」工具栏（统计与侧栏收起时的「新建条目」兜底并入
+  48px sticky 条目头）；sticky 条目头不再重复画面包屑（路径由 App 顶栏 `.crumbs` 承担），右侧
+  大纲 / 打码 / 更多收成图标按钮（保留原 aria-label / aria-pressed）；条目标题去掉「名称」小标签并补占位符。
+- **Peek 子页头部（所有字段共用）改成 42px 单行**：左「条目名 › 字段名」+ 弱化的副标题 / 计数，右统一动作区。
+  字段级通用动作（定位复制 / 业务场景复制）收进 ⋯「字段操作」菜单（与块头 ⋯ 同一套动作名）；
+  「交给 DSH」收成图标按钮（DSH 面板里仍常驻，`data-dsh-send="field"` 不变）；关闭改为图标 + aria-label。
+- **source 资料袋裁剪重复项**：去掉副标题「资料袋」、空袋不显示「0 条」、右侧正文头去掉重复的种类标；
+  命令任务历史的入口从 Peek 头部移到资料袋左栏底部（「任务历史」，仍开同一层历史视图）。
+- 同步 `tests/web-entry-head.mjs` / `tests/web-field-ref.mjs` / `tests/web-field-scenario.mjs`
+  与随包手册 `assets/nx-sk/references/{A02,B05,B14}` 的说法。
+
 ## [Unreleased] - 2026-12-28 field list / field describe 不再讲解源码知识（任务 #190）
 
 ### Changed

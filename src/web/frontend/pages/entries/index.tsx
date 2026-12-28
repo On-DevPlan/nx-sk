@@ -9,7 +9,6 @@ import type { NavigateRequestDetail } from '../../util/navigateGuard.ts';
 import type { BlockMove } from '../../components/blockBoard/index.tsx';
 import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import type { ViewProps } from '../../route/registry.ts';
-import { Tag } from '../../components/ui/index.tsx';
 import { capsOf, fieldMenuExtrasOf } from '../../components/fields/index.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
@@ -637,28 +636,23 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
 
   return (
     <div className="template-wrap" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-      {/* 用户评审 N02：这行只留「条目视图 · 共 N 条」的列表统计；当前条目的
-          大纲 / 打码 / 更多三个动作搬进下面的 sticky 条目头（带状态）。 */}
-      <div className="toolbar rowgap pad">
-        <strong>条目</strong>
-        <Tag>{list.length} 条</Tag>
-        <span className="grow" />
-        {sidebarCollapsed ? <button className="btn small" onClick={addEntry}>新建条目</button> : null}
-      </div>
-
-      {/* 用户评审 N01/N05：48px sticky 条目头——左侧名称 + 面包屑，右侧完整度（可点开
-          看缺哪些字段）+ 大纲 / 打码 / 更多三个动作。长条目滚到第 8 屏也知道「这是哪条」。 */}
+      {/* 任务 #191：原来的「条目 · N 条」工具栏整行并入 48px sticky 条目头（统计 +
+          侧栏收起时的「新建条目」兜底都在里面）；路径由 App 顶栏面包屑承担，
+          条目头不再重复画一遍面包屑。 */}
+      {/* 用户评审 N01/N05：48px sticky 条目头——完整度（可点开看缺哪些字段）+
+          大纲 / 打码 / 更多三个图标动作。长条目滚到第 8 屏也够得着。 */}
       {draft ? (
         <EntryStickyHead
-          entryId={draft.id}
-          title={draft.title}
           current={current}
+          totalCount={list.length}
+          sidebarCollapsed={sidebarCollapsed}
           railCollapsed={railCollapsed}
           mask={mask}
           entryMenu={entryMenu}
           onJump={jumpToBlock}
           onToggleRail={toggleRail}
           onToggleMask={() => patchUi({ mask: !mask })}
+          onCreateEntry={addEntry}
         />
       ) : null}
 

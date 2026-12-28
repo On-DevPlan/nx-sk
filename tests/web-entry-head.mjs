@@ -1,4 +1,6 @@
 // 任务 #151：条目头空白顶栏收口——干净状态下不再常驻「只剩一颗 ⋮」的整行空白。
+// 任务 #191：顶部再收成一行——独立「条目 · N 条」工具栏并入 48px sticky 条目头，
+// 条目头不再重复 App 顶栏的路径面包屑，右侧动作收成图标；标题前不再叠「名称」标签。
 //
 // 用户口径（附图）：工具栏「条目」和条目名之间有一大块空白区域，问「这是干嘛的」。
 // 它其实是条目卡片的 `.colhead.sticky-head`：本来用来吸顶显示「N 处改动未保存 / 保存 /
@@ -82,26 +84,36 @@ test('条目头收口：干净时没有空白顶栏，更多菜单在工具栏�
     // ① 干净状态：条目卡片里没有常驻的 sticky 顶栏，工具栏与条目标题之间不再有一整条空白带。
     assert.equal(await page.locator('.entry-card .sticky-head').count(), 0, '干净时不该渲染条目头空白顶栏');
     assert.equal(await page.locator('.entry-card .entry-dirty-bar').count(), 0, '干净时不该渲染保存条');
-    // 用户评审 N01：工具栏下方多了一条 48px 的 sticky 条目头（面包屑 / 完整度 / 大纲 / 打码 / 更多）。
-    // 它紧贴工具栏，条目卡片从它下面开始——中间仍不该出现没来由的空白带。
+    // ① 任务 #191：条目头收成一行——原来的「条目 · N 条」工具栏整行并入 48px sticky 条目头，
+    //    路径交给 App 顶栏面包屑（.crumbs），条目头不再重复画面包屑/条目名。
+    assert.equal(await page.locator('.template-wrap > .toolbar').count(), 0, '独立工具栏应已并入 sticky 条目头');
+    assert.equal(await page.locator('.entry-title-label').count(), 0, '标题前不再叠「名称」小标签');
+    assert.equal(await page.locator('.entry-sticky-head .esh-crumb-anc').count(), 0, '条目头不再重复面包屑');
+    const headText = (await page.locator('.entry-sticky-head').innerText()).replace(/\s+/g, ' ');
+    assert.ok(headText.includes('条目') && headText.includes('1 条'), `条目头应带视图统计：${headText}`);
     const layout = await page.evaluate(() => {
-      const toolbar = document.querySelector('.template-wrap > .toolbar');
+      const scroller = document.querySelector('main.body');
       const head = document.querySelector('.template-wrap > .entry-sticky-head');
       const title = document.querySelector('.entry-card .entry-title');
-      if (!toolbar || !title) return null;
-      const tr = toolbar.getBoundingClientRect();
-      const hr = head ? head.getBoundingClientRect() : null;
+      const crumbs = document.querySelector('.crumbs');
+      if (!head || !title || !scroller) return null;
+      const hr = head.getBoundingClientRect();
       const tt = title.getBoundingClientRect();
+      const sr = scroller.getBoundingClientRect();
       return {
-        headH: hr ? hr.height : 0,
-        gapToolbarHead: hr ? hr.top - tr.bottom : 0,
-        gapHeadTitle: hr ? tt.top - hr.bottom : tt.top - tr.bottom,
+        headH: hr.height,
+        gapScrollTop: hr.top - sr.top,
+        gapHeadTitle: tt.top - hr.bottom,
+        crumbsAbove: crumbs ? crumbs.getBoundingClientRect().bottom <= hr.top + 1 : false,
+        hasDupToolbar: !!document.querySelector('.template-wrap > .toolbar'),
       };
     });
-    assert.ok(layout, '应有工具栏与条目标题');
+    assert.ok(layout, '应有条目头与条目标题');
     assert.ok(Math.abs(layout.headH - 48) <= 1, `sticky 条目头应为 48px，实际 ${layout.headH}px`);
-    assert.ok(layout.gapToolbarHead >= -1 && layout.gapToolbarHead <= 4, `工具栏与条目头之间不该有空隙，实际 ${layout.gapToolbarHead}px`);
+    assert.ok(layout.gapScrollTop >= -1 && layout.gapScrollTop <= 4, `条目头应贴在滚动区顶部，实际 ${layout.gapScrollTop}px`);
     assert.ok(layout.gapHeadTitle >= 0 && layout.gapHeadTitle <= 8, `条目头与条目标题之间不该有空白带，实际 ${layout.gapHeadTitle}px`);
+    assert.equal(layout.crumbsAbove, true, '路径应由 App 顶栏面包屑承担');
+    assert.equal(layout.hasDupToolbar, false, '不该再有独立工具栏');
 
     // ② 条目「更多」按钮在 sticky 条目头里（N02：三个动作都搬进来了），菜单动作仍完整可用。
     const moreBtn = page.locator('.entry-sticky-head').getByRole('button', { name: '更多条目操作' });

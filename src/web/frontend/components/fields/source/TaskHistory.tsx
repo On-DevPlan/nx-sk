@@ -9,8 +9,28 @@
 //   2. **每条任务的来龙去脉**：入袋（ack）→ 状态变化 → 结果，按时间排。
 import { useEffect, useState } from 'react';
 import { api } from '../../../api/client.ts';
+import { Icon } from '../../../asset/icon/index.tsx';
 import { COMMAND_STATUS_LABEL } from '../../../../../shared/fields/source/command.ts';
 import type { SourceCommandStatus } from '../../../../../shared/fields/source/command.ts';
+
+/** 资料袋底部条上的「任务历史」开关（任务 #191：从 Peek 头部收进袋内，与历史视图住同一处）。 */
+export function SourceHistoryButton({ active, onToggle }: { active: boolean; onToggle: () => void }) {
+  return (
+    <div className="source-list-foot">
+      <button
+        type="button"
+        className={`btn small ghost source-history-btn${active ? ' on' : ''}`}
+        onClick={onToggle}
+        title={active ? '返回资料清单' : '看命令任务历史与完成进度'}
+        aria-label={active ? '返回资料清单' : '命令任务历史'}
+        aria-pressed={active}
+      >
+        <Icon name="history" size="sm" />
+        <span>{active ? '返回清单' : '任务历史'}</span>
+      </button>
+    </div>
+  );
+}
 
 interface TaskEvent {
   kind: 'submit' | 'status' | 'result' | 'edit' | 'removed';

@@ -21,7 +21,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../asset/icon/index.tsx';
 import { FlexPeekShell } from '../flexPeek/index.tsx';
-import { CopyFieldRefButton, CopyFieldScenarioButton, SendFieldScenarioToDshButton } from '../fieldInfo/CopyFieldRefButton.tsx';
+import { FieldCopyActionsMenu, SendFieldScenarioToDshButton } from '../fieldInfo/CopyFieldRefButton.tsx';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 
 export type PeekMode = 'side' | 'center' | 'fullpage';
@@ -320,35 +320,32 @@ export function Peek({
           aria-label={ariaLabel}
           tabIndex={-1}
         >
-          {/* 头部 52px 双层：
-              第一层：「条目名 › 字段名」——先确认「我在看哪个条目的哪个字段」；条目名可点回主层。
-              第二层：次要信息（类型 / 摘要 / 计数）在左；右侧恢复 Notion 风格的图标功能栏
-              （定位复制 / 业务场景 / 历史角标 / 打开方式图标 + 下拉菜单），图标统一走 SVG 字形，不铺文字。 */}
+          {/* 头部 42px 单行（任务 #191 收口）：
+              左：「条目名 › 字段名」+ 弱化的副标题 / 计数（截断优先，动作不被挤出）；
+              右：历史和字段操作（⋯ 菜单：定位复制 / 业务场景复制；DSH 里另有一颗「交给 DSH」图标钮）
+              + 打开方式图标 + 关闭图标。原来说两行叠了标题、副标题、计数、三颗裸图标、关闭，
+              source 还重复写「资料袋」「N 条」，头部像工具条；现在一层说清「这是哪儿」与「能做什么」。 */}
           <div className="peek-head">
-            <div className="peek-head-row peek-head-top">
-              <div className="peek-crumbs">
-                {crumbEntry ? (
-                  <>
-                    <button
-                      type="button"
-                      className="peek-crumb-entry nowrap"
-                      onClick={onBack || onClose}
-                      title={`回到「${crumbEntry}」`}
-                    >
-                      {crumbEntry}
-                    </button>
-                    <span className="peek-crumb-sep" aria-hidden>›</span>
-                  </>
-                ) : null}
-                <strong className="peek-crumb-field nowrap" title={typeof title === 'string' ? title : undefined}>{title}</strong>
-              </div>
-              <span className="grow" />
-              <button type="button" className="btn small ghost peek-close" onClick={onClose} title="关闭（Esc）">关闭</button>
+            <div className="peek-crumbs">
+              {crumbEntry ? (
+                <>
+                  <button
+                    type="button"
+                    className="peek-crumb-entry nowrap"
+                    onClick={onBack || onClose}
+                    title={`回到「${crumbEntry}」`}
+                  >
+                    {crumbEntry}
+                  </button>
+                  <span className="peek-crumb-sep" aria-hidden>›</span>
+                </>
+              ) : null}
+              <strong className="peek-crumb-field nowrap" title={typeof title === 'string' ? title : undefined}>{title}</strong>
+              {subtitle ? <span className="peek-sub nowrap" title={typeof subtitle === 'string' ? subtitle : undefined}>{subtitle}</span> : null}
+              {meta ? <span className="peek-meta">{meta}</span> : null}
             </div>
-            <div className="peek-head-row peek-head-bot">
-              {subtitle ? <span className="muted nowrap peek-sub" title={typeof subtitle === 'string' ? subtitle : undefined}>{subtitle}</span> : null}
-              {meta}
-              <span className="grow" />
+            <span className="grow" />
+            <div className="peek-actions">
               {history ? (
                 <button
                   type="button"
@@ -364,8 +361,7 @@ export function Peek({
               ) : null}
               {fieldCopy ? (
                 <>
-                  <CopyFieldRefButton {...fieldCopy} />
-                  <CopyFieldScenarioButton {...fieldCopy} />
+                  <FieldCopyActionsMenu {...fieldCopy} />
                   <SendFieldScenarioToDshButton {...fieldCopy} />
                 </>
               ) : null}
@@ -470,6 +466,15 @@ export function Peek({
                   </div>
                 ) : null}
               </div>
+              <button
+                type="button"
+                className="btn small ghost icon-btn peek-close"
+                onClick={onClose}
+                title="关闭（Esc）"
+                aria-label="关闭"
+              >
+                <Icon name="x" size="sm" />
+              </button>
             </div>
           </div>
         <div className="peek-body">{children}</div>

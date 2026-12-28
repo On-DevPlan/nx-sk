@@ -4,8 +4,8 @@
 //   · 块头「⋯ → 业务场景复制（给 AI / 终端）」：定位骨架 + 字段类型自己的 SOP
 //     （source 的领取命令 SOP、dbdesign 的用户评论优先级）；
 //   · 没有专属实现的类型（text / shortcut）走通用写回口径（entry update --set --dry-run）；
-//   · Peek 边框（头部）统一画「定位复制 / 业务场景复制」两颗按钮（source / dbdesign / shortcut），
-//     不用先关面板；
+//   · Peek 边框（头部）统一在 ⋯「字段操作」菜单画「定位复制 / 业务场景复制」（source / dbdesign / shortcut），
+//     不用先关面板（任务 #191 起从排一排按钮收进统一菜单）；
 //   · 「定位复制」仍是原来那份文本（任务 #139 的口径不变）。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -79,6 +79,12 @@ test('web 业务场景复制：⋯ 菜单 + Peek 边框按钮 + 字段类型的 
       await page.getByRole('menuitem', { name: item }).last().click();
       await page.waitForTimeout(120);
     };
+    // 任务 #191：Peek 边框的字段级通用动作统一收进 ⋯「字段操作」菜单（与块头 ⋯ 同一套动作名）。
+    const peekFieldAction = async (peekSel, item) => {
+      await page.locator(`${peekSel} .peek-head`).getByRole('button', { name: '字段操作' }).click();
+      await page.getByRole('menuitem', { name: item }).last().click();
+      await page.waitForTimeout(120);
+    };
 
     await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
     await page.locator('[data-name="备注"]').waitFor({ timeout: 15_000 });
@@ -104,12 +110,11 @@ test('web 业务场景复制：⋯ 菜单 + Peek 边框按钮 + 字段类型的 
     assert.match(designScene, /dbdesign note --entry .* --ai/, 'AI 留痕应写 aiNotes（--ai）');
     assert.match(designScene, /aiNotes/, '应点出 AI 评论的独立 JSON 字段');
 
-    // ③ source 的 Peek 边框：定位复制 + 业务场景复制两颗按钮（不用先关面板）。
+    // ③ source 的 Peek 边框：⋯「字段操作」菜单里的定位复制 + 业务场景复制（不用先关面板）。
     await page.locator('.src-composer').waitFor({ timeout: 10_000 });
     await page.getByRole('button', { name: /打开资料袋/ }).click();
     await page.locator('.source-drawer').waitFor({ timeout: 10_000 });
-    await page.getByRole('button', { name: '业务场景复制：原始资料' }).click();
-    await page.waitForTimeout(120);
+    await peekFieldAction('.source-drawer', '业务场景复制（给 AI / 终端）');
     const sourceScene = await readClipboard();
     assert.match(sourceScene, /nx-sk 字段业务场景「原始资料」/);
     assert.match(sourceScene, new RegExp(`nx-sk source get ${created.id} --json`), 'source 应给专用定位字符串');
@@ -126,9 +131,8 @@ test('web 业务场景复制：⋯ 菜单 + Peek 边框按钮 + 字段类型的 
     assert.match(sourceScene, /nx-sk field list/, '应提醒用 field list 看字段短描述');
     assert.match(sourceScene, /nx-sk field describe <类型>/, '应提醒用 field describe 拿长描述与子命令');
     assert.match(sourceScene, /原文不改/, '应带原文不改纪律');
-    // 同一颗边框上的定位复制仍是原来那份文本（#139）。
-    await page.getByRole('button', { name: '定位复制：原始资料' }).click();
-    await page.waitForTimeout(120);
+    // 同一份菜单里的定位复制仍是原来那份文本（#139）。
+    await peekFieldAction('.source-drawer', '定位复制（给 AI / 终端）');
     const sourceRef = await readClipboard();
     assert.match(sourceRef, /nx-sk 字段「原始资料」/);
     assert.equal(sourceRef.includes('task mark'), false, '定位复制不该带业务场景 SOP');
@@ -139,30 +143,26 @@ test('web 业务场景复制：⋯ 菜单 + Peek 边框按钮 + 字段类型的 
     await page.locator('.dbd-empty').waitFor({ timeout: 10_000 });
     await page.getByRole('button', { name: '载入 RBAC 示例' }).click();
     await page.locator('.dbd-peek').waitFor({ timeout: 15_000 });
-    await page.getByRole('button', { name: '业务场景复制：数据库设计' }).click();
-    await page.waitForTimeout(120);
+    await peekFieldAction('.dbd-peek', '业务场景复制（给 AI / 终端）');
     const designPeekScene = await readClipboard();
     assert.match(designPeekScene, /用户评论/, 'dbdesign Peek 的业务场景复制应强调用户评论');
     assert.match(designPeekScene, new RegExp(`nx-sk dbdesign get --entry ${created.id} --field ${design.added.key} --json`));
-    await page.getByRole('button', { name: '定位复制：数据库设计' }).click();
-    await page.waitForTimeout(120);
+    await peekFieldAction('.dbd-peek', '定位复制（给 AI / 终端）');
     const designPeekRef = await readClipboard();
     assert.match(designPeekRef, /nx-sk 字段「数据库设计」/);
     assert.equal(designPeekRef.includes('用户评论'), false, '定位复制不该带业务场景 SOP');
     await page.keyboard.press('Escape');
     await page.locator('.dbd-peek').waitFor({ state: 'detached', timeout: 5_000 });
 
-    // ⑤ 没有专属场景实现的 Peek 字段（shortcut）：边框同样有这两颗按钮，业务场景走通用写回口径。
+    // ⑤ 没有专属场景实现的 Peek 字段（shortcut）：边框同样的菜单，业务场景走通用写回口径。
     await page.locator('.shortcut-strip-main').first().click();
     await page.locator('.shortcut-panel').waitFor({ timeout: 10_000 });
-    await page.getByRole('button', { name: '业务场景复制：快捷键' }).click();
-    await page.waitForTimeout(120);
+    await peekFieldAction('.shortcut-panel', '业务场景复制（给 AI / 终端）');
     const shortcutScene = await readClipboard();
     assert.match(shortcutScene, /nx-sk 字段业务场景「快捷键」/);
     assert.match(shortcutScene, new RegExp(`nx-sk://field/${created.id}/${keys.added.key}`), '缺字段定位符');
     assert.match(shortcutScene, new RegExp(`nx-sk entry update ${created.id} --set "${keys.added.key}=<新值>" --dry-run`), '缺通用写回口径');
-    await page.getByRole('button', { name: '定位复制：快捷键' }).click();
-    await page.waitForTimeout(120);
+    await peekFieldAction('.shortcut-panel', '定位复制（给 AI / 终端）');
     const shortcutRef = await readClipboard();
     assert.match(shortcutRef, /nx-sk 字段「快捷键」/);
 

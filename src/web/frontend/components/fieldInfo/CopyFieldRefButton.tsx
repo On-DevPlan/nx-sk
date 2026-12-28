@@ -1,10 +1,11 @@
-// 「定位复制 / 业务场景复制」的共用按钮（任务 #139 / #141）。
+// 字段级通用动作：定位复制 / 业务场景复制 / 交给 DSH（Peek 子页边框共用一份）。
 //
-// 为什么不是一个只在块头菜单里出现的动作：用户的原话是「现在对于 source 和 dbdesign 的定位
-// 还是感觉很卡手」——这两个字段的正文全在 Peek 子页里，而块头「⋯」在 Peek 打开时
-// 被盖在面板后面。所以这两个动作在两处都能点到：
-//   · 块头「⋯ → 定位复制 / 业务场景复制」（所有类型）；
-//   · Peek 头部的小按钮（字段的 Peek 子页把字段上下文交给 Peek 的 fieldCopy，边框统一画）。
+// 为什么是一个菜单而不是排一排文字/图标按钮（任务 #191）：
+//   Peek 子页头部原来把「定位复制 / 业务场景复制 / 交给 DSH / 历史 / 打开方式 / 关闭」
+//   全铺在一行，source 还叠了副标题与条数，头部像工具条市场。现在边框遵守「只留
+//   primary + 其他收进 ⋯」：字段级通用动作统一进「字段操作」菜单（与块头 ⋯ 菜单同一套
+//   动作名：定位复制 / 业务场景复制 / 交给 DSH），按钮外形、菜单样式与全站 MoreMenu 一致。
+//   DSH 面板里「交给 DSH」是一等动作，单独留一颗图标钮（data-dsh-send="field"）。
 //
 // 文本怎么拼**只**在两处有：
 //   · 定位复制 → shared/fieldRef.ts（fieldRefText）；
@@ -14,12 +15,14 @@ import { useState } from 'react';
 import { useStore } from '../../store.tsx';
 import { copyText } from '../ui/index.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
+import { MoreMenu } from '../menu/index.tsx';
+import type { MoreMenuEntry } from '../menu/index.tsx';
 import { fieldRefText } from '../../../../shared/fieldRef.ts';
 import { fieldScenarioText, fieldScenarioAvailable } from '../../../../shared/fieldScenario.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import { buildFieldScenarioPrompt, isDshEmbedded, sendPromptToDsh } from '../../util/dshBridge.ts';
 
-export interface CopyFieldRefButtonProps {
+export interface FieldActionProps {
   def: FieldDef;
   /** 条目 id / 标题（blockBoard 的 ctx 给）。缺条目 id 时不渲染——没有定位符可拼。 */
   entryId?: string;
@@ -32,23 +35,19 @@ export interface CopyFieldRefButtonProps {
 }
 
 /** 业务场景复制按钮的 props 与定位复制相同（同一个字段上下文）。 */
-export type CopyFieldScenarioButtonProps = CopyFieldRefButtonProps;
-
-type CopyKind = 'ref' | 'scene';
+export type CopyFieldRefButtonProps = FieldActionProps;
+export type CopyFieldScenarioButtonProps = FieldActionProps;
 
 /**
- * 一颗复制按钮（带图标，窄按钮）。
- * 不给 `entryId` 时返回 null：定位符必须以条目 id 开头，拼不出来就不要摆一颗死按钮。
+ * Peek 边框的「字段操作」菜单：定位复制 / 业务场景复制。
+ * 不给 `entryId` 时返回 null：定位符必须以条目 id 开头，拼不出来就不要摆死控件。
  */
-function FieldCopyButton({
-  kind, def, entryId, entryTitle, value, unsaved, className = '',
-}: CopyFieldRefButtonProps & { kind: CopyKind }) {
+export function FieldCopyActionsMenu({ def, entryId, entryTitle, value, unsaved }: FieldActionProps) {
   const { boot, toast } = useStore();
   const id = String(entryId ?? '').trim();
   if (!id) return null;
   const label = def.label || def.key;
-  const isScene = kind === 'scene';
-  const run = async () => {
+  const run = async (isScene: boolean) => {
     const ctx = {
       entryId: id,
       entryTitle,
@@ -66,29 +65,19 @@ function FieldCopyButton({
       direct ? 'ok' : undefined,
     );
   };
-  return (
-    <button
-      type="button"
-      className={`btn small ghost icon-btn${className ? ` ${className}` : ''}`}
-      onClick={() => { void run(); }}
-      title={isScene
-        ? '业务场景复制（定位 + 读命令 + 这个字段的操作 SOP / 内部处理口径），贴给 AI 即可'
-        : '定位复制（定位符 + 读条目 + 读字段命令），贴给 AI 即可'}
-      aria-label={`${isScene ? '业务场景复制' : '定位复制'}：${label}`}
-    >
-      <Icon name={isScene ? 'book' : 'copy'} size="sm" />
-    </button>
-  );
-}
-
-/** 定位复制：定位符 + 读条目 + 读字段命令（任务 #139）。 */
-export function CopyFieldRefButton(props: CopyFieldRefButtonProps) {
-  return <FieldCopyButton kind="ref" {...props} />;
-}
-
-/** 业务场景复制：定位 + 字段类型自己的操作 SOP / 内部处理信息（任务 #141）。 */
-export function CopyFieldScenarioButton(props: CopyFieldScenarioButtonProps) {
-  return <FieldCopyButton kind="scene" {...props} />;
+  const items: MoreMenuEntry[] = [
+    {
+      key: 'ref', icon: 'copy', label: '定位复制（给 AI / 终端）',
+      keywords: 'copy locator cli ai', onClick: () => { void run(false); },
+    },
+  ];
+  if (fieldScenarioAvailable(def)) {
+    items.push({
+      key: 'scene', icon: 'book', label: '业务场景复制（给 AI / 终端）',
+      keywords: 'copy scenario sop business ai', onClick: () => { void run(true); },
+    });
+  }
+  return <MoreMenu label="字段操作" items={items} buttonClass="peek-field-menu" />;
 }
 
 /**
@@ -96,10 +85,11 @@ export function CopyFieldScenarioButton(props: CopyFieldScenarioButtonProps) {
  * 直接发给 DSH 宿主——同一 entryId 复用该条目之前的 DSH 会话（追加任务，保持上下文连贯），
  * 没有就新建；默认完全权限。只在 DSH 的 nx-sk 面板（iframe，?embed=dsh）里显示，
  * 且所有有业务场景（非密文）的字段都自动出现，不需要各字段单独注册。
+ * 任务 #191：按钮收成图标（与头部其他动作同尺寸），说明在 title / aria-label。
  */
 export function SendFieldScenarioToDshButton({
   def, entryId, entryTitle, value, unsaved, className = '',
-}: CopyFieldRefButtonProps) {
+}: FieldActionProps) {
   const { boot, toast } = useStore();
   const [busy, setBusy] = useState(false);
   const id = String(entryId ?? '').trim();
@@ -133,14 +123,14 @@ export function SendFieldScenarioToDshButton({
   return (
     <button
       type="button"
-      className={`btn small ghost dsh-send-btn${className ? ` ${className}` : ''}`}
+      className={`btn small ghost icon-btn dsh-send-btn${className ? ` ${className}` : ''}`}
       onClick={() => { void run(); }}
       disabled={busy}
       data-dsh-send="field"
-      title="把该字段的业务场景直接发给 DSH：同一标目复用会话，默认完全权限"
+      title="交给 DSH（把该字段的业务场景发给 DSH：同条目复用会话，默认完全权限）"
       aria-label={`交给 DSH：${label}`}
     >
-      <Icon name="send" size="sm" />{busy ? '发送中…' : '交给 DSH'}
+      <Icon name="send" size="sm" />
     </button>
   );
 }

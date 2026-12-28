@@ -107,8 +107,9 @@ test('web mindmap：入口卡、Mind Elixir 画布、Markdown 导入导出与保
     assert.match(await page.locator('.mmp-host').innerText(), /新导图/);
     assert.match(await page.locator('.mmp-host').innerText(), /甲一/);
 
-    // 复制定位 / 业务场景两颗按钮：业务场景含 mindmap 的 SOP。
-    await page.getByRole('button', { name: /业务场景/ }).click();
+    // 复制定位 / 业务场景两项：任务 #191 起收进 Peek 边框的 ⋯「字段操作」菜单；业务场景含 mindmap 的 SOP。
+    await page.locator('.mmp-peek .peek-head').getByRole('button', { name: '字段操作' }).click();
+    await page.getByRole('menuitem', { name: '业务场景复制（给 AI / 终端）' }).last().click();
     const scenarioText = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(scenarioText, /nx-sk mindmap get --entry/);
     assert.match(scenarioText, /mindmap import --entry .* --markdown @outline\.md/);

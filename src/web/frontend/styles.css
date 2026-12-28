@@ -777,7 +777,6 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   gap: 8px;
   padding-bottom: 4px;
 }
-.entry-title-label { color: var(--mid); font-size: 11px; flex-shrink: 0; }
 .entry-title-input {
   flex: 1;
   min-width: 0;
@@ -793,6 +792,7 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   border-color: transparent;
   border-radius: 8px;
 }
+.entry-title-input::placeholder { color: var(--mid); opacity: .55; }
 .entry-title-input:hover { background: var(--hover); border-color: transparent; }
 .entry-title-input:focus { background: var(--paper); border-color: var(--line-strong); }
 /* 条目 desc（任务 #63）：标题下的一行说明，弱化到不抢标题的注意力 */
@@ -823,16 +823,19 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .add-field-bar { display: flex; align-items: flex-start; gap: 4px; }
 .add-field-bar > .btn { margin: 0 14px 8px; }
 
-/* ── 条目页 sticky 条目头（用户评审 N01 / N02 / N05）──────────────────────
-   48px 高、贴 main.body 顶部：左侧 面包屑 + 条目名，右侧 完整度胶囊 + 大纲 / 打码 / 更多。
-   列表统计（条目 · N 条）留在上面的 .toolbar；三个原本无文字的图标动作搬进这里并带状态。 */
+/* ── 条目页 sticky 条目头（用户评审 N01 / N02 / N05 · 任务 #191 收口）──────
+   48px 高、贴 main.body 顶部，是条目页唯一的一条头部：
+   左 = 条目视图统计（条目 · N 条）[+ 侧栏收起时的「新建条目」兜底]，
+   右 = 完整度胶囊 + 大纲 / 打码 / 更多三颗图标钮（状态由 aria-pressed + 高亮表达）。
+   路径与当前条目名交给 App 顶栏的 .crumbs（不随正文滚动），这里不再重复画面包屑；
+   原 .toolbar 整行已并入本组件。 */
 .entry-sticky-head {
   position: sticky;
   top: 0;
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 48px;
   padding: 0 14px;
   background: var(--paper);
@@ -840,29 +843,11 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   transition: box-shadow .15s ease;
 }
 .entry-sticky-head.is-stuck { box-shadow: 0 2px 8px rgba(20, 22, 26, .06); }
-.esh-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--mid); }
-.esh-crumb-root { flex-shrink: 0; color: var(--mid); }
-.esh-sep { flex-shrink: 0; color: var(--mid); }
-.esh-crumb-anc {
-  flex-shrink: 1;
-  max-width: 22ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--mid);
-  cursor: pointer;
-  border-radius: 4px;
-  padding: 1px 3px;
-}
-.esh-crumb-anc:hover { color: var(--ink); background: var(--hover); text-decoration: underline; }
-.esh-title { min-width: 0; max-width: 46ch; font-size: 14px; font-weight: 600; color: var(--ink); }
-.esh-act { gap: 4px; height: 26px; padding: 0 8px; font-size: 12px; }
+.esh-view { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.esh-view-name { font-size: 13px; font-weight: 650; color: var(--ink); }
+.esh-count { color: var(--mid); font-size: 11px; font-variant-numeric: tabular-nums; }
+.esh-act { width: 26px; height: 26px; font-size: 13px; }
 .esh-act.on { background: var(--hover); border-color: var(--line-strong); color: var(--ink); }
-.esh-act-state {
-  font-size: 10px; line-height: 16px; padding: 0 5px; border-radius: 999px;
-  background: var(--soft-2); color: var(--mid);
-}
-.esh-act.on .esh-act-state { background: var(--accent-soft, var(--soft)); color: var(--accent-strong); }
-.more-menu-trigger { gap: 4px; height: 26px; padding: 0 8px; font-size: 12px; }
 
 /* 完整度胶囊（N05）：可点，popover 列出已填 / 共、被排除项与缺的字段（可点跳转） */
 .cmp-pill { cursor: pointer; font: inherit; font-size: 11px; gap: 4px; }
@@ -1998,33 +1983,33 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   from { opacity: .6; }
   to { opacity: 1; }
 }
-/* 用户评审 N19：52px 双层头部（原来 36px 一行把标题/副标题/计数/三颗裸图标/关闭全挤在一起）。
-   第一层「条目名 › 字段名」；第二层次要信息 + 带文字的动作 + 打开方式分段控件 + 历史(N) + ⋯。 */
+/* 任务 #191：42px 单行头部（N19 的双层头太挤——标题/副标题/计数/图标/关闭叠成两层）。
+   左：「条目名 › 字段名」+ 弱化的副标题 / 计数（可截断）；
+   右：统一动作区（历史 / 字段操作 ⋯ 菜单 / 交给 DSH / 打开方式 / 关闭），按钮同尺寸同节奏。 */
 .peek-head {
-  display: flex; flex-direction: column; align-items: stretch; gap: 1px;
-  height: 52px; padding: 4px 12px; border-bottom: var(--border);
+  display: flex; align-items: center; gap: 8px;
+  height: 42px; padding: 0 8px 0 12px; border-bottom: var(--border);
   flex-shrink: 0; min-width: 0;
 }
-.peek-head-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.peek-head-top { height: 24px; }
-.peek-head-bot { height: 22px; gap: 6px; }
-.peek-head-bot > .peek-mode-wrap,
-.peek-head-bot > button { flex: 0 0 auto; }
-.peek-crumbs { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+.peek-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.peek-crumbs { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
 .peek-crumb-entry {
   border: 0; background: transparent; padding: 0 2px; border-radius: 3px;
   font: inherit; font-size: 12px; color: var(--mid); cursor: pointer;
   max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 0 1 auto;
 }
 .peek-crumb-entry:hover { color: var(--accent); text-decoration: underline; }
 .peek-crumb-sep { color: var(--mid); font-size: 12px; flex: 0 0 auto; }
 .peek-crumb-field { font-size: 13px; font-weight: 650; color: var(--ink); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.peek-close { flex: 0 0 auto; }
-.peek-sub { font-size: 11px; min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
-.peek-head-bot .tag { flex: 0 0 auto; }
-/* 功能栏恢复 Notion 风格：定位复制 / 业务场景 / 历史都是 22×22 的 SVG 裸图标按钮
-   （.btn.small.ghost.icon-btn，文字说明放 title/aria-label），不再铺「定位复制 / 业务场景」文字，
-   也不再用文字分段控件。历史在图标右上角叠一枚小角标显示轮数。 */
+.peek-close { flex: 0 0 auto; width: 26px; }
+.peek-sub { font-size: 11.5px; color: var(--mid); min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; white-space: nowrap; }
+.peek-meta { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; margin-left: 2px; }
+.peek-meta .tag { flex: 0 0 auto; }
+/* 字段操作（⋯）触发钮与头部其他图标按钮同高；交给 DSH 也是同尺寸图标钮。 */
+.peek-field-menu, .dsh-send-btn { flex: 0 0 auto; }
+/* 功能栏恢复 Notion 风格：裸图标按钮（.btn.small.ghost.icon-btn，文字说明放 title/aria-label），
+   不铺文字；历史在图标右上角叠一枚小角标显示轮数。 */
 .peek-hist-btn { position: relative; }
 .peek-hist-count {
   position: absolute; top: -5px; right: -5px;
@@ -2174,6 +2159,16 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* 编辑器上的落点高亮：拖到这里 = 插进正文（拖到左栏 = 入袋成附件条目），两条路要一眼分得开 */
 .source-paste.drag { outline: 2px dashed var(--mid); outline-offset: -3px; background: var(--hover); }
 .source-items { flex: 1; overflow: auto; min-height: 0; }
+/* 任务 #191：资料袋自己的底部条——命令任务历史是袋内视图入口（不再是 Peek 头部的一颗谜之钟表）。 */
+.source-list-foot {
+  flex: 0 0 auto;
+  display: flex; align-items: center;
+  padding: 4px 6px;
+  border-top: var(--border);
+}
+.source-history-btn { width: 100%; justify-content: flex-start; gap: 6px; border-color: transparent; color: var(--mid); }
+.source-history-btn:hover { color: var(--ink); }
+.source-history-btn.on { color: var(--ink); background: var(--hover); }
 .source-item {
   display: flex; align-items: center; gap: 6px; width: 100%;
   padding: 6px 10px; border: 0; border-bottom: var(--border);
@@ -2758,8 +2753,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 /* 文档里的内置折叠条也去框：它们是内容的一部分，不是表单控件 */
 .board-doc .shortcut-field { border: 0; background: transparent; padding-left: 0; }
 .board-doc .source-strip:hover { background: var(--hover); }
-/* 文档模式的条目头也克制：小字标签退场，标题就是标题 */
-.entry-doc .entry-title-label { display: none; }
+/* 文档模式的条目头也克制：标题就是标题 */
 .entry-doc .entry-title,
 .entry-doc .entry-desc {
   width: 100%;

@@ -107,15 +107,17 @@ export default function EntryDetailColumn({
           ) : null}
 
           {/* 条目名是「这一页的标题」，不是第一个字段：给它一点标题的语气，
-              但仍然是可编辑的输入，不让用户以为要另开弹窗改名 */}
+              但仍然是可编辑的输入，不让用户以为要另开弹窗改名。
+              任务 #191：去掉左侧「名称」小标签——标题输入框本身就是最清楚的自解释，
+              留着只是给顶部再叠一层字。 */}
           <div className="entry-title pad">
-            <div className="entry-title-label">{'名称'}</div>
             <AutoTextarea
               className="entry-title-input"
               minRows={1}
               value={draft.title}
               onChange={onDraftTitle}
               onBlur={onCommitTitle}
+              placeholder="未命名条目"
               onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
