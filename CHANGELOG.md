@@ -2,6 +2,50 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [0.49.0] - 2026-12-28 汇总 #178–#186 未发布改动 + dsh 插件发布为 `dsh-nx-sk` + 全链路 npm 发布
+
+### Changed（发布链路）
+
+- 根包 `nx-sk` 版本 0.48.0 → 0.49.0；`packages/dsh-nx-sk` 以 npm 包名 `dsh-nx-sk` 0.1.0 首发。
+- `.github/workflows/npm-publish.yml` 同一推送链路发两个包：根包 `nx-sk` 照旧（打 tag `v<ver>` +
+  `npm publish --provenance`，版本已存在则跳过）；追加 `dsh-nx-sk` 的「版本已存在则跳过 →
+  `npm publish ./packages/dsh-nx-sk --provenance --access public`」两个步骤，两个包各自幂等。
+- 发布前增加 `pnpm run test:dsh`（dsh 插件 client / host / enable 套件；本机无 dsh 时集成用例自动跳过）。
+- 本次发布包含 0.48.0 之后所有 `[Unreleased]` 段：source 业务场景与命令面板、html-hub 长数据/文件链接、
+  侧栏交互与字段自描述、dsh 0.4 插件接入/一键启用/发布与开发期始终用最新（#178–#186）。
+
+## [Unreleased] - 2026-12-28 dsh 插件以 dsh-nx-sk 发布到 npm + 开发期三端始终用最新（任务 #186）
+
+### Changed
+
+- **`packages/dsh-nx-sk` 包名 `@nx-sk/dsh-nx-sk` → `dsh-nx-sk`（按 npm 包名发布）**：去掉 `private`，
+  `files` 收敛为 `lib/` + `cordis.patch.yml` + `README.md`，补 `keywords` / `repository.directory` /
+  `homepage` / `bugs`。三个名字保持一致：`package.json` name、`cordis.patch.yml` 的 `name:`、
+  `lib/client.js` 的 `window.__ModuleLoader__.load({ id })`；info 路由返回的 name 同步。
+  守门测试钉死三处同名与非 private。
+- **enable.mjs（`pnpm run enable:dsh`）**：
+  - 迁移旧包名：profile 里装着 `@nx-sk/dsh-nx-sk` 时先 `dsh plugin remove`（package.json 备份成
+    `.bak`）再装新包；同名但非本仓库 link 的形态（registry / tarball）也先 remove——pnpm add
+    <本地目录> 遇到 package.json 里已有的同名依赖会把 spec 当 registry 名拉取 → 404（实测踩坑）。
+  - dump-config 验证升级为「恰好一条 `- id: nx-sk-dsh`」：重复挂载直接报错并指向旧包名残留。
+  - 已 link 到本仓库（`link:` 指向本仓库目录）时跳过 add——build 链路不重装。
+  - 新增 `--auto`（build 链路）：只在 profile 已存在且装过本插件时动手（把非 link 形态改回
+    link 本仓库）；没 profile / 没装过 / 半成品 profile（缺 pnpm-workspace.yaml）一律跳过不落盘；
+    失败降级为警告，永不挡构建。
+- **build 链路（`pnpm run build`）**：末尾追加 `enable:dsh --auto` 与 `node bin/nx-sk.mjs --direct skill install --auto`
+  ——每次构建后，dsh 插件 profile 与 agent skill 目录都自动指回本仓库最新产物（用仓库内入口 + `--direct`
+  绕开还在跑旧 dist 的面板代理，CI/全局 shim 未装时 build 同样能过）。
+- **发布链路（`.github/workflows/npm-publish.yml`）**：push main 时同一 workflow 依次发布根包 `nx-sk`
+  与插件 `dsh-nx-sk`（各自「npm 上已有该版本则跳过」，带 `--provenance`）；发布前跑 `pnpm run test:dsh`。
+- **`skill install` 新增 `--auto`**（`src/modules/skill/`）：静默同步本机 agent 手册——目标是软链
+  或副本与 `assets/nx-sk` 一致时跳过；副本过期按 force 语义同步；比对/同步失败降级为 skipped
+  带原因，**永不抛错**（build 链路不挡）。
+
+### Fixed
+
+- pnpm 9 `add <本地目录>` 在 package.json 已有同名依赖时把 spec 当 registry 名拉取（404）——
+  enable.mjs 的迁移顺序钉死为先 remove 再 add。
+
 ## [Unreleased] - 2026-12-28 dsh 插件补一键启用路径（任务 #185）
 
 ### Added

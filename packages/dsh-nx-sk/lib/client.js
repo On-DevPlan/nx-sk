@@ -1,4 +1,4 @@
-// @nx-sk/dsh-nx-sk · DeepSeek Harness（dsh）插件 —— 浏览器半边（0.4.x Web Client）
+// dsh-nx-sk · DeepSeek Harness（dsh）插件 —— 浏览器半边（0.4.x Web Client）
 //
 // 文件形态 = dsh 客户端的 lazy-CJS 模块表：`window.__ModuleLoader__.load({ id, factory })`，
 // factory 里拿到的 `require` 能取到宿主共享的基线模块（react / react/jsx-runtime / cordis …）。
@@ -19,7 +19,7 @@
 //               { source: 'dsh-nx-sk', type: 'nx-sk:dsh:refresh' }
 //   收到 prompt → ctx.remote.session.create + ctx.remote.session.prompt 直接发起一轮 DSH 会话，
 //   再 ctx.uiWorkspace.openSession(sessionId) 切到该会话（用户只看 source 任务完成，不看流水）。
-window.__ModuleLoader__.load({id:`@nx-sk/dsh-nx-sk`,factory:require=>{const module={exports:{}};const exports=module.exports;Object.defineProperty(exports,Symbol.toStringTag,{value:`Module`});
+window.__ModuleLoader__.load({id:`dsh-nx-sk`,factory:require=>{const module={exports:{}};const exports=module.exports;Object.defineProperty(exports,Symbol.toStringTag,{value:`Module`});
 const React = require('react');
 const h = React.createElement;
 

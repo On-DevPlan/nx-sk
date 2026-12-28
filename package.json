@@ -1,6 +1,6 @@
 {
   "name": "nx-sk",
-  "version": "0.48.0",
+  "version": "0.49.0",
   "description": "nx-sk · 本机个人资源管理器（server-cli-web 骨架）：条目化存储个人信息与大模型密钥，CLI 与 Web 同源，敏感字段密文落盘。",
   "type": "module",
   "bin": {
@@ -36,7 +36,7 @@
     "unlink:local": "node scripts/link-local.mjs --unlink",
     "dev:vite": "vite",
     "dev:serve": "pnpm run build && node bin/nx-sk.mjs serve --no-open",
-    "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs && vite build && node scripts/link-local.mjs --auto",
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.build.json && node scripts/copy-migrations.mjs && vite build && node scripts/link-local.mjs --auto && node packages/dsh-nx-sk/scripts/enable.mjs --auto && node bin/nx-sk.mjs --direct skill install --auto",
     "start": "pnpm run build && node bin/nx-sk.mjs serve",
     "lint": "eslint .",
     "typecheck": "tsc -b",

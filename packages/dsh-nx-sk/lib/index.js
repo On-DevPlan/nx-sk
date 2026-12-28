@@ -1,4 +1,4 @@
-// @nx-sk/dsh-nx-sk · DeepSeek Harness（dsh）插件 —— Host 半边（0.4.x）
+// dsh-nx-sk · DeepSeek Harness（dsh）插件 —— Host 半边（0.4.x）
 //
 // 这一半只做三件事（零外部依赖，只用 Node 内置模块）：
 //   1. 把 nx-sk 面板要用的运行时信息放在一个同源路由上：GET /nx-sk-plugin/info
@@ -187,7 +187,7 @@ export function apply(ctx, config = {}) {
       }
       const status = await ensureStarted();
       sendJson(res, 200, {
-        name: '@nx-sk/dsh-nx-sk',
+        name: 'dsh-nx-sk',
         url: baseUrl,
         cli: String(cfg.cli || 'nx-sk'),
         status,

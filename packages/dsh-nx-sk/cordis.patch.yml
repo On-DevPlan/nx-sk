@@ -1,6 +1,6 @@
-# dsh bundle layer for @nx-sk/dsh-nx-sk.
+# dsh bundle layer for dsh-nx-sk.
 # One Loader entry: its package root is the Host plugin (lib/index.js) and its
 # `dsh.client` export (lib/client.js) is the browser half served under /plugins.
 - insert:
     - id: nx-sk-dsh
-      name: '@nx-sk/dsh-nx-sk'
+      name: 'dsh-nx-sk'

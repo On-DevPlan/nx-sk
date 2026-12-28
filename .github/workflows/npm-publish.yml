@@ -31,6 +31,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm test
+      - run: pnpm run test:dsh
 
       - name: 读版本号
         id: pkg
@@ -77,5 +78,27 @@ jobs:
       - name: 发布
         if: steps.check.outputs.published == 'false' && steps.check.outputs.hasToken == 'true'
         run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # ── dsh 插件（packages/dsh-nx-sk，npm 包名 dsh-nx-sk）与根包同链发布 ──────────
+      - name: 读 dsh 插件版本号
+        id: plugin
+        run: |
+          echo "name=$(node -p "require('./packages/dsh-nx-sk/package.json').name")" >> $GITHUB_OUTPUT
+          echo "version=$(node -p "require('./packages/dsh-nx-sk/package.json').version")" >> $GITHUB_OUTPUT
+
+      - name: dsh 插件已发布则跳过（幂等）
+        id: plugin_check
+        run: |
+          if npm view ${{ steps.plugin.outputs.name }}@${{ steps.plugin.outputs.version }} version >/dev/null 2>&1; then
+            echo "published=true" >> $GITHUB_OUTPUT
+          else
+            echo "published=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 发布 dsh 插件
+        if: steps.plugin_check.outputs.published == 'false' && steps.check.outputs.hasToken == 'true'
+        run: npm publish ./packages/dsh-nx-sk --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

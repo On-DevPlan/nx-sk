@@ -1,4 +1,4 @@
-// @nx-sk/dsh-nx-sk · 浏览器半边（lib/client.js）测试。
+// dsh-nx-sk · 浏览器半边（lib/client.js）测试。
 //
 // 不启动浏览器：用 vm 提供一个最小的 `window.__ModuleLoader__` 与假的 `require('react')`，
 // 载入手写的 lazy-CJS bundle，断言：
@@ -24,7 +24,7 @@ function loadClientBundle() {
   const window = { __ModuleLoader__: { load(reg) { registration = reg; } } };
   vm.runInNewContext(source, { window, URL, Intl, globalThis: {} }, { filename: CLIENT_FILE });
   assert.ok(registration, 'client bundle 必须调用 window.__ModuleLoader__.load(...)');
-  assert.equal(registration.id, '@nx-sk/dsh-nx-sk');
+  assert.equal(registration.id, 'dsh-nx-sk');
   assert.equal(typeof registration.factory, 'function');
   const fakeReact = {
     createElement: () => null,
@@ -159,7 +159,8 @@ test('sendPrompt：create / prompt 失败时抛出带错误码的异常', async 
 
 test('package.json：dsh.bundle / dsh.client / exports["./client"] / engines.dsh 就位', () => {
   const pkg = JSON.parse(readFileSync(join(PKG_ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.name, '@nx-sk/dsh-nx-sk');
+  assert.equal(pkg.name, 'dsh-nx-sk');
+  assert.equal(pkg.private, undefined, '要发布到 npm，不能是 private 包');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.main, 'lib/index.js');
   assert.equal(pkg.exports['.'], './lib/index.js');
@@ -172,5 +173,5 @@ test('package.json：dsh.bundle / dsh.client / exports["./client"] / engines.dsh
   const patch = readFileSync(join(PKG_ROOT, 'cordis.patch.yml'), 'utf8');
   assert.match(patch, /insert:/);
   assert.match(patch, /id: nx-sk-dsh/);
-  assert.match(patch, /name: '@nx-sk\/dsh-nx-sk'/);
+  assert.match(patch, /name: 'dsh-nx-sk'/);
 });

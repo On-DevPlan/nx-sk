@@ -1,4 +1,4 @@
-// @nx-sk/dsh-nx-sk · Host 半边测试（不依赖 dsh 运行时：用一个假 ctx 接住路由与 effect）。
+// dsh-nx-sk · Host 半边测试（不依赖 dsh 运行时：用一个假 ctx 接住路由与 effect）。
 //
 // 钉三件事：
 //   1. GET /nx-sk-plugin/info 的权限（owner / 非 owner / 非 GET）与返回形状；
@@ -84,7 +84,7 @@ test('info 路由：owner GET 200；非 owner 403；非 GET 405', { timeout: 30_
   apply(ctx, { nxSkUrl: 'http://127.0.0.1:1', autoStart: false, cli: 'nx-sk' });
   const ok = await callInfo();
   assert.equal(ok.status, 200);
-  assert.equal(ok.json.name, '@nx-sk/dsh-nx-sk');
+  assert.equal(ok.json.name, 'dsh-nx-sk');
   assert.equal(ok.json.url, 'http://127.0.0.1:1');
   assert.equal(ok.json.cli, 'nx-sk');
   assert.equal(ok.json.status, 'stopped', 'autoStart=false 且不可达 → stopped');

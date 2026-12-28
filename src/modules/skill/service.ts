@@ -19,6 +19,8 @@ interface SkillOptions {
   mode?: string;
   ref?: string;
   'dry-run'?: boolean;
+  /** --auto（build 链路）：副本过期时静默同步；软链/一致时不动。 */
+  auto?: boolean;
 }
 
 export async function listSkills() {
@@ -62,7 +64,7 @@ async function resolveSkillSource(name?: string) {
  * - `symlink`：把目标**软链**到项目里的源 —— 这就是「shim 到全局」。改代码立刻生效、
  *   永不漂移，适合本机开发（用户目录里那些 skill 本来就是这么挂的）。
  */
-export async function installSkill({ name, all, to, force, mode, 'dry-run': dryRun }: SkillOptions = {}): Promise<any> {
+export async function installSkill({ name, all, to, force, mode, 'dry-run': dryRun, auto }: SkillOptions = {}): Promise<any> {
   // TODO(P4): 返回体有 ok / skipped / conflict / dry-run 多种形态，暂未逐形态建模
   // --all：装齐 assets/ 下全部 skill，且**直接覆盖**（force 恒开，不用再补 --force）。
   // 范围取目录扫描（事实源 assets/<x>/SKILL.md）——不依赖任何分组表，
@@ -76,7 +78,7 @@ export async function installSkill({ name, all, to, force, mode, 'dry-run': dryR
     if (!targets.length) throw notFound('assets/ 下没有可分发的 skill（缺 SKILL.md？）');
     const results = [];
     for (const n of targets) {
-      const r = await installSkill({ name: n, to, force: true, mode, 'dry-run': dryRun });
+      const r = await installSkill({ name: n, to, force: true, mode, 'dry-run': dryRun, auto });
       results.push({ skill: n, ...r });
     }
     return {
@@ -93,6 +95,12 @@ export async function installSkill({ name, all, to, force, mode, 'dry-run': dryR
   const wantsLink = mode === 'symlink';
 
   if (wantsLink) return installAsLink({ src, dst, force, dryRun });
+
+  // --auto：开发机的 build 链路。副本已是最新（或已是软链）→ 不动；过期 → 静默同步。
+  // 全部尽力而为，绝不抛错挡 build。
+  if (auto) {
+    return autoSync({ name: n, src, dst, dryRun });
+  }
 
   const files = await diffTrees(src, dst);
   if (!files.length) return { status: 'ok', skipped: true, path: displayPath(dst), pathRaw: dst, files: 0 };
@@ -111,6 +119,46 @@ export async function installSkill({ name, all, to, force, mode, 'dry-run': dryR
   if (exists) await removeTree(dst);
   await copyTree(src, dst);
   return { status: 'ok', installed: !exists, replaced: exists, path: displayPath(dst), pathRaw: dst, files: files.length };
+}
+
+/**
+ * --auto（build 链路）：让本机 agent 手册保持「始终与源码同版」。
+ *
+ * - 目标是软链（不管是软到本项目还是别的 skill 源）→ 内容天然跟源走，跳过；
+ * - 副本与源一致 → 跳过；
+ * - 副本过期 → force 语义同步（这是用户自己的安装物、源在本仓库，同步即升级，不算静默覆盖）。
+ *
+ * --dry-run 只报告；任何一步失败都返回 skipped 并带 reason，**不抛错**（不挡 build）。
+ */
+async function autoSync({ src, dst, dryRun }: { name?: string; src: string; dst: string; dryRun?: boolean }): Promise<any> {
+  const st = await fsp.lstat(dst).catch(() => null);
+  if (st?.isSymbolicLink()) {
+    let target = '';
+    try { target = await fsp.realpath(dst); } catch { /* 断链 */ }
+    return {
+      status: 'ok', skipped: true, auto: true, mode: 'symlink',
+      path: displayPath(dst), pathRaw: dst, target: displayPath(target),
+      note: target ? `软链到 ${displayPath(target)}，内容跟源走，无需同步` : '软链目标缺失（断链），请手动处理',
+    };
+  }
+
+  const files = await diffTrees(src, dst).catch(() => null);
+  if (files === null) return { status: 'ok', skipped: true, auto: true, path: displayPath(dst), pathRaw: dst, note: '比对失败，跳过' };
+  if (!files.length) return { status: 'ok', skipped: true, auto: true, path: displayPath(dst), pathRaw: dst, files: 0 };
+
+  if (dryRun) {
+    return { status: 'skipped', dryRun: true, auto: true, path: displayPath(dst), pathRaw: dst, files: files.length, diff: files };
+  }
+
+  try {
+    const exists = await pathExists(dst);
+    if (exists) await removeTree(dst);
+    await copyTree(src, dst);
+    return { status: 'ok', auto: true, replaced: exists, path: displayPath(dst), pathRaw: dst, files: files.length };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return { status: 'ok', skipped: true, auto: true, path: displayPath(dst), pathRaw: dst, note: `同步失败：${msg}` };
+  }
 }
 
 /** 软链模式：目标是项目里的源，改完立刻生效。三态照旧（不静默覆盖）。 */
@@ -226,8 +274,10 @@ export function renderInstall(r: Awaited<ReturnType<typeof installSkill>>) {
     }
     return lines.join('\n');
   }
+  if (r.auto && r.dryRun) return `--auto 试运行: ${r.path}（${r.files} 个文件有差异，未落盘）`;
+  if (r.auto && r.skipped) return `--auto 跳过: ${r.path}${r.note ? `（${r.note}）` : '（副本与源一致）'}`;
+  if (r.auto) return `--auto 同步: ${r.path}（${r.files} 个文件有差异，已更新）`;
   if (r.status === 'skipped' && r.dryRun) return `试运行：将装到 ${r.wouldInstall.path}（${r.wouldInstall.files} 个文件，替换已有: ${r.wouldInstall.replaced ? '是' : '否'}）`;
-  if (r.skipped) return `已是最新: ${r.path}${r.mode === 'symlink' ? `（已软链到 ${r.target}）` : '（与内置内容一致，无差异）'}`;
   if (r.status === 'conflict' && r.mode === 'symlink') {
     return `冲突: ${r.path} 已存在（${r.existing}）。改软链会动它，确认：nx-sk skill install ${SKILL_NAME} --mode symlink --force`;
   }

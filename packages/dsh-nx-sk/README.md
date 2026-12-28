@@ -1,4 +1,4 @@
-# @nx-sk/dsh-nx-sk · nx-sk 的 DeepSeek Harness（dsh）插件
+# dsh-nx-sk · nx-sk 的 DeepSeek Harness（dsh）插件
 
 把 nx-sk 作为 **DeepSeek Harness 0.4 Web 客户端**里的一个原生插件页面：
 侧栏多一个 `nx-sk` 入口，主面板整页托管 nx-sk 自己的 Web 前端；source 字段的
@@ -96,6 +96,16 @@ dsh 0.4 里自带几个自己控制整页的插件，本包照抄它们的注入
   - 字段 Peek 头部「交给 DSH」（`[data-dsh-send="field"]`，`CopyFieldRefButton.tsx`）——整字段场景；
   - source 命令面板「交给 DSH 处理」（`[data-dsh-send="task"]` / `.cmd-panel-dsh`，`CommandPanel.tsx`）——带当前任务。
 
+## 发布与开发
+
+- **npm**：本包以 `dsh-nx-sk` 发布到 npm registry（`npm i -g` 无关——它是 dsh 插件，
+  安装走 `dsh plugin add` 或 `pnpm i dsh-nx-sk` 后由 dsh 读 `dsh.bundle` 元数据挂载）。
+- **开发期始终用最新**：`pnpm run enable:dsh` 用 `link:` 把 profile 里的插件指向本仓库目录
+  （改 `lib/` 立即生效，无需重装）；`pnpm run build` 末尾的 `enable:dsh --auto` 会在每次构建后
+  自动把 link 修复回本仓库（装的是发布版或其他形态时一并迁回）。
+- 版本随仓库根 package.json 一起走 GitHub Actions（`npm-publish.yml` 只发根包 `nx-sk`；
+  本包发版 = 改这里 version 后在仓库根 `npm publish packages/dsh-nx-sk` 或交给 CI 扩展）。
+
 ## 安装（dsh 0.4.0-rc.1）
 
 ```bash
@@ -109,8 +119,12 @@ dsh web
 自定义 profile 要先从 web 模板建出来再装：
 `dsh --profile <name> --from-default-profile web --help` → `dsh plugin --profile <name> add -w ./packages/dsh-nx-sk`。
 
-装完验证：`dsh --profile web --dump-config | grep -A2 '@nx-sk/dsh-nx-sk'` 应能看到
+装完验证：`dsh --profile web --dump-config | grep -A2 'dsh-nx-sk'` 应能看到
 `- id: nx-sk-dsh` 行；Web UI 侧栏出现 `nx-sk` 入口。
+
+> 旧版装过 `@nx-sk/dsh-nx-sk`（改名前的 scoped 包名）？`pnpm run enable:dsh` 会自动迁移：
+> 先 remove 旧包（profile 的 package.json 备份成 `.bak`）再装 `dsh-nx-sk`，dump-config 里插件
+> entry 始终恰好一条。
 
 > 本仓库的 `engines.dsh` 声明 `>=0.4.0-0 <0.5.0`（面向 0.4.x；0.3 及更早没有这里依赖的
 > `dsh.client` / slots / `remote.session` 组合）。
@@ -166,5 +180,4 @@ e2e 断言链：打开 dsh Web 默认落在 nx-sk 面板（不点侧栏）→ if
 
 ## 不做什么
 
-- 不写桌面端（Electron）注入；不重写 nx-sk 的 UI；不改 dsh 的会话/执行链路；
-- 不自动发版：版本号、tag 由仓库流程决定。
+- 不写桌面端（Electron）注入；不重写 nx-sk 的 UI；不改 dsh 的会话/执行链路。

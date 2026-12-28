@@ -2,8 +2,8 @@
 // packages/dsh-nx-sk/tests 与 packages/dsh-nx-sk/scripts/e2e.mjs）。
 //
 // 钉三件事：
-//   1. 包声明齐全：dsh.bundle.patch（cordis.patch.yml 一行 insert）+ dsh.client（platform web）
-//      + exports["./client"] + engines.dsh 面向 0.4；
+//   1. 包声明齐全且可发布：包名 dsh-nx-sk（npm 上发布名）非 private，dsh.bundle.patch（cordis.patch.yml
+//      一行 insert）+ dsh.client（platform web）+ exports["./client"] + engines.dsh 面向 0.4；
 //   2. 浏览器半边是手写 lazy-CJS bundle：加载后注册 `main`（keyed 'nx-sk'）与
 //      `sidebar.panellist`（id 'nx-sk'）——模仿 dsh 自带独立页面插件的注入点；
 //   3. 「交给 DSH」的契约：main 的 inject face 只调 remote.session.create + prompt（留在 nx-sk 面板，不切对话页）。
@@ -32,7 +32,8 @@ function loadClient() {
 
 test('dsh-nx-sk 包声明：bundle patch / client manifest / exports / engines', () => {
   const pkg = JSON.parse(readFileSync(join(PKG, 'package.json'), 'utf8'));
-  assert.equal(pkg.name, '@nx-sk/dsh-nx-sk');
+  assert.equal(pkg.name, 'dsh-nx-sk');
+  assert.equal(pkg.private, undefined, '要发布到 npm，不能是 private 包');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.main, 'lib/index.js');
   assert.equal(pkg.exports['.'], './lib/index.js');
@@ -46,7 +47,7 @@ test('dsh-nx-sk 包声明：bundle patch / client manifest / exports / engines',
   const patch = readFileSync(join(PKG, 'cordis.patch.yml'), 'utf8');
   assert.match(patch, /insert:/);
   assert.match(patch, /id: nx-sk-dsh/);
-  assert.match(patch, /name: '@nx-sk\/dsh-nx-sk'/);
+  assert.match(patch, /name: 'dsh-nx-sk'/);
 });
 
 test('dsh-nx-sk 浏览器半边：注册 main + sidebar.panellist，sendPrompt 走 dsh 会话链路', async () => {
@@ -110,7 +111,7 @@ test('dsh-nx-sk Host 半边：info 路由形状与权限（autoStart=false，不
   };
   const ok = await call({ principal: { kind: 'owner' } });
   assert.equal(ok.status, 200);
-  assert.equal(ok.json.name, '@nx-sk/dsh-nx-sk');
+  assert.equal(ok.json.name, 'dsh-nx-sk');
   assert.equal(ok.json.url, 'http://127.0.0.1:1');
   assert.equal(ok.json.status, 'stopped');
   assert.equal((await call({ principal: { kind: 'guest' } })).status, 403);

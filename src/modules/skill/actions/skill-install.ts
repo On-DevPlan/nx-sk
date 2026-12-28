@@ -9,7 +9,7 @@ const spec = actionSpec({
   id: 'skill.install',
   cli: ['skill', 'install'],
   http: ['POST', '/api/skills/install'],
-  summary: '把内置 skill 装到 ~/.claude/skills（三态：安装 / 已最新 / 冲突需 --force）；--mode symlink 用软链挂过去，改完立刻生效；--all 装齐全部并直接覆盖',
+  summary: '把内置 skill 装到 ~/.claude/skills（三态：安装 / 已最新 / 冲突需 --force）；--mode symlink 用软链挂过去，改完立刻生效；--all 装齐全部并直接覆盖；--auto 是 build 链路的静默同步（副本过期就更新，软链/最新跳过）',
   args: [{ name: 'name', required: false }],
   flags: {
           to: { type: 'string', hint: '安装目录，缺省 ~/.claude/skills' },
@@ -17,6 +17,7 @@ const spec = actionSpec({
           force: { type: 'boolean', hint: '目标存在且内容不同时覆盖' },
           'dry-run': { type: 'boolean' },
           all: { type: 'boolean', hint: '装 assets/ 下全部 skill（隐式覆盖，不需要 --force）' },
+          auto: { type: 'boolean', hint: 'build 链路静默同步：副本过期直接更新（不问 --force），软链/已最新跳过；永不抛错' },
         },
   render: (d: Awaited<ReturnType<typeof service.installSkill>>) => service.renderInstall(d)
 });

@@ -1,4 +1,4 @@
-// @nx-sk/dsh-nx-sk · 端到端自动化测试（真实 dsh 0.4 Web + 真实 nx-sk Web + 一个本地假模型）
+// dsh-nx-sk · 端到端自动化测试（真实 dsh 0.4 Web + 真实 nx-sk Web + 一个本地假模型）
 //
 // 流程（全程隔离：临时 DSH_HOME / NX_SK_HOME / 随机端口，不碰 ~/.dsh 与 ~/.nx-sk）：
 //   1. 起隔离的 nx-sk serve → 建一个条目 + 一条待领取 source 命令任务；
