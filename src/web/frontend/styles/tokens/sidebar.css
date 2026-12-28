@@ -9,8 +9,9 @@
  * 树上「文件夹是主角，文档行是次角」，选中态也不许反过来压过父目录）。
  * 所有底色都过 --mid ≥ 4.5:1 的 AA 门槛（tests/unit/ui-readability.test.mjs 钉住）。 */
 :root {
-  /* 侧栏底：Notion 同款次级底（与 --soft 同值，但侧栏单独成 token，便于以后分开调） */
-  --sb-bg: #f9f8f7;        /* rgb(249, 248, 247) */
+  /* 侧栏底（#188 由 #f9f8f7 调成 #f9fafb：略偏冷的浅灰，与主内容 #ffffff 区分更干净；
+     仍单独成 token，不再与 --soft 同值、便于各自微调） */
+  --sb-bg: #f9fafb;        /* rgb(249, 250, 251) */
   /* 当前条目的父目录链（#55 由 #edefef 加深）：accent 10% 晕（nx-kv .trow.active
      同一套 color-mix 口径），明显深过侧栏底、又不追平选中——层次感由它表达。 */
   --sb-ancestor: #e8eaec;  /* rgb(232, 234, 236) */

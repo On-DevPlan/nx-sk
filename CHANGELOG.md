@@ -2,6 +2,14 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-28 左侧栏基础配色改为 #f9fafb（任务 #188）
+
+### Changed
+
+- `src/web/frontend/styles/tokens/sidebar.css`：`--sb-bg` 由 `#f9f8f7` 调为 `#f9fafb`（rgb(249, 250, 251)），
+  左侧导航树底色略偏冷，与主内容 `#ffffff` 区分更干净；侧栏其他状态色（`--sb-hover` / `--sb-selected` 等）不变，
+  `--mid` 在 `--sb-bg` 上仍满足 AA 对比度（≥ 4.5:1）。
+
 ## [Unreleased] - 2026-12-28 交给 DSH 默认完全权限/不限制工作区 + 同条目复用会话 + 全字段默认槽位（任务 #187）
 
 ### Changed
