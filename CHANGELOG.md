@@ -59,6 +59,11 @@
   - 任务输入窗口粘贴的纯文本超过 300 行时不再塞进正文：自动存成 `粘贴文本-YYYYMMDD-HHmmss.txt`
     附件进附件库，并以文件胶囊形式插在正文光标处（胶囊悬浮预览看文件名 + 本地大小，发送时随任务入袋）；
     300 行及以内仍按普通文本粘贴；转存时给一句 toast 说明。
+- **反馈第 5 轮（任务 #199）**：
+  - 任务输入窗口工具栏的「交给 DSH」按钮改成纯图标圆钮（28×28，与右侧发送圆钮同尺寸）：
+    直接用 DeepSeek 官方鲸鱼 logo（`DeepSeekLogo`，`asset/icon` 唯一出口里的实心品牌标）当图标，
+    不再显示「交给 DSH」文字；`data-dsh-send="composer"`、`title` / `aria-label="交给 DSH"` 保留
+    （悬浮说明与无障碍名不变），hover / disabled 仍随按钮的 `currentColor` 变色。
 
 ## [Unreleased] - 2026-12-28 条目头部 / source Peek 头部收口（任务 #191）
 

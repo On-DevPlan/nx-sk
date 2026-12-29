@@ -364,10 +364,19 @@ window.addEventListener('message', function (e) {
       page2.on('console', (m) => { if (m.type() === 'error') errors2.push(m.text()); });
       await page2.goto(`http://127.0.0.1:${harnessPort}/`, { waitUntil: 'domcontentloaded' });
       const frame = page2.frameLocator('#f');
-      await frame.locator('.source-field .src-composer-dsh').waitFor({ timeout: 20_000 });
+      const dshBtn = frame.locator('.source-field .src-composer-dsh');
+      await dshBtn.waitFor({ timeout: 20_000 });
+      // 任务 #199：按钮是纯图标（DeepSeek 鲸鱼 logo），不显示「交给 DSH」文字。
+      assert.equal(((await dshBtn.textContent()) || '').trim(), '', '交给 DSH 按钮不应显示文字');
+      assert.equal(await dshBtn.locator('svg').count(), 1, '交给 DSH 按钮应用 DeepSeek logo 当图标');
+      assert.equal(await dshBtn.locator('svg').getAttribute('viewBox'), '0 0 23.16 17.04', '图标应是 DeepSeek 鲸鱼标');
+      assert.equal(await dshBtn.getAttribute('aria-label'), '交给 DSH', '图标按钮保留 aria-label');
+      const logoBox = await dshBtn.locator('svg').boundingBox();
+      assert.ok(logoBox && logoBox.width > 8 && logoBox.height > 6, '鲸鱼图标应有可见尺寸');
+      assert.ok(Math.abs(logoBox.width / logoBox.height - 23.16 / 17.04) < 0.1, '鲸鱼图标应保持原生比例');
       const dshInput = frame.locator('.src-composer-input');
       await dshInput.fill('把结算单整理进字段');
-      await frame.locator('.src-composer-dsh').click();
+      await dshBtn.click();
       await page2.waitForFunction(() => (window.__dshPrompts || []).length === 1, null, { timeout: 20_000 });
       const prompt = await page2.evaluate(() => window.__dshPrompts[0]);
       assert.match(prompt.prompt, /nx-sk 字段业务场景「原始资料」/, 'DSH 提示词应带字段业务场景');

@@ -1038,11 +1038,14 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 }
 .src-composer-attach:hover:not(:disabled) { color: var(--ink); border-color: var(--line); background: var(--hover); }
 .src-composer-attach:disabled { opacity: .5; cursor: not-allowed; }
+/* 任务 #199：「交给 DSH」收成纯图标圆钮，图标用 DeepSeek 鲸鱼 logo（不再显示文字）。 */
 .src-composer-dsh {
-  height: 26px; padding: 0 9px; margin-right: 4px;
-  border: 1px solid var(--line); border-radius: 999px; background: transparent;
-  color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer;
+  display: grid; place-items: center;
+  width: 28px; height: 28px; padding: 0; margin-right: 4px;
+  border: 1px solid var(--line); border-radius: 50%; background: transparent;
+  color: var(--ink-2); cursor: pointer;
 }
+.src-composer-dsh svg { display: block; }
 .src-composer-dsh:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .src-composer-dsh:disabled { color: var(--mid); border-color: var(--line); cursor: not-allowed; opacity: .6; }
 /* 任务面板：md 渲染 / md 实时编辑（有上限，超出框内滚动）+ 携带附件胶囊 */

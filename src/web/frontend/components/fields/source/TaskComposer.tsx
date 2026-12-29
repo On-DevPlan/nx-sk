@@ -18,7 +18,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, KeyboardEvent as ReactKeyboardEvent, Ref } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon } from '../../../asset/icon/index.tsx';
+import { DeepSeekLogo, Icon } from '../../../asset/icon/index.tsx';
 import { useStore } from '../../../store.tsx';
 import { fmtBytes, looksImage, uploadToLibrary } from './upload.ts';
 import type { UploadedFile } from './upload.ts';
@@ -618,7 +618,8 @@ export default function TaskComposer({
             title="把这条任务连同字段业务场景交给 DSH：入袋后新建 / 复用 DSH 会话并立即执行"
             aria-label="交给 DSH"
           >
-            交给 DSH
+            {/* 任务 #199：纯图标按钮——DeepSeek 鲸鱼 logo 当图标，不再显示文字。 */}
+            <DeepSeekLogo />
           </button>
         ) : null}
         <button
