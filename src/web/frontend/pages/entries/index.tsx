@@ -666,7 +666,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           onSave={save}
           onDraftTitle={(title) => setDraft((d) => (d ? { ...d, title } : d))}
           onCommitTitle={commitTitle}
-          onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
           onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
           onAddField={() => setAf({ name: '', type: DEFAULT_FIELD_TYPE, group: groupOptions[0]?.id || '', value: '' })}
           onPatchField={patchField}
@@ -699,6 +698,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
             viewMode={current?.viewMode === 'doc' ? 'doc' : 'card'}
             onJump={jumpToBlock}
             onSetViewMode={setViewMode}
+            onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
             onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
             onOpenHistory={() => setEntryHistoryOpen(true)}
             onCopyRef={() => { void copyEntryRef(current || draft); }}
