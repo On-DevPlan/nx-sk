@@ -12,7 +12,7 @@ import type { ViewProps } from '../../route/registry.ts';
 import { capsOf, fieldMenuExtrasOf } from '../../components/fields/index.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
-import EntryStickyHead from './EntryStickyHead.tsx';
+import EntryTopActions from './EntryTopActions.tsx';
 import AddFieldModal from './AddFieldModal.tsx';
 import DetachedFieldsModal from './DetachedFieldsModal.tsx';
 import GroupFieldsModal, { type GroupFieldOption } from './GroupFieldsModal.tsx';
@@ -62,7 +62,8 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   const [railCollapsed, setRailCollapsed] = useState(loadRailCollapsed);
   // 用户评审 N03：右栏的「只看空」筛选上提到页面——正文里空 source 要跟着它展开成可写形态。
   const [onlyEmpty, setOnlyEmpty] = useState(false);
-  // 用户评审 N01：sticky 条目头（面包屑 / 完整度 / 大纲 / 打码 / 更多）单独一个组件。
+  // 任务 #71：条目页的动作组（完整度 / 大纲 / 打码 / 更多）搬进 App 顶栏，
+  // 单独一个组件（EntryTopActions.tsx），用顶栏插槽 portal 过去。
   const toggleRail = useCallback(() => {
     setRailCollapsed((prev) => {
       const next = !prev;
@@ -636,15 +637,12 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
 
   return (
     <div className="template-wrap" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-      {/* 任务 #191：原来的「条目 · N 条」工具栏整行并入 48px sticky 条目头（统计 +
-          侧栏收起时的「新建条目」兜底都在里面）；路径由 App 顶栏面包屑承担，
-          条目头不再重复画一遍面包屑。 */}
-      {/* 用户评审 N01/N05：48px sticky 条目头——完整度（可点开看缺哪些字段）+
-          大纲 / 打码 / 更多三个图标动作。长条目滚到第 8 屏也够得着。 */}
+      {/* 任务 #71：原来的 48px sticky 条目头整行撤掉——它左边的「条目 · N 条」统计
+          按主人批注删了，右边那组动作（完整度 / 大纲 / 打码 / 更多）整体上移一行到
+          App 顶栏（见 EntryTopActions.tsx）。主区因此只剩顶栏一行头。 */}
       {draft ? (
-        <EntryStickyHead
+        <EntryTopActions
           current={current}
-          totalCount={list.length}
           sidebarCollapsed={sidebarCollapsed}
           railCollapsed={railCollapsed}
           mask={mask}
