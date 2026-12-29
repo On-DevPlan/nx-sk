@@ -37,7 +37,7 @@ import { useStore } from '../../store.tsx';
 import { api } from '../../api/client.ts';
 import { useSidebarShell } from './useSidebarShell.ts';
 import { useSidebarMotion } from './useSidebarMotion.ts';
-import { buildSubLines, loadExpandedKeys, SB_EXP_KEY } from './sbTreeData.ts';
+import { loadExpandedKeys, SB_EXP_KEY } from './sbTreeData.ts';
 import { buildNodeMenu, buildViewMenu } from './sbMenus.ts';
 import { makeWayFrom, resolveDrop } from './sbDragDrop.ts';
 import { ResultGroup, SbCaret, SbCollapseAllIcon, toolIcon, withCtx } from './sbParts.tsx';
@@ -389,9 +389,6 @@ export default function AppSidebar({
     }
     for (const list of children.values()) list.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.id.localeCompare(b.id));
 
-    // 第二行区分信息（评审 N04：长标题 / 同前缀兄弟）收在 sbTreeData.buildSubLines，纯函数可单测。
-    const subLines = buildSubLines(tree);
-
     const matches = (n: TreeNode) => {
       if (!needle) return true;
       return [n.title, ...(n.tags || [])].some((x) => String(x || '').toLowerCase().includes(needle));
@@ -414,7 +411,6 @@ export default function AppSidebar({
       .map((n) => {
         const visibleKids = build(n.id);
         const fullTitle = n.title || '（无标题）';
-        const sub = subLines.get(n.id) || '';
         const label = (
           <span
             className="sb-row"
@@ -426,7 +422,6 @@ export default function AppSidebar({
               : <FileTextOutlined className="sb-icon sb-icon-leaf" />}
             <span className="sb-text">
               <span className="sb-label nowrap" title={fullTitle}>{fullTitle}</span>
-              {sub ? <span className="sb-sub nowrap" title={sub}>{sub}</span> : null}
             </span>
             {typeof n.childCount === 'number' && n.childCount > 0 ? <span className="count">{n.childCount}</span> : null}
             <span className="sb-acts">

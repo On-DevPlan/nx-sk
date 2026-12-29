@@ -132,10 +132,9 @@
   box-shadow: inset 0 0 0 1px var(--mid);
   border-radius: 3px;
 }
-/* 用户评审 N04：两行文字（标题 + 区分信息），整块仍与图标垂直居中；长标题补 title 悬停出全名。 */
+/* 单行标题，整块与图标垂直居中；长标题补 title 悬停出全名。 */
 .sb-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .sb-text .sb-label { flex: none; line-height: 1.35; }
-.sb-sub { font-size: 10.5px; line-height: 1.25; color: var(--mid); opacity: .9; }
 .sb-label { flex: 1; min-width: 0; }
 .sb-icon { color: var(--mid); font-size: 12px; flex-shrink: 0; }
 .sb-icon-leaf { opacity: .75; }
