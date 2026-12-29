@@ -29,7 +29,9 @@
 .sb-head .brand { font-size: 14px; font-weight: 700; letter-spacing: .2px; line-height: 1; display: inline-flex; align-items: center; gap: 8px; }
 .sb-head .brand img { width: 20px; height: 20px; border-radius: 6px; display: block; }
 .sb-head .ver { font-size: 10px; color: var(--mid); background: var(--soft-2); border-radius: 999px; padding: 1px 8px; line-height: 1.7; }
-.sb-search { padding: 4px 10px 6px; }
+/* 任务 #71：搜索行改成「输入框 + 两颗侧栏动作钮」一行——收起 / 隐藏两颗钮
+   从品牌行挪到了搜索框后面（主人批注）。输入框吃掉剩余宽度，钮不参与挤压。 */
+.sb-search { padding: 4px 10px 6px; display: flex; align-items: center; gap: 2px; }
 .sb-new { display: flex; align-items: center; gap: 4px; padding: 0 10px 6px; }
 .sb-new-btn { flex: 1 1 auto; min-width: 0; justify-content: flex-start; gap: 6px; }
 /* #176：树顶「收起全部条目」——竖排 >><< 图标钮，与新建条目同高；没有可收起的目录时置灰 */
@@ -64,13 +66,8 @@
 .sb-tool:hover { background: var(--sb-hover); }
 /* #175：当前页底色不再逐行开关——交给 .sb-ind 高亮药丸滑过来（见下方滑动指示器） */
 .sb-tool.on { background: transparent; color: var(--ink); }
-.sb-foot {
-  padding: 6px 12px 8px;
-  border-top: var(--border);
-  font-size: 10px; color: var(--mid);
-  min-width: 0;
-}
-.sb-store { display: inline-block; max-width: 100%; }
+/* 任务 #71：左下角「存放路径」那一行按主人批注删了，.sb-foot / .sb-store 一并退役。
+   路径信息仍在设置页（src/web/frontend/pages/settings/index.tsx）与 core/ 里。 */
 /* 树行：图标 + 名称 + 计数；单色线性图标，与文字同灰阶 */
 .sb .ant-tree { background: transparent; font-size: var(--fs-core); }
 /* #53 质感：底色变化带一拍过渡（hover / 父目录 / 选中切换不生硬），圆角与全局统一 */
@@ -232,8 +229,9 @@
   padding: 6px 9px; border-radius: 6px; white-space: nowrap; pointer-events: none;
   box-shadow: 0 4px 14px rgba(20, 22, 26, 0.2); z-index: 31;
 }
-/* 搜索行 Notion 化：无边框，悬浮 / 聚焦才显底色；右侧 Ctrl K 键位提示 */
-.sb-search .ant-input-affix-wrapper { background: none; padding: 3px 8px; }
+/* 搜索行 Notion 化：无边框，悬浮 / 聚焦才显底色；右侧 Ctrl K 键位提示。
+   任务 #71：输入框吃掉剩余宽度，两颗动作钮（收起 / 隐藏）跟在它后面。 */
+.sb-search .ant-input-affix-wrapper { flex: 1 1 auto; min-width: 0; background: none; padding: 3px 8px; }
 .sb-search .ant-input-affix-wrapper:hover,
 .sb-search .ant-input-affix-wrapper:focus-within { background: var(--sb-hover); }
 .sb-kbd {
@@ -383,8 +381,16 @@
   border-bottom: var(--border);
   flex-shrink: 0;
   background: var(--paper);
+  /* 任务 #71：条目动作组（完整度 / 大纲 / 打码 / 更多）搬进这一行后，窄屏下
+     这一行可能比视口宽。面包屑先让位（可压缩、可裁），动作组与「刷新数据」保持
+     完整可见；顶栏自身不外溢——外溢会把整页撑出横向滚动（web-doc 窄屏用例守着）。
+     实在放不下（侧栏还开着、主区只剩一条）时这一行自己横滚，不外溢到整页。 */
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
-.crumbs .ant-breadcrumb { font-size: var(--fs-core); }
+.crumbs .ant-breadcrumb { font-size: var(--fs-core); min-width: 0; overflow: hidden; flex: 0 1 auto; }
+.crumbs > .btn { flex: none; }
 .crumbs .crumb { color: var(--ink); }
 .crumbs .crumb-link { color: var(--mid); cursor: pointer; }
 .crumbs .crumb-link:hover { color: var(--ink); }
@@ -820,31 +826,14 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .add-field-bar { display: flex; align-items: flex-start; gap: 4px; }
 .add-field-bar > .btn { margin: 0 14px 8px; }
 
-/* ── 条目页 sticky 条目头（用户评审 N01 / N02 / N05 · 任务 #191 收口）──────
-   48px 高、贴 main.body 顶部，是条目页唯一的一条头部：
-   左 = 条目视图统计（条目 · N 条）[+ 侧栏收起时的「新建条目」兜底]，
-   右 = 完整度胶囊 + 大纲 / 打码 / 更多三颗图标钮（状态由 aria-pressed + 高亮表达）。
-   路径与当前条目名交给 App 顶栏的 .crumbs（不随正文滚动），这里不再重复画面包屑；
-   原 .toolbar 整行已并入本组件。 */
-.entry-sticky-head {
-  position: sticky;
-  top: 0;
-  z-index: 6;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 48px;
-  padding: 0 14px;
-  background: var(--paper);
-  border-bottom: var(--border);
-  transition: box-shadow .15s ease;
-}
-.entry-sticky-head.is-stuck { box-shadow: 0 2px 8px rgba(20, 22, 26, .06); }
-.esh-view { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.esh-view-name { font-size: 13px; font-weight: 650; color: var(--ink); }
-.esh-count { color: var(--mid); font-size: 11px; font-variant-numeric: tabular-nums; }
-.esh-act { width: 26px; height: 26px; font-size: 13px; }
-.esh-act.on { background: var(--hover); border-color: var(--line-strong); color: var(--ink); }
+/* ── 顶栏里的条目动作组（任务 #71）──────────────────────────────────
+   完整度胶囊 + 大纲 / 打码 / 更多三颗图标钮。原来它们在条目页自己的
+   48px sticky 条目头里（与「条目 · N 条」同一行），主人批注：整组上移一行到
+   顶栏、左边的统计删掉。于是条目页不再有第二条头部行。 */
+.crumbs-slot { display: inline-flex; align-items: center; flex: none; }
+.topbar-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.topbar-act { width: 26px; height: 26px; font-size: 13px; }
+.topbar-act.on { background: var(--hover); border-color: var(--line-strong); color: var(--ink); }
 
 /* 完整度胶囊（N05）：可点，popover 列出已填 / 共、被排除项与缺的字段（可点跳转） */
 .cmp-pill { cursor: pointer; font: inherit; font-size: 11px; gap: 4px; }

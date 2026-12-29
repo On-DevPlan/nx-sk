@@ -15,6 +15,7 @@ import type { SbState } from './components/appSidebar/index.tsx';
 import { installScrollbarFade } from './components/global/scrollbar/index.ts';
 import { ENTRY_VIEW_ID, entryHash, parseEntryRoute, peekHash } from './util/entryRef.ts';
 import { requestNavigate } from './util/navigateGuard.ts';
+import { TopbarSlotContext } from './util/topbarSlot.ts';
 
 /**
  * 规范深链：`#/entries?entry=<id>`（或工具页 `#/settings`）。
@@ -82,6 +83,13 @@ export default function App() {
   const { boot, bootError, ui, patchUi, reload, toast, dialog } = useStore();
   const [sbState, setSbStateRaw] = useState<SbState>(loadSbState);
   const [sbFloatOpen, setSbFloatOpen] = useState(false);
+  // 任务 #71：顶栏插槽——条目页的动作组（完整度 / 大纲 / 打码 / 更多）渲染进这里，
+  // 于是主区只剩一行头（顶栏），不再有第二条 sticky 条目头行。
+  const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
+  const slotRef = useCallback((el: HTMLElement | null) => {
+    // 只在拿到元素时写 state：卸载时的 null 不写，免得 StrictMode 的双挂载多闪一帧。
+    if (el) setTopbarSlot(el);
+  }, []);
   const [createBusy, setCreateBusy] = useState(false);
   const createPending = useRef(false);
   /** 三态统一入口：切换即落盘；离开 hidden 时顺手关掉浮层（浮层只在 hidden 态有意义）。 */
@@ -318,37 +326,44 @@ export default function App() {
           }}
         />
 
-        <div className="main">
-          <div className="crumbs">
-            {crumbs.length ? (
-              <Breadcrumb items={crumbs} />
-            ) : <span className="crumb muted">正在装载…</span>}
-            <span className="grow" />
-            <button className="btn small ghost" onClick={refreshAll} title="重新拉取全部数据（含当前页）">
-              <ReloadOutlined /> 刷新数据
-            </button>
-          </div>
+        {/* 任务 #71：顶栏插槽的持有者（值 = 顶栏里那个空 span）。Provider 不产生 DOM 节点，
+            侧栏与主区的 flex 布局不受影响。 */}
+        <TopbarSlotContext.Provider value={topbarSlot}>
+          <div className="main">
+            <div className="crumbs">
+              {crumbs.length ? (
+                <Breadcrumb items={crumbs} />
+              ) : <span className="crumb muted">正在装载…</span>}
+              <span className="grow" />
+              {/* 任务 #71：条目页动作组的落点（完整度 / 大纲 / 打码 / 更多）。
+                  放在「刷新数据」左边——主区右上角这一组整体上移一行到顶栏。 */}
+              <span className="crumbs-slot" ref={slotRef} />
+              <button className="btn small ghost" onClick={refreshAll} title="重新拉取全部数据（含当前页）">
+                <ReloadOutlined /> 刷新数据
+              </button>
+            </div>
 
-          <main className="body">
-            {bootError ? (
-              <div className="pad stack">
-                <div className="bad"><strong>读不到后端上下文</strong></div>
-                <pre className="block">{bootError}</pre>
-                <div className="hint">确认 nx-sk serve 正在运行；或点右上角「刷新数据」重试。</div>
-              </div>
-            ) : null}
-            {!bootError && !booted ? <div className="pad muted">正在装载…</div> : null}
-            {!bootError && booted && current ? (
-              <ErrorBoundary key={current.id}>
-                <Suspense fallback={<div className="pad muted">加载中…</div>}>
-                  {current.id === ENTRY_VIEW_ID
-                    ? <EntriesPane view={current} sidebarCollapsed={sidebarCollapsed} onCreateEntry={() => openAddEntry(null)} />
-                    : <ToolPane view={current} />}
-                </Suspense>
-              </ErrorBoundary>
-            ) : null}
-          </main>
-        </div>
+            <main className="body">
+              {bootError ? (
+                <div className="pad stack">
+                  <div className="bad"><strong>读不到后端上下文</strong></div>
+                  <pre className="block">{bootError}</pre>
+                  <div className="hint">确认 nx-sk serve 正在运行；或点右上角「刷新数据」重试。</div>
+                </div>
+              ) : null}
+              {!bootError && !booted ? <div className="pad muted">正在装载…</div> : null}
+              {!bootError && booted && current ? (
+                <ErrorBoundary key={current.id}>
+                  <Suspense fallback={<div className="pad muted">加载中…</div>}>
+                    {current.id === ENTRY_VIEW_ID
+                      ? <EntriesPane view={current} sidebarCollapsed={sidebarCollapsed} onCreateEntry={() => openAddEntry(null)} />
+                      : <ToolPane view={current} />}
+                  </Suspense>
+                </ErrorBoundary>
+              ) : null}
+            </main>
+          </div>
+        </TopbarSlotContext.Provider>
       </div>
 
       <Toasts />

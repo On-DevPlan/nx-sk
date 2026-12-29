@@ -2,6 +2,25 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-29 面板三处 UI 调整：侧栏按钮挪到搜索框后、主区动作组上移一行、左下角删存放路径（任务 #71）
+
+### Changed
+
+- **侧栏顶部两颗图标钮挪到搜索框后面**（`components/appSidebar/index.tsx`）：「收起为 icon 轨」（☰）与
+  「完全隐藏」（👁）原本在品牌行（`nx-sk v0.49.0`）右侧，现在与「搜索条目 / 字段」输入框同一行、
+  跟在输入框后面。图标、`title` / `aria-label`、点击行为、样式一律不变，只改位置；窄侧栏（200px 下限）
+  与浮层形态都放得下（`.sb-search` 改 flex 行，输入框吃掉剩余宽度）。
+- **主区右上角动作组上移一行 + 「条目 · N 条」统计删掉**（`App.tsx` + `pages/entries/EntryTopActions.tsx`
+  + `util/topbarSlot.ts`）：完整度胶囊 / 大纲 / 打码 / 更多四件套原来在条目页自己的 48px sticky 条目头里
+  （与「条目 · N 条」同一行），现在整体上移一行到 App 顶栏 `.crumbs`，落在「刷新数据」左边；同一批注里
+  被红框圈住的「条目 · N 条」统计一并删掉——于是条目页不再有第二条头部行，主区只剩顶栏一行。
+  状态仍留在条目页，DOM 位置归顶栏：用顶栏插槽（`TopbarSlotContext`）+ portal 搬过去，不必把半个页面
+  状态提到 App。`EntryStickyHead.tsx` 随之退役。窄屏配套修正：顶栏内容变多后窄屏会外溢成整页横向
+  滚动，改为「面包屑先让位（可压缩可裁）+ 顶栏自己横滚」。
+- **左下角不再显示存放路径**（`components/appSidebar/index.tsx` + `styles.css`）：侧栏底部那一行
+  `~/.nx-sk/nxsk.db` 按批注删掉（`.sb-foot` / `.sb-store` 一并退役）。只删这行界面显示——设置页里的
+  路径信息与 `core/paths.ts` 的路径逻辑都不动。
+
 ## [Unreleased] - 2026-12-29 source 任务支持 @ file 字段提及（任务 #200）
 
 ### Added

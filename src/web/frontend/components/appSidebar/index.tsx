@@ -25,13 +25,12 @@
 //   - 拖拽排序：拖起时源行半透明，落点行以下整体让位，松手落到新位置。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent as ReactDragEvent, Key } from 'react';
-import { Dropdown, Tree, Input, Tooltip } from 'antd';
+import { Dropdown, Tree, Input } from 'antd';
 import type { MenuProps, TreeProps } from 'antd';
 import {
   EyeInvisibleOutlined, FileTextOutlined, FolderOpenOutlined,
   MenuFoldOutlined, MenuUnfoldOutlined, SearchOutlined,
 } from '@ant-design/icons';
-import { Copyable } from '../ui/index.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
 import { useStore } from '../../store.tsx';
 import { api } from '../../api/client.ts';
@@ -523,7 +522,23 @@ export default function AppSidebar({
               nx-sk
             </span>
             {boot ? <span className="ver mono">v{boot.app.version}</span> : null}
-            <span className="grow" />
+          </div>
+
+          {/* 任务 #71：侧栏的「收起 / 隐藏」两颗图标钮从品牌行挪到**搜索框后面**
+              （主人批注：「这两个btn移到搜索框后面」）。图标、title / aria-label、
+              点击行为一律不变，只改位置；窄侧栏（200px 下限）与浮层形态都放得下。 */}
+          <div className="sb-search">
+            <Input
+              ref={searchRef}
+              size="small"
+              allowClear
+              variant="borderless"
+              prefix={<SearchOutlined className="sb-icon" />}
+              suffix={!q ? <kbd className="sb-kbd">Ctrl K</kbd> : null}
+              placeholder="搜索条目 / 字段"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
             {peekVisible ? (
               <button
                 type="button"
@@ -560,20 +575,6 @@ export default function AppSidebar({
                 <EyeInvisibleOutlined />
               </button>
             ) : null}
-          </div>
-
-          <div className="sb-search">
-            <Input
-              ref={searchRef}
-              size="small"
-              allowClear
-              variant="borderless"
-              prefix={<SearchOutlined className="sb-icon" />}
-              suffix={!q ? <kbd className="sb-kbd">Ctrl K</kbd> : null}
-              placeholder="搜索条目 / 字段"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
           </div>
 
           <div className="sb-new">
@@ -658,16 +659,6 @@ export default function AppSidebar({
             </div>
           ))}
         </nav>
-      ) : null}
-
-      {boot ? (
-        <div className="sb-foot">
-          <Tooltip title={`存储目录：${boot.storePathRaw}`} placement="top">
-            <span className="sb-store nowrap">
-              <Copyable className="mono" text={boot.storePathRaw}>{boot.storePath}</Copyable>
-            </span>
-          </Tooltip>
-        </div>
       ) : null}
 
         </aside>
