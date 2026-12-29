@@ -792,18 +792,17 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .entry-title-input::placeholder { color: var(--mid); opacity: .55; }
 .entry-title-input:hover { background: var(--hover); border-color: transparent; }
 .entry-title-input:focus { background: var(--paper); border-color: var(--line-strong); }
-/* 条目 tag：语义标签不是按钮，压低存在感；一行放不下就换行，不撑坏标题 */
+/* 条目 tag：语义标签不是按钮，压低存在感；一行放不下就换行，不撑坏标题。
+   （任务 #76 后正文不再渲染标签行，这条只服务「编辑条目标签」弹窗里的预览行。） */
 .tag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .chip-tag { height: 18px; padding: 0 6px; font-size: 10px; background: transparent; border: 1px dashed var(--soft-2); }
 /* 顶栏图标按钮：只放一个「更多」，不让低频操作占一排文字宽度 */
 .btn.icon-btn { width: 24px; padding: 0; justify-content: center; font-size: 14px; }
 .btn.icon-btn.active { color: var(--strong); background: var(--hover); border-color: var(--line-strong); }
-/* 标签旁的小编辑键：和 chip 同高，不把标题行撑高 */
-.btn.icon-btn.tag-edit-btn { width: 18px; height: 18px; border: 0; color: var(--mid); font-size: 10px; background: transparent; }
-.btn.icon-btn.tag-edit-btn:hover { color: var(--strong); background: var(--hover); }
 
 /* 条目内字段扩展正门（#19：快填旁路按验收反馈撤除，只剩正门）。
-   任务 #74：不再单独占一行——按钮挪进标题行、挂在标签行右端。 */
+   任务 #74：不再单独占一行——按钮挪进标题行（任务 #76：原挂在标签行右端，
+   标签行撤出正文后仍留在标题行尾）。 */
 .entry-title > .add-field-btn { flex: none; }
 
 /* ── 顶栏里的条目动作组（任务 #71）──────────────────────────────────
@@ -2840,8 +2839,7 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
   padding-right: 0;
 }
 .entry-doc .entry-title-input { font-size: 26px; font-weight: 650; letter-spacing: -.2px; }
-.entry-doc .entry-title > .tag,
-.entry-doc .tag-row { display: none; }
+.entry-doc .entry-title > .tag { display: none; }
 .entry-doc .entry-hints,
 .entry-doc .add-field-btn { display: none; }
 .entry-doc .card,

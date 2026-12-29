@@ -1,5 +1,4 @@
 import type { KeyboardEvent } from 'react';
-import { TagsOutlined } from '@ant-design/icons';
 import { Empty } from '../../components/ui/index.tsx';
 import { AutoTextarea } from '../../components/ui/autoTextarea.tsx';
 import { capsOf } from '../../components/fields/index.ts';
@@ -25,7 +24,6 @@ export default function EntryDetailColumn({
   onSave,
   onDraftTitle,
   onCommitTitle,
-  onEditTags,
   onAddField,
   onPatchField,
   onMoveBlock,
@@ -56,7 +54,6 @@ export default function EntryDetailColumn({
   onDraftTitle: (title: string) => void;
   /** 标题失焦时落库（新建草稿后直接输入标题即可保存）。 */
   onCommitTitle: () => void;
-  onEditTags: () => void;
   onAddField: () => void;
   onPatchField: (key: string, value: unknown) => void;
   /** 结构树的一次移动（换序 / 移入 / 并排 / 回根）——服务端唯一入口。 */
@@ -123,35 +120,11 @@ export default function EntryDetailColumn({
               }}
               aria-label={'名称'}
             />
-            {/* 用户评审 N05：完整度胶囊从名称行搬到 sticky 条目头，并改成可点开看明细。 */}
-            {current?.tags?.length ? (
-              <span className="tag-row" aria-label="条目标签">
-                {current.tags.map((t) => <span key={t} className="tag chip-tag">#{t}</span>)}
-                <button
-                  type="button"
-                  className="btn icon-btn tag-edit-btn"
-                  onClick={onEditTags}
-                  aria-label="编辑条目标签"
-                  title="编辑条目标签"
-                >
-                  <TagsOutlined />
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="btn small ghost icon-btn tag-edit-btn"
-                onClick={onEditTags}
-                aria-label="添加条目标签"
-                title="添加条目标签"
-              >
-                <TagsOutlined />
-              </button>
-            )}
-            {/* 任务 #74：「＋ 添加字段」从简介行下方的独立一行挪到标签行右端——
-                与 chip-tag 同一行的最右（正文标题行的右侧），不再单独占一行。
-                卡片视图里标签行与标题同行，这里自然落在行尾；文档视图维持
-                原来的隐藏口径（doc 有自己的 + 菜单 / 斜杠加块入口）。 */}
+            {/* 任务 #76：条目标签不再出现在正文（原来的 tag-row chip 行已删）——
+                标签只在右侧大纲属性区展示与编辑（EntryOutlineRail 的「标签」行）。 */}
+            {/* 任务 #74：「＋ 添加字段」挂在标题行尾（原挂在标签行右端，标签行已撤）。
+                卡片视图里它与标题同行；文档视图维持原来的隐藏口径（doc 有自己的
+                + 菜单 / 斜杠加块入口）。 */}
             <button
               type="button"
               className="btn small ghost add-field-btn"

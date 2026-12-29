@@ -13,6 +13,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import { CloseOutlined, FilterOutlined, SearchOutlined } from '@ant-design/icons';
 import { Input } from 'antd';
 import { Icon } from '../../asset/icon/index.tsx';
+import { AutoTextarea } from '../../components/ui/autoTextarea.tsx';
 import { MoreMenu } from '../../components/menu/index.tsx';
 import type { MoreMenuEntry } from '../../components/menu/index.tsx';
 import { capsOf } from '../../components/fields/index.ts';
@@ -297,14 +298,17 @@ export default function EntryOutlineRail({
                   </span>
                 </div>
                 {/* 任务 #74：条目说明不再作为独立输入条占正文面板一整行，收进大纲属性区。
-                    语义与原来一致：不是字段（不进完整度、不占块版式），随「保存」一起提交。 */}
+                    语义与原来一致：不是字段（不进完整度、不占块版式），随「保存」一起提交。
+                    任务 #76：从单行 input 换成自适应高度的 textarea——说明常是多行文本，
+                    单行截断显示不全；换行展示与编辑都保留，保存通道不变。 */}
                 <div className="rail-prop">
                   <span className="rail-prop-k">说明</span>
                   <span className="rail-prop-v">
-                    <input
+                    <AutoTextarea
                       className="rail-desc-input"
+                      minRows={1}
                       value={draft.desc}
-                      onChange={(e) => onDraftDesc(e.target.value)}
+                      onChange={onDraftDesc}
                       placeholder="一句话说明：这条是什么（给 agent 认条目用，可留空）"
                       aria-label="条目说明"
                     />

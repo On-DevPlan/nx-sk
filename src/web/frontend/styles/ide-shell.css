@@ -89,13 +89,17 @@
 .rail-prop-v { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 12px; }
 .rail-tags { flex-wrap: wrap; }
 /* 条目说明（任务 #74）：从正文面板收进大纲属性区——弱化为可就地编辑的属性行，
-   平时几乎隐形（透明底、无边框），hover / 聚焦才浮出输入态。 */
+   平时几乎隐形（透明底、无边框），hover / 聚焦才浮出输入态。
+   任务 #76：单行 input 换成自适应高度的 textarea（AutoTextarea）——多行文本
+   之前被截断显示不全；压掉全局 textarea 的 min-height(56px)/resize 把手，
+   空值收成一行、有换行按内容撑开。 */
 .rail-desc-input {
   flex: 1;
   min-width: 0;
-  height: 24px;
-  padding: 0 6px;
+  min-height: 22px;
+  padding: 3px 6px;
   font-size: 12px;
+  line-height: 1.4;
   color: var(--mid);
   background: transparent;
   border-color: transparent;

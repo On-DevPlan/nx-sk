@@ -34,19 +34,8 @@
   box-shadow: none;
 }
 .entry-doc .entry-title-input::placeholder { color: var(--mid); }
-.entry-doc .tag-row { display: flex; margin-top: 8px; }
-.entry-doc .chip-tag {
-  height: 21px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 4px;
-  background: var(--soft-2);
-  color: var(--mid);
-  font-size: 11.5px;
-}
-.entry-doc .tag-edit-btn { opacity: 0; transition: opacity .12s; }
-.entry-doc .entry-title:hover .tag-edit-btn,
-.entry-doc .entry-title:focus-within .tag-edit-btn { opacity: 1; }
+/* 任务 #76：条目标签撤出正文（tag-row / tag-edit-btn 已删，标签只在大纲属性区），
+   这里原来针对正文标签行的 doc 形态样式一并移除。 */
 
 /* ── 块与正文密度 ─────────────────────────────────────────────── */
 .board-doc .board-tree { gap: 0; }
