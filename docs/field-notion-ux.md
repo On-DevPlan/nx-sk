@@ -3,7 +3,7 @@
 > 任务 #90 追加要求：**每一个 field 都要考虑实际场景进行适配，并给出理由**。
 > 理由统一按这个句式写：**如果在 Notion 当中存在，应该的用户体验形态是……**
 >
-> 本文覆盖 `FIELD_TYPES` 的全部 26 种类型（`src/shared/fields/types.ts`）。
+> 本文覆盖 `FIELD_TYPES` 的全部 27 种类型（各类型在 `src/shared/fields/<type>/manifest.ts` 自声明，注册后由 `src/shared/fields/spec.ts` 派生成 `FIELD_TYPES`）。
 > 「卡片模式」= 结构化表单；「文档模式」= 一个条目当一篇页面写。两种模式共用同一份
 > `entry_fields` 结构与 `field_data` 值，只换组织方式，不换数据。
 
@@ -308,12 +308,20 @@
 - **两种模式**：card 是「一张模型库入口卡」，doc 是正文里的一条模型库引用（无边框）；点开都是同一个 Peek 工作台。
 - **适配理由**：与 `rive` 是同一套二进制资产值模型，差异只在允许的扩展名与预览器；`.blend` 不假装能渲染（浏览器没有 Blender 内核），保留原件与历史，需要 3D 预览时从 Blender 导出 `.glb` 存为新风格即可。运行时同样走 CDN + 沙箱 iframe，不给 nx-sk 增加重依赖。
 
+## 27. `a2ui` A2UI 组件面（声明式 UI）
+
+- **实际场景**：让 AI 把答案做成「能用」的界面——发布前确认单、需求收集表、带按钮的小面板；要有输入框、选项、滑杆、日期，点按钮能带回一串上下文，而不是一段只能读的文字或一张平铺的卡片。
+- **如果在 Notion 当中存在，应该的用户体验形态是**：一个嵌在正文里的交互式表单块，点开铺开成一张面：输入区实时改值，提交按钮把填好的内容作为一次动作回执交出去。
+- **nx-sk 的形态**：主页面只露入口卡（标题 + N 组件 · M 种组件）；点开进入 Peek 子页（默认侧边，可切居中 / 整页）：官方 `@a2ui/react` 的 `A2uiSurface` 渲染 basic catalog 的 18 个组件（Text / Row / Column / Card / Tabs / List / Button / TextField / CheckBox / ChoicePicker / Slider / DateTimeInput …），组件属性用 `{"@path":"/…"}` 绑到 `dataModel`；点 Button 会在底部的「动作回执」区显示 `name / sourceComponentId / context`（不发给后端），页脚可复制整份 JSON；缺 root / props 不合 schema / 未注册 catalog 都在 Peek 里如实报错。
+- **两种模式**：card 是「一张 a2ui 入口卡」，doc 是正文里的一条入口（panel，无边框）；点开都是同一个 Peek surface。
+- **适配理由**：与 artifact 的分工是「平铺 block」对「组件树 + 数据模型 + action」——artifact 的 `fields[]` 没有子组件、没有绑定、没有事件，做不了真正可交互的界面；与 visualize 的分工是「受 catalog 约束的官方组件」对「沙箱里任意 HTML/CSS/JS」——要稳定、可校验、长得像产品就 a2ui，要突破组件限制的自由视觉就 visualize。协议解析（MessageProcessor）与渲染（A2uiSurface + basic catalog 的 universal 元素）都用官方包，不自己造组件。
+
 ---
 ## 与实现位置的对应
 
 | 类型 | doc 适配 | 控件 |
 | --- | --- | --- |
-| 全部 26 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
+| 全部 27 种 | `src/web/frontend/components/fields/<type>/doc.ts` | `src/web/frontend/components/fields/<type>/index.tsx` |
 | 注册表 / 兜底 | `src/web/frontend/components/fields/doc.ts` | `.../fields/index.ts` |
 | 文档模式样式 | `src/web/frontend/styles.css`（`.doc-field[...]` / `.entry-doc`） | — |
 

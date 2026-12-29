@@ -1,87 +1,97 @@
-// 字段规格的**机械聚合骨架**（字段架构评审 N01）。
+// 字段 manifest 的**自注册表**（零 Node 依赖，浏览器与 CLI 共用）。
 //
 // 每个字段类型的知识住在它自己的目录：`src/shared/fields/<type>/manifest.ts`。
-// 本文件只做一张 `Record<FieldType, FieldSpec>` 的显式装配与从它派生的查表函数；
-// 不再写任何按类型分支的中央大表（旧 FIELD_TYPE_LABELS / FIELD_LONG_DESC /
-// FIELD_GET_COMMANDS / FIELD_SCENARIOS 均已迁回各类型 manifest）。
+// 该文件在模块求值时调用 `registerFieldManifest(manifest)` 完成**自注册**；
+// 运行时发现层（core/fields/registry.ts 的 fs 扫描 / web 的 Vite import.meta.glob）
+// 只负责 import 各目录的 manifest.ts，不需要任何中央 import 表或类型清单。
 //
-// 加一种类型：在 FIELD_TYPES 与 FIELD_MANIFESTS 各加一行，少一行 tsc 报缺属性。
-import type { FieldSpec, FieldType } from './types.ts';
-import { FIELD_TYPES, canonicalFieldType } from './types.ts';
-import { manifest as text } from './text/manifest.ts';
-import { manifest as textarea } from './textarea/manifest.ts';
-import { manifest as number } from './number/manifest.ts';
-import { manifest as date } from './date/manifest.ts';
-import { manifest as month } from './month/manifest.ts';
-import { manifest as bool } from './bool/manifest.ts';
-import { manifest as select } from './select/manifest.ts';
-import { manifest as tags } from './tags/manifest.ts';
-import { manifest as entrylist } from './entrylist/manifest.ts';
-import { manifest as table } from './table/manifest.ts';
-import { manifest as source } from './source/manifest.ts';
-import { manifest as secret } from './secret/manifest.ts';
-import { manifest as file } from './file/manifest.ts';
-import { manifest as md } from './md/manifest.ts';
-import { manifest as shortcut } from './shortcut/manifest.ts';
-import { manifest as reference } from './reference/manifest.ts';
-import { manifest as grill } from './grill/manifest.ts';
-import { manifest as artifact } from './artifact/manifest.ts';
-import { manifest as quick } from './quick/manifest.ts';
-import { manifest as dbdesign } from './dbdesign/manifest.ts';
-import { manifest as mindmap } from './mindmap/manifest.ts';
-import { manifest as visualize } from './visualize/manifest.ts';
-import { manifest as svgHub } from './svg-hub/manifest.ts';
-import { manifest as htmlHub } from './html-hub/manifest.ts';
-import { manifest as rive } from './rive/manifest.ts';
-import { manifest as blender } from './blender/manifest.ts';
+// 这里只维护「注册过哪些 manifest」及其机械派生（按 order 排的 FIELD_TYPES / 标签 / detector）；
+// 长描述（long）由 core 发现层从各目录 description.generated.ts 补齐（浏览器不需要打包手册）。
+import type { FieldManifest, FieldSpec, FieldType } from './types.ts';
+import { canonicalFieldType } from './types.ts';
 
-export const FIELD_MANIFESTS: Record<FieldType, FieldSpec> = {
-  text,
-  textarea,
-  number,
-  date,
-  month,
-  bool,
-  select,
-  tags,
-  entrylist,
-  table,
-  source,
-  secret,
-  file,
-  md,
-  shortcut,
-  reference,
-  grill,
-  artifact,
-  quick,
-  dbdesign,
-  mindmap,
-  visualize,
-  'svg-hub': svgHub,
-  'html-hub': htmlHub,
-  rive,
-  blender,
+const specsByType = new Map<string, FieldSpec>();
+
+/** 已注册字段类型（**按 manifest 自己声明的 order 排序**；顺序是下拉框等可见行为的一部分）。 */
+export const FIELD_TYPES: FieldType[] = [];
+
+/** type → 完整规格（live 对象：注册/补长描述后就地刷新，已 import 的引用始终有效）。 */
+export const FIELD_MANIFESTS: Record<FieldType, FieldSpec> = {};
+
+/** type → 人读标签（面板下拉框 / 复制定位文案用；从各类型 manifest 机械派生）。 */
+export const FIELD_TYPE_LABELS: Record<FieldType, string> = {};
+
+/** 新键类型推断 detector 清单：按 detectRank 排序，同 rank 按 order 顺序。 */
+export const FIELD_DETECTORS: Array<{ type: FieldType; detect: (raw: unknown) => boolean }> = [];
+
+const EMPTY_SPEC: FieldSpec = {
+  type: 'text',
+  label: '单行文本',
+  short: '',
+  long: '',
+  subcommands: [],
+  scenario: null,
+  getCommand: null,
+  detect: null,
+  order: Number.MAX_SAFE_INTEGER,
 };
 
+function refresh(): void {
+  const list = [...specsByType.values()]
+    .sort((a, b) => a.order - b.order || a.type.localeCompare(b.type));
+  for (const key of Object.keys(FIELD_MANIFESTS)) delete FIELD_MANIFESTS[key];
+  for (const key of Object.keys(FIELD_TYPE_LABELS)) delete FIELD_TYPE_LABELS[key];
+  FIELD_TYPES.length = 0;
+  for (const spec of list) {
+    FIELD_TYPES.push(spec.type);
+    FIELD_MANIFESTS[spec.type] = spec;
+    FIELD_TYPE_LABELS[spec.type] = spec.label;
+  }
+  const detectors = list
+    .map((spec, index) => ({ spec, index }))
+    .filter((x) => typeof x.spec.detect === 'function')
+    .sort((a, b) => (a.spec.detectRank ?? 1000) - (b.spec.detectRank ?? 1000) || a.index - b.index)
+    .map((x) => ({ type: x.spec.type, detect: x.spec.detect as (raw: unknown) => boolean }));
+  FIELD_DETECTORS.length = 0;
+  FIELD_DETECTORS.push(...detectors);
+}
+
 /**
- * 类型的人读标签 —— 只用于**面板下拉框**，从各类型 manifest 机械派生。
- *
- * 下拉框此前直接渲染 `md` / `tags` 这种内部 id，选类型的人得先知道内部分类。
- * 这里给中文名，渲染成「图文（可贴图）（md）」：既看得懂，也不丢 id（排查时用得上）。
+ * 每个 `shared/fields/<type>/manifest.ts` 在模块求值时调用一次（自己声明自己的注册）。
+ * 幂等：重复 import / HMR 重跑同一类型时覆盖旧项；order 冲突直接报错（顺序必须唯一）。
  */
-export const FIELD_TYPE_LABELS: Record<FieldType, string> = Object.fromEntries(
-  FIELD_TYPES.map((type) => [type, FIELD_MANIFESTS[type].label]),
-) as Record<FieldType, string>;
+export function registerFieldManifest(manifest: FieldManifest): void {
+  if (!manifest || typeof manifest.type !== 'string' || !manifest.type.trim()) {
+    throw new Error('registerFieldManifest: manifest.type 必须是非空字符串');
+  }
+  if (typeof manifest.order !== 'number' || !Number.isFinite(manifest.order)) {
+    throw new Error(`字段类型 ${manifest.type}: manifest.order 必须是有限数字（展示顺序）`);
+  }
+  const conflict = [...specsByType.values()]
+    .find((s) => s.type !== manifest.type && s.order === manifest.order);
+  if (conflict) {
+    throw new Error(`字段类型 ${manifest.type} 与 ${conflict.type} 的 manifest.order 冲突（都是 ${manifest.order}）`);
+  }
+  const prev = specsByType.get(manifest.type);
+  specsByType.set(manifest.type, { ...manifest, long: prev?.long ?? '' });
+  refresh();
+}
+
+/** core 发现层从本目录 description.generated.ts 读出长描述后拼进规格。 */
+export function attachFieldLongDescription(type: string, long: string): void {
+  const cur = specsByType.get(type);
+  if (!cur) throw new Error(`attachFieldLongDescription: 字段类型 ${type} 还没有 manifest 注册`);
+  specsByType.set(type, { ...cur, long });
+  refresh();
+}
+
+/** 已注册的完整规格（按 order 排序）；core 注册表用它构建常量表。 */
+export function registeredFieldSpecs(): FieldSpec[] {
+  return FIELD_TYPES.map((type) => FIELD_MANIFESTS[type]);
+}
 
 /** 取某类型的规格 manifest；未知 / 历史脏类型退到 text（与 behaviorOf/controlOf 同口径）。 */
 export function fieldSpecOf(type: unknown): FieldSpec {
-  return (FIELD_MANIFESTS as Record<string, FieldSpec>)[canonicalFieldType(type)] ?? FIELD_MANIFESTS.text;
+  const key = canonicalFieldType(type);
+  return FIELD_MANIFESTS[key] ?? FIELD_MANIFESTS.text ?? EMPTY_SPEC;
 }
-
-/** 新键类型推断要用到的 detector 清单：按 manifest 里的 detectRank 排序（同 rank 按 FIELD_TYPES 顺序）。 */
-export const FIELD_DETECTORS: ReadonlyArray<{ type: FieldType; detect: (raw: unknown) => boolean }> = FIELD_TYPES
-  .map((type, index) => ({ type, index, spec: FIELD_MANIFESTS[type] }))
-  .filter((x) => typeof x.spec.detect === 'function')
-  .sort((a, b) => (a.spec.detectRank ?? 1000) - (b.spec.detectRank ?? 1000) || a.index - b.index)
-  .map((x) => ({ type: x.type, detect: x.spec.detect as (raw: unknown) => boolean }));

@@ -22,9 +22,7 @@ const {
 } = await import('../../src/shared/binary-asset.ts');
 const ops = await import('../../src/shared/binary-asset-ops.ts');
 const { buildRivePreview, buildBlenderPreview, binaryAssetPreviewDocument } = await import('../../src/shared/binary-asset-preview.ts');
-const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
-const { FIELD_MANIFESTS, FIELD_TYPE_LABELS } = await import('../../src/shared/fields/spec.ts');
-const { behaviorOf } = await import('../../src/core/fields/registry.ts');
+const { FIELD_TYPES, FIELD_MANIFESTS, FIELD_TYPE_LABELS, behaviorOf } = await import('../../src/core/fields/registry.ts');
 const riveShared = await import('../../src/shared/fields/rive/index.ts');
 const blenderShared = await import('../../src/shared/fields/blender/index.ts');
 

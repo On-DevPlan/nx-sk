@@ -5,6 +5,7 @@
 // 不再维护 `CAP(...)` 表 / `GLYPHS` 表 / `FIELD_LIST_COUNT` 表 / `DOC_*` 名单。
 import type { ReactNode } from 'react';
 import type { IconName } from '../../asset/icon/index.tsx';
+import type { FieldType } from '../../../../shared/fields/types.ts';
 import type { Control } from './types.ts';
 
 /**
@@ -67,6 +68,8 @@ export interface FieldDocManifest {
 
 /** 一个字段类型的面板 manifest（每类型一份，声明在各自目录的 manifest.tsx）。 */
 export interface FieldUiManifest {
+  /** 自己声明的字段类型 id；必须与所在目录名一致（uiManifest.ts 自动发现时校验）。 */
+  type: FieldType;
   Control: Control;
   doc: FieldDocManifest;
   /** 相对 DEFAULT_CAPABILITY 的差异项；空对象 = 全默认。 */

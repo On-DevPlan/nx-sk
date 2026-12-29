@@ -29,7 +29,10 @@ import { Icon } from '../../../asset/icon/index.tsx';
 import { useStore } from '../../../store.tsx';
 import { copyText, ENTRY_VIEW_ID, entryHash } from '../../../util/entryRef.ts';
 import { requestNavigate } from '../../../util/navigateGuard.ts';
-import { controlOf } from '../index.ts';
+// 直接读 FIELD_UI（而不是 ../index.ts 的 controlOf）：避免 uiManifest 自动 glob 控件时
+// 经 reference 控件 → fields/index → uiManifest 形成 TDZ 循环（#203 自动发现改造后暴露）。
+import { FIELD_UI } from '../uiManifest.ts';
+import { canonicalFieldType } from '../../../../../shared/fields/types.ts';
 import { parseLocator } from '../../../../../shared/locator.ts';
 import { parseRefUrl, type RefUrl } from '../../../../../shared/ref.ts';
 import type { ControlProps } from '../types.ts';
@@ -539,7 +542,7 @@ function DockContent({ info }: { info: ResolveInfo }) {
       </div>
     );
   }
-  const Control = controlOf(type);
+  const Control = FIELD_UI[canonicalFieldType(type)]?.Control ?? FIELD_UI.text.Control;
   return (
     <div className="dbg-dock-block">
       <div className="dbg-dock-blocklabel">

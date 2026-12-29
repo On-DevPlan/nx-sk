@@ -6,8 +6,8 @@
 import { entryStructures, isDetachedField, loadStore, writeEntryStructure } from '../../core/store.ts';
 import { newFieldKey } from '../../core/db/identity.ts';
 import { badInput, notFound } from '../../core/errors.ts';
-import { SOURCE_FIELD } from '../../core/fields.ts';
-import { FIELD_TYPES, canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
+import { SOURCE_FIELD, FIELD_TYPES } from '../../core/fields.ts';
+import { canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
 import {
   addBlock, buildTreeFromDefs, dissolveContainers, moveBlock, newContainerKey, removeBlock,
   restoreBlock, rowsToTree, setBlock, type ContainerLayout, type TreeRow,

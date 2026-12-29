@@ -5,9 +5,9 @@
 // 本文件只从 FIELD_UI 机械聚合；不再手写 24 行 import / DOC_CONTROLS / DOC_* 名单。
 import { createElement } from 'react';
 import type { FieldType } from '../../../../shared/fields/types.ts';
-import { FIELD_TYPES, canonicalFieldType } from '../../../../shared/fields/types.ts';
+import { canonicalFieldType } from '../../../../shared/fields/types.ts';
 import type { Control, ControlProps } from './types.ts';
-import { FIELD_UI } from './uiManifest.ts';
+import { FIELD_UI_TYPES as FIELD_TYPES, FIELD_UI } from './uiManifest.ts';
 
 /** 文档里 Enter 续块的字段类型（纯文本类）。 */
 export const DOC_ENTER_TYPES: ReadonlySet<string> = new Set(

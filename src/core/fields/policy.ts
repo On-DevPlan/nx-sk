@@ -4,8 +4,7 @@
 // shared/fields/<type>/manifest.ts 里（detect + detectRank），这里只按优先级逐个问，
 // 不再出现按类型分支的中央 looksLike* 大段。标量 / 布尔词表也由 manifest 派生。
 
-import { FIELD_DETECTORS, FIELD_MANIFESTS } from '../../shared/fields/spec.ts';
-import { FIELD_TYPES } from '../../shared/fields/types.ts';
+import { FIELD_DETECTORS, FIELD_MANIFESTS, FIELD_TYPES } from '../../shared/fields/spec.ts';
 import { BOOL_FALSE, BOOL_TRUE } from '../../shared/fields/detect.ts';
 
 export { BOOL_FALSE, BOOL_TRUE };

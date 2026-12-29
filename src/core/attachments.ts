@@ -20,7 +20,7 @@ import { displayPath, filesDir, isInside, toPosix } from './paths.ts';
 import { ensureDir, hashFile } from './fsx.ts';
 import { newId, nowIso } from './ids.ts';
 
-import { behaviorOf } from './fields/registry.ts';
+import { behaviorOf } from './fields/behavior-state.ts';
 
 /** 台账里的附件记录。 */
 export interface FileRecord {

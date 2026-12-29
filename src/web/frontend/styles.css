@@ -6,8 +6,6 @@
 @import './styles/artifact.css';
 @import './styles/quick.css';
 @import './styles/dbdesign.css';
-@import './components/fields/mindmap/mindmap.css';
-@import './components/fields/visualize/visualize.css';
 @import './components/hub/hub.css';
 @import './components/binary-asset/binary-asset.css';
 

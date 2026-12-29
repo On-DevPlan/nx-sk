@@ -1,9 +1,11 @@
 import type { FieldUiManifest } from '../manifest.ts';
 import { VisualizeControl } from './index.tsx';
 import { VisualizeDoc } from './doc.ts';
+import './visualize.css';
 
 // visualize 的面板 UI manifest：控件 / 文档适配 / 能力 / 字形 / 列表计数 / 菜单动作。
 export const ui: FieldUiManifest = {
+  type: 'visualize',
   Control: VisualizeControl,
   doc: { Component: VisualizeDoc, kind: 'section', enter: false, convertExcluded: false },
   caps: { convertible: false, peek: true },

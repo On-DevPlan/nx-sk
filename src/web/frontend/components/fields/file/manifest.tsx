@@ -5,6 +5,7 @@ import { fileFieldMenuExtras } from './menu.ts';
 
 // file 的面板 UI manifest：控件 / 文档适配 / 能力 / 字形 / 列表计数 / 菜单动作。
 export const ui: FieldUiManifest = {
+  type: 'file',
   Control: FileControl,
   doc: { Component: FileDoc, kind: 'section', enter: false, convertExcluded: false },
   caps: { convertible: false },

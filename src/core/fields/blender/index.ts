@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/blender/manifest.ts';
 // blender（Blender 建模）：值是一份自描述 JSON（多模型 × 多风格 × 编辑历史 + base64 资产引用）。
 //
 // 与 visualize / html-hub 同一条纪律：结构化内容存 JSON，后端只做「形状归一 + 读出去 +

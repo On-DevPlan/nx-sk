@@ -10,7 +10,7 @@
 //   骨架（固定，本文件）：抬头「字段业务场景」→ 条目 → 定位符 → 读条目 / 读字段 →
 //                         [类型自己的业务场景段] → 通用写回口径 → 可选的当前值 JSON。
 //   可变步骤（类型自己实现）：各类型 shared/fields/<type>/manifest.ts 的 `scenario` —— null = 这个类型没有专属场景，走通用写回口径。
-//   外围装配是 Record<FieldType, FieldSpec>（shared/fields/spec.ts 的 FIELD_MANIFESTS）：加字段类型时必须显式填一行（null 也是一行），漏了由 tsc 拦住。
+//   外围装配是各类型 manifest 自注册进 shared/fields/spec.ts 的 FIELD_MANIFESTS（FieldSpec 表）：加字段类型时在自己目录的 manifest 写 `scenario`（null 也要写），漏了由 tsc 拦住；发现层自动加载，无需改中央清单。
 //
 // 为什么用模板方法而不是每个类型各写一份全文：抬头 / 定位符 / 读命令 / 密文纪律 / JSON 附带
 // 这些口径只能有一份——类型只回答「我这个字段有什么特殊含义」（source 的领取 SOP、
@@ -19,13 +19,13 @@
 // 密文字段不给业务场景：类型实现可能引用专用读口（如 source get 会直接打印明文），
 // 骨架退回定位复制的安全口径（通用解析 + 打码提示），也不附带原文 JSON。
 //
-// ✅ 字段扩展的**正确样板**（评审 N24 点名）：模板方法 + 每类型可变零件 + 穷举 Record。
+// ✅ 字段扩展的**正确样板**（评审 N24 点名）：模板方法 + 每类型可变零件 + 自注册表。
 //    · 本文件只保留**固定骨架**（`fieldScenarioText`）：抬头 → 定位符 → 读命令 →
 //      [类型自己的业务场景段] → 通用写回口径 → 可选 JSON；
 //    · **每类型可变零件**：各类型的 `shared/fields/<type>/scenario.ts` 只回答
 //      「这个字段怎么干活」，并在自己的 `manifest.ts` 里登记为 `scenario`；
-//    · **穷举 Record**：中央只有 `shared/fields/spec.ts` 的 `FIELD_MANIFESTS:
-//      Record<FieldType, FieldSpec>`（漏一个类型 tsc 报缺属性），本文件不再维护
+//    · **自注册表**：中央只有 `shared/fields/spec.ts` 的 `FIELD_MANIFESTS: Record<FieldType, FieldSpec>`（各类型 manifest
+//      自己 `registerFieldManifest` 注册；Node 与浏览器发现层扫描目录加载），本文件不再维护
 //      `FIELD_SCENARIOS` 这类按类型分支的中央表。
 //    · 测试口径（tests/unit/field-scenario.test.mjs）钉住模板输出不变；
 //      以后新增字段扩展优先照抄这套「固定骨架 + 每类型 manifest 零件」。

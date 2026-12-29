@@ -4,6 +4,7 @@ import { BlenderDoc } from './doc.ts';
 import { parseBinaryAsset } from '../../../../../shared/binary-asset.ts';
 
 export const ui: FieldUiManifest = {
+  type: 'blender',
   Control: BlenderControl,
   doc: { Component: BlenderDoc, kind: 'section', enter: false, convertExcluded: false },
   caps: { convertible: false, peek: true, listCount: true },

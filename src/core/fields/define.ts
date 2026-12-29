@@ -8,8 +8,8 @@
 //   · 每个类型仍可覆盖任意钩子（差异留在自己目录）；没写的钩子用通用默认值；
 //   · 返回 `{ behavior, seal }`：类型级封装（seal.ts / sealScalar）与行为同住一个
 //     manifest 入口，registry 只做机械聚合，不再有第二张中央 seal 表。
-import type { FieldBehavior, FieldType, SealHook } from '../../shared/fields/types.ts';
-import { FIELD_MANIFESTS } from '../../shared/fields/spec.ts';
+import type { FieldBehavior, FieldDescribe, FieldType, SealHook } from '../../shared/fields/types.ts';
+import { fieldSpecOf } from '../../shared/fields/spec.ts';
 import {
   coerceText, identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields,
 } from './common.ts';
@@ -39,14 +39,20 @@ export interface DefinedFieldBehavior {
 
 /** 合成一个字段类型的完整行为：describe 来自 shared manifest，钩子默认 + 每类型 overrides。 */
 export function defineBehavior(type: FieldType, overrides: FieldBehaviorOverrides): DefinedFieldBehavior {
-  const spec = FIELD_MANIFESTS[type];
+  const spec = fieldSpecOf(type);
+  if (spec.type !== type) {
+    throw new Error(`字段类型 ${type} 的 shared manifest 未注册（core/fields/${type}/index.ts 应在顶部 import shared/fields/${type}/manifest.ts）`);
+  }
   const { seal = null, ...hooks } = overrides;
+  // describe 的字段用 getter 实时代理到自注册表：长描述由 registry 发现层稍后才挂上，
+  // 但这里拿到的 describe 对象须始终读到最新规格（独立 import 行为入口时先有短描述，registry 启动后补齐长描述）。
+  const describe: FieldDescribe = {
+    get short() { return fieldSpecOf(type).short; },
+    get long() { return fieldSpecOf(type).long; },
+    get subcommands() { return fieldSpecOf(type).subcommands; },
+  };
   const behavior: FieldBehavior = {
-    describe: {
-      short: spec.short,
-      long: spec.long,
-      subcommands: spec.subcommands,
-    },
+    describe,
     ...DEFAULT_HOOKS,
     ...hooks,
   };

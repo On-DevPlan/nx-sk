@@ -11,7 +11,7 @@ import { useTempHome } from '../helpers.mjs';
 
 await useTempHome('nx-sk-fieldref-');
 
-const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
+const { FIELD_TYPES } = await import('../../src/core/fields/registry.ts');
 const { fieldRefText, fieldGetCommand, fieldLocator, FIELD_REF_JSON_MAX } = await import('../../src/shared/fieldRef.ts');
 const { defaultSettings } = await import('../../src/core/store-shape.ts');
 const { SETTING_KEYS, getSettings, updateSettings, settingsSchema } = await import('../../src/modules/settings/service.ts');

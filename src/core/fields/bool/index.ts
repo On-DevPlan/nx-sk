@@ -1,5 +1,7 @@
 import { defineBehavior } from '../define.ts';
-import { BOOL_FALSE, BOOL_TRUE } from '../../fields.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/bool/manifest.ts';
+import { BOOL_FALSE, BOOL_TRUE } from '../../../shared/fields/detect.ts';
 import { badInput } from '../../errors.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import { identityRemap, identityReveal, isSensitiveDef, noRefs, noSubFields } from '../common.ts';

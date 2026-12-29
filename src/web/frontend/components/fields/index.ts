@@ -4,11 +4,11 @@
 // 住在自己的 `components/fields/<type>/manifest.tsx`；这里只做机械聚合与对外查表函数，
 // 不再有按类型逐行手写的 CAP / GLYPHS / FIELD_LIST_COUNT / FIELD_MENU_EXTRAS 表。
 //
-// `Record<FieldType, …>` 是编译期兜底：`FIELD_TYPES` 里加一项而 uiManifest 没补，
-// `tsc -b` 会报「缺少属性」；运行时 `controlOf()` 另兜底到 TextControl（历史脏类型不白屏）。
+// 字段类型清单由各目录 manifest 自己声明、Vite `import.meta.glob` 自动发现（见 uiManifest.ts）；
+// 运行时 `controlOf()` 另兜底到 TextControl（历史脏类型不白屏）。
 import type { ReactNode } from 'react';
 import type { FieldType } from '../../../../shared/fields/types.ts';
-import { FIELD_TYPES, canonicalFieldType } from '../../../../shared/fields/types.ts';
+import { canonicalFieldType } from '../../../../shared/fields/types.ts';
 import type { Control } from './types.ts';
 import {
   DEFAULT_CAPABILITY,
@@ -16,7 +16,7 @@ import {
   type FieldListCount,
   type FieldMenuExtra,
 } from './manifest.ts';
-import { FIELD_UI } from './uiManifest.ts';
+import { FIELD_UI_TYPES as FIELD_TYPES, FIELD_UI } from './uiManifest.ts';
 
 export type { FieldCapability, FieldListCount, FieldMenuExtra };
 

@@ -14,7 +14,7 @@ import { join, resolve, dirname, relative } from 'node:path';
 import { test } from 'node:test';
 
 const ROOT = resolve(import.meta.dirname, '../..');
-const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
+const { FIELD_TYPES } = await import('../../src/core/fields/registry.ts');
 const WEB_FIELDS = 'src/web/frontend/components/fields';
 
 function walk(rel) {
@@ -137,16 +137,21 @@ test('字段能力只有一份声明：每类型 manifest 声明 caps，FIELD_CA
   assert.match(registry, /export const FIELD_CAPS[^=]*=\s*Object\.fromEntries/, 'FIELD_CAPS 应从 FIELD_UI 机械派生');
   assert.match(registry, /export const SELF_HEAD_TYPES[^=]*=\s*new Set\(\s*FIELD_TYPES\.filter/, 'SELF_HEAD_TYPES 应从能力表派生，不另写名单');
 
-  // 每个类型自己的 UI manifest 必须声明 caps（差异项，空对象 = 全默认），
-  // 且 uiManifest.ts 必须显式装配每个类型——漏一行 tsc 与这条断言一起兜住。
+  // 每个类型自己的 UI manifest 必须自己声明 type 与 caps（差异项，空对象 = 全默认），
+  // uiManifest.ts 用 Vite import.meta.glob 自动发现它们——不再有中央逐类型 import 清单。
   const uiAggregate = readFileSync(join(ROOT, WEB_FIELDS, 'uiManifest.ts'), 'utf8');
+  assert.match(uiAggregate, /import\.meta\.glob<\{ ui\?: FieldUiManifest \}>\('\.\/\*\/manifest\.tsx', \{ eager: true \}\)/,
+    'uiManifest.ts 应用 import.meta.glob 自动发现每类型的 manifest.tsx');
+  assert.equal(/from '\.\/[\w-]+\/manifest\.tsx'/.test(uiAggregate), false, 'uiManifest.ts 不应再手写每类型 import');
+  assert.match(uiAggregate, /import\.meta\.glob<\{ manifest\?: FieldManifest \}>\('\.\.\/\.\.\/\.\.\/\.\.\/shared\/fields\/\*\/manifest\.ts', \{ eager: true \}\)/,
+    'uiManifest.ts 应自动发现 shared manifest 完成浏览器端自注册');
+  assert.match(uiAggregate, /export const FIELD_UI:\s*Record<FieldType, FieldUiManifest>\s*=\s*Object\.fromEntries/,
+    'uiManifest.ts 应导出 Record<FieldType, FieldUiManifest>');
   for (const type of FIELD_TYPES) {
     const uiFile = readFileSync(join(ROOT, WEB_FIELDS, type, 'manifest.tsx'), 'utf8');
     assert.match(uiFile, /\bcaps:\s*\{/, `${type}/manifest.tsx 缺 caps 声明`);
-    assert.match(uiAggregate, new RegExp(`from '\\./${type.replace(/-/g, '\\-')}/manifest\\.tsx'`), `uiManifest.ts 应装配 ${type}`);
+    assert.match(uiFile, new RegExp(`\\btype:\\s*'${type.replace(/-/g, '\\-')}'`), `${type}/manifest.tsx 应自己声明 type`);
   }
-  assert.match(uiAggregate, /export const FIELD_UI:\s*Record<FieldType, FieldUiManifest>\s*=\s*Object\.fromEntries|export const FIELD_UI:\s*Record<FieldType, FieldUiManifest>\s*=\s*\{/,
-    'uiManifest.ts 应导出 Record<FieldType, FieldUiManifest>');
 
   // 页面不许自己列「哪些类型能转 / 能加」：那种清单就是第二个真相。
   const page = codeOnly(readFileSync(join(ROOT, 'src/web/frontend/pages/entries/useEntryBoardDerived.ts'), 'utf8'));

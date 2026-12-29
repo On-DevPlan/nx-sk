@@ -8,8 +8,8 @@
 //   ① 稳定定位符 `nx-sk://field/<条目id>/<key>`（语法唯一来源：./locator.ts）；
 //   ② **读条目**的命令（`entry get`）；
 //   ③ **读这个字段**的命令——按类型给最合适的那条（dbdesign / source / table 有专用读口，
-//      其余走通用的 `resource resolve`）。类型表是 `Record<FieldType, …>`：
-//      加一种字段类型时这里必须补一行，漏了由 `tsc -b` 拦住。
+//      其余走通用的 `resource resolve`）。专用读命令由各类型 manifest 的 `getCommand` 自己声明，
+//      经发现层自注册进 FIELD_MANIFESTS，本文件不维护按类型的中央表。
 //
 // 可选附加：当前值的原文 JSON（偏好 `fieldCopyIncludeJson`，默认关）。
 // 密文字段**永不**附带原文，也**不**给 `--reveal` 命令——复制到剪贴板的内容可能被

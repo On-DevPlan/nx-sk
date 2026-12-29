@@ -4,11 +4,11 @@ import {
 } from '../../core/store.ts';
 import { newFieldKey } from '../../core/db/identity.ts';
 import { badInput, conflict, notFound } from '../../core/errors.ts';
-import { SOURCE_FIELD, isSensitiveField } from '../../core/fields.ts';
+import { SOURCE_FIELD, FIELD_TYPES, isSensitiveField } from '../../core/fields.ts';
 import { serializeEntry } from '../../core/render.ts';
 import { sensitiveViewer } from '../../core/vault.ts';
 import { computeTable, renderTableText } from '../../shared/fields/table/index.ts';
-import { FIELD_TYPES, canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
+import { canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
 import { flattenTree, rowsToTree } from '../../shared/structureTree.ts';
 import { getEntry, renderEntryGet, updateEntry } from './crud.ts';
 import { defsForEntry, resolveEntry } from './shared.ts';

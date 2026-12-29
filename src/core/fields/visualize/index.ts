@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/visualize/manifest.ts';
 // visualize（可视化卡片）：值是一份自描述 JSON，渲染完全在 web 的沙箱里。
 //
 // 与 artifact 同一条纪律：结构化内容存 JSON，字段定义不复制一份值结构；

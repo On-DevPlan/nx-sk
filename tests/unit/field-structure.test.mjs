@@ -17,8 +17,7 @@ import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '../..');
-const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
-const { FIELD_BEHAVIOR, FIELD_BEHAVIOR_HOOKS } = await import('../../src/core/fields/registry.ts');
+const { FIELD_TYPES, FIELD_BEHAVIOR, FIELD_BEHAVIOR_HOOKS } = await import('../../src/core/fields/registry.ts');
 const { FIELD_SEAL } = await import('../../src/core/fields/seal.ts');
 
 const dirs = (p) => readdirSync(join(ROOT, p)).filter((n) => statSync(join(ROOT, p, n)).isDirectory());
@@ -63,7 +62,7 @@ test('三个 fields 目录下只允许类型目录（注册表文件显式登记
   // 注册表/契约文件是允许的，但白名单要写死——新增要在这里显式登记一次。
   const coreFiles = files('src/core/fields').sort();
   assert.deepEqual(coreFiles, [
-    'common.ts', 'define.ts', 'policy.ts', 'registry.ts',
+    'behavior-state.ts', 'common.ts', 'define.ts', 'policy.ts', 'registry.ts',
     'seal-common.ts', 'seal.ts',
   ], 'core/fields 顶层的非类型文件变了：请同步 docs/field-architecture.md 与这条白名单');
   assert.deepEqual(files('src/web/frontend/components/fields').sort(), ['doc.ts', 'index.ts', 'manifest.ts', 'types.ts', 'uiManifest.ts'],
@@ -77,10 +76,14 @@ test('字段类型 manifest 收口：shared/core/web 三层每类型各有一份
   assert.deepEqual(Object.keys(FIELD_MANIFESTS).sort(), [...FIELD_TYPES].sort(), 'FIELD_MANIFESTS 必须覆盖全部类型');
   for (const type of FIELD_TYPES) {
     const shared = await import(`../../src/shared/fields/${type}/manifest.ts`);
-    assert.equal(FIELD_MANIFESTS[type], shared.manifest, `${type}：共享规格应直接使用该类型目录的 manifest`);
-    for (const key of ['type', 'label', 'short', 'long', 'subcommands', 'scenario', 'getCommand', 'detect']) {
+    const spec = FIELD_MANIFESTS[type];
+    assert.equal(spec.type, shared.manifest.type, `${type}：共享规格应来源于该类型目录的 manifest`);
+    for (const key of ['type', 'label', 'short', 'subcommands', 'scenario', 'getCommand', 'detect', 'order']) {
+      assert.equal(spec[key], shared.manifest[key], `${type} manifest 的 ${key} 与规格表不一致`);
       assert.ok(key in shared.manifest, `${type} manifest 缺字段 ${key}`);
     }
+    assert.ok(typeof spec.long === 'string' && spec.long.length > 0, `${type}：长描述应由发现层从 description.generated.ts 挂到规格`);
+    assert.match(readFileSync(join(ROOT, 'src/shared/fields', type, 'manifest.ts'), 'utf8'), /registerFieldManifest\(manifest\);/, `${type} manifest 应自己做 registerFieldManifest 自注册`);
     assert.ok(existsSync(join(ROOT, 'src/shared/fields', type, 'manifest.ts')), `shared 层缺 ${type}/manifest.ts`);
     assert.ok(existsSync(join(ROOT, 'src/shared/fields', type, 'description.generated.ts')), `shared 层缺 ${type}/description.generated.ts`);
     assert.ok(existsSync(join(ROOT, 'src/web/frontend/components/fields', type, 'manifest.tsx')), `web 层缺 ${type}/manifest.tsx`);

@@ -38,7 +38,7 @@
 ### 1.2 明确拒绝的做法
 
 - **富血值对象**（`TableValue` 类实例）：值必须能无损进出 JSON、能在加密边界上原样回传、能被 `template dump` 直读。类实例三个都破坏。
-- **动态 `registerField()` 插件 API**：字段类型是封闭集合（见 `FIELD_TYPES`；结构/顺序住在条目的结构树，不是字段），静态对象字面量可被静态分析、可被编译期穷举、不依赖 import 顺序。
+- **动态 `registerField()` 插件 API**：字段类型仍是代码内的封闭集合（结构/顺序住在条目的结构树，不是字段）；#203 起的 `registerFieldManifest` 只是各目录 `manifest.ts` 的自声明注册（构建期/启动期由发现层扫描目录加载，不是运行时第三方插件 API），清单由各 manifest 的 `order` 派生。
 - **为内部消费 codegen JSON Schema**：`validateFieldDef` 已是权威校验，`template dump` 已是 agent 可读结构；再生成一份只会产生第二个真相。
 
 ---
@@ -121,11 +121,18 @@ vault 密钥的实现，一律放在 `core`**（`core/fields/<type>/`）。理�
 这条边界在 P2-B / P3 / P6 同样适用：不许因为「前端顺手要用」就把 `badInput`、vault、source 归一搬进 `shared`。
 判断方法很简单——**把 `shared` 单独交给浏览器打包，是否零 Node 依赖编译通过**；不通过就是放错了层。
 
-`FIELD_TYPES` 必须是**唯一的类型清单**。任何地方需要「所有类型」，都从它派生：
+`FIELD_TYPES` 是**唯一的类型清单**，但它不再是手写数组：每个类型在自己的 `shared/fields/<type>/manifest.ts` 里声明并调用
+`registerFieldManifest(manifest)` 自注册，`shared/fields/spec.ts` 按 `manifest.order` 派生出 live 的 `FIELD_TYPES` 数组；
+`FieldType` 是开放的 `string` 类型 id（目录名 = manifest 自己声明的 `type`，由发现层与启动自检校验）。任何地方需要「所有类型」，
+都从 `FIELD_TYPES` 派生：
 
 ```ts
-export const FIELD_TYPES = ['text', 'textarea', 'number', /* ... */] as const;
-export type FieldType = (typeof FIELD_TYPES)[number];
+// src/shared/fields/<type>/manifest.ts（每类型自己声明）
+export const manifest: FieldManifest = { type: 'text', order: 10, /* ... */ };
+registerFieldManifest(manifest);
+
+// src/shared/fields/spec.ts（零依赖自注册表，按 order 实时派生）
+export const FIELD_TYPES: FieldType[] = [];
 ```
 
 唯一的例外是 `TABLE_CELL_TYPES`：它**保留显式数组**，因为它的顺序会被 `shared/table.ts` 的报错
@@ -154,21 +161,24 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 
 ### 3.3 加一种字段类型的清单
 
-1. `src/shared/fields/types.ts` 的 `FIELD_TYPES` 加一项（同时更新 `FieldDef` 判别联合与 `FieldValue` 与 `FieldSpec`）；
-2. `src/shared/fields/<type>/manifest.ts` + `description.generated.ts` 写每类型规格（标签 / 短长描述 / scenario / 读命令 / detect / detectRank；标量写 `scalar: true`），
-   长描述按 B*.md 或 `scripts/field-long-descriptions.mjs` 写后跑 `pnpm run gen:describe`；
-   在 `shared/fields/spec.ts` 的 `FIELD_MANIFESTS` 显式 import + 加一行（有专属场景才写 `scenario.ts`，否则 `scenario: null`）；
-3. `src/core/fields/<type>/index.ts` 用 `defineBehavior('<type>', { …差异钩子, seal })` 导出 `behavior` 与 `seal`（8 个钩子默认值由 `defineBehavior` 补齐）；
-   需要密钥/文件系统就写 `seal.ts` 并作为 `seal` 传入；在 `core/fields/registry.ts` 机械加一行；
-4. `src/web/frontend/components/fields/<type>/` 写 `index.tsx` 控件 + `manifest.tsx`（`ui: FieldUiManifest`：Control / doc / caps / glyph / listCount? / menuExtras?）；
-   在 `uiManifest.ts` 的 `FIELD_UI` 显式 import + 加一行；非自定义 `doc.ts` 直接 import 自己目录控件；
-5. `src/shared/blockLayout.ts` 的 `WIDE_TYPES` / `DEFAULT_PX`（两处都要改）；
-   **容器例外**：`kind='container'` 的行不渲染控件（它只排子块），所以不进这两处清单；
-6. demo 种子（`src/core/fields.ts`）补一条样例值，契约测试会遍历全部类型；
-7. 在 `tests/unit/fields.test.ts` 补 `coerce` / `format` 断言，按 B03 同步三份文档。
+**只写自己目录的文件，不改任何中央清单**（`types.ts` / `spec.ts` / `core/fields/registry.ts` / `uiManifest.ts` / `styles.css` 都不动）：
 
-第 1 步加完，第 2/3/4 步少写任何一层 manifest 都**编译不过**（`FIELD_MANIFESTS` / `FIELD_BEHAVIOR` / `FIELD_SEAL` / `FIELD_UI` 都是 `Record<FieldType, …>`）。
-这是设计目标，不是副作用；代价只有编译期静态检查多一点，运行时不变。
+1. `src/shared/fields/<type>/manifest.ts`：导出 `manifest: FieldManifest`（`type` 必须等于目录名；`order` 唯一数字决定下拉顺序；
+   label / short / subcommands / scenario / getCommand / detect / detectRank? / scalar? / reference?），末尾调用 `registerFieldManifest(manifest)` 自注册；
+   有专属场景才写 `scenario.ts`，否则 `scenario: null`；
+2. 长描述：非标量字段写 `reference: 'Bxx-手册名'`（对应随包 `assets/nx-sk/references/Bxx-手册名.md`）；标量字段在本目录写
+   `long-description.md`；跑 `pnpm run gen:describe` 生成同目录 `description.generated.ts`（`--check` 由单测对账）；
+3. `src/core/fields/<type>/index.ts`：顶部 `import '../../../shared/fields/<type>/manifest.ts';`，再用 `defineBehavior('<type>', { …差异钩子, seal })`
+   导出 `behavior` 与 `seal`（8 个钩子默认值由 `defineBehavior` 补齐）；需要密钥/文件系统就写 `seal.ts` 并作为 `seal` 传入；
+4. `src/web/frontend/components/fields/<type>/`：写 `index.tsx` 控件 + `doc.ts` + `manifest.tsx`（`ui: FieldUiManifest = { type: '<type>', Control, doc, caps, glyph, ... }`）；
+   自有 CSS 在 `manifest.tsx` 里自己 `import './xxx.css'`；非自定义 `doc.ts` 直接 import 自己目录控件；
+5. 需要跨端纯逻辑 → `src/shared/fields/<type>/`（零 Node 依赖）；需要 Peek 子页 → `caps.peek: true` + `components/peek` 的 `Peek` / `useFieldPeek`，子页放目录下 `panel/`；
+6. 补测试：`tests/unit/fields.test.ts` 补 `coerce` / `format` 断言，按 B03 同步三份文档；`docs/field-notion-ux.md` 加一节（数量对账见 `doc-adapters.test.mjs`）。
+
+**自动发现 + 启动自检兜底**（不再有 `Record<FieldType, …>` 编译期穷举）：Node 端 `core/fields/registry.ts` 顶层 `await` 扫描三个目录自动
+装载并校验（目录名 === manifest.type、长描述非空、order 唯一、behavior/seal 导出齐全、8 钩子+空值探针）；浏览器端 `uiManifest.ts` 用
+Vite `import.meta.glob` 扫描 `./*/manifest.tsx` 与 `shared/fields/*/manifest.ts` 自注册（校验 `ui.type` === 目录名，缺导出即抛）。
+结构测试再钉住三层目录一致与白名单文件。
 「三层同名目录」的完整约定（含文件命名与可用零件）见 [`docs/field-architecture.md`](./field-architecture.md)；
 `tests/unit/field-structure.test.mjs` 会把「目录缺层 / 目录外散件 / shared 混入 Node 依赖」判红。
 

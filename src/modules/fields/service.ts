@@ -11,9 +11,8 @@
 // 为什么单独成模块而不是塞进 entries：描述是「字段类型」这一层的元信息，不读写任何条目；
 // 模块之间不许互相 import，这里只依赖 shared 词汇表 + core 字段注册表。
 import { badInput } from '../../core/errors.ts';
-import { describeOf } from '../../core/fields/registry.ts';
-import { canonicalFieldType, FIELD_TYPES } from '../../shared/fields/types.ts';
-import { FIELD_TYPE_LABELS } from '../../shared/fields/spec.ts';
+import { describeOf, FIELD_TYPE_LABELS, FIELD_TYPES } from '../../core/fields/registry.ts';
+import { canonicalFieldType } from '../../shared/fields/types.ts';
 import type { FieldSubcommand, FieldType } from '../../shared/fields/types.ts';
 
 /** 字段系统的整体总览（`field list` 与 `field describe` 不带类型时给出一份）。 */

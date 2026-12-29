@@ -4,7 +4,7 @@
 import { badInput } from '../../errors.ts';
 import { decryptValue, encryptValue, isCipherBlob, maskValue } from '../../crypto.ts';
 import { resolveVaultKey } from '../../vault.ts';
-import { behaviorOf } from '../registry.ts';
+import { behaviorOf } from '../behavior-state.ts';
 import { looksMasked } from '../seal-common.ts';
 import type { SealContext, SealHook } from '../../../shared/fields/types.ts';
 

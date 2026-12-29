@@ -1,0 +1,101 @@
+/* a2ui 字段的面板样式（宿主侧）：摘要卡 / 空态 / Peek 里 A2UI surface 的外壳 / 动作回执。
+   颜色一律走宿主 token（--ink / --paper / --soft / --line / --accent）。
+   A2UI 组件自己的样式由官方包注入（@a2ui/react/styles 的 structural styles +
+   @a2ui/web_core 各元素 adopt 到 document 的 light-DOM styles）；这里只做
+   nx-sk 调色板映射，不重写组件内部样式。 */
+
+/* 官方 basic catalog 的默认主题会往 :root 写 `color-scheme: light dark`；
+   nx-sk 是浅色口径，这里钉回 light，避免系统深色模式下原生控件跟着变深。 */
+:root { color-scheme: light; }
+
+/* 主页摘要卡：条目页只露这一张，详情在 Peek。 */
+.a2ui-field-root { min-width: 0; }
+.a2ui-chip {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--paper);
+  text-align: left; font: inherit; color: inherit; cursor: pointer; transition: background .12s, border-color .12s;
+}
+.a2ui-chip:hover { background: var(--soft); border-color: var(--soft-2); }
+.a2ui-chip-icon { flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; background: var(--soft); color: var(--accent); font-size: 14px; }
+.a2ui-chip-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.a2ui-chip-text strong { color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.a2ui-chip-text small { color: var(--mid); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a2ui-chip-text em { color: var(--mid); font-style: normal; font-size: 10px; }
+.a2ui-chip-go { color: var(--mid); font-size: 14px; }
+.a2ui-empty {
+  display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px dashed var(--line);
+  border-radius: 8px; color: var(--mid); font-size: 11px; background: var(--soft);
+}
+.a2ui-empty-icon { font-size: 14px; color: var(--accent); }
+.a2ui-empty .btn { margin-left: auto; flex: 0 0 auto; }
+
+/* Peek：side 宽度由 FlexPeek 的 sideWeight 控制（a2ui=64%），不在这里写死宽度。 */
+.a2ui-peek-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 30px 30px; }
+.a2ui-peek-body > * { max-width: 780px; margin-left: auto; margin-right: auto; }
+.a2ui-peek-intro { padding: 2px 0 10px; border-bottom: 1px solid var(--line); }
+.a2ui-peek-intro > p { margin: 0; color: var(--mid); font-size: 13px; line-height: 1.7; }
+.a2ui-peek-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 7px; color: var(--mid); font-size: 10px; }
+.a2ui-peek-tags > span:not(.a2ui-tag) { margin-right: 4px; }
+.a2ui-tag { border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; background: var(--soft); color: var(--ink-2, var(--mid)); }
+.a2ui-peek-stat { margin-top: 8px; color: var(--mid); font-size: 10.5px; }
+.a2ui-peek-stat b { color: var(--ink); font-size: 11.5px; }
+.a2ui-meta-count { color: var(--mid); font-size: 11px; }
+.a2ui-peek-foot {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 9px 30px;
+  border-top: 1px solid var(--line); background: var(--paper);
+}
+.a2ui-foot-info { color: var(--mid); font-family: var(--mono, ui-monospace, monospace); font-size: 10px; }
+.a2ui-peek-foot .btn { margin-left: auto; }
+
+/* A2UI surface 的宿主外壳：官方组件在 light DOM 里渲染，主题变量在 .a2ui-host 上映射 nx-sk token。
+   （:root 上的 --a2ui-* 是官方默认值；这里是更近的祖先，继承时以这里为准。） */
+.a2ui-host {
+  margin-top: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  color-scheme: light;
+
+  --a2ui-color-background: var(--paper);
+  --a2ui-color-on-background: var(--ink);
+  --a2ui-color-surface: var(--soft);
+  --a2ui-color-on-surface: var(--ink);
+  --a2ui-color-primary: var(--accent);
+  --a2ui-color-on-primary: #ffffff;
+  --a2ui-color-secondary: var(--soft-2);
+  --a2ui-color-on-secondary: var(--ink);
+  --a2ui-color-border: var(--line-strong);
+  --a2ui-color-input: var(--paper);
+  --a2ui-color-on-input: var(--ink);
+  --a2ui-border-radius: 8px;
+  --a2ui-font-size: 13px;
+  --a2ui-font-family-title: inherit;
+  --a2ui-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.a2ui-loading { margin-top: 12px; color: var(--mid); font-size: 12px; }
+
+/* 解析 / 校验失败的如实提示（不白屏） */
+.a2ui-errors {
+  margin-top: 12px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
+  border-radius: 10px; background: color-mix(in srgb, var(--danger) 4%, var(--paper));
+  color: var(--ink-2, var(--mid)); font-size: 12px; line-height: 1.6;
+}
+.a2ui-errors strong { display: block; color: var(--danger); font-size: 12.5px; margin-bottom: 4px; }
+.a2ui-errors ul { margin: 0; padding-left: 18px; }
+.a2ui-errors li { word-break: break-word; }
+.a2ui-errors small { display: block; margin-top: 4px; color: var(--mid); }
+
+/* 动作回执：Button 的 action 不发给后端，只在这里展示 name / sourceComponentId / context */
+.a2ui-action {
+  margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft);
+}
+.a2ui-action-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+.a2ui-action-head strong { color: var(--ink); font-size: 12.5px; }
+.a2ui-action-head code { padding: 1px 6px; border-radius: 5px; background: var(--paper); border: 1px solid var(--line); color: var(--ink); font-family: var(--mono, ui-monospace, monospace); font-size: 11px; }
+.a2ui-action-head span { color: var(--mid); font-size: 11px; }
+.a2ui-action-json { margin: 8px 0 0; padding: 8px 10px; border-radius: 7px; background: var(--paper); border: 1px solid var(--line); color: var(--ink-2, var(--ink)); font-family: var(--mono, ui-monospace, monospace); font-size: 11px; line-height: 1.55; overflow: auto; max-height: 180px; }
+.a2ui-action-hint { margin-top: 10px; color: var(--mid); font-size: 11px; }

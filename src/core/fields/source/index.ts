@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/source/manifest.ts';
 import { badInput } from '../../errors.ts';
 import { mdImageIds } from '../md/images.ts';
 import { normalizeSourceItems, sourceItemSummary } from './normalize.ts';

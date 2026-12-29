@@ -1,109 +1,89 @@
-// 字段行为的**唯一注册表**。
+// 字段行为的**唯一注册表** —— 运行时自动发现（不再有中央 import 表）。
 //
-// `Record<FieldType, FieldBehavior>` 是编译期兜底：`FIELD_TYPES` 里加一项而这里没加，
-// `tsc -b` 会报「缺少属性」。运行时另有 `behaviorOf()` 兜底到 text —— 那是为了
-// store.json 里出现历史脏类型时不至于整个面板/CLI 崩掉，不是漏实现的许可。
+// 发现规则（每层的类型目录自己声明自己的注册）：
+//   ① shared 层：扫描 `src/shared/fields/<type>/`（或 dist 下同名目录），
+//      动态 import 每个目录的 `manifest.ts`（manifest 在模块求值时自己调用
+//      `registerFieldManifest`），再 import 同目录 `description.generated.ts` 把长描述拼进规格；
+//   ② core 层：扫描 `src/core/fields/<type>/`，动态 import 每个目录的 `index.ts`
+//      （导出的 `behavior` / `seal` 就是注册项）。
 //
-// 为什么要注册表而不是 if/else：同一件事（怎么强转、哪些子值是密文、引用哪些附件）
-// 以前散在 entries / render / vault / attachments / transfer / templates 六个文件里，
-// 加一种类型要改六处、漏一处不会报错。收成一张表之后，加类型只需要「加行为文件 + 加一行」，
-// 漏了由类型系统当场拦住。
-import { FIELD_TYPES, canonicalFieldType } from '../../shared/fields/types.ts';
-import type { FieldBehavior, FieldDescribe, FieldType, SealHook } from '../../shared/fields/types.ts';
-// 一个字段类型一个目录（src/core/fields/<type>/index.ts），每个目录导出 behavior 与 seal；
-// 本文件只做机械聚合（不再有按类型的中央分支）。
-import { behavior as textBehavior, seal as textSeal } from './text/index.ts';
-import { behavior as textareaBehavior, seal as textareaSeal } from './textarea/index.ts';
-import { behavior as numberBehavior, seal as numberSeal } from './number/index.ts';
-import { behavior as dateBehavior, seal as dateSeal } from './date/index.ts';
-import { behavior as monthBehavior, seal as monthSeal } from './month/index.ts';
-import { behavior as boolBehavior, seal as boolSeal } from './bool/index.ts';
-import { behavior as selectBehavior, seal as selectSeal } from './select/index.ts';
-import { behavior as tagsBehavior, seal as tagsSeal } from './tags/index.ts';
-import { behavior as entrylistBehavior, seal as entrylistSeal } from './entrylist/index.ts';
-import { behavior as tableBehavior, seal as tableSeal } from './table/index.ts';
-import { behavior as sourceBehavior, seal as sourceSeal } from './source/index.ts';
-import { behavior as secretBehavior, seal as secretSeal } from './secret/index.ts';
-import { behavior as fileBehavior, seal as fileSeal } from './file/index.ts';
-import { behavior as mdBehavior, seal as mdSeal } from './md/index.ts';
-import { behavior as shortcutBehavior, seal as shortcutSeal } from './shortcut/index.ts';
-import { behavior as referenceBehavior, seal as referenceSeal } from './reference/index.ts';
-import { behavior as grillBehavior, seal as grillSeal } from './grill/index.ts';
-import { behavior as artifactBehavior, seal as artifactSeal } from './artifact/index.ts';
-import { behavior as quickBehavior, seal as quickSeal } from './quick/index.ts';
-import { behavior as dbdesignBehavior, seal as dbdesignSeal } from './dbdesign/index.ts';
-import { behavior as mindmapBehavior, seal as mindmapSeal } from './mindmap/index.ts';
-import { behavior as visualizeBehavior, seal as visualizeSeal } from './visualize/index.ts';
-import { behavior as svgHubBehavior, seal as svgHubSeal } from './svg-hub/index.ts';
-import { behavior as htmlHubBehavior, seal as htmlHubSeal } from './html-hub/index.ts';
-import { behavior as riveBehavior, seal as riveSeal } from './rive/index.ts';
-import { behavior as blenderBehavior, seal as blenderSeal } from './blender/index.ts';
+// 加一种字段类型只需要在该类型的三个目录里放文件，不需要回来改本文件或任何中央清单；
+// 目录名必须等于 manifest 自己声明的 `type`，漏了行为/长描述会在启动时直接报错。
+//
+// 运行时兜底：`behaviorOf()` 对未知/历史脏类型退到 text（store.json 里出现脏类型时不至于崩）。
+import { existsSync, readdirSync } from 'node:fs';
+import {
+  FIELD_TYPES, FIELD_TYPE_LABELS, FIELD_MANIFESTS, FIELD_DETECTORS, fieldSpecOf,
+  attachFieldLongDescription, registeredFieldSpecs,
+} from '../../shared/fields/spec.ts';
+import type { FieldBehavior, SealHook } from '../../shared/fields/types.ts';
+import { FIELD_BEHAVIOR, FIELD_SEAL, behaviorOf, describeOf, sealOf } from './behavior-state.ts';
 
-export const FIELD_BEHAVIOR: Record<FieldType, FieldBehavior> = {
-  text: textBehavior,
-  textarea: textareaBehavior,
-  number: numberBehavior,
-  date: dateBehavior,
-  month: monthBehavior,
-  bool: boolBehavior,
-  select: selectBehavior,
-  tags: tagsBehavior,
-  entrylist: entrylistBehavior,
-  table: tableBehavior,
-  source: sourceBehavior,
-  secret: secretBehavior,
-  file: fileBehavior,
-  md: mdBehavior,
-  shortcut: shortcutBehavior,
-  reference: referenceBehavior,
-  grill: grillBehavior,
-  artifact: artifactBehavior,
-  quick: quickBehavior,
-  dbdesign: dbdesignBehavior,
-  mindmap: mindmapBehavior,
-  visualize: visualizeBehavior,
-  'svg-hub': svgHubBehavior,
-  'html-hub': htmlHubBehavior,
-  rive: riveBehavior,
-  blender: blenderBehavior,
-};
+export { FIELD_TYPES, FIELD_TYPE_LABELS, FIELD_MANIFESTS, FIELD_DETECTORS, fieldSpecOf };
+export { FIELD_BEHAVIOR, FIELD_SEAL, behaviorOf, describeOf, sealOf };
 
-/** 写入封装的机械聚合（每类型在 defineBehavior 里声明 seal；不再有中央手写表）。 */
-export const FIELD_SEAL: Record<FieldType, SealHook | null> = {
-  text: textSeal,
-  textarea: textareaSeal,
-  number: numberSeal,
-  date: dateSeal,
-  month: monthSeal,
-  bool: boolSeal,
-  select: selectSeal,
-  tags: tagsSeal,
-  entrylist: entrylistSeal,
-  table: tableSeal,
-  source: sourceSeal,
-  secret: secretSeal,
-  file: fileSeal,
-  md: mdSeal,
-  shortcut: shortcutSeal,
-  reference: referenceSeal,
-  grill: grillSeal,
-  artifact: artifactSeal,
-  quick: quickSeal,
-  dbdesign: dbdesignSeal,
-  mindmap: mindmapSeal,
-  visualize: visualizeSeal,
-  'svg-hub': svgHubSeal,
-  'html-hub': htmlHubSeal,
-  rive: riveSeal,
-  blender: blenderSeal,
-};
+const SHARED_FIELDS_DIR = new URL('../../shared/fields/', import.meta.url);
+const CORE_FIELDS_DIR = new URL('./', import.meta.url);
 
-/** 取某类型的写入封装；没有类型级逻辑时返回 null（调用方再走敏感标量分支）。
- *  旧名 `debug` 经 canonicalFieldType 收口到 `reference`（#124）。 */
-export function sealOf(type: string): SealHook | null {
-  const key = canonicalFieldType(type);
-  return (FIELD_SEAL as Record<string, SealHook | null>)[key] ?? null;
+function listFieldDirs(dirUrl: URL): string[] {
+  return readdirSync(dirUrl, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
 }
+
+/** 源码（tsx 测试）用 .ts，构建产物（dist）用 .js——同一个路径基名自动适配。 */
+function moduleUrl(dirUrl: URL, stem: string): URL {
+  for (const ext of ['.ts', '.js']) {
+    const candidate = new URL(`./${stem}${ext}`, dirUrl);
+    if (existsSync(candidate)) return candidate;
+  }
+  throw new Error(`字段自动发现失败：找不到 ${new URL(`./${stem}`, dirUrl).pathname}（.ts / .js 都不存在）`);
+}
+
+// —— ① shared manifest：应用每次启动/加载时扫描目录，无需注册表 import ——
+for (const dir of listFieldDirs(SHARED_FIELDS_DIR)) {
+  const dirUrl = new URL(`./${dir}/`, SHARED_FIELDS_DIR);
+  const manifestUrl = moduleUrl(dirUrl, 'manifest');
+  const mod = await import(manifestUrl.href) as { manifest?: { type?: unknown } };
+  const manifest = mod.manifest;
+  if (!manifest) throw new Error(`字段类型目录 ${dir} 缺少 manifest 导出（shared/fields/${dir}/manifest.ts）`);
+  if (manifest.type !== dir) {
+    throw new Error(`字段目录名与 manifest.type 不一致：目录 ${dir}，manifest.type=${JSON.stringify(manifest.type)}`);
+  }
+  if (!FIELD_MANIFESTS[dir]) {
+    throw new Error(`字段类型 ${dir} 的 manifest 没有自注册（manifest.ts 末尾应调用 registerFieldManifest(manifest)）`);
+  }
+  const descMod = await import(moduleUrl(dirUrl, 'description.generated').href) as { description?: unknown };
+  if (typeof descMod.description !== 'string') {
+    throw new Error(`字段类型 ${dir} 缺 description.generated.ts 的 description 导出（跑 pnpm run gen:describe）`);
+  }
+  attachFieldLongDescription(dir, descMod.description);
+}
+
+// —— ② core behavior：扫描 core/fields/<type>/index.ts ——
+const discoveredBehavior: Record<string, FieldBehavior> = {};
+const discoveredSeal: Record<string, SealHook | null> = {};
+for (const dir of listFieldDirs(CORE_FIELDS_DIR)) {
+  const dirUrl = new URL(`./${dir}/`, CORE_FIELDS_DIR);
+  const indexUrl = moduleUrl(dirUrl, 'index');
+  const mod = await import(indexUrl.href) as { behavior?: FieldBehavior; seal?: SealHook | null };
+  if (!mod.behavior) {
+    throw new Error(`core 字段目录 ${dir} 缺少 behavior 导出（core/fields/${dir}/index.ts）`);
+  }
+  if (!('seal' in mod)) {
+    throw new Error(`core 字段目录 ${dir} 缺少 seal 导出（可为 null）`);
+  }
+  if (!FIELD_MANIFESTS[dir]) {
+    throw new Error(`core 字段类型 ${dir} 没有对应的 shared manifest（shared/fields/${dir}/manifest.ts）`);
+  }
+  discoveredBehavior[dir] = mod.behavior;
+  discoveredSeal[dir] = mod.seal ?? null;
+}
+
+// 发现完成后一次性填进运行时状态容器（behavior-state.ts 的 live 对象）。
+Object.assign(FIELD_BEHAVIOR, discoveredBehavior);
+Object.assign(FIELD_SEAL, discoveredSeal);
 
 /**
  * 字段自描述的最低门槛（任务 #170 反馈：短描述不能是一个词、长描述不能是一句话）。
@@ -113,39 +93,30 @@ export function sealOf(type: string): SealHook | null {
  */
 export const DESCRIBE_MIN = { short: 40, long: 300 } as const;
 
-/** 取某类型的自描述（短描述 / 长描述 / 专属子命令）；未知类型退到 text。 */
-export function describeOf(type: string): FieldDescribe {
-  const key = canonicalFieldType(type);
-  const behavior = (FIELD_BEHAVIOR as Record<string, FieldBehavior>)[key] ?? FIELD_BEHAVIOR.text;
-  return behavior.describe;
-}
-
 /** 八个钩子 + `cell` —— 断言用的权威清单。 */
 export const FIELD_BEHAVIOR_HOOKS = [
   'normalizeDef', 'coerce', 'reveal', 'refs', 'remap', 'format', 'sensitive', 'subFields',
 ] as const;
 
 /**
- * 取某类型的行为。类型不在清单里（历史脏数据）时退到 text ——
- * 与 P2 之前「未知类型走通用文本分支」的可见行为一致。
- * 旧名 `debug` 经 canonicalFieldType 收口到 `reference`（#124），老 store 照常工作。
- */
-export function behaviorOf(type: string): FieldBehavior {
-  const key = canonicalFieldType(type);
-  return (FIELD_BEHAVIOR as Record<string, FieldBehavior>)[key] ?? FIELD_BEHAVIOR.text;
-}
-
-/**
- * 启动期自检：键集双向、钩子齐全、探针不抛。
+ * 启动期自检：扫描结果自洽（manifest ≠ behavior 集合、钩子齐全、探针不抛）。
  *
- * 编译期已经保证了键集，这里再查一遍是因为 `FIELD_BEHAVIOR` 可能被 `as` 断言或
- * 运行时拼装绕过；启动即报错比「某个类型默默走 text 兜底」容易查得多。
+ * 编译期不再有 Record<FieldType,…> 穷举兜底，所以运行时自检是主兜底：
+ * 少一层目录 / 少一个导出 / 目录名与 manifest.type 不一致都在这里当场报错。
  */
 export function assertFieldRegistry(): true {
-  const keys = Object.keys(FIELD_BEHAVIOR).sort();
-  const expected = [...FIELD_TYPES].sort();
-  if (JSON.stringify(keys) !== JSON.stringify(expected)) {
-    throw new Error(`字段注册表与 FIELD_TYPES 不一致：注册表 [${keys.join(', ')}]，清单 [${expected.join(', ')}]`);
+  const manifestTypes = registeredFieldSpecs().map((spec) => spec.type).sort();
+  const behaviorKeys = Object.keys(FIELD_BEHAVIOR).sort();
+  if (JSON.stringify(behaviorKeys) !== JSON.stringify(manifestTypes)) {
+    throw new Error(`字段注册表与 shared manifest 不一致：行为 [${behaviorKeys.join(', ')}]，manifest [${manifestTypes.join(', ')}]`);
+  }
+  const orders = new Set<number>();
+  for (const spec of registeredFieldSpecs()) {
+    if (orders.has(spec.order)) throw new Error(`字段类型 ${spec.type} 的 manifest.order 与其他类型冲突：${spec.order}`);
+    orders.add(spec.order);
+    if (FIELD_TYPE_LABELS[spec.type] !== spec.label) {
+      throw new Error(`字段类型 ${spec.type} 的标签派生不一致`);
+    }
   }
   for (const type of FIELD_TYPES) {
     const behavior: any = FIELD_BEHAVIOR[type];
@@ -168,7 +139,7 @@ export function assertFieldRegistry(): true {
       throw new Error(`字段类型 ${type} 的 describe.short 太短（至少 ${DESCRIBE_MIN.short} 字：要讲清放什么、值形状与相邻字段边界）`);
     }
     if (typeof describe.long !== 'string' || describe.long.trim().length < DESCRIBE_MIN.long) {
-      throw new Error(`字段类型 ${type} 的 describe.long 太短（至少 ${DESCRIBE_MIN.long} 字：应是分小节的完整手册）——检查 B 篇映射或 scripts/field-long-descriptions.mjs`);
+      throw new Error(`字段类型 ${type} 的 describe.long 太短（至少 ${DESCRIBE_MIN.long} 字：应是分小节的完整手册）——检查 manifest.reference 或 long-description.md`);
     }
     if (!/\n##\s/.test(describe.long)) {
       throw new Error(`字段类型 ${type} 的 describe.long 缺少 \`##\` 小节（应像 B 序列手册那样分节：值形状 / 写入 / 读取 / 常见错）`);
@@ -188,4 +159,3 @@ export function assertFieldRegistry(): true {
 }
 
 assertFieldRegistry();
-

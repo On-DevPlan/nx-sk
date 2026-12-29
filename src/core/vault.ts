@@ -12,7 +12,7 @@ import { dirname } from 'node:path';
 import { ENV_PASSPHRASE, displayPath, vaultKeyFile, vaultSaltFile } from './paths.ts';
 import { chmodPrivate, ensureDir, pathExists } from './fsx.ts';
 import { KEY_BYTES, decryptValue, deriveKey, isCipherBlob, newKey } from './crypto.ts';
-import { behaviorOf } from './fields/registry.ts';
+import { behaviorOf } from './fields/behavior-state.ts';
 import type { StoreEntry } from './store.ts';
 import type { EntryFieldView } from './store-shape.ts';
 import type { FieldDef } from '../shared/fields/types.ts';

@@ -1,29 +1,25 @@
-// 字段类型的**唯一词汇表**。
+// 字段类型的**公共词汇表**（只放跨类型共享的类型与常量）。
 //
-// 这里是加一种字段类型时**必须**改的第一处；漏改其它地方由 tsc 兜住。
-// 一个类型 = **三层同名目录**（约定与理由见 docs/field-architecture.md）：
-//   - 规格（本层）：`src/shared/fields/<type>/`：`manifest.ts`（标签/描述/场景/读命令/推断 detector）
-//     + `description.generated.ts`（手册长描述，`pnpm run gen:describe` 生成），中央 `spec.ts` 只做机械聚合；
+// 一个字段类型 = **三层同名目录**（约定与理由见 docs/field-architecture.md）：
+//   - 规格（本层）：`src/shared/fields/<type>/`：`manifest.ts`（自己声明 type/label/描述/场景/读命令/
+//     推断 detector/顺序，并在模块求值时调用 registerFieldManifest 自注册）+
+//     `description.generated.ts`（手册长描述，`pnpm run gen:describe` 生成）；
 //   - 后端行为：`src/core/fields/<type>/index.ts` 用 `defineBehavior(type, overrides)` 导出 `{behavior, seal}`，
-//     注册表在 `src/core/fields/registry.ts` 从各类型机械聚合 `FIELD_BEHAVIOR` / `FIELD_SEAL`；
-//   - 面板控件：`src/web/frontend/components/fields/<type>/index.tsx` + `manifest.tsx`（Control/doc/caps/glyph），
-//     中央 `uiManifest.ts` 装配 `FIELD_UI`，`fields/index.ts` 与 `doc.ts` 从它机械派生。
+//     `src/core/fields/registry.ts` 在运行时扫描目录自动发现全部 manifest 与行为；
+//   - 面板控件：`src/web/frontend/components/fields/<type>/index.tsx` + `manifest.tsx`（自声明 type +
+//     Control/doc/caps/glyph），`uiManifest.ts` 用 Vite `import.meta.glob` 自动装配 FIELD_UI。
+//
+// **没有中央字段类型清单**：`FieldType` 是开放字符串，字段类型 id 由各类型目录的 manifest 自己声明。
 //
 // 本文件必须保持**零依赖**：浏览器会打包 `src/shared/**`（见 tsconfig.web.json），
 // 一旦 import 了 fs/crypto，面板就构建不出来。所以这里只有类型与常量。
 
-/** 字段类型清单。**顺序是可见行为的一部分**（bootstrap 原样下发，面板下拉框照此排序）。 */
-export const FIELD_TYPES = [
-  'text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags',
-  'entrylist', 'table', 'source', 'secret', 'file', 'md', 'shortcut', 'reference',
-  'grill', 'artifact', 'quick', 'dbdesign', 'mindmap', 'visualize', 'svg-hub', 'html-hub',
-  'rive', 'blender',
-] as const;
-
-import type { BinaryAssetDoc } from '../binary-asset.ts';
 import type { HubStyleLink } from '../hub-link.ts';
+import type { A2uiComponentNode, A2uiDoc } from './a2ui/types.ts';
+export type { A2uiComponentNode, A2uiDoc };
 
-export type FieldType = (typeof FIELD_TYPES)[number];
+/** 字段类型 id：开放字符串，由 `shared/fields/<type>/manifest.ts` 自己声明；不再有中央字面量联合。 */
+export type FieldType = string;
 
 /** 新建空块 / 未知类型兜底用的类型。**不要**在别处再写一次字面量 `'text'`。 */
 export const DEFAULT_FIELD_TYPE: FieldType = 'text';
@@ -172,11 +168,12 @@ export interface FieldComment {
  * 原来的「字段 key + 显示名 label + 描述 hint」三轨收敛成两样：key 不再是用户输入，
  * hint 退役成评论（结构行 meta.comments，见 docs/field-identity-v16.md）。
  */
-interface FieldDefBase {
+export interface FieldDefBase {
   /** 系统生成的哈希 key（`f_<sha1>`），全局唯一；用户不可自定义。 */
   key: string;
   /** 用户起的名称（就是原来的 label；同一条目内重名写入会报冲突）。 */
   label: string;
+  /** 字段类型 id：由 `shared/fields/<type>/manifest.ts` 自己声明，类型层不再维护中央字面量联合。 */
   type: FieldType;
   // v13：字段不再带 `group`——层级是结构树里的 parent/sort，容器行
   // （kind='container'）只是有子节点的行，不是字段类型。
@@ -189,25 +186,16 @@ interface FieldDefBase {
   defaultValue?: unknown;
   /** 任务 #20：读路径按条目结构行附加的出身标记（true=快速写入自动登记的扩展字段）；存储里不落这个键。 */
   extension?: boolean;
-}
-
-/** 标量 / 富内容字段：值是一个标量或字符串数组。 */
-export interface ScalarFieldDef extends FieldDefBase {
-  type: 'text' | 'textarea' | 'number' | 'date' | 'month' | 'bool' | 'select' | 'tags' | 'source' | 'shortcut' | 'secret' | 'file' | 'md';
+  /** 各类型可选的类型特有配置（select 的候选项 / entrylist 的子字段 / table 的列与汇总 / quick prompt 等）。 */
   options?: string[];
-}
-
-export interface EntryListFieldDef extends FieldDefBase {
-  type: 'entrylist';
-  fields: SubFieldDef[];
-}
-
-export interface TableFieldDef extends FieldDefBase {
-  type: 'table';
+  fields?: SubFieldDef[];
   columns?: TableColumnDef[];
   totals?: TableTotal[];
   summary?: boolean;
   maxRows?: number;
+  prompt?: string;
+  dialect?: DbDesignDialect;
+  direction?: 0 | 1 | 2 | 3;
 }
 
 /**
@@ -216,9 +204,6 @@ export interface TableFieldDef extends FieldDefBase {
  * 外部 `http://` / `https://` / `file://` URL（不持有原始文件，只引用其位置）。
  * 引用本身不敏感（sensitive=false），被引用的内容才可能敏感。
  */
-export interface ReferenceFieldDef extends FieldDefBase {
-  type: 'reference';
-}
 
 /** 引用字段的存储形状（自描述文档，与 table 的 TableDoc 同一条纪律）。 */
 export interface RefDoc {
@@ -243,10 +228,6 @@ export interface ArtifactBlock {
   id: string;
   /** 其余 props 由各 renderer 自己约定 */
   [k: string]: unknown;
-}
-
-export interface ArtifactFieldDef extends FieldDefBase {
-  type: 'artifact';
 }
 
 // ---------------------------------------------------------------------------
@@ -300,12 +281,6 @@ export interface QuickDoc {
   provider?: string;
   model?: string;
   updatedAt?: string;
-}
-
-export interface QuickFieldDef extends FieldDefBase {
-  type: 'quick';
-  /** 默认提示词模板（新建这个字段时的种子；之后值里的 prompt 才是真相）。 */
-  prompt?: string;
 }
 
 export interface ArtifactDoc {
@@ -407,11 +382,6 @@ export interface DbDesignDoc {
   updatedAt?: string;
 }
 
-export interface DbDesignFieldDef extends FieldDefBase {
-  type: 'dbdesign';
-  /** 新建这个字段时的默认方言（之后值里的 dialect 才是真相）。 */
-  dialect?: DbDesignDialect;
-}
 
 
 // ---------------------------------------------------------------------------
@@ -456,11 +426,6 @@ export interface MindMapDoc {
   updatedAt?: string;
 }
 
-export interface MindMapFieldDef extends FieldDefBase {
-  type: 'mindmap';
-  /** 新建这个字段时的默认布局方向（之后值里的 direction 才是真相）。 */
-  direction?: 0 | 1 | 2 | 3;
-}
 
 // ---------------------------------------------------------------------------
 // visualize（可视化卡片）
@@ -548,30 +513,13 @@ export interface HubDoc {
   updatedAt?: string;
 }
 
-export interface SvgHubFieldDef extends FieldDefBase {
-  type: 'svg-hub';
-}
-
-export interface HtmlHubFieldDef extends FieldDefBase {
-  type: 'html-hub';
-}
-
-export interface RiveFieldDef extends FieldDefBase {
-  type: 'rive';
-}
-
-export interface BlenderFieldDef extends FieldDefBase {
-  type: 'blender';
-}
-
 // ---------------------------------------------------------------------------
 // 字段自描述（任务 #169）：每个字段实现类在代码层面自带短描述 + 长描述 + 子命令。
 //
-// 「字段的抽象父类接口」= FieldDescribe。长描述取自随包手册 B 序列对应篇；
-// 没有独立 B 篇的标量字段取自 scripts/field-long-descriptions.mjs 的完整手册
-// （scripts/gen-field-describe.mjs 生成到各类型 shared/fields/<type>/description.generated.ts），
-// 由该类型 manifest.ts 组装进 FieldSpec；所以 agent 想确认某个字段的定位时，
-// 只需 `nx-sk field describe <类型>`。
+// 「字段的抽象父类接口」= FieldDescribe。长描述取自随包手册 B 序列对应篇，
+// 或本目录的 long-description.md（标量字段）；由 scripts/gen-field-describe.mjs
+// 生成到各类型 shared/fields/<type>/description.generated.ts，runtime 发现层拼进 FieldSpec。
+// 所以 agent 想确认某个字段的定位时，只需 `nx-sk field describe <类型>`。
 //
 // 长度口径（任务 #170 反馈收紧）：短描述是一段话定位（不是一两个词），
 // 长描述是分小节的完整手册（不是一句话）；最低门槛见 core/fields/registry.ts 的 DESCRIBE_MIN。
@@ -587,28 +535,26 @@ export interface FieldSubcommand {
 export interface FieldDescribe {
   /** 短描述：一段话说清这个字段放什么、值什么形状、和相邻类型差在哪（field list / field describe 共用）。 */
   short: string;
-  /** 长描述：完整手册（B 序列对应篇，或标量字段的 scripts/field-long-descriptions.mjs；至少一个 `##` 小节）。 */
+  /** 长描述：完整手册（B 序列对应篇，或标量字段目录的 long-description.md；至少一个 `##` 小节）。 */
   long: string;
   /** 这个字段专属的 CLI 子命令（没有则空数组）。 */
   subcommands: FieldSubcommand[];
 }
 
 /**
- * 一个字段类型的**规格 manifest**（字段架构评审 N01）。
+ * 一个字段类型的**自声明 manifest**（`src/shared/fields/<type>/manifest.ts`）。
  *
- * 每类型自己的目录里声明一份（`src/shared/fields/<type>/manifest.ts`），只写这个
- * 类型独有的知识：标签 / 自描述短文本与子命令 / 长描述（生成物）/ 业务场景 / 专用读命令 /
- * 类型推断 detector。中央只在 `shared/fields/spec.ts` 做机械聚合（`Record<FieldType, FieldSpec>`），
- * 不再维护按类型分支的中央大表。
+ * 每类型自己的目录里声明一份，只写这个类型独有的知识：标签 / 自描述短文本与子命令 /
+ * 业务场景 / 专用读命令 / 类型推断 detector / 展示顺序 / 长描述来源。
+ * 模块求值时调用 `registerFieldManifest(manifest)` 完成自注册；runtime 扫描目录自动发现，
+ * 不再有中央 import 表与手写类型清单。
  */
-export interface FieldSpec {
+export interface FieldManifest {
   type: FieldType;
   /** 面板下拉框的人读标签（渲染成「图文（可贴图）（md）」）。 */
   label: string;
   /** 短描述：一段话定位（放什么 / 值形状 / 与相邻字段边界）。 */
   short: string;
-  /** 长描述：完整手册（分小节，至少一个 `##`）。 */
-  long: string;
   /** 这个字段专属的 CLI 子命令（没有则空数组）。 */
   subcommands: FieldSubcommand[];
   /** 「业务场景复制」的字段类型实现；null = 走通用写回口径。 */
@@ -617,14 +563,20 @@ export interface FieldSpec {
   getCommand: ((ctx: { entryId: string; key: string }) => string) | null;
   /** 新键类型推断 detector：命中返回 true；text 是兜底（永远命中）。 */
   detect: ((raw: unknown) => boolean) | null;
-  /** detector 优先级，小的先跑；同 rank 按 FIELD_TYPES 顺序。 */
+  /** detector 优先级，小的先跑；同 rank 按 order 顺序。 */
   detectRank?: number;
   /** 是否是「值就是一个字符串/数字/布尔」的标量类型（可安全自动改建成 secret）。 */
   scalar?: boolean;
+  /** 展示顺序（越小越前）：决定 bootstrap 下发的类型列表与下拉框排序，必须唯一。 */
+  order: number;
+  /** 长描述的 B 篇文件名（如 `B22-A2UI`）；没有 B 篇的标量字段改用同目录 long-description.md。 */
+  reference?: string;
 }
 
-export interface VisualizeFieldDef extends FieldDefBase {
-  type: 'visualize';
+/** 完整规格 = 自声明 manifest + 生成物里的长描述（`long` 由 core 发现层从 description.generated.ts 拼上）。 */
+export interface FieldSpec extends FieldManifest {
+  /** 长描述：完整手册（分小节，至少一个 `##`）。 */
+  long: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -683,10 +635,6 @@ export interface GrillDoc {
   ack: GrillAck;
 }
 
-export interface GrillFieldDef extends FieldDefBase {
-  type: 'grill';
-}
-
 /**
  * 容器（v13）：**不是字段类型**，是结构树里「有子节点的行」。
  *
@@ -706,30 +654,16 @@ export interface ContainerDef extends Omit<FieldDefBase, 'type'> {
   };
 }
 
-/** 模板字典的一项：字段定义，或一个容器行。 */
-export type FieldDef = ScalarFieldDef | EntryListFieldDef | TableFieldDef | ReferenceFieldDef | GrillFieldDef | ArtifactFieldDef | QuickFieldDef | DbDesignFieldDef | MindMapFieldDef | VisualizeFieldDef | SvgHubFieldDef | HtmlHubFieldDef | RiveFieldDef | BlenderFieldDef | ContainerDef;
+/**
+ * 模板字典的一项：字段定义，或一个容器行。
+ *
+ * 字段定义是开放的：任何 `type` 都能用（字段类型知识住在 `shared/fields/<type>/manifest.ts`），
+ * 无需往这里追加判别联合成员；类型特有配置见 FieldDefBase 的可选键。
+ */
+export type FieldDef = FieldDefBase | ContainerDef;
 
-/** 字段值的宽松联合：历史数据与导入包可能带各种形态，读取侧必须照单全收。 */
-export type FieldValue =
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | string[]
-  | Record<string, unknown>[]
-  | TableDoc
-  | RefDoc
-  | GrillDoc
-  | ArtifactDoc
-  | QuickDoc
-  | DbDesignDoc
-  | MindMapDoc
-  | VisualizeDoc
-  | HubDoc
-  | BinaryAssetDoc
-  | ShortcutGroup[]
-  | SourceItem[];
+/** 字段值的宽松类型：历史数据与导入包可能带各种形态，读取侧必须照单全收；新类型不需要来这里登记。 */
+export type FieldValue = unknown;
 
 export interface RevealOptions {
   mask?: boolean;

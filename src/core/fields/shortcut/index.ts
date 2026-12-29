@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/shortcut/manifest.ts';
 import { badInput } from '../../errors.ts';
 import { normalizeShortcutGroups, comboLabel } from '../../../shared/fields/shortcut/index.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';

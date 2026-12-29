@@ -6,13 +6,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 
-const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
+const { FIELD_TYPES } = await import('../../src/core/fields/registry.ts');
 const registry = readFileSync(new URL('../../src/web/frontend/components/fields/doc.ts', import.meta.url), 'utf8');
 const uiAggregate = readFileSync(new URL('../../src/web/frontend/components/fields/uiManifest.ts', import.meta.url), 'utf8');
 
-test('doc 聚合覆盖所有字段类型，且来自每类型 UI manifest（不再中央手写 24 行 import）', () => {
-  const keys = [...uiAggregate.matchAll(/^\s{2}(?:'([\w-]+)'|(\w+)):\s*\w+,/gm)].map((m) => m[1] || m[2]);
-  assert.deepEqual(keys.sort(), [...FIELD_TYPES].sort());
+test('doc 聚合覆盖所有字段类型，且来自每类型 UI manifest（自动发现，不再中央手写 24 行 import）', () => {
+  assert.match(uiAggregate, /import\.meta\.glob<\{ ui\?: FieldUiManifest \}>\('\.\/\*\/manifest\.tsx', \{ eager: true \}\)/, 'uiManifest 应用 Vite glob 自动发现 UI manifest');
+  assert.equal(/from '\.\/[\w-]+\/manifest\.tsx'/.test(uiAggregate), false, 'uiManifest.ts 不再手写每类型 manifest import');
+  for (const type of FIELD_TYPES) {
+    const manifest = readFileSync(new URL(`../../src/web/frontend/components/fields/${type}/manifest.tsx`, import.meta.url), 'utf8');
+    assert.match(manifest, new RegExp(`\\btype:\\s*'${type.replace(/-/g, '\\-')}'`), `${type}/manifest.tsx 应自己声明 type`);
+  }
   assert.match(registry, /FIELD_UI/, 'doc.ts 应从 FIELD_UI 机械派生');
   assert.equal(/from '\.\/[\w-]+\/doc\.ts'/.test(registry), false, 'doc.ts 不再手写每类型 doc.ts import');
   assert.equal(/export const DOC_CONTROLS[^=]*=\s*Object\.fromEntries/.test(registry), true, 'DOC_CONTROLS 应从 FIELD_UI 机械派生');

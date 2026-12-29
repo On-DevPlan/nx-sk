@@ -7,16 +7,25 @@
 > 这份文档回答两个问题：**「字段」这件事由哪些零件组成、每个零件叫什么」**，
 > 以及**「我要改/加一个字段类型时，代码该放哪」**。
 >
-> 结论先给：**一个字段类型 = 三层同名目录**，目录名永远等于 `FIELD_TYPES` 里的那个字符串。
-> **每个类型自带三份 manifest**（评审 N01 收口，2026-12-26）：
-> `shared/fields/<type>/manifest.ts`（规格 + 场景 + 推断 detector）、
-> `core/fields/<type>/index.ts` 的 `defineBehavior(...)`（行为 + seal）、
-> `web/frontend/components/fields/<type>/manifest.tsx`（控件 / 文档 / 能力 / 字形 / 计数 / 菜单）。
-> 中央不再有按类型手写的 `FIELD_SCENARIOS` / `FIELD_GET_COMMANDS` / `FIELD_TYPE_LABELS` /
-> `CAP(...)` / `GLYPHS` 大表，只剩显式 import 后机械聚合的 `FIELD_MANIFESTS`、`FIELD_BEHAVIOR`、
-> `FIELD_SEAL`、`FIELD_UI`（三层都是 `Record<FieldType, …>`，漏一类型 tsc 报缺属性）。
-> 代价只是**编译期**多一点静态类型检查开销，不影响运行时（用户已确认接受）。
-> 结构一致性由 `tests/unit/field-structure.test.mjs` 钉住（目录缺一个、目录外长出散件、
+> 结论先给：**一个字段类型 = 三层同名目录**，目录名永远等于该类型 manifest 自己声明的 `type`。
+> **每个类型自己声明自己的注册，运行时自动发现（#203）**：
+> - `shared/fields/<type>/manifest.ts`：导出 `manifest: FieldManifest`，模块求值时调用 `registerFieldManifest(manifest)` 自注册；
+>   长描述从随包手册 B 篇（`reference: 'Bxx-…'`）或本目录 `long-description.md` 经 `pnpm run gen:describe` 生成到同目录 `description.generated.ts`；
+> - `core/fields/<type>/index.ts`：顶部 import 自己的 shared manifest，再用 `defineBehavior(...)` 导出 `behavior` + `seal`；
+> - `web/frontend/components/fields/<type>/manifest.tsx`：`ui: FieldUiManifest`（`type` / Control / 文档 / 能力 / 字形 / 计数 / 菜单），
+>   有自有 CSS 也在本文件里 import；`index.tsx` 是控件。
+>
+> 发现层只做「扫描目录 + import + 校验」，不再有按类型的中央 import 清单或类型数组：
+> - Node：`src/core/fields/registry.ts` 顶层 `await` 扫描 `shared/fields/*/manifest.ts` + `description.generated.ts`、
+>   `core/fields/*/index.ts`（动态 import），把共享规格注册表 / 长描述 / 行为 / 封装拼起来；
+> - 浏览器：`src/web/frontend/components/fields/uiManifest.ts` 用 Vite `import.meta.glob` 自动发现
+>   `shared/fields/*/manifest.ts`（触发浏览器端自注册）与 `./*/manifest.tsx`（装配 `FIELD_UI`）。
+>
+> `FIELD_TYPES` / `FIELD_MANIFESTS` / `FIELD_TYPE_LABELS` / `FIELD_DETECTORS` / `FIELD_BEHAVIOR` /
+> `FIELD_SEAL` / `FIELD_UI` 都是发现后派生的 live 表（`Record<string, …>`，键是开放类型 id `FieldType = string`）。
+> 编译期 `Record<FieldType, …>` 穷举兜底改为**启动期自检 `assertFieldRegistry()` + 结构测试**：
+> 目录缺层、目录名与 manifest `type` 不一致、缺 `behavior` / `seal` / 长描述、`order` 冲突都会当场报错。
+> 结构一致性由 `tests/unit/field-structure.test.mjs` 等钉住（目录缺一个、目录外长出散件、
 > shared 层混进 Node 依赖，都会当场变红）。
 
 ---
@@ -25,9 +34,9 @@
 
 ```
                         ┌──────────────────────────────┐
-   词汇表（唯一声明）    │ src/shared/fields/types.ts   │  FIELD_TYPES / FieldDef / FieldValue
+   词汇表 / 契约（开放）  │ src/shared/fields/types.ts   │  FieldType / FieldDef / FieldManifest / 钩子契约
                         └──────────────┬───────────────┘
-                                       │ 一个 type 一个目录（名字 = type）
+                                       │ 一个 type 一个目录（目录名 = manifest.type）
         ┌──────────────────────────────┼──────────────────────────────┐
         ▼                              ▼                              ▼
 ┌───────────────────┐        ┌──────────────────────┐        ┌────────────────────────────┐
@@ -38,21 +47,22 @@
 │   description.generated.ts     │                        │   panel/ library/ doc.ts …  │
 └───────────────────┘        └──────────────────────┘        └────────────────────────────┘
                                        │                              │
-                 中央只做机械聚合：shared/fields/spec.ts 的 FIELD_MANIFESTS
-                 core/fields/registry.ts 从各类型聚合 FIELD_BEHAVIOR / FIELD_SEAL
-                 web 的 uiManifest.ts 装配 FIELD_UI → fields/index.ts 与 doc.ts 机械派生
+                 发现层只做自动发现（不再有中央 import 清单 / 类型数组）：
+                 shared/fields/spec.ts 零依赖自注册表 registerFieldManifest → live FIELD_TYPES / FIELD_MANIFESTS / FIELD_TYPE_LABELS / FIELD_DETECTORS
+                 core/fields/registry.ts（Node：扫描目录 + 动态 import）装配 FIELD_BEHAVIOR / FIELD_SEAL（live 容器 behavior-state.ts）
+                 web 的 uiManifest.ts（Vite import.meta.glob）自动装配 FIELD_UI → fields/index.ts 与 doc.ts 机械派生
 ```
 
 三个「同一套文件约定」的落点：
 
 | 层 | 目录 | 入口文件 | 必须导出 | 依赖约束 |
 | --- | --- | --- | --- | --- |
-| 规格 | `src/shared/fields/<type>/` | `manifest.ts` + `description.generated.ts` | `manifest: FieldSpec`（标签 / 短长描述 / 场景 / 读命令 / detect detector） | **零 Node 依赖**（浏览器要打包） |
+| 规格 | `src/shared/fields/<type>/` | `manifest.ts` + `description.generated.ts` | `manifest: FieldManifest`（自己声明 `type` / `order` / 标签 / 短描述 / 场景 / 读命令 / detect；末尾 `registerFieldManifest(manifest)` 自注册） | **零 Node 依赖**（浏览器要打包） |
 | 行为 | `src/core/fields/<type>/` | `index.ts` | `defineBehavior(...)` 产出的 `behavior` + `seal` | 可依赖 `core/**`；不得依赖 modules / runtime / web |
 | 封装 | `src/core/fields/<type>/` | `seal.ts`（只有需要时） | `seal: SealHook \| null` | 同上；可以碰 vault 密钥 |
-| 控件 + 面板知识 | `src/web/frontend/components/fields/<type>/` | `index.tsx` + `manifest.tsx` | `Control`；`ui: FieldUiManifest`（Control/doc/caps/glyph/listCount/menuExtras） | **不得 import `core/**`、`node:*`**；只能走 HTTP |
+| 控件 + 面板知识 | `src/web/frontend/components/fields/<type>/` | `index.tsx` + `manifest.tsx` | `Control`；`ui: FieldUiManifest`（`type` + Control/doc/caps/glyph/listCount/menuExtras） | **不得 import `core/**`、`node:*`**；只能走 HTTP |
 
-> 规格层现在**每个类型都有**（26 个同名目录）：标量字段也有 `manifest.ts`（标签 / 长描述 /
+> 规格层现在**每个类型都有**（27 个同名目录）：标量字段也有 `manifest.ts`（标签 / 长描述 /
 > 推断 detector / `scenario: null`），不再「可选省略」。
 > 跨端纯逻辑（表格计算、快捷键解析、grill 文档、md 行内解析、ext 版式归一）当然仍**必须**落在 shared ——
 > 两份实现必然漂移成「面板算出来的合计和 CLI 打出来的不一样」。
@@ -66,7 +76,7 @@
 | 概念 | 代码里的名字 | 一句话 | 住在哪 |
 | --- | --- | --- | --- |
 | 栏目 / 条目模板 | `Template`（旧称 section） | **结构**：持有字段台账与默认版式；只负责新建条目时的初始化，不拥有条目 | `store.templates` |
-| 字段类型 | `FieldType` / `FIELD_TYPES` | **词汇表**：26 种类型，顺序是可见行为（下拉框按它排） | `src/shared/fields/types.ts` |
+| 字段类型 | `FieldType` / `FIELD_TYPES` | **类型 id**：`FieldType = string`（开放）；`FIELD_TYPES` 是各 manifest 自注册后按 `order` 派生的清单（当前 27 种，顺序是可见行为） | 契约在 `src/shared/fields/types.ts`；派生表在 `src/shared/fields/spec.ts`；各类型声明在 `src/shared/fields/<type>/manifest.ts` |
 | 字段定义 | `FieldDef` | 台账里的一条：key / label / type / hint / 敏感 / 填写策略 + 类型特有键 | 条目模板的 `fields[]`、条目的结构行 `spec` |
 | 字段台账 | 「字典」/ `entry fields` | 已知字段清单（模板建议 + 你实际写过什么）；**不拦写入**，没见过的键会自动登记 | 模板 + 各条目扩展行 |
 | 条目 | `Entry` | **值 + 身份**：id / 标题 / 一句话说明 desc / 标签 / 父子 / 值 | `store.entries` |
@@ -151,6 +161,7 @@
 | `quick` | 快速响应工作台：左贴右答 + 历史 | 状态卡 | `components/fields/quick/panel/` |
 | `dbdesign` | 数据库设计画布 + 检查器 + DDL 导出 | 摘要卡 | `components/fields/dbdesign/` |
 | `mindmap` | 思维导图画布 + Markdown 大纲互转 | 入口卡（节点规模） | `components/fields/mindmap/` |
+| `a2ui` | A2UI 组件面：官方 basic catalog 的组件树（邻接表 + dataModel + action） | 摘要卡（标题 + 组件数） | `components/fields/a2ui/` |
 | `visualize` | 可视化卡片：HTML 片段在沙箱 iframe 里跑 | 摘要卡（标题 + 片段字符数） | `components/fields/visualize/` |
 | `svg-hub` | SVG 演示库：多枚 SVG × 多套风格（画廊 ↔ 工作台） | 入口卡（N 演示 · M 风格） | `components/fields/svg-hub/` + `components/hub/` |
 | `html-hub` | HTML 原型库：多个原型 × 多套风格（画廊 ↔ 工作台） | 入口卡（N 演示 · M 风格） | `components/fields/html-hub/` + `components/hub/` |
@@ -172,21 +183,23 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 
 ## 3. 注册表：为什么是表，不是 if/else
 
-一个类型在系统里有多张面孔，每张面孔最终都是**一把把键穷举的表**；但自 N01 起，
-**每张表的按类型那一行都住在类型自己的 manifest 里**，中央文件只做显式 import + 机械聚合：
+一个类型在系统里有多张面孔，每张面孔最终都是**发现层自动派生的表**；每张表的按类型数据都住在类型自己的目录里，
+中央**没有按 type 逐行手写的声明**（#203）：
 
-| 表 | 键 | 值 | 声明处 | 漏一项的后果 |
+| 表 | 键 | 值 | 谁声明、谁发现 | 漏一项 / 写错的后果 |
 | --- | --- | --- | --- | --- |
-| `FIELD_TYPES` | — | 类型清单（唯一来源，当前 26 种） | `shared/fields/types.ts` | 其它表会编译不过（`Record<FieldType, …>`） |
-| `FIELD_MANIFESTS` | `FieldType` | `FieldSpec`：label / short / long / subcommands / scenario / getCommand / detect / detectRank / scalar | 每类型 `shared/fields/<type>/manifest.ts`，中央 `shared/fields/spec.ts` 装配 | `tsc` 报缺属性；`FIELD_TYPE_LABELS`、`FIELD_DETECTORS` 都从它派生 |
-| `FIELD_BEHAVIOR` | `FieldType` | 8 个钩子 + `describe`（来自 shared manifest）的行为体 | 每类型 `core/fields/<type>/index.ts` 用 `defineBehavior(...)` 产出 | `tsc` 报缺属性 |
-| `FIELD_SEAL` | `FieldType` | `SealHook \| null`（显式 null = 没有类型级封装） | 同上，`defineBehavior` 的 `seal` 字段；`sealOf(type)` 查询 | `tsc` 报缺属性 |
-| `FIELD_UI` | `FieldType` | `FieldUiManifest`：Control / doc（Component/kind/enter/convertExcluded）/ caps / glyph / listCount? / menuExtras? | 每类型 `web/.../fields/<type>/manifest.tsx`，中央 `uiManifest.ts` 装配 | `tsc` 报缺属性 |
+| `FIELD_TYPES` | — | 类型清单（当前 27 种，按 `manifest.order` 升序） | 每类型 `shared/fields/<type>/manifest.ts` 自己调用 `registerFieldManifest`；`shared/fields/spec.ts` 汇总派生 | 缺 `manifest` / `order` 冲突 → 自注册直接抛错；web 发现层校验目录名 === `manifest.type` |
+| `FIELD_MANIFESTS` | `FieldType` | `FieldSpec`：type / label / short / long / subcommands / scenario / getCommand / detect / detectRank / scalar / order / reference | 规格由各 `shared/fields/<type>/manifest.ts` 自注册；`long` 由 core `registry.ts` 扫描后从各目录 `description.generated.ts` 补上 | 缺长描述 → `registry.ts` 抛错；`FIELD_TYPE_LABELS` / `FIELD_DETECTORS` 从它实时派生 |
+| `FIELD_BEHAVIOR` | `FieldType` | 8 个钩子 + `describe`（实时读 `fieldSpecOf(type)`）的行为体 | 每类型 `core/fields/<type>/index.ts` 用 `defineBehavior(...)` 产出；`core/fields/registry.ts` 扫描目录动态 import 收集 | 缺目录 / 缺 `behavior` 导出 → 启动即抛；`assertFieldRegistry()` 再校验钩子齐全 |
+| `FIELD_SEAL` | `FieldType` | `SealHook \| null`（显式 null = 没有类型级封装） | 同上，`index.ts` 导出 `seal`（可为 `null`）；`registry.ts` 自动收集 | 缺 `seal` 导出 → 启动即抛；`sealOf(type)` 查询 |
+| `FIELD_UI` | `FieldType` | `FieldUiManifest`：`type` / Control / doc（Component/kind/enter/convertExcluded）/ caps / glyph / listCount? / menuExtras? | 每类型 `web/.../fields/<type>/manifest.tsx` 自己声明 `ui.type`；`uiManifest.ts` 用 Vite `import.meta.glob` 自动装配 | 目录名与 `ui.type` 不一致 / 缺 `ui` 导出 → 前端启动即抛；结构测试对账 |
 | `FIELD_CONTROLS` / `FIELD_CAPS` / `FIELD_LIST_COUNT` / `FIELD_GLYPHS` / `FIELD_MENU_EXTRAS` | `FieldType` | 面板控件 / 能力 / 列表计数 / 字形 / 菜单附加动作 | `web/.../fields/index.ts` 从 `FIELD_UI` 机械聚合 | 不再手写逐类型行 |
 | `DOC_CONTROLS` / `DOC_ENTER_TYPES` / `DOC_CONVERT_EXCLUDED` / `docKindFor` | `FieldType` | 文档适配组件 / 回车提交 / 转换排除 / doc 种类 | `web/.../fields/doc.ts` 从 `FIELD_UI` 机械聚合；每类型 `doc.ts` 绑定自己目录控件或者自定义渲染 | 不再手写逐类型 import |
-| `FIELD_SCENARIOS`（历史叫法） | `FieldType` | 业务场景可变零件 `scenario` | **已迁入各类型 `shared/fields/<type>/manifest.ts`**（`scenario.ts` + `scenario: null` 显式占位），`shared/fields/spec.ts` 穷举；`shared/fieldScenario.ts` 只留固定骨架 | `tsc` 报缺属性 |
+| `FIELD_SCENARIOS`（历史叫法） | `FieldType` | 业务场景可变零件 `scenario` | **已迁入各类型 `shared/fields/<type>/manifest.ts`**（`scenario.ts` + `scenario: null` 显式占位），随自注册进 `FIELD_MANIFESTS`；`shared/fieldScenario.ts` 只留固定骨架 | `tsc` 仍要求 manifest 字面量填 `scenario`；`fieldSpecOf(type).scenario` 动态取 |
 
-`Record<FieldType, …>` 是**编译期兜底**：加一种类型，少写任何一层 manifest 都编不过。
+**不再靠 `Record<FieldType, …>` 编译期穷举兜底**（`FieldType = string` 是开放 id）：发现层对目录做严格形状校验，
+`assertFieldRegistry()` 在启动时核对「shared manifest 集合 === behavior 集合」、`order` 唯一、8 个钩子函数齐全、
+`describe` 长度与 `##` 小节、空值探针不抛；结构测试再钉住目录/清单/文档同步（见 §9）。
 
 `FIELD_CAPS` 是任务 #94 加的**第五张面孔**，理由是「页面不该认识类型名」：
 在此之前「哪些类型能手动加」「哪些空块能转」「谁自带标题」「列表行显示什么计数」
@@ -206,11 +219,11 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
   （source / dbdesign / mindmap / visualize / svg-hub / html-hub），返回 `FieldScenarioParts`
   （定位字符串 + 内部处理 SOP / 优先级 / 纪律），并在自己的 `manifest.ts` 里登记 `scenario`；
   其余类型显式写 `scenario: null`；
-- **穷举 Record**：装配只有 `shared/fields/spec.ts` 的 `FIELD_MANIFESTS: Record<FieldType, FieldSpec>`，
-  本文件通过 `fieldSpecOf(type).scenario` 取零件，不再维护按类型分支的中央表；
+- **自注册表**：每类型 `manifest.ts` 自己调用 `registerFieldManifest`；本文件通过 `fieldSpecOf(type).scenario` 取零件，
+  不再维护按类型分支的中央表（也不再有中央 import 清单）；
 - **测试口径**：`tests/unit/field-scenario.test.mjs` 钉住模板输出不变。
 
-以后新增字段扩展时优先照抄这套「固定骨架 + 每类型 manifest 零件 + 中央显式装配」结构：
+以后新增字段扩展时优先照抄这套「固定骨架 + 每类型 manifest 零件 + 自注册自动发现」结构：
 中央只放流程，不放任何类型名/类型分支；类型知识全部回到 `shared/fields/<type>/manifest.ts`。
 
 字段的 8 个钩子（全部必需，签名见 `src/shared/fields/types.ts` 的 `FieldBehavior`）：
@@ -238,20 +251,21 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 
 | 位置 | 文件 | 是什么 |
 | --- | --- | --- |
-| `shared/fields/` | `types.ts` | 词汇表（FIELD_TYPES / FieldDef / FieldValue / FieldSpec 钩子契约） |
-| | `spec.ts` | 显式装配 26 个 `manifest` → `FIELD_MANIFESTS`、`fieldSpecOf`、`FIELD_DETECTORS`（按 detectRank 排序）、派生 `FIELD_TYPE_LABELS` |
+| `shared/fields/` | `types.ts` | 词汇表与契约（开放 `FieldType = string` / `FieldDef` / `FieldManifest` / `FieldSpec` / 钩子契约） |
+| | `spec.ts` | 零依赖自注册表：`registerFieldManifest` / `attachFieldLongDescription` / `fieldSpecOf`；派生活对象 `FIELD_TYPES`（按 manifest.order）/`FIELD_MANIFESTS`/`FIELD_TYPE_LABELS`/`FIELD_DETECTORS`（按 detectRank 排序） |
 | | `detect.ts` | 跨类型 share 的标量 detector 零件（BOOL_TRUE/FALSE、isPlainRow、jsonObject、isFileId…；source 单独的在 `shared/fields/source/detect.ts`） |
 | `shared/` | `defTree.ts` | 模板字典 ↔ 结构树（kind/parent/sort）与唯一归一入口 `normalizeDefTree` |
-| `core/fields/` | `define.ts` | `defineBehavior(type, overrides)`：默认钩子 + 各类型差异项，`describe` 自动读 shared manifest；返回 `{ behavior, seal }` |
-| | `registry.ts` | 机械聚合各类型 `{behavior, seal}` → `FIELD_BEHAVIOR` / `FIELD_SEAL` + `behaviorOf` / `sealOf` |
+| `core/fields/` | `define.ts` | `defineBehavior(type, overrides)`：默认钩子 + 各类型差异项；`describe` 用 getter 实时读 `fieldSpecOf(type)`（长描述由发现层稍后补上也能读到）；返回 `{ behavior, seal }` |
+| | `registry.ts` | 顶层 `await` 扫描目录自动发现：① `shared/fields/*/manifest.ts` + `description.generated.ts` 校验目录名并挂长描述；② `core/fields/*/index.ts` 收集 `behavior` / `seal` 填入 live 表；导出 `behaviorOf` / `sealOf` / `describeOf` / `assertFieldRegistry()` |
+| | `behavior-state.ts` | 行为 / 封装运行时状态容器（零 TLA、无发现副作用）：`FIELD_BEHAVIOR` / `FIELD_SEAL` + `behaviorOf` / `sealOf` / `describeOf`；供 `vault` / `attachments` / seal 等行为目录加载期依赖的模块读取，避免与 `registry.ts` 的顶层 await 形成循环死锁 |
 | | `seal.ts` | 转出 `FIELD_SEAL` / `sealOf`（兼容旧 import 路径） |
 | | `seal-common.ts` | 通用标量封装（`sealScalar`）与打码判定（`looksMasked`） |
 | | `common.ts` | 行为体的公共零件（不塞差异） |
 | | `policy.ts` | 填写策略、凭据键名启发式、新键类型推断（跨类型；遍历 `FIELD_DETECTORS`，`SCALAR_FIELD_TYPES` 从 manifest `scalar:true` 派生） |
 | | `templates.ts` / `seed.ts` / `diff.ts` / `lookup.ts` | 内置模板 / 播种 / 结构对账 / 按 id·标题找模板 |
 | `web/…/fields/` | `index.ts` | 从 `FIELD_UI` 机械聚合 `FIELD_CONTROLS` / `FIELD_CAPS` / `FIELD_LIST_COUNT` / `FIELD_MENU_EXTRAS` / `FIELD_GLYPHS` / `SELF_HEAD_TYPES` + 查表函数 |
-| | `manifest.ts` | `FieldUiManifest` 契约（Control / doc / caps / glyph / listCount? / menuExtras?）与 `DEFAULT_CAPABILITY` |
-| | `uiManifest.ts` | 显式 import 24 类型 `manifest.tsx` → `FIELD_UI: Record<FieldType, FieldUiManifest>` |
+| | `manifest.ts` | `FieldUiManifest` 契约（`type` / Control / doc / caps / glyph / listCount? / menuExtras?）与 `DEFAULT_CAPABILITY` |
+| | `uiManifest.ts` | Vite `import.meta.glob` 自动发现 `shared/fields/*/manifest.ts`（浏览器端自注册）与 `./*/manifest.tsx`（校验 `ui.type` === 目录名）→ `FIELD_UI` / `FIELD_UI_TYPES` |
 | | `doc.ts` | 从 `FIELD_UI` 机械派生 `DOC_CONTROLS` / `DOC_ENTER_TYPES` / `DOC_CONVERT_EXCLUDED` / `docKindFor` / `docComponentFor`；不再逐个 import 24 份 `doc.ts` |
 | | `types.ts` | 控件契约 `ControlProps` / `Control` |
 
@@ -261,7 +275,8 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 | --- | --- | --- |
 | `index.ts` / `index.tsx` | 该层的入口（规格纯函数 / 行为 / 控件） | `core/fields/table/index.ts` |
 | `manifest.ts` | shared 层每类型规格（标签 / 描述 / 场景 / 读命令 / detect）；与 `description.generated.ts` 同目录，新增或调整类型时一起改 | `shared/fields/source/manifest.ts` |
-| `description.generated.ts` | 该类型的长描述手册（由 `scripts/gen-field-describe.mjs` 生成；`--check` 对账，勿手改） | `shared/fields/text/description.generated.ts` |
+| `description.generated.ts` | 该类型的长描述手册（`scripts/gen-field-describe.mjs` 扫描目录生成；来源是 `manifest.reference` 指向的 B 篇或本目录 `long-description.md`；`--check` 对账，勿手改） | `shared/fields/text/description.generated.ts` |
+| `long-description.md` | 没有独立 B 篇的标量字段的长描述源文件（由 `pnpm run gen:describe` 编进同目录 `description.generated.ts`） | `shared/fields/text/long-description.md` |
 | `scenario.ts` | 该类型专属的业务场景可变零件（只在有专属场景的 6 类型存在） | `shared/fields/source/scenario.ts` |
 | `manifest.tsx` | web 层每类型面板知识（Control / doc / caps / glyph / listCount? / menuExtras?） | `web/.../fields/source/manifest.tsx` |
 | `seal.ts` | 类型级写入封装（只有 entrylist / table / reference 等需要时） | `core/fields/table/seal.ts` |
@@ -273,7 +288,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 | `compute.ts` / `formula.ts` / `schema.ts` / `text.ts` | 表格内核的四块（纯函数） | `shared/fields/table/` |
 | `inline.ts` / `smart.ts` / `source.ts` | md 的三件事：只读解析 / 裸地址 / 改写正文 | `shared/fields/md/` |
 
-导出名只有两个：**行为叫 `behavior`，封装叫 `seal`**（26 个类型一个面孔，
+导出名只有两个：**行为叫 `behavior`，封装叫 `seal`**（27 个类型一个面孔，
 不再是 `textBehavior` / `sealEntryList` 各叫各的；注册表用别名 import 保持表可读）。
 
 ---
@@ -295,27 +310,30 @@ shared（零依赖） ← core ← modules ← runtime
 
 ---
 
-## 6. 加一个字段类型：8 步（N01 收口后的每类型 manifest 流程，与 `docs/design-intent.md` §3.3 同一份清单）
+## 6. 加一个字段类型：只写自己目录的文件（自声明 + 自动发现；与 `docs/design-intent.md` §3.3 同一份清单）
 
-1. `src/shared/fields/types.ts`：`FIELD_TYPES` 加一项，补 `FieldDef` 判别联合与 `FieldValue`；
-2. `src/shared/fields/<type>/manifest.ts` + `description.generated.ts`：写 `FieldSpec`（label / short / long /
-   subcommands / scenario / getCommand / detect / detectRank；标量写 `scalar: true`），长描述按 B*.md 或
-   `scripts/field-long-descriptions.mjs` 写好后跑 `pnpm run gen:describe`；在 `shared/fields/spec.ts` 显式 import +
-   加一行 `FIELD_MANIFESTS`（有专属业务场景才加 `scenario.ts`，否则 `scenario: null`）；
-3. `src/core/fields/<type>/index.ts`：用 `defineBehavior('<type>', { …差异钩子, seal })`，导出 `behavior` 与 `seal`；
-   需要碰 vault/文件系统的才写 `seal.ts` 并传给 `seal`；在 `core/fields/registry.ts` 机械加一行；
-4. `src/web/frontend/components/fields/<type>/index.tsx` 写控件 + `manifest.tsx` 写 `ui: FieldUiManifest`
-   （Control / doc / caps / glyph / listCount? / menuExtras?）；在 `uiManifest.ts` 显式 import + 加一行 `FIELD_UI`；
+**不需要**改 `types.ts` / `spec.ts` / `core/fields/registry.ts` / `uiManifest.ts` / `styles.css` / 生成脚本里的任何中央清单。
+
+1. `src/shared/fields/<type>/manifest.ts`：写 `export const manifest: FieldManifest = { type: '<type>', order: <唯一数字>,
+   label / short / subcommands / scenario / getCommand / detect / scalar / reference?, ... }`，末尾调用
+   `registerFieldManifest(manifest)`；有专属业务场景写 `scenario.ts` 并在 manifest 里引用（否则 `scenario: null`）；
+2. 长描述：非标量字段在 manifest 写 `reference: 'Bxx-手册名'`（对应 `assets/nx-sk/references/Bxx-手册名.md`）；
+   标量字段在本目录写 `long-description.md`；跑 `pnpm run gen:describe` 生成同目录 `description.generated.ts`
+   （`gen:describe -- --check` 可由 `tests/unit/field-describe.test.mjs` 对账）；
+3. `src/core/fields/<type>/index.ts`：顶部 `import '../../../shared/fields/<type>/manifest.ts';`（自己声明注册），
+   用 `defineBehavior('<type>', { …差异钩子, seal })` 导出 `behavior` 与 `seal`；需要碰 vault/文件系统的才写
+   `seal.ts` 并传给 `seal`（没有就显式 `seal: null`）；
+4. `src/web/frontend/components/fields/<type>/index.tsx` 写控件 + `manifest.tsx` 写 `ui: FieldUiManifest = { type: '<type>', ... }`
+   （Control / doc / caps / glyph / listCount? / menuExtras?）；本类型有自有 CSS 就在 `manifest.tsx` 里 `import './xxx.css'`；
    `doc.ts` 非自定义形态直接 import 自己目录控件（不引中央表）；
 5. 需要跨端纯逻辑 → `src/shared/fields/<type>/`（零 Node 依赖）；
 6. 需要 Peek 子页 → `manifest.tsx` 的 `caps` 写 `peek: true`，控件用 `components/peek` 的 `Peek` + `useFieldPeek`，
    子页本体放该类型的 `panel/`；
-7. `src/shared/blockLayout.ts` 的 `WIDE_TYPES` / `DEFAULT_PX`（系统字段例外：`ext` 不渲染块）；
-8. 补测试：`tests/unit/fields.test.ts` 的 coerce/format 断言 + 契约测试的全类型往返。
+7. 补测试：`tests/unit/fields.test.ts` 的 coerce/format 断言 + 契约测试的全类型往返；`docs/field-notion-ux.md` 照样例加一节
+   （`doc-adapters.test.mjs` 断言小节数 === `FIELD_TYPES` 数）。
 
-第 1 步之后，**第 2/3/4 步少写任何一层 manifest 都编译不过**（`FIELD_MANIFESTS` / `FIELD_BEHAVIOR` /
-`FIELD_SEAL` / `FIELD_UI` 都是 `Record<FieldType, …>`）。这是设计目标，不是副作用；
-代价只有编译期多一份静态检查，运行时不变。
+**自检兜底**：目录名必须 === `manifest.type`（web 还有 `ui.type`）；`order` 必须唯一；缺 `manifest` / `behavior` / `seal` /
+`description.generated.ts` / `manifest.tsx` 任一，Node 启动（`registry.ts`）或前端启动（`uiManifest.ts`）或结构测试直接报错。
 
 ---
 
@@ -374,9 +392,9 @@ shared（零依赖） ← core ← modules ← runtime
 
 | 会怎么坏 | 谁拦 |
 | --- | --- |
-| 加了类型没写行为/控件 | 三层 `Record<FieldType, …>`（`FIELD_MANIFESTS` / `FIELD_BEHAVIOR` / `FIELD_SEAL` / `FIELD_UI`）编译期报缺属性 |
+| 加了类型没写行为/控件 | 发现层启动自检：`registry.ts` 校验 shared manifest 与 core 目录一致、`assertFieldRegistry()` 校验钩子/长描述/order；web `uiManifest.ts` 校验 `ui.type` === 目录名、缺导出即抛；`field-structure` 等测试对账 |
 | 中央又长出按类型手写的大表 | `tests/unit/field-structure.test.mjs`：「字段类型 manifest 收口」条目断言三层每类型都有 manifest、中央无 `FIELD_GET_COMMANDS` / `FIELD_SCENARIOS` 表 |
-| 面板把能力/字形写回中央 | `tests/unit/field-self-contained.test.mjs`：`FIELD_CAPS` 由 `FIELD_UI` 派生、每类型 `manifest.tsx` 有 `caps:`、`uiManifest.ts` 装配全类型 |
+| 面板把能力/字形写回中央 | `tests/unit/field-self-contained.test.mjs`：`FIELD_CAPS` 由 `FIELD_UI` 派生、每类型 `manifest.tsx` 自己声明 `type` 与 `caps:`、`uiManifest.ts` 用 `import.meta.glob` 自动发现（无逐类型 import） |
 | doc 适配又逐个 import 24 份 | `tests/unit/doc-adapters.test.mjs`：`doc.ts` 由 `FIELD_UI` 机械派生、非自定义 `doc.ts` 只 import 自己目录控件 |
 | Peek 能力登记漂移 | `tests/unit/peek-route.test.mjs`：从每类型 `manifest.tsx` 的 `caps.peek` 读 10 个 Peek 类型，并校验控件接 `useFieldPeek(fieldKey, ctx)` |
 | 类型目录缺一层（写了 core 忘了 web） | `tests/unit/field-structure.test.mjs` 第 1 条 |

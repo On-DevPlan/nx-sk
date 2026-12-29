@@ -18,9 +18,7 @@ import { useTempHome } from '../helpers.mjs';
 await useTempHome('nx-sk-fielddesc-');
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
-const { FIELD_TYPE_LABELS } = await import('../../src/shared/fields/spec.ts');
-const { FIELD_BEHAVIOR, DESCRIBE_MIN } = await import('../../src/core/fields/registry.ts');
+const { FIELD_TYPES, FIELD_TYPE_LABELS, FIELD_BEHAVIOR, DESCRIBE_MIN } = await import('../../src/core/fields/registry.ts');
 const { ACTIONS } = await import('../../src/runtime/registry.ts');
 const { cliPathsOf } = await import('../../src/runtime/spec.ts');
 const {
@@ -28,7 +26,7 @@ const {
 } = await import('../../src/modules/fields/service.ts');
 
 const knownCommands = new Set(ACTIONS.flatMap((a) => cliPathsOf(a).map((p) => p.join(' '))));
-/** 没有独立 B 篇、长描述来自 scripts/field-long-descriptions.mjs 的标量字段。 */
+/** 没有独立 B 篇、长描述来自各自目录 long-description.md 的标量字段。 */
 const SCALAR_TYPES = ['text', 'textarea', 'number', 'date', 'month', 'bool', 'select', 'tags'];
 
 test('每种字段实现类都自带 describe：短描述是定位段落 + 长描述是分小节手册 + subcommands 是数组', () => {
@@ -68,8 +66,8 @@ test('describe 的 short 覆盖全部字段类型（没有一条是空壳）', (
 });
 
 test('长描述生成物新鲜：scripts/gen-field-describe.mjs --check 通过', () => {
-  // 改了 B 序列手册、标量长描述或 FIELD_TYPES 却忘了重新生成 → 这里红。
-  execFileSync(process.execPath, ['scripts/gen-field-describe.mjs', '--check'], { cwd: ROOT, stdio: 'pipe' });
+  // 改了 B 序列手册、标量 long-description.md 或目录 manifest 却忘了重新生成 → 这里红。
+  execFileSync(process.execPath, ['--import', 'tsx', 'scripts/gen-field-describe.mjs', '--check'], { cwd: ROOT, stdio: 'pipe' });
 });
 
 test('长描述取自 B 序列：特殊字段的 long 含对应手册的标志文字', () => {
@@ -90,6 +88,9 @@ test('长描述取自 B 序列：特殊字段的 long 含对应手册的标志�
   const blender = describeField('blender');
   assert.match(blender.long, /B21/);
   assert.match(blender.long, /Blender 建模/);
+  const a2ui = describeField('a2ui');
+  assert.match(a2ui.long, /B22/);
+  assert.match(a2ui.long, /A2UI 组件面/);
   // 标量字段没有独立 B 篇，但有自己的分小节完整手册
   assert.match(describeField('text').long, /单行文本/);
 });

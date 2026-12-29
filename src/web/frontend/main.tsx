@@ -1,6 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+// 字段自动发现入口：Vite import.meta.glob 注册 shared manifest（标签/业务场景）并装配字段 UI。
+// 必须排在 App 之后：App 的页面先 import components/fields/index → uiManifest，
+// 避免 uiManifest 自动 glob 控件时反过来经 fields/index 顶层访问尚未初始化的 FIELD_UI（TDZ）。
+import './components/fields/uiManifest.ts';
 import { StoreProvider } from './store.tsx';
 // flexlayout-react 的外壳样式先加载，styles.css 里的 .nx-flexpeek 覆盖主题默认值
 import 'flexlayout-react/style/light.css';

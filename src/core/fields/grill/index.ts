@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/grill/manifest.ts';
 // grill（Grill & Ack）字段：值是一份 JSON 表单，AI 写问题、用户写答案、面板写 ack。
 //
 // 这里只做「形状归一 + 读出去」；提问/回答的 UI 在 web，不在这里。

@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
+const { FIELD_TYPES } = await import('../../src/core/fields/registry.ts');
 const { fieldScenarioText, fieldScenarioOf, hasFieldScenario, fieldScenarioAvailable } = await import('../../src/shared/fieldScenario.ts');
 
 const CTX = { entryId: 'e_abc', entryTitle: '项目甲', key: 'f_123', label: '字段', type: 'dbdesign' };

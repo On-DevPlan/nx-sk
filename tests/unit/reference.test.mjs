@@ -6,9 +6,9 @@ import { useTempHome } from '../helpers.mjs';
 
 await useTempHome('nx-sk-reference-');
 
-const { FIELD_TYPES, canonicalFieldType } = await import('../../src/shared/fields/types.ts');
+const { canonicalFieldType } = await import('../../src/shared/fields/types.ts');
 const { parseRefUrl, isRefUrl } = await import('../../src/shared/ref.ts');
-const { behaviorOf, FIELD_BEHAVIOR } = await import('../../src/core/fields/registry.ts');
+const { FIELD_TYPES, behaviorOf, FIELD_BEHAVIOR } = await import('../../src/core/fields/registry.ts');
 const { sealOf } = await import('../../src/core/fields/seal.ts');
 const { resolveLocator, resolveBatch } = await import('../../src/modules/resources/service.ts');
 

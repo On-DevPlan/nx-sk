@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/artifact/manifest.ts';
 // artifact（AI 回答的字段化呈现）：值是一份自描述 JSON，渲染完全在 web。
 //
 // 后端只做「形状归一 + 读出去 + 摘要」；不把 block 拆成表、不做 schema 级联。

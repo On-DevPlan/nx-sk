@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/quick/manifest.ts';
 // quick（快速响应）字段：值是一份自描述 JSON（提示词模板 + 当前一轮 + 历史）。
 //
 // 后端只做「形状归一 + 读出去 + 摘要」；流式请求在 quick 模块的 action 里，

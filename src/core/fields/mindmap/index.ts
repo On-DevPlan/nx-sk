@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/mindmap/manifest.ts';
 // mindmap（思维导图）：值是一份自描述的节点树 JSON（根节点 + 可选箭头 / 摘要）。
 //
 // 后端只做「形状归一 + 读出去 + 人读摘要」；可拖拽画布在 web（Mind Elixir），

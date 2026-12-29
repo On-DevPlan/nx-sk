@@ -46,6 +46,7 @@ description: 本机个人资源管理器——条目化存储个人信息、场�
 | HTML 原型库：多个原型 × 多套风格对比 | `B19-HTML原型库` | `html-hub list/get/add/put/style/history/link/unlink`；字段只存卡片 / 风格元数据 + 演示级 `long-data:<id>` 链接（一张入口卡片一条，点开卡片才按需加载整张内容），支持内联 / `--file` 文件链接；工作台在 Peek | 
 | Rive 动画：多个 .riv 动画 × 多套风格对比 | `B20-Rive动画` | `rive list/get/add/put/style/history`；base64 资产引用，工作台在 Peek（沙箱里播放） |
 | Blender 建模：多个 .glb/.blend 模型 × 多套风格对比 | `B21-Blender建模` | `blender list/get/add/put/style/history`；.glb 真 3D 预览、.blend 降级元信息 |
+| A2UI 组件面：声明式交互界面（组件树 + 数据绑定 + action） | `B22-A2UI` | 官方 basic catalog 的 18 个组件；组件属性用 `{"@path":"/…"}` 绑定 `dataModel`，点 Button 出动作回执；面板 Peek 里用 @a2ui/react 渲染 |
 
 > A 引用 B、不复制 B：A 只说「做这步 → 见 B0x」。机械格式（值形状、公式、列定义）只在 B 序列各篇写一份。
 > 起名规矩：**A 一律是动作**（领 / 定位 / 存 / 认字段），
@@ -144,6 +145,7 @@ nx-sk entry route "一句需求" --json           # Jev 按需求定位（见 A0
 | html-hub | 演示库 JSON | 多个 HTML 原型 × 多套风格（html/css/js）对照；字段 JSON 只存卡片 / 风格元数据 + 演示级 `long-data:<id>` 链接（一张入口卡片一条，长内容住 `field_data_long`）；支持内联与文件链接两种模式；保存进历史；工作台在 Peek | `B19-HTML原型库` |
 | rive | 资产库 JSON | 多个 .riv 动画 × 多套风格（base64 资产引用）对照；替换进历史；工作台在 Peek | `B20-Rive动画` |
 | blender | 资产库 JSON | 多个 .glb / .blend 模型 × 多套风格对照；.glb 真 3D 预览、.blend 降级元信息 | `B21-Blender建模` |
+| a2ui | A2UI surface 快照 JSON | 官方 basic catalog 的组件树（邻接表必须含 root）+ dataModel + action；主页摘要卡，正文在 Peek（@a2ui/react 渲染） | `B22-A2UI` |
 | quick | `{prompt, turns[]}` | 左贴右答：模板 + 流式输出 + 历史；连接走设置表 | `B13-快速响应` |
 | （条目属性）| `entries.ext` 列 | **不是字段**：这一条自己的版式与字段顺序；面板拖块自动维护 | — |
 | group | 无值（容器） | 分组**就是字段**，且是**可选**的：`keys` 引用成员；字段默认平铺在正文里 | — |

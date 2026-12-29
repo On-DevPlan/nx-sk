@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/select/manifest.ts';
 // 顶层 select **不校验候选**（写错会被原样存下）—— 这是现状，P2 不修，
 // 只由 tests/unit/fields-registry.test.ts 固定住，避免将来有人顺手加校验。
 import type { FieldBehavior } from '../../../shared/fields/types.ts';

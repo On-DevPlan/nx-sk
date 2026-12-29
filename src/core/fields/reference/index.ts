@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/reference/manifest.ts';
 import { seal as fieldSeal } from './seal.ts';
 import { parseLocator, LOCATOR_SCHEME } from '../../../shared/locator.ts';
 import { parseRefUrl, type RefUrl } from '../../../shared/ref.ts';

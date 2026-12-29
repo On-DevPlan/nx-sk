@@ -1,4 +1,6 @@
 import { defineBehavior } from '../define.ts';
+// 自己声明并注册 shared 规格：core 行为入口可被独立 import（不必先等 registry 发现）。
+import '../../../shared/fields/md/manifest.ts';
 import { mdImageIds, rewriteMdImages } from './images.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import { coerceText, identityReveal, isSensitiveDef, noSubFields } from '../common.ts';

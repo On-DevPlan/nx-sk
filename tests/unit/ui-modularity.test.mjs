@@ -12,24 +12,23 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
+const { FIELD_TYPES } = await import('../../src/core/fields/registry.ts');
 
 const src = (p) => readFileSync(join(ROOT, p), 'utf8');
 const has = (p) => existsSync(join(ROOT, p));
 
-test('每个字段类型：控件一个目录 + UI manifest 一行（新增类型 = 加文件，不改旧文件）', () => {
+test('每个字段类型：控件一个目录 + UI manifest 自己声明 type（新增类型 = 加文件，不改旧文件）', () => {
   const aggregate = src('src/web/frontend/components/fields/uiManifest.ts');
+  assert.match(aggregate, /import\.meta\.glob<\{ ui\?: FieldUiManifest \}>\('\.\/\*\/manifest\.tsx', \{ eager: true \}\)/,
+    'uiManifest.ts 应通过 Vite import.meta.glob 自动发现字段 UI manifest');
+  assert.equal(/from '\.\/[\w-]+\/manifest\.tsx'/.test(aggregate), false, 'uiManifest.ts 不应再手写每类型 import');
   for (const type of FIELD_TYPES) {
     assert.ok(has(`src/web/frontend/components/fields/${type}/index.tsx`), `缺控件目录：${type}`);
     assert.ok(has(`src/web/frontend/components/fields/${type}/manifest.tsx`), `缺 UI manifest：${type}`);
     const manifest = src(`src/web/frontend/components/fields/${type}/manifest.tsx`);
     assert.match(manifest, /\bControl:\s*\w+Control\b/, `${type}/manifest.tsx 没把 Control 指向本目录控件`);
-    const key = type.includes('-') ? `'${type}'` : type;
-    assert.match(aggregate, new RegExp(`^\\s{2}${key}:\\s*\\w+,$`, 'm'), `FIELD_UI 装配里缺 ${type}`);
+    assert.match(manifest, new RegExp(`\\btype:\\s*'${type.replace(/-/g, '\\-')}',?`), `${type}/manifest.tsx 应自己声明 type`);
   }
-  // 反过来：FIELD_UI 里不许有 FIELD_TYPES 之外的类型
-  const keys = [...aggregate.matchAll(/^\s{2}(?:'([\w-]+)'|(\w+)):\s*\w+,$/gm)].map((m) => m[1] || m[2]);
-  assert.deepEqual([...keys].sort(), [...FIELD_TYPES].sort());
 });
 
 test('壳里没有字段类型的特例：BlockShell / RowColumns 不提任何类型名', () => {

@@ -3,7 +3,7 @@
 // v15：没有条目模板了——字段定位的 head 只能是条目 id；不是条目的 head 按坏链保留
 // （#18 的「坏链留证」原则不因这条改动而变）。
 // 旧类型名 debug 在写入点已由 canonicalFieldType 收口为 reference（#124）。
-import { behaviorOf } from '../registry.ts';
+import { behaviorOf } from '../behavior-state.ts';
 import type { RefDoc, SealContext, SealHook } from '../../../shared/fields/types.ts';
 
 export const seal: SealHook = async ({ def, raw }: SealContext) => {

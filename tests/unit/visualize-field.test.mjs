@@ -7,8 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { FIELD_TYPES } = await import('../../src/shared/fields/types.ts');
-const { FIELD_TYPE_LABELS } = await import('../../src/shared/fields/spec.ts');
+const { FIELD_TYPES, FIELD_TYPE_LABELS } = await import('../../src/core/fields/registry.ts');
 const {
   parseVisualize, visualizeHasContent, visualizeSummary, formatVisualize, visualizeHasScript,
   visualizeSandboxDocument, VISUALIZE_CSP, VISUALIZE_SCHEMA,

@@ -1,60 +1,39 @@
-// 面板字段 UI manifest 的**机械聚合**（字段架构评审 N01）：每个类型的知识住在
-// components/fields/<type>/manifest.tsx；本文件只做 Record<FieldType, FieldUiManifest> 装配。
-// 加类型时与 FIELD_TYPES 一起补一行，漏了 tsc 报缺属性。
-import type { FieldType } from '../../../../shared/fields/types.ts';
+// 面板字段 UI manifest 的**自动装配**（#203）：每个类型的 UI 知识住在
+// `components/fields/<type>/manifest.tsx`，并用 `type` 自己声明所属类型；
+// 本文件用 Vite 的 `import.meta.glob` 在构建/开发期自动发现，不再维护中央 import 清单。
+//
+// 同时自动发现 `shared/fields/<type>/manifest.ts`：每个 manifest 在模块求值时
+// 自己调用 `registerFieldManifest`，浏览器端才有 FIELD_TYPE_LABELS / fieldSpecOf
+// （复制定位、业务场景等共享纯函数读的是这张自注册表）。长描述由 Node 端 core 发现层补。
+import type { FieldManifest, FieldType } from '../../../../shared/fields/types.ts';
 import type { FieldUiManifest } from './manifest.ts';
-import { ui as textUi } from './text/manifest.tsx';
-import { ui as textareaUi } from './textarea/manifest.tsx';
-import { ui as numberUi } from './number/manifest.tsx';
-import { ui as dateUi } from './date/manifest.tsx';
-import { ui as monthUi } from './month/manifest.tsx';
-import { ui as boolUi } from './bool/manifest.tsx';
-import { ui as selectUi } from './select/manifest.tsx';
-import { ui as tagsUi } from './tags/manifest.tsx';
-import { ui as entrylistUi } from './entrylist/manifest.tsx';
-import { ui as tableUi } from './table/manifest.tsx';
-import { ui as sourceUi } from './source/manifest.tsx';
-import { ui as secretUi } from './secret/manifest.tsx';
-import { ui as fileUi } from './file/manifest.tsx';
-import { ui as mdUi } from './md/manifest.tsx';
-import { ui as shortcutUi } from './shortcut/manifest.tsx';
-import { ui as referenceUi } from './reference/manifest.tsx';
-import { ui as grillUi } from './grill/manifest.tsx';
-import { ui as artifactUi } from './artifact/manifest.tsx';
-import { ui as quickUi } from './quick/manifest.tsx';
-import { ui as dbdesignUi } from './dbdesign/manifest.tsx';
-import { ui as mindmapUi } from './mindmap/manifest.tsx';
-import { ui as visualizeUi } from './visualize/manifest.tsx';
-import { ui as svgHubUi } from './svg-hub/manifest.tsx';
-import { ui as htmlHubUi } from './html-hub/manifest.tsx';
-import { ui as riveUi } from './rive/manifest.tsx';
-import { ui as blenderUi } from './blender/manifest.tsx';
 
-export const FIELD_UI: Record<FieldType, FieldUiManifest> = {
-  text: textUi,
-  textarea: textareaUi,
-  number: numberUi,
-  date: dateUi,
-  month: monthUi,
-  bool: boolUi,
-  select: selectUi,
-  tags: tagsUi,
-  entrylist: entrylistUi,
-  table: tableUi,
-  source: sourceUi,
-  secret: secretUi,
-  file: fileUi,
-  md: mdUi,
-  shortcut: shortcutUi,
-  reference: referenceUi,
-  grill: grillUi,
-  artifact: artifactUi,
-  quick: quickUi,
-  dbdesign: dbdesignUi,
-  mindmap: mindmapUi,
-  visualize: visualizeUi,
-  'svg-hub': svgHubUi,
-  'html-hub': htmlHubUi,
-  rive: riveUi,
-  blender: blenderUi,
-};
+/** 所有 shared 字段 manifest（eager：启动时全部自注册；spec 内部按 manifest.order 重排）。 */
+const SHARED_MANIFESTS = import.meta.glob<{ manifest?: FieldManifest }>('../../../../shared/fields/*/manifest.ts', { eager: true });
+
+for (const [path, mod] of Object.entries(SHARED_MANIFESTS)) {
+  const dir = path.split('/').at(-2);
+  if (!mod.manifest) throw new Error(`shared/fields/${dir}/manifest.ts 缺 manifest 导出`);
+  if (mod.manifest.type !== dir) {
+    throw new Error(`shared/fields/${dir}/manifest.ts 的 manifest.type=${JSON.stringify(mod.manifest.type)} 与目录名不一致`);
+  }
+}
+
+/** 所有字段类型的 UI manifest（Vite 自动发现）。 */
+const UI_MODULES = import.meta.glob<{ ui?: FieldUiManifest }>('./*/manifest.tsx', { eager: true });
+
+const uiEntries = Object.entries(UI_MODULES).map(([path, mod]): [FieldType, FieldUiManifest] => {
+  const dir = path.split('/').at(-2) as FieldType;
+  const ui = mod.ui;
+  if (!ui) throw new Error(`components/fields/${dir}/manifest.tsx 缺 ui 导出`);
+  if (ui.type !== dir) {
+    throw new Error(`components/fields/${dir}/manifest.tsx 的 ui.type=${JSON.stringify(ui.type)} 与目录名不一致`);
+  }
+  return [dir, ui];
+});
+
+/** 面板已发现的字段类型（与目录一一对应；展示顺序由后端 FIELD_TYPES / 各 manifest.order 决定）。 */
+export const FIELD_UI_TYPES: FieldType[] = uiEntries.map(([type]) => type);
+
+/** 类型 → UI manifest（从每个目录的 manifest.tsx 自动装配）。 */
+export const FIELD_UI: Record<FieldType, FieldUiManifest> = Object.fromEntries(uiEntries) as Record<FieldType, FieldUiManifest>;

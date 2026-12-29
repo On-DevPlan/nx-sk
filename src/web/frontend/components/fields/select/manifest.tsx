@@ -4,6 +4,7 @@ import { SelectDoc } from './doc.ts';
 
 // select 的面板 UI manifest：控件 / 文档适配 / 能力 / 字形 / 列表计数 / 菜单动作。
 export const ui: FieldUiManifest = {
+  type: 'select',
   Control: SelectControl,
   doc: { Component: SelectDoc, kind: 'inline', enter: false, convertExcluded: false },
   caps: {},
