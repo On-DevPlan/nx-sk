@@ -579,14 +579,16 @@ export default function AppSidebar({
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
+            {/* #75：纯加号 icon 钮，规格与右侧 .sb-collapse-all 一致；文字删了，
+                accessible name 靠 aria-label 撑住（tests/web-no-entry-list.mjs 按 name 定位） */}
             <button
               type="button"
-              className="btn small ghost sb-new-btn"
+              className="sb-new-btn"
               onClick={() => { closeOverlay(); onAddEntry(null); }}
               title="在根目录新建条目（可从现有条目复制结构）"
+              aria-label="新建条目"
             >
               <Icon name="plus" size="sm" />
-              新建条目
             </button>
             <button
               type="button"

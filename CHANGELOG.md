@@ -2,6 +2,15 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-29 「新建条目」改成纯加号 icon 钮（任务 #75）
+
+### Changed
+
+- **侧栏「新建条目」改为纯图标按钮**（`components/appSidebar/index.tsx` + `styles.css`）：删掉按钮里的「新建条目」文字节点，
+  只留加号 icon，规格与右侧「收起全部条目」钮完全一致（26×26、borderless、hover 显底 `--sb-hover`，两条样式规则合并共用）。
+  行为（`onClick` / `closeOverlay` / `onAddEntry(null)`）零改动；accessible name 靠新增的 `aria-label="新建条目"` 保住
+  （`tests/web-no-entry-list.mjs` 按 name 定位的断言不受影响）；顺带清理了随之失效的 `.sb-new-btn` / `.sb .btn.ghost` 死样式。
+
 ## [Unreleased] - 2026-12-29 面板三处 UI 调整：侧栏按钮挪到搜索框后、主区动作组上移一行、左下角删存放路径（任务 #71）
 
 ### Changed

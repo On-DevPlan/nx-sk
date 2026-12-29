@@ -33,23 +33,16 @@
    #71 挪错了对象：收起 / 隐藏两颗钮还原回品牌行，搜索框后面跟的是这两颗。
    输入框吃掉剩余宽度，钮不参与挤压。 */
 .sb-search { padding: 4px 10px 6px; display: flex; align-items: center; gap: 2px; }
-/* 新建条目在搜索行里不再撑满（原 .sb-new 行已删），只占自然宽度 */
-.sb-new-btn { flex: 0 0 auto; justify-content: flex-start; gap: 6px; }
-/* #176：树顶「收起全部条目」——竖排 >><< 图标钮，与新建条目同高；没有可收起的目录时置灰 */
-.sb-collapse-all {
+/* #176：树顶「收起全部条目」——竖排 >><< 图标钮；没有可收起的目录时置灰。
+   #75：新建条目改成同规格纯加号 icon 钮（26×26、borderless、hover 显底），两条规则共用。 */
+.sb-collapse-all, .sb-new-btn {
   width: 26px; height: 26px; flex: none;
   border: 0; background: transparent; border-radius: 6px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--mid);
 }
-.sb-collapse-all:hover:not(:disabled) { background: var(--sb-hover); color: var(--ink); }
+.sb-collapse-all:hover:not(:disabled), .sb-new-btn:hover:not(:disabled) { background: var(--sb-hover); color: var(--ink); }
 .sb-collapse-all:disabled { opacity: .4; cursor: default; }
-/* 侧栏里的 ghost 按钮（新建条目）hover 也走侧栏悬浮色，覆盖 global 的 --hover（任务 #35） */
-.sb .btn.ghost:hover:not(:disabled) { background: var(--sb-hover); }
-/* V2：新建条目行与搜索行同款——无边框、悬浮才显底，色随次级字色。
-   悬浮底色已并入 #35 的侧栏 token（上一行 --sb-hover），这里只提字色。 */
-.btn.small.ghost.sb-new-btn { height: 26px; color: var(--mid); }
-.btn.small.ghost.sb-new-btn:hover:not(:disabled) { color: var(--ink); }
 .sb-tree { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 8px; position: relative; }
 /* 侧栏底部工具区（#42）：与条目模板树分开，一条按钮一行，当前页高亮 */
 .sb-tools {
