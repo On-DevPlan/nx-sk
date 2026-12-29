@@ -3,8 +3,7 @@
 // 工作台复用 HubWorkbench（与 html-hub 同一套画廊 ↔ 工作台布局），槽位是 svg / css / js。
 import { useEffect, useRef, useState } from 'react';
 import type { HubDoc } from '../../../../../shared/fields/types.ts';
-import { parseSvgHub, svgHubHasContent, svgHubSummary } from '../../../../../shared/fields/svg-hub/index.ts';
-import { hubCounts } from '../../../../../shared/hub.ts';
+import { parseSvgHub, svgHubHasContent } from '../../../../../shared/fields/svg-hub/index.ts';
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import { Peek } from '../../peek/index.tsx';
@@ -36,8 +35,6 @@ export function SvgHubControl({ def, value, onChange, ctx }: ControlProps) {
 
   const label = def.label && def.label !== def.key ? def.label : 'SVG 演示库';
   const hasContent = svgHubHasContent(doc);
-  const counts = hubCounts(doc);
-  const summary = hasContent ? svgHubSummary(doc) : '空';
   const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
   const entryTitle = typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined;
 
@@ -57,10 +54,6 @@ export function SvgHubControl({ def, value, onChange, ctx }: ControlProps) {
         <span className="hub-chip-icon" aria-hidden>S</span>
         <span className="hub-chip-text">
           <strong>{doc.title?.trim() || label}</strong>
-          <small>{summary}</small>
-          <em>
-            SVG 演示库 · {counts.demos} 个演示 · {counts.styles} 套风格{ctx?.doc ? '' : ' · 点击打开 Peek'}
-          </em>
         </span>
         <span className="hub-chip-go" aria-hidden>→</span>
       </button>
@@ -69,8 +62,6 @@ export function SvgHubControl({ def, value, onChange, ctx }: ControlProps) {
         <Peek
           ariaLabel={label}
           title={doc.title?.trim() || label}
-          subtitle={`SVG 演示库 · ${summary}`}
-          meta={<span className="hub-meta-count">{counts.demos} 演示 / {counts.styles} 风格</span>}
           fieldCopy={entryId
             ? { def: { key: String(def.key), label, type: 'svg-hub' } as any, entryId, entryTitle, value: doc }
             : undefined}

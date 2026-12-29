@@ -75,8 +75,6 @@ export function ArtifactControl({ def, value, onChange, ctx }: ControlProps) {
         <span className="art-chip-icon" aria-hidden>▤</span>
         <span className="art-chip-text">
           <strong>{doc.title || label}</strong>
-          {doc.summary ? <small>{doc.summary}</small> : null}
-          <em>{doc.kicker || 'AI Artifact'} · {doc.fields.length} 字段{ctx?.doc ? '' : ' · 点击打开 Peek'}</em>
         </span>
         <span className="art-chip-go" aria-hidden>→</span>
       </button>
@@ -85,8 +83,6 @@ export function ArtifactControl({ def, value, onChange, ctx }: ControlProps) {
         <Peek
           ariaLabel={label}
           title={doc.title || label}
-          subtitle={doc.kicker || 'AI Artifact'}
-          meta={<span className="art-meta-count">{doc.fields.length} 字段</span>}
           fieldCopy={entryId
             ? { def: { key: String(def.key), label, type: 'artifact' } as any, entryId, entryTitle, value: doc }
             : undefined}

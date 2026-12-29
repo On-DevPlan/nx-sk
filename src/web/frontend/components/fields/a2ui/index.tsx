@@ -77,8 +77,6 @@ export function A2uiControl({ def, value, onChange, ctx }: ControlProps) {
         <span className="a2ui-chip-icon" aria-hidden>▦</span>
         <span className="a2ui-chip-text">
           <strong>{doc.title || label}</strong>
-          {doc.summary ? <small>{doc.summary}</small> : null}
-          <em>A2UI 组件面 · {doc.components.length} 组件 · {names.length} 种{ctx?.doc ? '' : ' · 点击打开 Peek'}</em>
         </span>
         <span className="a2ui-chip-go" aria-hidden>→</span>
       </button>
@@ -87,8 +85,6 @@ export function A2uiControl({ def, value, onChange, ctx }: ControlProps) {
         <Peek
           ariaLabel={label}
           title={doc.title || label}
-          subtitle={doc.summary || 'A2UI 组件面'}
-          meta={<span className="a2ui-meta-count">{doc.components.length} 组件</span>}
           fieldCopy={entryId
             ? { def: { key: String(def.key), label, type: 'a2ui' } as any, entryId, entryTitle, value: doc }
             : undefined}

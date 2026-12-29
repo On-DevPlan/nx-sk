@@ -130,7 +130,8 @@ test('web a2ui：官方组件在 Peek 里真渲染，Button 产 action 回执，
 
     // 主页只剩摘要卡；点开仍是同一张 surface
     assert.equal(await page.locator('.a2ui-chip').isVisible(), true);
-    assert.ok((await page.locator('.a2ui-chip').innerText()).includes('23 组件'));
+    // 任务 #72：入口卡只留图标 + 标题 + 箭头（摘要 / 类型行小字已删）。
+    assert.ok((await page.locator('.a2ui-chip').innerText()).includes('A2UI 示例 · 发布确认单'));
     await page.locator('.a2ui-chip').click();
     await page.locator('.a2ui-peek').waitFor({ timeout: 5000 });
     await page.locator('.a2ui-host').waitFor({ timeout: 15_000 });

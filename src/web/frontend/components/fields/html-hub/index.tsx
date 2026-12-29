@@ -4,8 +4,7 @@
 // 实时预览 + 风格切换 + 编辑历史回滚）。面板只改草稿，保存走同一条 onChange 链。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HubDoc } from '../../../../../shared/fields/types.ts';
-import { htmlHubHasContent, htmlHubSummary, parseHtmlHub } from '../../../../../shared/fields/html-hub/index.ts';
-import { hubCounts } from '../../../../../shared/hub.ts';
+import { htmlHubHasContent, parseHtmlHub } from '../../../../../shared/fields/html-hub/index.ts';
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import { Peek } from '../../peek/index.tsx';
@@ -83,8 +82,6 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
 
   const label = def.label && def.label !== def.key ? def.label : 'HTML 原型库';
   const hasContent = htmlHubHasContent(doc);
-  const counts = hubCounts(doc);
-  const summary = hasContent ? htmlHubSummary(doc) : '空';
 
   if (!hasContent && !open) {
     return (
@@ -102,10 +99,6 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
         <span className="hub-chip-icon" aria-hidden>H</span>
         <span className="hub-chip-text">
           <strong>{doc.title?.trim() || label}</strong>
-          <small>{summary}</small>
-          <em>
-            HTML 原型库 · {counts.demos} 个演示 · {counts.styles} 套风格{ctx?.doc ? '' : ' · 点击打开 Peek'}
-          </em>
         </span>
         <span className="hub-chip-go" aria-hidden>→</span>
       </button>
@@ -114,8 +107,6 @@ export function HtmlHubControl({ def, value, onChange, ctx }: ControlProps) {
         <Peek
           ariaLabel={label}
           title={doc.title?.trim() || label}
-          subtitle={`HTML 原型库 · ${summary}`}
-          meta={<span className="hub-meta-count">{counts.demos} 演示 / {counts.styles} 风格</span>}
           fieldCopy={entryId
             ? { def: { key: String(def.key), label, type: 'html-hub' } as any, entryId, entryTitle, value: doc }
             : undefined}

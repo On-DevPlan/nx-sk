@@ -338,8 +338,8 @@ export default function App() {
               {/* 任务 #71：条目页动作组的落点（完整度 / 大纲 / 打码 / 更多）。
                   放在「刷新数据」左边——主区右上角这一组整体上移一行到顶栏。 */}
               <span className="crumbs-slot" ref={slotRef} />
-              <button className="btn small ghost" onClick={refreshAll} title="重新拉取全部数据（含当前页）">
-                <ReloadOutlined /> 刷新数据
+              <button className="btn small ghost" onClick={refreshAll} title="刷新数据" aria-label="刷新数据">
+                <ReloadOutlined />
               </button>
             </div>
 

@@ -93,8 +93,9 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
 
     await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
     await page.locator('.hub-chip').waitFor({ timeout: 15_000 });
-    assert.match(await page.locator('.hub-chip-text').innerText(), /1 个演示 · 1 套风格/);
-    assert.match(await page.locator('.hub-chip-text').innerText(), /HTML 原型库/);
+    // 任务 #72：入口卡只留图标 + 标题 + 箭头（摘要 / 类型行小字已删）。
+    assert.match(await page.locator('.hub-chip-text').innerText(), /原型库/);
+    assert.doesNotMatch(await page.locator('.hub-chip-text').innerText(), /套风格/);
 
     // 打开 Peek（默认整页）：画廊视图
     await page.locator('.hub-chip').click();
@@ -183,10 +184,10 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
     const doc = await api(`/api/html-hub/demo?entry=${encodeURIComponent(created.id)}&field=${encodeURIComponent('原型库')}&demo=login-btn&style=minimal`);
     assert.equal(doc.slots.html, '<button id="hi" type="button">登录</button>', '恢复后的源码应落盘');
 
-    // 刷新后回读：入口卡报 1 演示 / 2 风格
+    // 刷新后回读：入口卡仍只留标题（#72 删了计数小字；落盘已在上面 API 断言里验证）
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.hub-chip').waitFor({ timeout: 15_000 });
-    assert.match(await page.locator('.hub-chip-text').innerText(), /1 个演示 · 2 套风格/);
+    assert.match(await page.locator('.hub-chip-text').innerText(), /原型库/);
 
     // ── 用例 2：空态 svg-hub → 新建演示（起步源码）→ 保存 → 落盘 ──
     const created2 = await api('/api/entries', 'POST', { title: 'SVG 演示用例', desc: 'svg-hub 浏览器回归' });
@@ -264,7 +265,7 @@ test('web hub：html-hub 画廊 ↔ 工作台（编辑/保存/风格/历史回�
 
     await page.goto(`${base}/#/entries?entry=${created3.id}`, { waitUntil: 'networkidle' });
     await page.locator('.hub-chip').waitFor({ timeout: 15_000 });
-    assert.match(await page.locator('.hub-chip-text').innerText(), /1 个演示 · 1 套风格/);
+    assert.match(await page.locator('.hub-chip-text').innerText(), /原型库/);
     await page.locator('.hub-chip').click();
     await page.locator('.hub-gallery').waitFor({ timeout: 10_000 });
     assert.ok((await page.locator('.hub-card-meta').innerText()).includes('文件链接'));

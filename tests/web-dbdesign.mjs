@@ -307,11 +307,11 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.equal(afterAiNote.notes.some((n) => n.text === 'AI 留痕：已检查 username 约束'), false, 'AI 评论不得进 notes');
     assert.ok(afterAiNote.notes.some((n) => n.text === '用户名要兼容大小写不敏感'), '用户评论应留在 notes');
 
-    // 刷新：摘要卡（现在多了一条外键，4+1 条连线；两类评论分开计数）。
+    // 刷新：摘要卡只留标题（#72 删了计数小字；落盘状态由下面 Peek 的连线数验证）。
     await page.reload({ waitUntil: 'networkidle' });
     await page.locator('.dbd-chip').waitFor({ timeout: 15_000 });
-    assert.match(await page.locator('.dbd-chip').innerText(), /5 表 \/ 12 列/);
-    assert.match(await page.locator('.dbd-chip').innerText(), /3 条评论 \/ 2 条 AI 评论/, '摘要卡应分开计数用户评论与 AI 评论');
+    assert.match(await page.locator('.dbd-chip').innerText(), /RBAC 权限模型/);
+    assert.doesNotMatch(await page.locator('.dbd-chip').innerText(), /5 表/);
     await page.locator('.dbd-chip').click();
     await page.locator('.dbd-peek').waitFor({ timeout: 5000 });
     assert.equal(await page.locator('.dbd-edge').count(), 5, '刷新后应多出一条外键连线');

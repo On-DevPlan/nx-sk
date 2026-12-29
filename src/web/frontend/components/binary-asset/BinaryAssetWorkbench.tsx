@@ -259,7 +259,6 @@ export function BinaryAssetWorkbench({
         <div className="hub-summary-bar">
           <strong>{doc.title?.trim() || meta.label}</strong>
           <span className="hub-card-name">{binaryAssetSummary(doc)}</span>
-          <span className="hub-summary-hint">每项资产可并存多套风格，替换资产自动记历史（最近 5 条）</span>
         </div>
         <BinaryAssetGallery
           kind={kind}

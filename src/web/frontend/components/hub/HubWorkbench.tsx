@@ -306,7 +306,6 @@ export function HubWorkbench({
       <div className="hub-summary-bar">
         <strong>{viewDoc.title?.trim() || meta.label}</strong>
         <span className="hub-card-name">{hubSummary(viewDoc)}</span>
-        <span className="hub-summary-hint">演示 {viewDoc.demos.length} 个；每个演示可并存多套风格，保存时自动记历史（最近 5 条）</span>
       </div>
       <HubGallery
         kind={kind}

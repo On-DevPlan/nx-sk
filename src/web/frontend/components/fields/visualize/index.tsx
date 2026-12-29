@@ -5,7 +5,7 @@
 // visualize 是**模型写的一段 HTML/CSS/JS 在沙箱里执行**（见 ./runtime.ts 与 ./sandbox.ts）。
 import { useEffect, useRef, useState } from 'react';
 import type { VisualizeDoc } from '../../../../../shared/fields/types.ts';
-import { parseVisualize, visualizeHasContent, visualizeHasScript } from '../../../../../shared/fields/visualize/index.ts';
+import { parseVisualize, visualizeHasContent } from '../../../../../shared/fields/visualize/index.ts';
 import { peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import { Peek } from '../../peek/index.tsx';
@@ -113,12 +113,6 @@ export function VisualizeControl({ def, value, onChange, ctx }: ControlProps) {
         <span className="viz-chip-icon" aria-hidden>◇</span>
         <span className="viz-chip-text">
           <strong>{doc.title || label}</strong>
-          {doc.summary ? <small>{doc.summary}</small> : null}
-          <em>
-            可视化卡片 · {doc.html.length} 字符
-            {visualizeHasScript(doc.html) ? ' · 含脚本' : ''}
-            {ctx?.doc ? '' : ' · 点击打开 Peek'}
-          </em>
         </span>
         <span className="viz-chip-go" aria-hidden>→</span>
       </button>
@@ -127,8 +121,6 @@ export function VisualizeControl({ def, value, onChange, ctx }: ControlProps) {
         <Peek
           ariaLabel={label}
           title={doc.title || label}
-          subtitle={doc.summary || '可视化卡片'}
-          meta={<span className="viz-meta-count">{doc.html.length} 字符</span>}
           fieldCopy={entryId
             ? { def: { key: String(def.key), label, type: 'visualize' } as any, entryId, entryTitle, value: doc }
             : undefined}

@@ -5,7 +5,7 @@
 // 数据流只有一条：本地 ops 改 doc → onChange 写回草稿（与其它字段同一条保存链）。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  DIALECT_LABELS, dbDesignProblems, dbDesignSummary, parseDbDesign,
+  dbDesignProblems, parseDbDesign,
 } from '../../../../../shared/fields/dbdesign/index.ts';
 import { layoutDesign } from '../../../../../shared/fields/dbdesign/layout.ts';
 import type { DbDesignDoc } from '../../../../../shared/fields/types.ts';
@@ -49,7 +49,6 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
   };
 
   const problems = useMemo(() => dbDesignProblems(doc), [doc]);
-  const columns = doc.tables.reduce((n, t) => n + t.columns.length, 0);
   const empty = doc.tables.length === 0 && doc.notes.length === 0;
   const label = def.label && def.label !== def.key ? def.label : (doc.title || '数据库设计');
 
@@ -107,12 +106,6 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
         <span className="dbd-chip-icon" aria-hidden>▦</span>
         <span className="dbd-chip-text">
           <strong className="nowrap">{empty ? label : (doc.title || label)}</strong>
-          <small className="nowrap">{empty ? '还没有设计' : dbDesignSummary(doc)}</small>
-          <em>
-            {DIALECT_LABELS[doc.dialect]}
-            {problems.length ? ` · ${problems.length} 个问题` : ''}
-            {ctx?.doc ? '' : ' · 点击打开画布'}
-          </em>
         </span>
         <span className="dbd-chip-go" aria-hidden>→</span>
       </button>
@@ -123,8 +116,6 @@ export function DbDesignControl({ def, value, onChange, ctx }: ControlProps) {
         <Peek
           ariaLabel={label}
           title={doc.title || label}
-          subtitle={`数据库设计 · ${DIALECT_LABELS[doc.dialect]}`}
-          meta={<span className="dbd-meta-count">{doc.tables.length} 表 / {columns} 列</span>}
           fieldCopy={{
             def: { key: String(def.key), label: def.label, type: 'dbdesign', sensitive: def.sensitive === true } as any,
             entryId: promptCtx.entryId,
