@@ -26,7 +26,8 @@ test('每个字段类型：控件一个目录 + UI manifest 自己声明 type（
     assert.ok(has(`src/web/frontend/components/fields/${type}/index.tsx`), `缺控件目录：${type}`);
     assert.ok(has(`src/web/frontend/components/fields/${type}/manifest.tsx`), `缺 UI manifest：${type}`);
     const manifest = src(`src/web/frontend/components/fields/${type}/manifest.tsx`);
-    assert.match(manifest, /\bControl:\s*\w+Control\b/, `${type}/manifest.tsx 没把 Control 指向本目录控件`);
+    assert.match(manifest, /^\s{2}Control:\s*lazyControl\(\(\) => import\('\.\/index\.tsx'\)\.then\(\(m\) => m\.\w+Control\)\),/m,
+      `${type}/manifest.tsx 没把 Control 指向本目录控件（lazyControl 懒加载 ./index.tsx）`);
     assert.match(manifest, new RegExp(`\\btype:\\s*'${type.replace(/-/g, '\\-')}',?`), `${type}/manifest.tsx 应自己声明 type`);
   }
 });

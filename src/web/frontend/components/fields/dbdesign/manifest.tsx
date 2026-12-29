@@ -1,12 +1,10 @@
-import type { FieldUiManifest } from '../manifest.ts';
-import { DbDesignControl } from './index.tsx';
-import { DbDesignDoc } from './doc.ts';
+import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 
 // dbdesign 的面板 UI manifest：控件 / 文档适配 / 能力 / 字形 / 列表计数 / 菜单动作。
 export const ui: FieldUiManifest = {
   type: 'dbdesign',
-  Control: DbDesignControl,
-  doc: { Component: DbDesignDoc, kind: 'section', enter: false, convertExcluded: false },
+  Control: lazyControl(() => import('./index.tsx').then((m) => m.DbDesignControl)),
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.DbDesignDoc)), kind: 'section', enter: false, convertExcluded: false },
   caps: { convertible: false, peek: true },
   glyph: (
     <>

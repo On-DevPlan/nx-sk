@@ -3,10 +3,26 @@
 // 每个字段类型的面板知识（控件 / 文档适配 / 能力 / 字形 / 列表计数 / 菜单附加动作）
 // 住在自己的 `components/fields/<type>/manifest.tsx`；中央 index.ts / doc.ts 只做机械聚合，
 // 不再维护 `CAP(...)` 表 / `GLYPHS` 表 / `FIELD_LIST_COUNT` 表 / `DOC_*` 名单。
-import type { ReactNode } from 'react';
+import { Suspense, createElement, lazy } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { IconName } from '../../asset/icon/index.tsx';
 import type { FieldType } from '../../../../shared/fields/types.ts';
-import type { Control } from './types.ts';
+import type { Control, ControlProps } from './types.ts';
+
+/**
+ * 把按需加载的控件实现包成同步可渲染的 `Control`（任务 #204）。
+ *
+ * UI manifest 仍在启动时 eager 自注册（类型 / 能力 / 字形 / 列表计数都可同步读），
+ * 但控件与文档组件本体经动态 import 拆成按类型独立的 chunk，首次渲染到该类型时才加载：
+ * a2ui / 图表 / 脑图 / 代码编辑器这类大依赖不再全部压进入口 chunk，构建也不再报超大 chunk 警告。
+ */
+export function lazyControl(load: () => Promise<Control>): Control {
+  const Lazy = lazy(() => load().then((Component) => ({ default: Component as ComponentType<ControlProps> })));
+  const LazyComponent = Lazy as ComponentType<ControlProps>;
+  return function LazyLoadedControl(props: ControlProps): ReactNode {
+    return createElement(Suspense, { fallback: null }, createElement(LazyComponent, props));
+  };
+}
 
 /**
  * 字段类型的**能力表**：页面层（条目页 / 正文板 / 列表行）只读这张表，

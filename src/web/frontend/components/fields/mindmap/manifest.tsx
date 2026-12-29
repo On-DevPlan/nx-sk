@@ -1,14 +1,12 @@
-import type { FieldUiManifest } from '../manifest.ts';
-import { MindMapFieldControl } from './index.tsx';
-import { MindMapDoc } from './doc.ts';
+import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 import { parseMindMap, mindMapNodeCount } from '../../../../../shared/fields/mindmap/index.ts';
 import './mindmap.css';
 
 // mindmap 的面板 UI manifest：控件 / 文档适配 / 能力 / 字形 / 列表计数 / 菜单动作。
 export const ui: FieldUiManifest = {
   type: 'mindmap',
-  Control: MindMapFieldControl,
-  doc: { Component: MindMapDoc, kind: 'section', enter: false, convertExcluded: false },
+  Control: lazyControl(() => import('./index.tsx').then((m) => m.MindMapFieldControl)),
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.MindMapDoc)), kind: 'section', enter: false, convertExcluded: false },
   caps: { convertible: false, peek: true },
   glyph: (
     <>

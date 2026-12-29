@@ -1,12 +1,10 @@
-import type { FieldUiManifest } from '../manifest.ts';
-import { SecretControl } from './index.tsx';
-import { SecretDoc } from './doc.ts';
+import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 
 // secret 的面板 UI manifest：控件 / 文档适配 / 能力 / 字形 / 列表计数 / 菜单动作。
 export const ui: FieldUiManifest = {
   type: 'secret',
-  Control: SecretControl,
-  doc: { Component: SecretDoc, kind: 'inline', enter: false, convertExcluded: false },
+  Control: lazyControl(() => import('./index.tsx').then((m) => m.SecretControl)),
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.SecretDoc)), kind: 'inline', enter: false, convertExcluded: false },
   caps: {},
   glyph: (
     <>

@@ -1,12 +1,10 @@
-import type { FieldUiManifest } from '../manifest.ts';
-import { BlenderControl } from './index.tsx';
-import { BlenderDoc } from './doc.ts';
+import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 import { parseBinaryAsset } from '../../../../../shared/binary-asset.ts';
 
 export const ui: FieldUiManifest = {
   type: 'blender',
-  Control: BlenderControl,
-  doc: { Component: BlenderDoc, kind: 'section', enter: false, convertExcluded: false },
+  Control: lazyControl(() => import('./index.tsx').then((m) => m.BlenderControl)),
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.BlenderDoc)), kind: 'section', enter: false, convertExcluded: false },
   caps: { convertible: false, peek: true, listCount: true },
   glyph: (
     <>

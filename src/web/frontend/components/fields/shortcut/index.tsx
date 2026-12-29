@@ -5,47 +5,13 @@
 // 组(group) → 条目(shortcut) → 按键(combo)。编辑直接写回字段值（onChange），
 // 与服务端 `core/fields/behaviors/shortcut.ts` 的归一一致。
 import { useState } from 'react';
-import { labelOfCode } from '../../../../../shared/fields/shortcut/index.ts';
-import type { ShortcutGroup, ShortcutItem, ShortcutStroke } from '../../../../../shared/fields/types.ts';
+import type { ShortcutGroup } from '../../../../../shared/fields/types.ts';
+import { looseGroups } from './count.ts';
 import { Peek, peekDefault } from '../../peek/index.tsx';
 import type { PeekMode } from '../../peek/index.tsx';
 import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import type { ControlProps } from '../types.ts';
 import ShortcutLibrary from './library/index.tsx';
-
-/** 前后端通用的值在到达面板时可能还没经过 coerce（本地乐观更新），这里只做**不抛错**的读。 */
-function looseGroups(value: unknown): ShortcutGroup[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((g) => g && typeof g === 'object')
-    .map((g: any, gi: number) => ({
-      id: String(g.id || `g${gi + 1}`),
-      name: String(g.name || `组 ${gi + 1}`),
-      ...(Number.isFinite(g.createdAt) ? { createdAt: Number(g.createdAt) } : {}),
-      ...(Number.isFinite(g.updatedAt) ? { updatedAt: Number(g.updatedAt) } : {}),
-      shortcuts: (Array.isArray(g.shortcuts) ? g.shortcuts : [])
-        .filter((s: any) => s && typeof s === 'object')
-        .map((s: any, si: number): ShortcutItem => ({
-          id: String(s.id || `s${gi + 1}-${si + 1}`),
-          combo: (Array.isArray(s.combo) ? s.combo : [])
-            .filter((k: any) => k && typeof k === 'object' && k.code)
-            .map((k: any): ShortcutStroke => ({
-              code: String(k.code),
-              label: String(k.label || labelOfCode(String(k.code))),
-              ...(k.isModifier ? { isModifier: true } : {}),
-            })),
-          description: String(s.description || ''),
-          ...(s.condition ? { condition: String(s.condition) } : {}),
-          ...(Number.isFinite(s.createdAt) ? { createdAt: Number(s.createdAt) } : {}),
-        })),
-    }));
-}
-
-/** 条目列表/折叠条只用数量：组数与总条数（#5「字段显示里只报分组数量」）。 */
-export function shortcutCount(value: unknown): { groups: number; items: number } {
-  const groups = looseGroups(value);
-  return { groups: groups.length, items: groups.reduce((n, g) => n + g.shortcuts.length, 0) };
-}
 
 interface ShortcutPanelProps {
   label: string;

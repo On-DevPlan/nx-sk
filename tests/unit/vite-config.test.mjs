@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_PORT, DEV_VITE_PORT } from '../../src/core/paths.ts';
-import viteConfig, { shouldServeLocally } from '../../vite.config.js';
+import viteConfig, { manualChunks, shouldServeLocally } from '../../vite.config.js';
 
 test('前端源码路径交回 Vite，接口路径走代理', () => {
   // 反例现场：src/web/frontend/api/client.js 会被暴露成 /api/client.js，
@@ -36,3 +36,23 @@ test('端口只有一个来源：服务端默认端口 == vite 代理目标端�
   assert.equal(viteConfig.server.proxy['/api'].target, `http://127.0.0.1:${DEFAULT_PORT}`);
 });
 
+
+
+test('构建按能力域拆第三方 chunk（#204：不让单 chunk 超过 500 kB 警告）', () => {
+  const chunks = viteConfig.build.rollupOptions.output.manualChunks;
+  assert.equal(chunks, manualChunks, 'build 应挂上 manualChunks');
+  const id = (pkg) => `/repo/node_modules/.pnpm/${pkg}@1/node_modules/${pkg}/index.js`;
+  assert.equal(manualChunks('/repo/src/web/frontend/App.tsx'), undefined, '业务源码不进 vendor 分组');
+  assert.equal(manualChunks(id('@a2ui/web_core')), 'vendor-a2ui');
+  assert.equal(manualChunks(id('antd')), 'vendor-antd');
+  assert.equal(manualChunks(id('@codemirror/view')), 'vendor-codemirror');
+  assert.equal(manualChunks(id('@lezer/common')), 'vendor-lezer');
+  assert.equal(manualChunks(id('chart.js')), 'vendor-chart');
+  assert.equal(manualChunks(id('@xyflow/react')), 'vendor-flow');
+  assert.equal(manualChunks(id('mind-elixir')), 'vendor-mindmap');
+  assert.equal(manualChunks(id('flexlayout-react')), 'vendor-layout');
+  assert.equal(manualChunks(id('zod')), 'vendor-zod');
+  assert.equal(manualChunks(id('react-markdown')), 'vendor-content');
+  assert.equal(manualChunks(id('some-unknown-lib')), 'vendor-misc');
+  assert.equal(manualChunks(id('react-dom')), 'vendor-react');
+});

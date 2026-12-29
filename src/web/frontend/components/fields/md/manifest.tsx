@@ -1,12 +1,10 @@
-import type { FieldUiManifest } from '../manifest.ts';
-import { MdControl } from './index.tsx';
-import { MdDoc } from './doc.ts';
+import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 
 // md 的面板 UI manifest：控件 / 文档适配 / 能力 / 字形 / 列表计数 / 菜单动作。
 export const ui: FieldUiManifest = {
   type: 'md',
-  Control: MdControl,
-  doc: { Component: MdDoc, kind: 'body', enter: true, convertExcluded: false },
+  Control: lazyControl(() => import('./index.tsx').then((m) => m.MdControl)),
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.MdDoc)), kind: 'body', enter: true, convertExcluded: false },
   caps: { plain: true },
   glyph: (
     <>

@@ -22,10 +22,44 @@ export function shouldServeLocally(url) {
   return FRONTEND_ASSET.test(path) ? path : undefined; // 真值 = 交回 Vite
 }
 
+// 构建拆包（任务 #204）：字段控件本体已按类型 lazy 加载，但入口 / a2ui / 可视化等
+// 仍有大块第三方依赖，单 chunk 会超过 500 kB 让每次 build 都打警告。
+// 这里按「能力域」把 node_modules 拆成稳定的小 chunk（只按包名归类，不掺业务代码）。
+const VENDOR_GROUPS = [
+  [/^react(?:-dom)?$|^scheduler$/, 'vendor-react'],
+  [/^(?:antd|@ant-design\/|rc-|@rc-component\/|dayjs$)/, 'vendor-antd'],
+  [/^(?:@codemirror\/|codemirror$|style-mod$|w3c-keyname$|crelt$)/, 'vendor-codemirror'],
+  [/^@lezer\//, 'vendor-lezer'],
+  [/^@a2ui\//, 'vendor-a2ui'],
+  [/^(?:chart\.js$|@kurkle\/)/, 'vendor-chart'],
+  [/^(?:@xyflow\/|@dagrejs\/|d3-)/, 'vendor-flow'],
+  [/^mind-elixir$/, 'vendor-mindmap'],
+  [/^node-sql-parser$/, 'vendor-sql'],
+  [/^flexlayout-react$/, 'vendor-layout'],
+  [/^(?:zod$|zod-to-json-schema$)/, 'vendor-zod'],
+  [/^(?:markdown-it$|linkify-it$|mdurl$|uc\.micro$|entities$|micromark|mdast-|hast-|unist-|vfile|unified$|react-markdown$|remark-|property-information$|dompurify$|lit-html$|lit-element$|@lit\/|style-to-object$|inline-style-parser$|space-separated-tokens$|comma-separated-tokens$|decode-named-character-reference$|character-entities|devlop$|estree-|ccount$|longest-streak$|markdown-table$|zwitch$|html-url-attributes$|stylis$)/, 'vendor-content'],
+];
+
+/** 第三方模块按包名归组；未命中的落 `vendor-misc`（业务源码不进这里，交给 Rollup 按动态 import 自然切分）。 */
+export function manualChunks(id) {
+  if (!id.includes('node_modules')) return undefined;
+  const tail = id.split('node_modules/').pop();
+  const parts = tail.split('/');
+  const pkg = parts[0].startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0];
+  for (const [pattern, chunk] of VENDOR_GROUPS) {
+    if (pattern.test(pkg)) return chunk;
+  }
+  return 'vendor-misc';
+}
+
 export default defineConfig({
   root: 'src/web/frontend',
   plugins: [react()],
-  build: { outDir: '../../../dist/web/public', emptyOutDir: true },
+  build: {
+    outDir: '../../../dist/web/public',
+    emptyOutDir: true,
+    rollupOptions: { output: { manualChunks } },
+  },
   server: {
     port: VITE_PORT,
     host: '127.0.0.1',

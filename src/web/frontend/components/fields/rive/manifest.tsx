@@ -1,12 +1,10 @@
-import type { FieldUiManifest } from '../manifest.ts';
-import { RiveControl } from './index.tsx';
-import { RiveDoc } from './doc.ts';
+import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 import { parseBinaryAsset } from '../../../../../shared/binary-asset.ts';
 
 export const ui: FieldUiManifest = {
   type: 'rive',
-  Control: RiveControl,
-  doc: { Component: RiveDoc, kind: 'section', enter: false, convertExcluded: false },
+  Control: lazyControl(() => import('./index.tsx').then((m) => m.RiveControl)),
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.RiveDoc)), kind: 'section', enter: false, convertExcluded: false },
   caps: { convertible: false, peek: true, listCount: true },
   glyph: (
     <>

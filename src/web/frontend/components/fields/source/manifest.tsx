@@ -1,12 +1,10 @@
-import type { FieldUiManifest } from '../manifest.ts';
-import { SourceControl } from './index.tsx';
-import { SourceDoc } from './doc.ts';
+import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 
 // source 的面板 UI manifest：控件 / 文档适配 / 能力 / 字形 / 列表计数 / 菜单动作。
 export const ui: FieldUiManifest = {
   type: 'source',
-  Control: SourceControl,
-  doc: { Component: SourceDoc, kind: 'inline', enter: false, convertExcluded: true },
+  Control: lazyControl(() => import('./index.tsx').then((m) => m.SourceControl)),
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.SourceDoc)), kind: 'inline', enter: false, convertExcluded: true },
   caps: { addable: false, convertible: false, selfHead: true, builtinBag: true, peek: true },
   glyph: (
     <>

@@ -22,15 +22,22 @@ test('doc 聚合覆盖所有字段类型，且来自每类型 UI manifest（自�
   assert.equal(/export const DOC_CONTROLS[^=]*=\s*Object\.fromEntries/.test(registry), true, 'DOC_CONTROLS 应从 FIELD_UI 机械派生');
 });
 
+// 任务 #204：manifest 只 eager 声明元数据，控件 / doc 实现经 lazyControl 按需加载
+// （把过大 glob 拆开，避免所有字段实现 + 大依赖压进入口 chunk）。
+const controlNameOf = (manifest) =>
+  (manifest.match(/^\s{2}Control:\s*lazyControl\(\(\) => import\('\.\/index\.tsx'\)\.then\(\(m\) => m\.(\w+)\)\),/m) || [])[1];
+const docNameOf = (manifest) =>
+  (manifest.match(/Component:\s*lazyControl\(\(\) => import\('\.\/doc\.ts'\)\.then\(\(m\) => m\.(\w+)\)\)/) || [])[1];
+
 test('UI manifest 把每个类型映射到自己目录导出的控件与 doc 组件', () => {
   for (const type of FIELD_TYPES) {
     const manifest = readFileSync(new URL(`../../src/web/frontend/components/fields/${type}/manifest.tsx`, import.meta.url), 'utf8');
-    const controlName = (manifest.match(/^\s{2}Control:\s*(\w+),/m) || [])[1];
-    assert.ok(controlName, `${type}: manifest 缺 Control`);
-    assert.ok(manifest.includes(`from './index.tsx'`) && manifest.includes(controlName),
-      `${type}: UI manifest 应 import 并使用自己目录的控件 ${controlName}`);
-    const docName = (manifest.match(/doc:\s*\{\s*Component:\s*(\w+)/) || [])[1];
-    assert.ok(docName, `${type}: manifest 缺 doc.Component`);
+    const controlName = controlNameOf(manifest);
+    assert.ok(controlName, `${type}: manifest 缺 lazyControl 加载自己目录的 Control`);
+    assert.ok(manifest.includes(`import('./index.tsx')`) && manifest.includes(controlName),
+      `${type}: UI manifest 应懒加载并使用自己目录的控件 ${controlName}`);
+    const docName = docNameOf(manifest);
+    assert.ok(docName, `${type}: manifest 缺 lazyControl 加载自己目录的 doc.Component`);
     const docSrc = readFileSync(new URL(`../../src/web/frontend/components/fields/${type}/doc.ts`, import.meta.url), 'utf8');
     assert.ok(new RegExp(`export function ${docName}\\b`).test(docSrc), `${type}: manifest 的 doc.Component 应指向本目录 doc.ts 导出的组件`);
   }
@@ -49,7 +56,7 @@ test('每个类型的 doc 组件绑定自己的控件（或提供自定义文档
       continue;
     }
     const manifest = readFileSync(new URL(`../../src/web/frontend/components/fields/${type}/manifest.tsx`, import.meta.url), 'utf8');
-    const controlName = (manifest.match(/^\s{2}Control:\s*(\w+),/m) || [])[1];
+    const controlName = controlNameOf(manifest);
     assert.ok(src.includes(`from './index.tsx'`), `${type}/doc.ts 应直接 import 自己目录控件（去掉对中央 FIELD_CONTROLS 的环依赖）`);
     assert.ok(src.includes(controlName), `${type}/doc.ts 没有绑定自己目录的控件 ${controlName}`);
   }

@@ -20,6 +20,9 @@
 >   `core/fields/*/index.ts`（动态 import），把共享规格注册表 / 长描述 / 行为 / 封装拼起来；
 > - 浏览器：`src/web/frontend/components/fields/uiManifest.ts` 用 Vite `import.meta.glob` 自动发现
 >   `shared/fields/*/manifest.ts`（触发浏览器端自注册）与 `./*/manifest.tsx`（装配 `FIELD_UI`）。
+>   manifest 只 eager 声明元数据（type / caps / glyph / 计数 / 菜单），控件与 doc 实现经 `lazyControl`
+>   动态 import 按类型拆 chunk（#204，避免字段实现与大依赖全部压进入口 chunk）。
+>   第三方依赖另由 `vite.config.js` 的 `manualChunks` 按能力域（react / antd / a2ui / 编辑器 / 图表…）分包，构建保持零大 chunk 警告。
 >
 > `FIELD_TYPES` / `FIELD_MANIFESTS` / `FIELD_TYPE_LABELS` / `FIELD_DETECTORS` / `FIELD_BEHAVIOR` /
 > `FIELD_SEAL` / `FIELD_UI` 都是发现后派生的 live 表（`Record<string, …>`，键是开放类型 id `FieldType = string`）。
@@ -192,7 +195,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 | `FIELD_MANIFESTS` | `FieldType` | `FieldSpec`：type / label / short / long / subcommands / scenario / getCommand / detect / detectRank / scalar / order / reference | 规格由各 `shared/fields/<type>/manifest.ts` 自注册；`long` 由 core `registry.ts` 扫描后从各目录 `description.generated.ts` 补上 | 缺长描述 → `registry.ts` 抛错；`FIELD_TYPE_LABELS` / `FIELD_DETECTORS` 从它实时派生 |
 | `FIELD_BEHAVIOR` | `FieldType` | 8 个钩子 + `describe`（实时读 `fieldSpecOf(type)`）的行为体 | 每类型 `core/fields/<type>/index.ts` 用 `defineBehavior(...)` 产出；`core/fields/registry.ts` 扫描目录动态 import 收集 | 缺目录 / 缺 `behavior` 导出 → 启动即抛；`assertFieldRegistry()` 再校验钩子齐全 |
 | `FIELD_SEAL` | `FieldType` | `SealHook \| null`（显式 null = 没有类型级封装） | 同上，`index.ts` 导出 `seal`（可为 `null`）；`registry.ts` 自动收集 | 缺 `seal` 导出 → 启动即抛；`sealOf(type)` 查询 |
-| `FIELD_UI` | `FieldType` | `FieldUiManifest`：`type` / Control / doc（Component/kind/enter/convertExcluded）/ caps / glyph / listCount? / menuExtras? | 每类型 `web/.../fields/<type>/manifest.tsx` 自己声明 `ui.type`；`uiManifest.ts` 用 Vite `import.meta.glob` 自动装配 | 目录名与 `ui.type` 不一致 / 缺 `ui` 导出 → 前端启动即抛；结构测试对账 |
+| `FIELD_UI` | `FieldType` | `FieldUiManifest`：`type` / Control / doc（Component/kind/enter/convertExcluded）/ caps / glyph / listCount? / menuExtras?（Control / doc.Component 经 `lazyControl` 懒加载） | 每类型 `web/.../fields/<type>/manifest.tsx` 自己声明 `ui.type`；`uiManifest.ts` 用 Vite `import.meta.glob` 自动装配 | 目录名与 `ui.type` 不一致 / 缺 `ui` 导出 → 前端启动即抛；结构测试对账 |
 | `FIELD_CONTROLS` / `FIELD_CAPS` / `FIELD_LIST_COUNT` / `FIELD_GLYPHS` / `FIELD_MENU_EXTRAS` | `FieldType` | 面板控件 / 能力 / 列表计数 / 字形 / 菜单附加动作 | `web/.../fields/index.ts` 从 `FIELD_UI` 机械聚合 | 不再手写逐类型行 |
 | `DOC_CONTROLS` / `DOC_ENTER_TYPES` / `DOC_CONVERT_EXCLUDED` / `docKindFor` | `FieldType` | 文档适配组件 / 回车提交 / 转换排除 / doc 种类 | `web/.../fields/doc.ts` 从 `FIELD_UI` 机械聚合；每类型 `doc.ts` 绑定自己目录控件或者自定义渲染 | 不再手写逐类型 import |
 | `FIELD_SCENARIOS`（历史叫法） | `FieldType` | 业务场景可变零件 `scenario` | **已迁入各类型 `shared/fields/<type>/manifest.ts`**（`scenario.ts` + `scenario: null` 显式占位），随自注册进 `FIELD_MANIFESTS`；`shared/fieldScenario.ts` 只留固定骨架 | `tsc` 仍要求 manifest 字面量填 `scenario`；`fieldSpecOf(type).scenario` 动态取 |
@@ -264,7 +267,7 @@ Peek 头部「新标签页」链接也用同一个 `peekHash(entryId, fieldKey)`
 | | `policy.ts` | 填写策略、凭据键名启发式、新键类型推断（跨类型；遍历 `FIELD_DETECTORS`，`SCALAR_FIELD_TYPES` 从 manifest `scalar:true` 派生） |
 | | `templates.ts` / `seed.ts` / `diff.ts` / `lookup.ts` | 内置模板 / 播种 / 结构对账 / 按 id·标题找模板 |
 | `web/…/fields/` | `index.ts` | 从 `FIELD_UI` 机械聚合 `FIELD_CONTROLS` / `FIELD_CAPS` / `FIELD_LIST_COUNT` / `FIELD_MENU_EXTRAS` / `FIELD_GLYPHS` / `SELF_HEAD_TYPES` + 查表函数 |
-| | `manifest.ts` | `FieldUiManifest` 契约（`type` / Control / doc / caps / glyph / listCount? / menuExtras?）与 `DEFAULT_CAPABILITY` |
+| | `manifest.ts` | `FieldUiManifest` 契约（`type` / Control / doc / caps / glyph / listCount? / menuExtras?）、`DEFAULT_CAPABILITY` 与 `lazyControl`（按需加载控件 / doc 的包装器） |
 | | `uiManifest.ts` | Vite `import.meta.glob` 自动发现 `shared/fields/*/manifest.ts`（浏览器端自注册）与 `./*/manifest.tsx`（校验 `ui.type` === 目录名）→ `FIELD_UI` / `FIELD_UI_TYPES` |
 | | `doc.ts` | 从 `FIELD_UI` 机械派生 `DOC_CONTROLS` / `DOC_ENTER_TYPES` / `DOC_CONVERT_EXCLUDED` / `docKindFor` / `docComponentFor`；不再逐个 import 24 份 `doc.ts` |
 | | `types.ts` | 控件契约 `ControlProps` / `Control` |

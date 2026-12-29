@@ -177,7 +177,8 @@ export const FIELD_TYPES: FieldType[] = [];
 
 **自动发现 + 启动自检兜底**（不再有 `Record<FieldType, …>` 编译期穷举）：Node 端 `core/fields/registry.ts` 顶层 `await` 扫描三个目录自动
 装载并校验（目录名 === manifest.type、长描述非空、order 唯一、behavior/seal 导出齐全、8 钩子+空值探针）；浏览器端 `uiManifest.ts` 用
-Vite `import.meta.glob` 扫描 `./*/manifest.tsx` 与 `shared/fields/*/manifest.ts` 自注册（校验 `ui.type` === 目录名，缺导出即抛）。
+Vite `import.meta.glob` 扫描 `./*/manifest.tsx` 与 `shared/fields/*/manifest.ts` 自注册（校验 `ui.type` === 目录名，缺导出即抛）；
+manifest 只同步声明元数据，控件 / doc 实现通过 `lazyControl` 动态 import 按类型拆包（#204），首次渲染该类型时才加载。
 结构测试再钉住三层目录一致与白名单文件。
 「三层同名目录」的完整约定（含文件命名与可用零件）见 [`docs/field-architecture.md`](./field-architecture.md)；
 `tests/unit/field-structure.test.mjs` 会把「目录缺层 / 目录外散件 / shared 混入 Node 依赖」判红。
