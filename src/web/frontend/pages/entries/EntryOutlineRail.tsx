@@ -73,6 +73,7 @@ export default function EntryOutlineRail({
   viewMode,
   onJump,
   onSetViewMode,
+  onDraftDesc,
   onEditTags,
   onOpenHistory,
   onCopyRef,
@@ -89,6 +90,8 @@ export default function EntryOutlineRail({
   /** 滚到某个块并聚焦（key 就是结构树的 key）。 */
   onJump: (key: string) => void;
   onSetViewMode: () => void;
+  /** 任务 #74：条目 desc（一句话说明）从正文面板收进大纲属性区，随「保存」一起提交。 */
+  onDraftDesc: (desc: string) => void;
   onEditTags: () => void;
   onOpenHistory: () => void;
   onCopyRef: () => void;
@@ -291,6 +294,20 @@ export default function EntryOutlineRail({
                     <button type="button" className="rail-link" onClick={onEditTags} aria-label="编辑条目标签">
                       <Icon name="pencil" size="sm" />
                     </button>
+                  </span>
+                </div>
+                {/* 任务 #74：条目说明不再作为独立输入条占正文面板一整行，收进大纲属性区。
+                    语义与原来一致：不是字段（不进完整度、不占块版式），随「保存」一起提交。 */}
+                <div className="rail-prop">
+                  <span className="rail-prop-k">说明</span>
+                  <span className="rail-prop-v">
+                    <input
+                      className="rail-desc-input"
+                      value={draft.desc}
+                      onChange={(e) => onDraftDesc(e.target.value)}
+                      placeholder="一句话说明：这条是什么（给 agent 认条目用，可留空）"
+                      aria-label="条目说明"
+                    />
                   </span>
                 </div>
               </div>

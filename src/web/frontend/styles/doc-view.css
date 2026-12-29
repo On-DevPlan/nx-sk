@@ -47,24 +47,6 @@
 .entry-doc .tag-edit-btn { opacity: 0; transition: opacity .12s; }
 .entry-doc .entry-title:hover .tag-edit-btn,
 .entry-doc .entry-title:focus-within .tag-edit-btn { opacity: 1; }
-.entry-doc .entry-desc { padding-top: 8px; padding-bottom: 16px; }
-.entry-doc .entry-desc-input {
-  height: 24px;
-  padding: 0;
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--mid);
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-}
-.entry-doc .entry-desc-input:hover,
-.entry-doc .entry-desc-input:focus {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  color: var(--ink);
-}
 
 /* ── 块与正文密度 ─────────────────────────────────────────────── */
 .board-doc .board-tree { gap: 0; }

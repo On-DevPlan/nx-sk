@@ -88,6 +88,22 @@
 .rail-prop-k { flex: 0 0 52px; font-size: 11px; color: var(--mid); }
 .rail-prop-v { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 12px; }
 .rail-tags { flex-wrap: wrap; }
+/* 条目说明（任务 #74）：从正文面板收进大纲属性区——弱化为可就地编辑的属性行，
+   平时几乎隐形（透明底、无边框），hover / 聚焦才浮出输入态。 */
+.rail-desc-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--mid);
+  background: transparent;
+  border-color: transparent;
+  border-radius: 6px;
+}
+.rail-desc-input::placeholder { color: var(--mid); opacity: .55; }
+.rail-desc-input:hover { background: var(--hover); }
+.rail-desc-input:focus { background: var(--paper); border-color: var(--line-strong); color: var(--strong); }
 .rail-meter {
   height: 3px;
   margin: 0 6px 2px 66px;

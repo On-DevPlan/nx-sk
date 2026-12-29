@@ -25,7 +25,6 @@ export default function EntryDetailColumn({
   onSave,
   onDraftTitle,
   onCommitTitle,
-  onDraftDesc,
   onEditTags,
   onAddField,
   onPatchField,
@@ -57,8 +56,6 @@ export default function EntryDetailColumn({
   onDraftTitle: (title: string) => void;
   /** 标题失焦时落库（新建草稿后直接输入标题即可保存）。 */
   onCommitTitle: () => void;
-  /** 任务 #63：条目 desc（一句话说明），随「保存」一起提交。 */
-  onDraftDesc: (desc: string) => void;
   onEditTags: () => void;
   onAddField: () => void;
   onPatchField: (key: string, value: unknown) => void;
@@ -151,25 +148,13 @@ export default function EntryDetailColumn({
                 <TagsOutlined />
               </button>
             )}
-          </div>
-
-          {/* 任务 #63：条目 desc —— 给 agent / 人「这条是什么」的一句话。
-              它不是字段（不进完整度、不占块版式），所以放在标题下、字段区之前。 */}
-          <div className="entry-desc pad">
-            <input
-              className="entry-desc-input"
-              value={draft.desc}
-              onChange={(e) => onDraftDesc(e.target.value)}
-              placeholder="一句话说明：这条是什么（给 agent 认条目用，可留空）"
-              aria-label="条目说明"
-            />
-          </div>
-
-          {/* 条目内字段扩展正门（类型/分组可选）。#19：「字段=值 快填」旁路按验收反馈撤除 */}
-          <div className="add-field-bar">
+            {/* 任务 #74：「＋ 添加字段」从简介行下方的独立一行挪到标签行右端——
+                与 chip-tag 同一行的最右（正文标题行的右侧），不再单独占一行。
+                卡片视图里标签行与标题同行，这里自然落在行尾；文档视图维持
+                原来的隐藏口径（doc 有自己的 + 菜单 / 斜杠加块入口）。 */}
             <button
               type="button"
-              className="btn small ghost"
+              className="btn small ghost add-field-btn"
               onClick={onAddField}
             >＋ 添加字段</button>
           </div>
