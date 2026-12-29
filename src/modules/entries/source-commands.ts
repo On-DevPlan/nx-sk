@@ -22,6 +22,7 @@ import {
 } from '../../core/store.ts';
 import { isSourceKey } from '../../core/fields/source/builtin.ts';
 import { normalizeSourceItems } from '../../core/fields/source/normalize.ts';
+import { expandEntryMentions, expandSourceMentions } from '../../core/fields/source/mentions.ts';
 import { getEntry, updateEntry } from './crud.ts';
 import { resolveEntry } from './shared.ts';
 import {
@@ -84,15 +85,19 @@ export interface CommandAck {
   message: string;
 }
 
-function viewOf(item: SourceItem): SourceCommandView {
+function viewOf(item: SourceItem, expandText?: (text: string) => string): SourceCommandView {
   const st = commandStatus(item);
+  // 任务 #200：领取任务时把正文里的 file 字段提及（@[标签](nx-sk://field/…)）转成
+  // 带短介绍的纯文本；落盘的原文（item.text）不动。
+  const text = expandText ? expandText(String(item.text || '')) : String(item.text || '');
+  const command = text.startsWith('nx-sk ') ? text.slice('nx-sk '.length).trim() : text.trim();
   return {
     id: String(item.id || ''),
     kind: 'task',
     status: st,
     statusLabel: COMMAND_STATUS_LABEL[st],
-    command: commandText(item),
-    text: String(item.text || ''),
+    command,
+    text,
     result: commandResult(item),
     ackAt: commandAckAt(item),
     executedAt: String(item.executedAt || ''),
@@ -180,10 +185,11 @@ export async function listSourceCommands(ctx: { ref?: string; status?: string } 
   const { entry, items } = await sourceOf(ctx.ref);
   const want = String(ctx.status || '').trim();
   const wanted = want && want !== 'all' ? statusFilter(want) : null;
+  const expand = (text: string) => expandEntryMentions(entry as any, text);
   const rows = items
     .filter(isCommandItem)
     .filter((it) => !wanted || wanted.includes(commandStatus(it)))
-    .map(viewOf);
+    .map((it) => viewOf(it, expand));
   return {
     entry: { id: entry.id, title: entry.title },
     total: rows.length,
@@ -357,8 +363,13 @@ export interface CommandTaskView extends SourceCommandView {
   open: string;
 }
 
-function taskOf(entry: StoreEntry, field: EntryFieldView, item: SourceItem): CommandTaskView {
-  const view = viewOf(item);
+function taskOf(
+  entry: StoreEntry,
+  field: EntryFieldView,
+  item: SourceItem,
+  expandText?: (text: string) => string,
+): CommandTaskView {
+  const view = viewOf(item, expandText);
   return {
     ...view,
     entryId: String(entry.id),
@@ -383,6 +394,7 @@ export async function listCommandTasks(ctx: {
   const want = statusFilter(ctx.status);
   const only = ctx.entry ? resolveEntry(store, ctx.entry) : null;
   const structures = entryStructures(store);
+  const expand = (text: string) => expandSourceMentions(store, structures, text);
   const tasks: CommandTaskView[] = [];
   for (const entry of store.entries) {
     if (only && entry.id !== only.id) continue;
@@ -391,7 +403,7 @@ export async function listCommandTasks(ctx: {
     for (const item of itemsOf(entry, row.key)) {
       if (!isCommandItem(item)) continue;
       if (want && !want.includes(commandStatus(item))) continue;
-      tasks.push(taskOf(entry, row, item));
+      tasks.push(taskOf(entry, row, item, expand));
     }
   }
   tasks.sort((a, b) => String(a.ackAt || a.addedAt).localeCompare(String(b.ackAt || b.addedAt)));

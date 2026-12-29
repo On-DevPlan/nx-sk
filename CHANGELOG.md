@@ -2,6 +2,29 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-29 source 任务支持 @ file 字段提及（任务 #200）
+
+### Added
+
+- **source 任务输入窗口的 @ 提及（`TaskComposer` + 新模块）**：
+  - 打 `@` 弹出当前条目的其他 `file` 字段清单（`mentionFields.ts` 从条目字段定义 / 值 / 结构评论 /
+    附件库拼出字段名 + 短介绍：字段 key 与该字段挂的附件名；输入关键字过滤，↑↓ / Enter / Tab 选中，
+    Esc 收起；`MentionMenu.tsx` portal 到 body 的 fixed 弹层，不被卡片 / Peek 的 overflow 裁掉）；
+  - 选中后正文里显示为内嵌提及胶囊 `@简历`（与附件胶囊同族样式；悬停预览显示短介绍；Backspace 整颗删）；
+  - 发送时任务原文记可解析标记 `@[简历](nx-sk://field/<条目id>/<字段key>)`（复用 `shared/locator.ts` 的字段定位符，
+    语法收口在 `src/shared/fields/source/mention.ts`）；任务标题 / 摘要里压成 `@简历`，不露 locator；
+  - 主页面卡片与资料袋 Peek 左栏共用同一台输入组件，@ 菜单两处一致；`BoardContext` 增补条目当前草稿的
+    字段定义 / 值 / 结构（source 据此知道同条目有哪些 file 字段）。
+- **领取任务时提及转纯文本并携带短介绍**（`src/core/fields/source/mentions.ts`）：
+  - `task list`（含 `--json` / `--prompt`）与 `entry source` 展开 token 为
+    `@简历（file 字段 f_xxx，附件：张三-简历.pdf、张三-简历-旧.pdf）`（空字段写「暂无附件」，
+    字段已删写「字段已不存在」，有字段评论时附上「说明：…」）；落盘的 `item.text` 原文不改；
+  - 面板任务面板的显示 / 「领取并执行」/ 复制、以及「交给 DSH」提示词里的任务文本走同一份展开；
+  - 新增单测 `tests/unit/source-mention.test.mjs` 与端到端 `tests/web-source-mention.mjs`
+    （@ 菜单 / 过滤 / 胶囊 / 落盘 token / task list 纯文本短介绍 / 面板展示 / Peek 共用）。
+- 同步随包手册 `assets/nx-sk/references/{B05-原始资料,A01-领取source命令}.md`、
+  `docs/source-command-sop.md` 与字段长描述生成物。
+
 ## [Unreleased] - 2026-12-28 source 收成两种区块（任务 / 附件）+ 胶囊附件任务输入窗口（任务 #192）
 
 ### Changed

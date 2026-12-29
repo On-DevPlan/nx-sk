@@ -34,6 +34,10 @@ export type BoardContext = {
    */
   onlyEmpty?: boolean;
   onCommitField?: (key: string, value: unknown) => Promise<boolean | undefined>;
+  /** 任务 #200：条目当前草稿里的字段定义 / 值 / 结构（source 的 @ 提及要知道同条目有哪些 file 字段）。 */
+  entryFields?: FieldDef[];
+  entryValues?: Record<string, unknown>;
+  entryStructure?: BlockView[];
 };
 
 /** 一次移动的落点：与 CLI `entry block-move` 一一对应。 */
@@ -95,8 +99,11 @@ function BlockBoardInner({
 }: BlockBoardProps) {
   const { payload } = useDragState();
   const ctx = useMemo<BoardContext>(
-    () => ({ entryTitle, entryId, doc: variant === 'doc', onlyEmpty: onlyEmpty === true, onCommitField }),
-    [entryTitle, entryId, variant, onlyEmpty, onCommitField],
+    () => ({
+      entryTitle, entryId, doc: variant === 'doc', onlyEmpty: onlyEmpty === true, onCommitField,
+      entryFields: fieldDefs, entryValues: draft as Record<string, unknown>, entryStructure: structure,
+    }),
+    [entryTitle, entryId, variant, onlyEmpty, onCommitField, fieldDefs, draft, structure],
   );
   const defByKey = useMemo(() => new Map(fieldDefs.map((f) => [String(f.key), f])), [fieldDefs]);
   const isBlankValue = (v: unknown) => v === undefined || v === null || v === ''

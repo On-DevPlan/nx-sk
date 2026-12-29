@@ -30,6 +30,8 @@ import { appendSourceTask, newSourceItemId } from './sendTask.ts';
 import { fmtBytes, uploadToLibrary } from './upload.ts';
 import type { UploadedFile } from './upload.ts';
 import { buildFieldScenarioPrompt, sendPromptToDsh } from '../../../util/dshBridge.ts';
+import { expandWithMentionFields } from './mentionFields.ts';
+import type { MentionField } from './mentionFields.ts';
 
 // —— 清单 / 预览之间的拖拽线 ——
 const SRC_W_KEY = 'nx-sk-source-list-w';
@@ -61,6 +63,9 @@ export interface SourceDrawerProps {
   initialSelId?: string | null;
   /** 「现在选中这一条」的请求（就地清单点了一条就带 nonce 发过来）。 */
   selectReq?: { id: string; n: number } | null;
+  /** 任务 #200：当前条目里可被 @ 提及的 file 字段。 */
+  mentionFields?: MentionField[];
+  onMentionOpen?: () => void;
 }
 
 /**
@@ -69,6 +74,7 @@ export interface SourceDrawerProps {
  */
 export default function SourceDrawer({
   items, onChange, onCommit, onClose, title, entryId, fieldDef, initialSelId, selectReq,
+  mentionFields, onMentionOpen,
 }: SourceDrawerProps) {
   const { toast, boot } = useStore() as any;
   const [selId, setSelId] = useState(() => initialSelId || items[0]?.id || null);
@@ -148,6 +154,10 @@ export default function SourceDrawer({
     target?.focus();
   }, [focusTick]);
 
+  const expandTaskText = useCallback(
+    (value: string) => expandWithMentionFields(value, mentionFields),
+    [mentionFields],
+  );
   const byId = useMemo(() => new Map(Object.entries(files)), [files]);
   const selected = useMemo(() => items.find((x) => x.id === selId) || items[0] || null, [items, selId]);
   // 任务 #194：软删（已删除）的条目不再混在清单正文里——单独收进可展开的一栏，想看 / 找回再点开。
@@ -332,7 +342,9 @@ export default function SourceDrawer({
               <TaskComposer
                 variant="pane"
                 onSend={sendTask}
-                placeholder="输入任务（可带附件），回车入袋；Shift+Enter 换行"
+                mentionFields={mentionFields}
+                onMentionOpen={onMentionOpen}
+                placeholder="输入任务（可带附件 / @ file 字段），回车入袋；Shift+Enter 换行"
               />
             </div>
 
@@ -432,7 +444,7 @@ export default function SourceDrawer({
                   <strong className="grow source-view-title" title={titleOf(selected)}>{titleOf(selected)}</strong>
                   {selected.superseded ? <span className="tag bad">已被取代</span> : null}
                   {kindOf(selected) === 'task' ? (
-                    <Copyable className="tag" text={String(selected.text || '')} title="点击复制任务原文"><Icon name="copy" size="sm" /></Copyable>
+                    <Copyable className="tag" text={expandTaskText(String(selected.text || ''))} title="点击复制任务原文（@ 提及已转为纯文本）"><Icon name="copy" size="sm" /></Copyable>
                   ) : null}
                   <button type="button" className="btn small ghost icon-btn" onClick={() => void removeSel()} title="从袋里移除" aria-label="移除"><Icon name="x" size="sm" /></button>
                 </div>
@@ -447,11 +459,12 @@ export default function SourceDrawer({
                       onPatch={(patch) => patchCommandItem(String(selected.id || ''), patch)}
                       onEdit={(text) => editCommandItem(String(selected.id || ''), text)}
                       onOpenFile={(fid) => setSelId(fid)}
+                      expandText={expandTaskText}
                       onSendToDsh={entryId && fieldDef ? async () => {
                         if (!fieldCtx) return false;
                         const res = await sendPromptToDsh(buildFieldScenarioPrompt(fieldCtx, scenarioOpts, {
                           id: String(selected.id || ''),
-                          text: selected.text || selected.name || '',
+                          text: expandTaskText(String(selected.text || selected.name || '')),
                         }), { entryId: String(entryId) });
                         if (!res.ok) toast(`交给 DSH 失败：${res.error || '未知错误'}`, 'bad');
                         return res.ok;

@@ -22,6 +22,7 @@
 //   entry update <条目> --desc 新的说明 --set 标签=值
 // 引号里可以有空格；`--flag 值` / `--flag=值` 两种写法都认。
 import type { SourceItem } from '../types.ts';
+import { mentionsToDisplay } from './mention.ts';
 
 // ---------------------------------------------------------------------------
 // 状态：一条命令的生命周期（草稿 → 待领取 → 已执行 / 执行失败 → 已删除）
@@ -134,7 +135,7 @@ export function taskTitleOf(text: unknown, fallback = '任务'): string {
   const raw = String(text || '');
   const display = raw.startsWith(COMMAND_PREFIX) ? raw.slice(COMMAND_PREFIX.length).trim() : raw;
   for (const line of display.split('\n')) {
-    const stripped = line.replace(/!\[([^\]]*)\]\(\s*[^)\s]+\s*\)/g, '').trim();
+    const stripped = mentionsToDisplay(line).replace(/!\[([^\]]*)\]\(\s*[^)\s]+\s*\)/g, '').trim();
     if (stripped) return stripped.slice(0, 80);
   }
   return fallback;

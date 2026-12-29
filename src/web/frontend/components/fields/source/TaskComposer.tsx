@@ -23,80 +23,17 @@ import { useStore } from '../../../store.tsx';
 import { fmtBytes, looksImage, uploadToLibrary } from './upload.ts';
 import type { UploadedFile } from './upload.ts';
 import { ChipPreview, useChipPreview } from './FilePreview.tsx';
-
-interface Chip {
-  key: string;
-  name: string;
-  size: number;
-  isImage: boolean;
-  previewUrl?: string;
-  uploading: boolean;
-  error?: string;
-  rec?: UploadedFile;
-  /** 嵌在正文里的宿主节点（`.src-chip-wrap`，contenteditable=false）。 */
-  el?: HTMLElement;
-}
+import MentionMenu from './MentionMenu.tsx';
+import { filterMentionFields } from './mentionFields.ts';
+import type { MentionField } from './mentionFields.ts';
+import { formatFieldMention } from '../../../../../shared/fields/source/mention.ts';
+import {
+  CHIP_ATTR, LARGE_PASTE_LINES, countLines, insertChipNode, pastedTextFileName, readEditor,
+} from './composerEditor.ts';
+import type { Chip, MentionState } from './composerEditor.ts';
 
 let chipSeq = 0;
 const nextChipKey = () => `chip_${Date.now().toString(36)}_${(chipSeq += 1)}`;
-
-/** 粘贴的纯文本超过这么多行就转成 .txt 附件胶囊（任务 #197：不把长文本塞进正文）。 */
-const LARGE_PASTE_LINES = 300;
-let pasteNameSeq = 0;
-
-function countLines(value: string): number {
-  if (!value) return 0;
-  return value.split(/\r\n|\r|\n/).length;
-}
-
-/** 长文本转附件时的文件名：粘贴文本-YYYYMMDD-HHmmss.txt（同一秒多次粘贴加序号）。 */
-function pastedTextFileName(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-  pasteNameSeq += 1;
-  return `粘贴文本-${stamp}${pasteNameSeq > 1 ? `-${pasteNameSeq}` : ''}.txt`;
-}
-
-const CHIP_ATTR = 'data-src-chip';
-/** 序列化时的胶囊占位符（不会出现在用户文字里）。 */
-const CHIP_SENTINEL = '\u0001';
-
-/**
- * 把 contenteditable 正文读成「纯文本 + 胶囊顺序」：
- *   · 只收文字节点（胶囊节点不进正文，按一个词位收成空格，相邻的重复空格合并）；
- *   · `<br>` 与块级换行（浏览器回车可能产生 div）读成 `\n`；
- *   · 末尾的 `\n` 多是浏览器给光标垫的 `<br>`，不算用户输入。
- */
-function readEditor(root: HTMLElement): { text: string; keys: string[] } {
-  let out = '';
-  const keys: string[] = [];
-  const walk = (n: ChildNode) => {
-    if (n.nodeType === 3) {
-      out += (n.nodeValue || '').replace(/\u00a0/g, ' ');
-      return;
-    }
-    if (n.nodeType !== 1) return;
-    const el = n as HTMLElement;
-    const key = el.getAttribute?.(CHIP_ATTR);
-    if (key) {
-      keys.push(key);
-      out += CHIP_SENTINEL;
-      return;
-    }
-    const tag = el.tagName;
-    if (tag === 'BR') {
-      out += '\n';
-      return;
-    }
-    if ((tag === 'DIV' || tag === 'P') && out && !out.endsWith('\n')) out += '\n';
-    for (const ch of Array.from(el.childNodes)) walk(ch);
-  };
-  for (const ch of Array.from(root.childNodes)) walk(ch);
-  let text = out.replace(new RegExp(`[ \\t]*${CHIP_SENTINEL}(?:[ \\t]*${CHIP_SENTINEL})*[ \\t]*`, 'g'), ' ');
-  text = text.replace(/\n+$/, '');
-  return { text, keys };
-}
 
 export default function TaskComposer({
   label = '原始资料',
@@ -113,6 +50,8 @@ export default function TaskComposer({
   placeholder,
   dshEmptyOk = false,
   autoFocus = false,
+  mentionFields = [],
+  onMentionOpen,
 }: {
   /** 资料袋的名字（字段标签，默认「原始资料」）。 */
   label?: string;
@@ -141,6 +80,10 @@ export default function TaskComposer({
   /** 输入框为空时也允许「交给 DSH」（例如把袋里待领取的任务交给它处理）。 */
   dshEmptyOk?: boolean;
   autoFocus?: boolean;
+  /** 当前条目里可被 @ 提及的 file 字段（任务 #200）。 */
+  mentionFields?: MentionField[];
+  /** 每次从非 @ 状态进入 @ 时回调（父组件可刷新字段 / 附件缓存）。 */
+  onMentionOpen?: () => void;
 }) {
   const { toast } = useStore() as any;
   const [text, setText] = useState('');
@@ -160,6 +103,57 @@ export default function TaskComposer({
   chipsRef.current = chips;
   /** 最近一次落在正文里的选区：点「＋」选文件时焦点会离开正文，胶囊仍要插回光标处。 */
   const savedRange = useRef<Range | null>(null);
+  const [mention, setMention] = useState<MentionState | null>(null);
+  const mentionRef = useRef<MentionState | null>(null);
+  mentionRef.current = mention;
+  const mentionOpenRef = useRef(false);
+  const mentionOpenCb = useRef(onMentionOpen);
+  mentionOpenCb.current = onMentionOpen;
+  const [mentionIdx, setMentionIdx] = useState(0);
+
+  /** @ 菜单的关闭（选区离开 / Esc / 选完）。 */
+  const closeMention = useCallback(() => {
+    mentionOpenRef.current = false;
+    setMention(null);
+  }, []);
+
+  /** 读光标前的文本：是不是正处在 `@关键字` 里；是就记下位置与坐标给菜单定位。 */
+  const detectMention = useCallback(() => {
+    const ed = editorRef.current;
+    const sel = window.getSelection();
+    if (!ed || !sel || !sel.rangeCount) { mentionOpenRef.current = false; setMention(null); return; }
+    const r = sel.getRangeAt(0);
+    if (!r.collapsed || !ed.contains(r.startContainer) || r.startContainer.nodeType !== 3) {
+      mentionOpenRef.current = false;
+      setMention(null);
+      return;
+    }
+    const node = r.startContainer as Text;
+    const before = (node.nodeValue || '').slice(0, r.startOffset);
+    const m = /(?:^|[^A-Za-z0-9_])[@＠]([^\s@＠]*)$/.exec(before);
+    if (!m) { mentionOpenRef.current = false; setMention(null); return; }
+    const query = m[1];
+    const start = r.startOffset - query.length - 1;
+    const range = document.createRange();
+    range.setStart(node, Math.max(0, start));
+    range.setEnd(node, r.startOffset);
+    const rect = range.getBoundingClientRect();
+    const box = ed.getBoundingClientRect();
+    setMention({
+      query,
+      node,
+      start,
+      end: r.startOffset,
+      left: rect.left || box.left,
+      top: rect.top || box.top,
+      bottom: rect.bottom || box.bottom,
+    });
+    setMentionIdx(0);
+    if (!mentionOpenRef.current) {
+      mentionOpenRef.current = true;
+      mentionOpenCb.current?.();
+    }
+  }, []);
 
   // 回执不是常驻文字：它是「刚才那次输入被收下了」的确认，过几秒就该退场。
   useEffect(() => () => {
@@ -178,10 +172,22 @@ export default function TaskComposer({
       if (!ed || !sel || !sel.rangeCount) return;
       const r = sel.getRangeAt(0);
       if (ed.contains(r.commonAncestorContainer)) savedRange.current = r.cloneRange();
+      detectMention();
     };
     document.addEventListener('selectionchange', onSel);
     return () => document.removeEventListener('selectionchange', onSel);
-  }, []);
+  }, [detectMention]);
+
+  // 点到编辑器与 @ 菜单之外 → 收起菜单。
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (editorRef.current?.contains(t) || t.closest?.('.src-mention-menu'))) return;
+      closeMention();
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [closeMention]);
 
   const revokeChip = useCallback((chip: Chip) => {
     if (chip.previewUrl && previewUrls.current.has(chip.previewUrl)) {
@@ -234,54 +240,16 @@ export default function TaskComposer({
   const insertChipElement = (el: HTMLElement) => {
     const editor = editorRef.current;
     if (!editor) return;
-    const sel = window.getSelection();
-    let range: Range | null = null;
-    if (sel && sel.rangeCount) {
-      const r = sel.getRangeAt(0);
-      if (editor.contains(r.commonAncestorContainer)) range = r.cloneRange();
-    }
-    if (!range && savedRange.current && editor.contains(savedRange.current.commonAncestorContainer)) {
-      range = savedRange.current.cloneRange();
-    }
-    if (range) {
-      range.collapse(false);
-      range.insertNode(el);
-    } else {
-      editor.appendChild(el);
-    }
-    // 胶囊后要有一个可落脚的空白，否则后续输入会直接粘在胶囊边上。
-    const next = el.nextSibling;
-    const nextIsBreak = !!next && next.nodeType === 1 && /^(BR|DIV|P)$/.test((next as HTMLElement).tagName);
-    const nextIsText = !!next && next.nodeType === 3;
-    const nextStartsSpace = nextIsText && /^[\s\u00a0]/.test((next as Text).nodeValue || '');
-    let spacer: Text | null = null;
-    if (!next || (!nextIsBreak && !nextStartsSpace)) {
-      spacer = document.createTextNode(' ');
-      el.parentNode?.insertBefore(spacer, next);
-    }
-    const caret = document.createRange();
-    if (spacer) {
-      caret.setStartAfter(spacer);
-    } else if (nextIsText && nextStartsSpace) {
-      const lead = /^[\s\u00a0]*/.exec((next as Text).nodeValue || '')![0];
-      caret.setStart(next as Text, lead.length);
-    } else {
-      caret.setStartAfter(el);
-    }
-    caret.collapse(true);
-    editor.focus({ preventScroll: true });
-    if (sel) {
-      sel.removeAllRanges();
-      sel.addRange(caret);
-    }
-    savedRange.current = caret.cloneRange();
+    const caret = insertChipNode(editor, el, savedRange.current);
+    if (caret) savedRange.current = caret;
   };
 
-  const makeChipElement = (key: string): HTMLElement => {
+  const makeChipElement = (key: string, mentionToken?: string): HTMLElement => {
     const el = document.createElement('span');
-    el.className = 'src-chip-wrap';
+    el.className = `src-chip-wrap${mentionToken ? ' mention' : ''}`;
     el.setAttribute('contenteditable', 'false');
-    el.setAttribute(CHIP_ATTR, key);
+    if (mentionToken) el.setAttribute('data-src-mention', mentionToken);
+    else el.setAttribute(CHIP_ATTR, key);
     el.setAttribute('tabindex', '0');
     el.addEventListener('mouseenter', () => previewRef.current.show(key, el));
     el.addEventListener('mouseleave', () => previewRef.current.hide(key));
@@ -302,6 +270,30 @@ export default function TaskComposer({
     syncFromEditor();
   };
 
+  /** 选中一个 file 字段：把光标前的 `@关键字` 换成一颗内嵌胶囊，token 直接进任务正文。 */
+  const pickMention = (field: MentionField) => {
+    const st = mentionRef.current;
+    const ed = editorRef.current;
+    if (!st || !ed || !st.node.isConnected) { closeMention(); return; }
+    const len = (st.node.nodeValue || '').length;
+    const range = document.createRange();
+    range.setStart(st.node, Math.max(0, Math.min(st.start, len)));
+    range.setEnd(st.node, Math.max(0, Math.min(st.end, len)));
+    range.deleteContents();
+    const sel = window.getSelection();
+    if (sel) { sel.removeAllRanges(); sel.addRange(range); }
+    savedRange.current = range.cloneRange();
+    const key = nextChipKey();
+    const el = makeChipElement(key, formatFieldMention(field.entryId, field.key, field.label));
+    insertChipElement(el);
+    setChips((prev) => [...prev, {
+      key, kind: 'mention', mention: field, name: `@${field.label}`,
+      size: 0, isImage: false, uploading: false, el,
+    }]);
+    closeMention();
+    syncFromEditor();
+  };
+
   const addFiles = async (fileList: File[] | FileList | null | undefined) => {
     const picked = [...(fileList || [])].filter(Boolean);
     if (!picked.length || !editorRef.current) return;
@@ -319,6 +311,7 @@ export default function TaskComposer({
       insertChipElement(el);
       return {
         key,
+        kind: 'file' as const,
         name: file.name || '未命名附件',
         size: Number(file.size) || 0,
         isImage,
@@ -348,6 +341,7 @@ export default function TaskComposer({
     savedRange.current = null;
     setChips([]);
     previewRef.current.clear();
+    closeMention();
     setText('');
   };
 
@@ -417,7 +411,33 @@ export default function TaskComposer({
     syncFromEditor();
   };
 
+  const mentionItems = mention ? filterMentionFields(mentionFields, mention.query) : [];
+  const safeMentionIdx = mentionItems.length ? Math.min(mentionIdx, mentionItems.length - 1) : 0;
+
   const onEditorKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (mention) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setMentionIdx((i) => (mentionItems.length ? (i + 1) % mentionItems.length : 0));
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setMentionIdx((i) => (mentionItems.length ? (i - 1 + mentionItems.length) % mentionItems.length : 0));
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && mentionItems.length) {
+        if (e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        pickMention(mentionItems[safeMentionIdx]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMention();
+        return;
+      }
+    }
     if (e.key === 'Enter') {
       if (e.nativeEvent.isComposing) return;
       e.preventDefault();
@@ -489,6 +509,7 @@ export default function TaskComposer({
   };
 
   const peekChip = preview.active ? chips.find((c) => c.key === preview.active!.key) || null : null;
+  const peekIsMention = peekChip?.kind === 'mention';
 
   // 预览开合时给对应胶囊宿主节点挂 .open（样式沿用旧胶囊）。
   useEffect(() => {
@@ -517,45 +538,74 @@ export default function TaskComposer({
           aria-label="任务输入（入原始资料袋）"
           aria-disabled={disabled || undefined}
           data-placeholder={placeholderText}
-          title="任务正文按 markdown 写（命令任务按 nx-sk CLI 原样写，例如：entry add-field 本条目 --name 项目名称 --type text）"
+          title="任务正文按 markdown 写（命令任务按 nx-sk CLI 原样写）；输入 @ 可提及当前条目的 file 字段（领取时转成带短介绍的纯文本）"
           spellCheck={false}
-          onInput={() => syncFromEditor()}
+          onInput={() => { syncFromEditor(); detectMention(); }}
           onKeyDown={onEditorKeyDown}
         />
       </div>
 
       {/* 每个胶囊的内容用 portal 画进正文里的宿主节点（.src-chip-wrap），React 不碰正文的文字节点。 */}
       {chips.map((c) => (c.el ? createPortal(
-        <span className={`src-chip${c.error ? ' bad' : ''}`}>
-          <span className="src-chip-ico" aria-hidden>
-            <Icon name={c.isImage ? 'image' : 'book'} size="sm" />
+        c.kind === 'mention' ? (
+          <span className="src-chip mention">
+            <span className="src-chip-ico" aria-hidden>@</span>
+            <span className="src-chip-name" title={c.mention?.intro || c.name}>@{c.mention?.label || ''}</span>
+            <button
+              type="button"
+              className="src-chip-x"
+              onClick={(e) => { e.stopPropagation(); removeChip(c.key); }}
+              title="移除这个提及"
+              aria-label={`移除提及 @${c.mention?.label || ''}`}
+            >
+              <Icon name="x" size="sm" />
+            </button>
           </span>
-          <span className="src-chip-name" title={c.name}>{c.name}</span>
-          {c.uploading ? <span className="src-chip-state">上传中…</span> : null}
-          {c.error ? <span className="src-chip-state bad">失败</span> : null}
-          <button
-            type="button"
-            className="src-chip-x"
-            onClick={(e) => { e.stopPropagation(); removeChip(c.key); }}
-            title="移除这个附件"
-            aria-label={`移除附件 ${c.name}`}
-          >
-            <Icon name="x" size="sm" />
-          </button>
-        </span>,
+        ) : (
+          <span className={`src-chip${c.error ? ' bad' : ''}`}>
+            <span className="src-chip-ico" aria-hidden>
+              <Icon name={c.isImage ? 'image' : 'book'} size="sm" />
+            </span>
+            <span className="src-chip-name" title={c.name}>{c.name}</span>
+            {c.uploading ? <span className="src-chip-state">上传中…</span> : null}
+            {c.error ? <span className="src-chip-state bad">失败</span> : null}
+            <button
+              type="button"
+              className="src-chip-x"
+              onClick={(e) => { e.stopPropagation(); removeChip(c.key); }}
+              title="移除这个附件"
+              aria-label={`移除附件 ${c.name}`}
+            >
+              <Icon name="x" size="sm" />
+            </button>
+          </span>
+        ),
         c.el,
         c.key,
       ) : null))}
 
+      {mention ? (
+        <MentionMenu
+          anchor={{ left: mention.left, top: mention.top, bottom: mention.bottom }}
+          items={mentionItems}
+          activeIndex={safeMentionIdx}
+          query={mention.query}
+          onHover={setMentionIdx}
+          onPick={pickMention}
+        />
+      ) : null}
+
       {/* 悬浮预览（portal 到 body，不会被卡片的 overflow 裁掉）：图片看缩略图，其它看「图标 + 文件名 + 大小」。 */}
       <ChipPreview
         anchor={peekChip && preview.active ? preview.active : null}
-        name={peekChip?.name || ''}
+        name={peekChip ? (peekIsMention ? `@${peekChip.mention?.label || ''}` : peekChip.name) : ''}
         sub={peekChip ? (
-          peekChip.uploading ? '上传中…' : peekChip.error ? `上传失败：${peekChip.error}` : `本地 · ${fmtBytes(peekChip.rec?.bytes ?? peekChip.size)}`
+          peekIsMention
+            ? (peekChip.mention?.intro || '')
+            : (peekChip.uploading ? '上传中…' : peekChip.error ? `上传失败：${peekChip.error}` : `本地 · ${fmtBytes(peekChip.rec?.bytes ?? peekChip.size)}`)
         ) : ''}
-        imageUrl={peekChip?.previewUrl}
-        isImage={peekChip?.isImage}
+        imageUrl={peekIsMention ? undefined : peekChip?.previewUrl}
+        isImage={peekIsMention ? false : peekChip?.isImage}
       />
 
       <div className="src-composer-tools">

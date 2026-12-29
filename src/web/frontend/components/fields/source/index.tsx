@@ -15,16 +15,18 @@
 //   · 在 DSH 面板里，卡片工具栏直接有「交给 DSH」：输入框里的任务（+附件）入袋后立刻把业务场景
 //     与这条任务交给 DSH；输入框为空且袋里有待领取任务时，把待领取任务（或整个场景）交给它。
 //   · 文档模式仍只留「箭头 + 资料条」一行（读文档时不在正文中间摆输入框）。
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ControlProps } from '../types.ts';
 import { useStore } from '../../../store.tsx';
 import { useFieldPeek } from '../../peek/route.ts';
+import { listAttachments } from '../../../api/files.ts';
 import TaskComposer from './TaskComposer.tsx';
 import SourceInlineList from './InlineList.tsx';
 import SourceDrawer from './SourceDrawer.tsx';
 import { commandStatus, isTaskItem } from '../../../../../shared/fields/source/command.ts';
 import { appendSourceTask } from './sendTask.ts';
 import type { UploadedFile } from './upload.ts';
+import { buildMentionFields, expandWithMentionFields } from './mentionFields.ts';
 import { buildFieldScenarioPrompt, isDshEmbedded, sendPromptToDsh } from '../../../util/dshBridge.ts';
 
 export interface SourceFieldControlProps {
@@ -80,6 +82,24 @@ function SourceFieldControl({ def, value, onChange, ctx, onCommit }: SourceField
 
   const pending = items.filter((x) => isTaskItem(x) && commandStatus(x) === 'pending').length;
 
+  // 任务 #200：@ 提及的候选 = 当前条目里的其他 file 字段（字段定义 / 值 / 结构从版面上下文来，
+  // 附件名从附件库缓存来；打开 @ 菜单时强制刷新一次，刚挂上的文件也能被提及）。
+  const [attachments, setAttachments] = useState<Array<{ id?: string; name?: string }>>([]);
+  const entryFields = (ctx as any)?.entryFields;
+  const entryValues = (ctx as any)?.entryValues;
+  const entryStructure = (ctx as any)?.entryStructure;
+  const entryId = String((ctx as any)?.entryId || '');
+  const loadAttachmentNames = useCallback((force = false) => {
+    listAttachments(force)
+      .then((d) => setAttachments(Array.isArray(d?.files) ? d.files : []))
+      .catch(() => { /* 附件库读不到：提及仍可用，短介绍退回附件 id */ });
+  }, []);
+  useEffect(() => { loadAttachmentNames(false); }, [loadAttachmentNames]);
+  const mentionFields = useMemo(() => buildMentionFields({
+    entryId, fields: entryFields, values: entryValues, structure: entryStructure, attachments,
+  }), [entryId, entryFields, entryValues, entryStructure, attachments]);
+  const refreshMentionFields = useCallback(() => loadAttachmentNames(true), [loadAttachmentNames]);
+
   /** 主页面卡片入袋一条任务（可携带附件）：附件先成为附件条目（记 ack），任务携带它们。 */
   const sendTask = async (text: string, uploads: UploadedFile[]): Promise<string | null> => {
     const built = appendSourceTask(items, text, uploads);
@@ -116,10 +136,11 @@ function SourceFieldControl({ def, value, onChange, ctx, onCommit }: SourceField
       task = tasks.find((t) => commandStatus(t) === 'pending') || tasks[0] || null;
     }
     const opts = { value: bagItems, includeJson: boot?.settings?.fieldCopyIncludeJson === true };
+    const taskText = task ? expandWithMentionFields(String(task.text || task.name || ''), mentionFields) : '';
     const prompt = buildFieldScenarioPrompt(
       fieldCtx,
       opts,
-      task ? { id: String(task.id || ''), text: String(task.text || task.name || '') } : undefined,
+      task ? { id: String(task.id || ''), text: taskText } : undefined,
     );
     const res = await sendPromptToDsh(prompt, { entryId: String(def.entryId) });
     if (!res.ok) {
@@ -170,6 +191,8 @@ function SourceFieldControl({ def, value, onChange, ctx, onCommit }: SourceField
           onToggleList={() => setExpanded((v) => !v)}
           expanded={expanded}
           bagRef={stripRef}
+          mentionFields={mentionFields}
+          onMentionOpen={refreshMentionFields}
         />
       )}
 
@@ -190,6 +213,8 @@ function SourceFieldControl({ def, value, onChange, ctx, onCommit }: SourceField
           fieldDef={{ key: def.key, label: def.label, type: def.type, sensitive: def.sensitive === true }}
           initialSelId={openSelId}
           selectReq={selectReq}
+          mentionFields={mentionFields}
+          onMentionOpen={refreshMentionFields}
         />
       ) : null}
     </div>

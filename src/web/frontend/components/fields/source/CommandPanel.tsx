@@ -67,6 +67,7 @@ export default function CommandPanel({
   onEdit,
   onSendToDsh,
   onOpenFile,
+  expandText,
 }: {
   item: SourceItem;
   /** 整袋条目：用来把它携带的附件条目（files）找出来展示。 */
@@ -88,6 +89,8 @@ export default function CommandPanel({
   onSendToDsh?: () => Promise<boolean> | boolean;
   /** 点附件胶囊：在资料袋里选中那条附件。 */
   onOpenFile?: (itemId: string) => void;
+  /** 任务 #200：把正文里的 @ 字段提及转成带短介绍的纯文本（展示与「领取并执行」都用）。 */
+  expandText?: (text: string) => string;
 }) {
   const { toast } = useStore();
   const [busy, setBusy] = useState(false);
@@ -100,6 +103,8 @@ export default function CommandPanel({
   const editorRef = useRef<MdLiveApi | null>(null);
   const status = commandStatus(item);
   const result = commandResult(item);
+  const rawCommandText = commandText(item);
+  const plainCommandText = expandText ? expandText(rawCommandText) : rawCommandText;
   const now = () => new Date().toISOString();
 
   // 切到另一条任务时退出编辑态（草稿不带过去）。
@@ -115,7 +120,7 @@ export default function CommandPanel({
   };
 
   const startEdit = () => {
-    setDraft(commandText(item));
+    setDraft(rawCommandText);
     setEditing(true);
     requestAnimationFrame(() => editorRef.current?.focus());
   };
@@ -141,7 +146,7 @@ export default function CommandPanel({
 
   const exec = async () => {
     if (busy) return;
-    const parsed = parseCommand(commandText(item));
+    const parsed = parseCommand(plainCommandText);
     setBusy(true);
     try {
       if (!parsed.ok) {
@@ -285,7 +290,7 @@ export default function CommandPanel({
       ) : (
         <div className="md-preview reading cmd-panel-md" aria-label="任务正文">
           <MdView
-            text={commandText(item)}
+            text={plainCommandText}
             byId={byId}
             onOpenImage={undefined}
             onToggleTask={undefined}

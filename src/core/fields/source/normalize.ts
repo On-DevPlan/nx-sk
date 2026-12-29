@@ -34,6 +34,7 @@ import { newId, nowIso } from '../../ids.ts';
 import { mdImageIds } from '../md/images.ts';
 import { COMMAND_PREFIX, isCommandStatus, isCommandText, isTaskItem } from '../../../shared/fields/source/command.ts';
 import { SOURCE_KINDS, isSourceItem, looksLikeSourceList } from '../../../shared/fields/source/detect.ts';
+import { mentionsToDisplay } from '../../../shared/fields/source/mention.ts';
 import type { SourceItem } from '../../../shared/fields/types.ts';
 
 export { SOURCE_KINDS, isSourceItem, looksLikeSourceList, isCommandText };
@@ -91,7 +92,7 @@ export function sourceItemTime(item: SourceItem | null | undefined): number {
 function firstLineTitle(text: unknown, fallback = '任务'): string {
   for (const line of String(text || '').split('\n')) {
     if (!line.trim()) continue;
-    const stripped = line.replace(/!\[([^\]]*)\]\(\s*[^)\s]+\s*\)/g, '').trim();
+    const stripped = mentionsToDisplay(line).replace(/!\[([^\]]*)\]\(\s*[^)\s]+\s*\)/g, '').trim();
     if (stripped) return stripped.slice(0, 40);
   }
   return fallback;
@@ -259,7 +260,7 @@ export function normalizeSourceItems(raw: unknown): SourceItem[] | null {
 export function sourceItemSummary(item: SourceItem | null | undefined): string {
   if (!isSourceItem(item)) return '';
   if (item!.kind === 'file') return `附件 ${item!.fileId}`;
-  const t = String(item!.text || '').replace(/!\[([^\]]*)\]\(\s*[^)\s]+\s*\)/g, (_m, alt) => `[图: ${alt || '图'}]`).replace(/\s+/g, ' ').trim();
+  const t = mentionsToDisplay(item!.text || '').replace(/!\[([^\]]*)\]\(\s*[^)\s]+\s*\)/g, (_m, alt) => `[图: ${alt || '图'}]`).replace(/\s+/g, ' ').trim();
   return t.length > 80 ? `${t.slice(0, 80)}…` : t;
 }
 

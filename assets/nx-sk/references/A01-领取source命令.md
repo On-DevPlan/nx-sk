@@ -37,6 +37,9 @@ nx-sk entry source <条目> --status pending
 
 每条任务都带定位信息：**条目 id + 标题、原始资料字段 key、资料 item id**；
 `--json` 里的 `locate` 形如 `entry:e_xxx/source:f_xxx/item:s_xxx`，`mark` 是现成的回写命令。
+任务输入时可以用 `@` 提及当前条目的 file 字段（落盘为 `@[标签](nx-sk://field/<条目id>/<字段key>)`）；
+`task list`（含 `--json` / `--prompt`）领取时会把它们转成带短介绍的纯文本
+（`@标签（file 字段 <字段key>，附件：a.pdf、b.pdf）`；空字段写「暂无附件」），直接照纯文本理解即可。
 面板同源：source 字段第一层输入框回车即入袋（显示 `[命令·待领取]`），资料袋里点「领取并执行」。
 
 ## 二、作用域：显式带 source 所在条目
