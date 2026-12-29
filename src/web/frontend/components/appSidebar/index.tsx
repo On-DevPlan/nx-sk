@@ -516,29 +516,16 @@ export default function AppSidebar({
           onMouseEnter={clearPeekTimer}
           onMouseLeave={leaveRailDir}
         >
+          {/* 任务 #73：#71 把「收起 / 隐藏」两颗图标钮挪去了搜索框后面，主人纠偏——
+              「不要动我的折叠收起btn，还原回去」。现在还原回品牌行右侧（#71 改动前的位置，
+              见 98901c6）。图标、title / aria-label、点击行为一律不变，只改位置。 */}
           <div className="sb-head">
             <span className="brand">
               <img src="/logo-rounded.png" alt="" />
               nx-sk
             </span>
             {boot ? <span className="ver mono">v{boot.app.version}</span> : null}
-          </div>
-
-          {/* 任务 #71：侧栏的「收起 / 隐藏」两颗图标钮从品牌行挪到**搜索框后面**
-              （主人批注：「这两个btn移到搜索框后面」）。图标、title / aria-label、
-              点击行为一律不变，只改位置；窄侧栏（200px 下限）与浮层形态都放得下。 */}
-          <div className="sb-search">
-            <Input
-              ref={searchRef}
-              size="small"
-              allowClear
-              variant="borderless"
-              prefix={<SearchOutlined className="sb-icon" />}
-              suffix={!q ? <kbd className="sb-kbd">Ctrl K</kbd> : null}
-              placeholder="搜索条目 / 字段"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
+            <span className="grow" />
             {peekVisible ? (
               <button
                 type="button"
@@ -577,7 +564,21 @@ export default function AppSidebar({
             ) : null}
           </div>
 
-          <div className="sb-new">
+          {/* 任务 #73：主人从一开始要挪的就是「新建条目 + 收起全部条目」两颗钮——
+              挪到搜索框后面（沿用 #71 对 ☰/👁 用过的同款布局手法：跟在输入框后面一行）。
+              挪走后原 .sb-new 行删掉，不再重复摆这两颗钮。 */}
+          <div className="sb-search">
+            <Input
+              ref={searchRef}
+              size="small"
+              allowClear
+              variant="borderless"
+              prefix={<SearchOutlined className="sb-icon" />}
+              suffix={!q ? <kbd className="sb-kbd">Ctrl K</kbd> : null}
+              placeholder="搜索条目 / 字段"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
             <button
               type="button"
               className="btn small ghost sb-new-btn"

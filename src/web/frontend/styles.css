@@ -29,11 +29,12 @@
 .sb-head .brand { font-size: 14px; font-weight: 700; letter-spacing: .2px; line-height: 1; display: inline-flex; align-items: center; gap: 8px; }
 .sb-head .brand img { width: 20px; height: 20px; border-radius: 6px; display: block; }
 .sb-head .ver { font-size: 10px; color: var(--mid); background: var(--soft-2); border-radius: 999px; padding: 1px 8px; line-height: 1.7; }
-/* 任务 #71：搜索行改成「输入框 + 两颗侧栏动作钮」一行——收起 / 隐藏两颗钮
-   从品牌行挪到了搜索框后面（主人批注）。输入框吃掉剩余宽度，钮不参与挤压。 */
+/* 任务 #73：搜索行改成「输入框 + 新建条目 + 收起全部」一行——主人纠偏，
+   #71 挪错了对象：收起 / 隐藏两颗钮还原回品牌行，搜索框后面跟的是这两颗。
+   输入框吃掉剩余宽度，钮不参与挤压。 */
 .sb-search { padding: 4px 10px 6px; display: flex; align-items: center; gap: 2px; }
-.sb-new { display: flex; align-items: center; gap: 4px; padding: 0 10px 6px; }
-.sb-new-btn { flex: 1 1 auto; min-width: 0; justify-content: flex-start; gap: 6px; }
+/* 新建条目在搜索行里不再撑满（原 .sb-new 行已删），只占自然宽度 */
+.sb-new-btn { flex: 0 0 auto; justify-content: flex-start; gap: 6px; }
 /* #176：树顶「收起全部条目」——竖排 >><< 图标钮，与新建条目同高；没有可收起的目录时置灰 */
 .sb-collapse-all {
   width: 26px; height: 26px; flex: none;
@@ -230,7 +231,7 @@
   box-shadow: 0 4px 14px rgba(20, 22, 26, 0.2); z-index: 31;
 }
 /* 搜索行 Notion 化：无边框，悬浮 / 聚焦才显底色；右侧 Ctrl K 键位提示。
-   任务 #71：输入框吃掉剩余宽度，两颗动作钮（收起 / 隐藏）跟在它后面。 */
+   任务 #73：输入框吃掉剩余宽度，「新建条目 + 收起全部」两颗钮跟在它后面。 */
 .sb-search .ant-input-affix-wrapper { flex: 1 1 auto; min-width: 0; background: none; padding: 3px 8px; }
 .sb-search .ant-input-affix-wrapper:hover,
 .sb-search .ant-input-affix-wrapper:focus-within { background: var(--sb-hover); }
