@@ -146,7 +146,9 @@ export default function CommandPanel({
 
   const exec = async () => {
     if (busy) return;
-    const parsed = parseCommand(plainCommandText);
+    // 执行用原文 token 解析：@ 提及 token 不含空白，不会被 argv 拆开；展开后的纯文本带空格与括号，
+    // 只用于展示 / 复制 / 交给 DSH（AI 读的形态），拿来切参数会把后面的 flag 挤歪。
+    const parsed = parseCommand(rawCommandText);
     setBusy(true);
     try {
       if (!parsed.ok) {
