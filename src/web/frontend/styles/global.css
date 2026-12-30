@@ -265,12 +265,17 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
   overflow: hidden;
   box-shadow: 0 10px 40px rgba(20, 22, 26, .18);
 }
+/* 任务 #82：标题栏顶部留白。主人批注「padding-top: 0px 当前太小了，增大一点点」，
+   仍是全局弹窗组件层的事，全站 `.dialog` 一起生效。
+   因为全局 `* { box-sizing: border-box; }` 且标题栏原先写死 `height: var(--row-h)`，
+   直接加 padding-top 会把标题文字与「关闭」按钮向下挤压裁切；改为 `min-height`
+   让标题栏自然增高 5px（33px），文字与按钮仍垂直居中，确认框也只从 135px 到 137.5px。 */
 .dialog-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: var(--row-h);
-  padding: 0 14px;
+  min-height: var(--row-h);
+  padding: 6px 14px 4px;
   border-bottom: var(--border);
   font-size: 13px;
   font-weight: 600;
