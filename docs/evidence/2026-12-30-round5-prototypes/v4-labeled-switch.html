@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V4 文字标签 · nx-sk 顶栏工具栏原型（任务 #77 第 5 轮）</title>
+<style>
+/* ══════════════════════════════════════════════════════════════
+   原型 4 / 4 ·「文字标签」
+   目标：解决「纯图标不可发现」——大纲 / 打码 这两颗钮，光看图标不知道是干嘛的。
+        V4 给这两个**视图开关**加 11px 短文字，宽度自适应；
+        刷新保持纯图标（尊重 #72「顶栏刷新只留图标」），更多保持纯图标。
+   本文件是**原型**，样式全部内联，不引任何构建产物。
+   ══════════════════════════════════════════════════════════════ */
+:root{
+  --ink:#14161a; --paper:#ffffff; --soft:#f9f8f7; --soft-2:#eeeceb; --mid:#635f59;
+  --accent:#4b6b8a; --accent-strong:#3d586f; --accent-soft:#eef2f6;
+  --line:rgba(55,53,47,.09); --line-strong:rgba(55,53,47,.16);
+  --hover:#eeeceb; --shadow-hover:0 0 0 3px rgba(75,107,138,.12);
+  --fs-core:12px; --icon-sm:12px; --icon-md:14px; --icon-lg:16px; --radius-btn:8px;
+  --sb-bg:#f9fafb; --sb-selected-leaf:#ebe9e6; --sb-hover:#ebe8e4;
+}
+*{ box-sizing:border-box; }
+body{ margin:0; background:var(--soft); color:var(--ink);
+  font:13px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+.wrap{ max-width:1320px; margin:0 auto; padding:32px 24px 64px; }
+.phead{ margin-bottom:24px; }
+.phead h1{ margin:0 0 6px; font-size:20px; letter-spacing:.2px; }
+.phead .ver{ display:inline-block; margin-left:8px; padding:1px 8px; border-radius:999px;
+  background:var(--accent-soft); color:var(--accent-strong); font-size:11px; vertical-align:3px; }
+.phead p{ margin:6px 0 0; color:var(--mid); font-size:12.5px; max-width:900px; }
+.phead .warn{ margin-top:10px; padding:8px 10px; border:1px solid var(--line-strong); border-radius:8px;
+  background:var(--paper); color:var(--mid); font-size:12px; }
+.stage{ margin:22px 0 0; }
+.stage > .cap{ display:flex; align-items:baseline; gap:10px; margin:0 0 8px; font-size:12px; color:var(--mid); }
+.stage > .cap b{ color:var(--ink); font-size:12.5px; }
+.stage > .cap .tagx{ padding:0 7px; border:1px solid var(--line-strong); border-radius:999px;
+  font-size:10.5px; color:var(--mid); }
+.appmock{ display:flex; height:340px; border:1px solid var(--line-strong); border-radius:10px;
+  overflow:hidden; background:var(--paper); }
+.appmock.narrow{ max-width:880px; }
+.sb{ width:236px; flex:none; background:var(--sb-bg); padding:10px 12px 6px; border-right:1px solid var(--line); }
+.sb .brand{ display:flex; align-items:center; gap:7px; font-size:14px; font-weight:700; }
+.sb .brand .ver{ margin-left:auto; font-size:10px; font-weight:400; color:var(--mid);
+  background:var(--soft-2); border-radius:999px; padding:1px 8px; }
+.sb .searchrow{ display:flex; align-items:center; gap:6px; margin:10px 0 8px; }
+.sb .fakeinput{ flex:1; height:26px; border:1px solid var(--line); border-radius:6px; background:var(--paper);
+  color:var(--mid); font-size:11px; display:flex; align-items:center; padding:0 8px; }
+.sb .sbtn{ width:26px; height:26px; flex:none; display:inline-flex; align-items:center; justify-content:center;
+  border:0; border-radius:6px; background:transparent; color:var(--mid); font-size:13px; cursor:pointer; }
+.sb .sbtn:hover{ background:var(--sb-hover); color:var(--ink); }
+.sb .tree{ display:flex; flex-direction:column; gap:1px; }
+.sb .trow{ font-size:12px; color:var(--ink); padding:3px 6px; border-radius:5px; }
+.sb .trow.sub{ padding-left:18px; color:var(--mid); }
+.sb .trow.on{ background:var(--sb-selected-leaf); }
+.main{ flex:1; min-width:0; display:flex; flex-direction:column; }
+.crumbs{ display:flex; align-items:center; gap:8px; padding:4px 12px; min-height:36px;
+  border-bottom:1px solid var(--line); flex-shrink:0; background:var(--paper);
+  min-width:0; overflow-x:auto; overflow-y:hidden; }
+.crumbs .ant-breadcrumb{ font-size:var(--fs-core); min-width:0; overflow:hidden; flex:0 1 auto;
+  display:flex; align-items:center; }
+.crumbs .crumb{ color:var(--ink); }
+.crumbs .crumb-link{ color:var(--mid); cursor:pointer; }
+.crumbs .crumb-entry{ color:var(--mid); }
+.crumbs .sep{ color:var(--line-strong); padding:0 6px; }
+.grow{ flex:1; min-width:0; }
+.crumbs-slot{ display:inline-flex; align-items:center; flex:none; }
+.topbar-actions{ display:inline-flex; align-items:center; gap:6px; flex:none; }
+.btn{ font:inherit; font-size:var(--fs-core); cursor:pointer; height:32px; padding:0 12px;
+  border:1px solid var(--accent); border-radius:var(--radius-btn); background:transparent; color:var(--accent);
+  display:inline-flex; align-items:center; gap:4px;
+  transition:box-shadow .12s, border-color .12s, color .12s, transform .08s, background .12s; }
+.btn:hover:not(:disabled){ box-shadow:var(--shadow-hover); background:transparent; }
+.btn:active:not(:disabled){ transform:translateY(1px); }
+.btn.ghost{ border-color:var(--line); color:var(--ink); background:transparent; }
+.btn.ghost:hover:not(:disabled){ border-color:var(--line-strong); background:transparent; box-shadow:var(--shadow-hover); }
+.btn.small{ height:22px; padding:0 8px; font-size:11px; border-radius:6px; }
+.icon-btn{ width:26px; padding:0; justify-content:center; }
+.icon-btn svg{ display:block; width:var(--icon-md); height:var(--icon-md); }
+.btn.small.icon-btn{ width:22px; padding:0; }
+.btn.small.icon-btn svg{ width:var(--icon-sm); height:var(--icon-sm); }
+.btn svg{ flex-shrink:0; }
+.tag{ display:inline-flex; align-items:center; height:22px; padding:0 7px;
+  border:1px solid var(--line-strong); border-radius:999px; background:transparent; color:var(--mid);
+  font-size:11px; white-space:nowrap; }
+.tag.strong{ border-color:var(--accent); color:var(--accent-strong); background:transparent; }
+.cmp-pill{ cursor:pointer; font:inherit; font-size:11px; gap:4px; }
+.cmp-pill:hover{ background:var(--hover); }
+.cmp-pill:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.cmp-pill-caret{ font-size:9px; opacity:.7; }
+/* ── 现状的「on」态：三条规则叠加出来的真实结果（照抄 styles.css:815 / 1880 / 2933）──
+   实测：accent 描边 + --hover 实心底 + 墨色字。 */
+.topbar-act.on{ background:var(--hover); border-color:var(--line-strong); color:var(--ink); }
+.btn.ghost.on{ background:var(--hover); color:var(--ink); }
+.icon-btn.on{ color:var(--accent); border-color:var(--accent); }
+
+/* ══ V4 的改动 ════════════════════════════════════════════════ */
+/* 段内 4px；段间 8px + 一根 1px 弱竖线（--line，14px 高，垂直居中，两侧留白）。 */
+.v4 .topbar-actions{ gap:0; }
+.v4 .grp{ display:inline-flex; align-items:center; gap:4px; }
+.v4 .grp + .grp{ margin-left:8px; position:relative; }
+.v4 .grp + .grp::before{ content:''; position:absolute; left:-4px; top:50%; transform:translateY(-50%);
+  width:1px; height:16px; background:var(--line-strong); }
+/* 带文字的开关钮：icon + 11px 文字，宽度自适应 */
+.v4 .switch-btn{ height:22px; padding:0 8px 0 6px; gap:5px; font-size:11px; border-radius:6px; }
+.v4 .switch-btn svg{ width:var(--icon-sm); height:var(--icon-sm); }
+/* 开态：accent 描边 + accent 字（不填色块） */
+.v4 .switch-btn.on{ background:transparent; border-color:var(--accent); color:var(--accent); }
+.v4 .switch-btn.on:hover{ background:transparent; }
+/* 窄屏（≤1100px）：文字标签折叠回纯 icon，只留图标 —— 与现状「窄屏隐藏大纲钮」的思路一致，
+   但这里是不隐藏、而是换形态。
+   下面的 .narrow 类是**给原型看效果**用的等价物（原型页自身视口是宽的，媒体查询不会触发）；
+   落到生产代码时用媒体查询即可。 */
+@media (max-width:1100px){
+  .v4 .switch-btn .lbl{ display:none; }
+  .v4 .switch-btn{ width:22px; padding:0; justify-content:center; }
+  .v4 .grp + .grp::before{ display:none; }
+  .v4 .grp + .grp{ margin-left:4px; }
+}
+.v4 .narrow .switch-btn .lbl{ display:none; }
+.v4 .narrow .switch-btn{ width:22px; padding:0; justify-content:center; }
+.v4 .narrow .grp + .grp::before{ display:none; }
+.v4 .narrow .grp + .grp{ margin-left:4px; }
+
+.cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin-top:14px; }
+.card{ background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+.card h3{ margin:0 0 8px; font-size:13px; }
+.card ul{ margin:0; padding-left:18px; color:var(--mid); font-size:12.5px; }
+.card li{ margin:3px 0; }
+.card li b{ color:var(--ink); font-weight:600; }
+.tok{ display:inline-block; padding:0 6px; border:1px solid var(--line-strong); border-radius:5px;
+  background:var(--soft); font-size:11px; color:var(--mid); font-family:ui-monospace,Consolas,monospace; }
+.note{ margin-top:14px; padding:10px 12px; border:1px solid var(--line); border-radius:8px;
+  background:var(--paper); color:var(--mid); font-size:12px; }
+.note b{ color:var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="phead">
+    <h1>原型 V4 ·「文字标签」<span class="ver">任务 #77 · 第 5 轮</span></h1>
+    <p>V3 把框去掉了，但纯图标的<b>可发现性</b>也一起没了——新用户看不出「👁」是打码、
+       「▤」是大纲。V4 给这两颗<b>语义含糊的视图开关</b>加 11px 短文字（大纲 / 打码），
+       动作类（更多 ⋯ / 刷新 ⟳）仍保持纯图标。刷新键同样搬进 slot。</p>
+    <div class="warn">本文件是<b>设计原型</b>，不是生产代码；本轮未改任何生产文件。</div>
+  </div>
+
+  <!-- ─────────────── 现状（before） ─────────────── -->
+  <section class="stage">
+    <div class="cap"><b>① 现状</b><span class="tagx">before</span></div>
+    <div class="appmock">
+      <aside class="sb">
+        <div class="brand">nx-sk <span class="ver">v0.49.0</span></div>
+        <div class="searchrow">
+          <span class="fakeinput">搜索条目 / 字段</span>
+          <button class="sbtn" title="收起为 icon 轨" aria-label="收起为 icon 轨">☰</button>
+          <button class="sbtn" title="完全隐藏侧栏" aria-label="完全隐藏侧栏">👁</button>
+        </div>
+        <div class="tree">
+          <div class="trow">求职</div>
+          <div class="trow sub on">前端工程师简历</div>
+          <div class="trow">大模型 API Key</div>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="crumbs">
+          <span class="ant-breadcrumb">
+            <span class="crumb crumb-link">资料库</span><span class="sep">/</span>
+            <span class="crumb crumb-link">求职</span><span class="sep">/</span>
+            <span class="crumb crumb-entry">前端工程师简历</span>
+          </span>
+          <span class="grow"></span>
+          <span class="crumbs-slot">
+            <span class="topbar-actions">
+              <span class="tag cmp-pill strong">完整度 100%<span class="cmp-pill-caret">▾</span></span>
+              <button class="btn small ghost icon-btn topbar-act rail-toggle-btn on" title="收起右侧大纲" aria-label="收起右侧大纲" aria-pressed="true">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn topbar-act" title="打码显示（投屏/截图时用）" aria-label="打码显示" aria-pressed="false">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn" title="更多条目操作" aria-label="更多条目操作" aria-haspopup="menu">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.5" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="12.5" r="1.1" fill="currentColor"/></svg>
+              </button>
+            </span>
+          </span>
+          <button class="btn small ghost" title="刷新数据" aria-label="刷新数据">
+            <span class="anticon"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true" style="width:11px;height:11px"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7L13.4 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 3.4V6h-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </button>
+        </div>
+        <div style="flex:1;padding:22px 26px;">
+          <div style="font-size:17px;font-weight:600;margin-bottom:14px;">前端工程师简历</div>
+          <div style="height:9px;width:62%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:88%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:74%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:41%;border-radius:4px;background:var(--soft-2);"></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <b>现状可发现性问题：</b>「▤ 大纲」和「👁 打码」只有图标 + tooltip，
+      而且「👁」在左侧栏已经是「完全隐藏侧栏」，同一页里两个 👁 含义不同。
+    </div>
+  </section>
+
+  <!-- ─────────────── V4 ─────────────── -->
+  <section class="stage v4">
+    <div class="cap"><b>② V4 文字标签</b><span class="tagx">开关带字 · 动作纯图标</span>
+      <span>点「大纲 / 打码」看开关态</span></div>
+    <div class="appmock">
+      <aside class="sb">
+        <div class="brand">nx-sk <span class="ver">v0.49.0</span></div>
+        <div class="searchrow">
+          <span class="fakeinput">搜索条目 / 字段</span>
+          <button class="sbtn" title="收起为 icon 轨" aria-label="收起为 icon 轨">☰</button>
+          <button class="sbtn" title="完全隐藏侧栏" aria-label="完全隐藏侧栏">👁</button>
+        </div>
+        <div class="tree">
+          <div class="trow">求职</div>
+          <div class="trow sub on">前端工程师简历</div>
+          <div class="trow">大模型 API Key</div>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="crumbs">
+          <span class="ant-breadcrumb">
+            <span class="crumb crumb-link">资料库</span><span class="sep">/</span>
+            <span class="crumb crumb-link">求职</span><span class="sep">/</span>
+            <span class="crumb crumb-entry">前端工程师简历</span>
+          </span>
+          <span class="grow"></span>
+          <span class="crumbs-slot">
+            <span class="topbar-actions">
+
+              <!-- 段① 元信息 -->
+              <span class="grp grp-info">
+                <span class="tag cmp-pill">完整度 100%<span class="cmp-pill-caret">▾</span></span>
+              </span>
+
+              <!-- 段② 视图开关（带文字） -->
+              <span class="grp grp-view">
+                <button class="btn small ghost switch-btn rail-toggle-btn on" title="收起右侧大纲" aria-label="收起右侧大纲" aria-pressed="true">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.4" y="2.6" width="11.2" height="10.8" rx="2.1" stroke="currentColor" stroke-width="1.3"/><rect x="3.5" y="3.7" width="3.4" height="8.6" rx="1.1" fill="currentColor"/></svg>
+                  <span class="lbl">大纲</span>
+                </button>
+                <button class="btn small ghost switch-btn" title="打码显示（投屏/截图时用）" aria-label="打码显示" aria-pressed="false" onclick="this.classList.toggle('on');this.setAttribute('aria-pressed',this.classList.contains('on'))">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+                  <span class="lbl">打码</span>
+                </button>
+              </span>
+
+              <!-- 段③ 动作（纯图标） -->
+              <span class="grp grp-act">
+                <button class="btn small ghost icon-btn" title="更多条目操作" aria-label="更多条目操作" aria-haspopup="menu">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.5" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="12.5" r="1.1" fill="currentColor"/></svg>
+                </button>
+                <button class="btn small ghost icon-btn topbar-act" title="刷新数据" aria-label="刷新数据">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7L13.4 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 3.4V6h-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </span>
+
+            </span>
+          </span>
+        </div>
+        <div style="flex:1;padding:22px 26px;">
+          <div style="font-size:17px;font-weight:600;margin-bottom:14px;">前端工程师简历</div>
+          <div style="height:9px;width:62%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:88%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:74%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:41%;border-radius:4px;background:var(--soft-2);"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 窄屏 -->
+  <section class="stage v4">
+    <div class="cap"><b>③ V4 窄屏（≤1100px）</b><span class="tagx">文字标签折叠回纯图标</span></div>
+    <div class="appmock narrow">
+      <aside class="sb">
+        <div class="brand">nx-sk <span class="ver">v0.49.0</span></div>
+        <div class="searchrow">
+          <span class="fakeinput">搜索条目 / 字段</span>
+          <button class="sbtn" title="收起为 icon 轨" aria-label="收起为 icon 轨">☰</button>
+          <button class="sbtn" title="完全隐藏侧栏" aria-label="完全隐藏侧栏">👁</button>
+        </div>
+        <div class="tree">
+          <div class="trow">求职</div>
+          <div class="trow sub on">前端工程师简历</div>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="crumbs">
+          <span class="ant-breadcrumb">
+            <span class="crumb crumb-link">资料库</span><span class="sep">/</span>
+            <span class="crumb crumb-link">求职</span><span class="sep">/</span>
+            <span class="crumb crumb-entry">前端工程师简历</span>
+          </span>
+          <span class="grow"></span>
+          <span class="crumbs-slot">
+            <span class="topbar-actions">
+              <span class="grp grp-info">
+                <span class="tag cmp-pill">完整度 100%<span class="cmp-pill-caret">▾</span></span>
+              </span>
+              <span class="grp grp-view">
+                <button class="btn small ghost switch-btn rail-toggle-btn on" title="收起右侧大纲" aria-label="收起右侧大纲" aria-pressed="true">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.4" y="2.6" width="11.2" height="10.8" rx="2.1" stroke="currentColor" stroke-width="1.3"/><rect x="3.5" y="3.7" width="3.4" height="8.6" rx="1.1" fill="currentColor"/></svg>
+                  <span class="lbl">大纲</span>
+                </button>
+                <button class="btn small ghost switch-btn" title="打码显示（投屏/截图时用）" aria-label="打码显示" aria-pressed="false">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+                  <span class="lbl">打码</span>
+                </button>
+              </span>
+              <span class="grp grp-act">
+                <button class="btn small ghost icon-btn" title="更多条目操作" aria-label="更多条目操作" aria-haspopup="menu">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.5" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="12.5" r="1.1" fill="currentColor"/></svg>
+                </button>
+                <button class="btn small ghost icon-btn topbar-act" title="刷新数据" aria-label="刷新数据">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7L13.4 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 3.4V6h-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </span>
+            </span>
+          </span>
+        </div>
+        <div style="flex:1;padding:22px 26px;">
+          <div style="font-size:17px;font-weight:600;margin-bottom:14px;">前端工程师简历</div>
+          <div style="height:9px;width:62%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:88%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:41%;border-radius:4px;background:var(--soft-2);"></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <b>窄屏口径：</b>现状是「≤1100px 整颗隐藏大纲钮」（<code>ide-shell.css:172</code>），
+      V4 改成「<b>不隐藏、只换形态</b>」——文字标签折叠回纯图标，控件还在。
+      分组竖线也随之收起（窄屏下留给内容的宽度更宝贵）。
+    </div>
+  </section>
+
+  <div class="cards">
+    <div class="card">
+      <h3>解决什么</h3>
+      <ul>
+        <li><b>可发现性</b>：「大纲」「打码」有字，新用户不用猜；title 仍在。</li>
+        <li><b>图标撞车</b>：👁 在侧栏是「隐藏侧栏」，在顶栏是「打码」——V4 给顶栏那颗加字，
+          同页两处 👁 不再同形不同义。</li>
+        <li><b>层级</b>：三段分组（同 V2）。</li>
+        <li><b>规格不一</b>：刷新键进 slot 并变 22×22 方钮。</li>
+        <li><b>窄屏</b>：标签折叠而不是隐藏控件。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>token 沿用</h3>
+      <ul>
+        <li>文字 11px（沿用 <code>.btn.small</code> 的 <span class="tok">font-size:11px</span>）</li>
+        <li>描边 <span class="tok">--line</span> / <span class="tok">--line-strong</span></li>
+        <li>强调 <span class="tok">--accent</span> / <span class="tok">--accent-strong</span></li>
+        <li>分组竖线 <span class="tok">--line</span></li>
+        <li>图标 <span class="tok">--icon-sm:12</span></li>
+        <li>无新色值 / 新阴影 / 新圆角。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>代价与边界</h3>
+      <ul>
+        <li><b>宽度代价最大</b>：宽屏 90 + 114 + 48 + 段间 8×2 ≈ <b>268px</b>，
+            比现状（211px）<b>宽 57px</b>；窄屏折叠标签后回到 <b>194px</b>（省 17px）。</li>
+        <li>与站内既有口径有一处张力：#72 刚把「刷新数据」文字去掉、只留图标；
+          V4 <b>没有</b>把文字加回刷新键上（只加在语义含糊的两个开关上）。</li>
+        <li>完整度仍是唯一的彩色元素。</li>
+        <li>若嫌宽，可只给「打码」加字（「大纲」有面板图标已够表意）→ 宽度 +30px。</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

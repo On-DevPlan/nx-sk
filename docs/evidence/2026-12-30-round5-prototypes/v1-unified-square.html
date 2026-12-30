@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V1 统一方钮 · nx-sk 顶栏工具栏原型（任务 #77 第 5 轮）</title>
+<style>
+/* ══════════════════════════════════════════════════════════════
+   原型 1 / 4 ·「统一方钮」
+   目标：把「规格不一」的顶栏收拾干净——刷新键进 slot，全部 22×22 同规格，
+        按下态不再用实心填充（改为 accent 描边 + accent 字色）。
+   本文件是**原型**，样式全部内联，不引任何构建产物。
+   token 全部照抄 nx-sk 现有取值（src/web/frontend/styles/tokens/*）。
+   ══════════════════════════════════════════════════════════════ */
+:root{
+  --ink:#14161a; --paper:#ffffff; --soft:#f9f8f7; --soft-2:#eeeceb; --mid:#635f59;
+  --accent:#4b6b8a; --accent-strong:#3d586f; --accent-soft:#eef2f6;
+  --line:rgba(55,53,47,.09); --line-strong:rgba(55,53,47,.16);
+  --hover:#eeeceb; --shadow-hover:0 0 0 3px rgba(75,107,138,.12);
+  --fs-core:12px; --icon-sm:12px; --icon-md:14px; --icon-lg:16px; --radius-btn:8px;
+  --sb-bg:#f9fafb; --sb-selected-leaf:#ebe9e6; --sb-hover:#ebe8e4;
+}
+*{ box-sizing:border-box; }
+body{
+  margin:0; background:var(--soft); color:var(--ink);
+  font:13px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+
+/* ── 原型外壳（页面说明，非产品样式） ───────────────────────────── */
+.wrap{ max-width:1320px; margin:0 auto; padding:32px 24px 64px; }
+.phead{ margin-bottom:24px; }
+.phead h1{ margin:0 0 6px; font-size:20px; letter-spacing:.2px; }
+.phead .ver{ display:inline-block; margin-left:8px; padding:1px 8px; border-radius:999px;
+  background:var(--accent-soft); color:var(--accent-strong); font-size:11px; vertical-align:3px; }
+.phead p{ margin:6px 0 0; color:var(--mid); font-size:12.5px; max-width:900px; }
+.phead .warn{ margin-top:10px; padding:8px 10px; border:1px solid var(--line-strong); border-radius:8px;
+  background:var(--paper); color:var(--mid); font-size:12px; }
+
+.stage{ margin:22px 0 0; }
+.stage > .cap{ display:flex; align-items:baseline; gap:10px; margin:0 0 8px;
+  font-size:12px; color:var(--mid); }
+.stage > .cap b{ color:var(--ink); font-size:12.5px; }
+.stage > .cap .tagx{ padding:0 7px; border:1px solid var(--line-strong); border-radius:999px;
+  font-size:10.5px; color:var(--mid); }
+
+.appmock{ display:flex; height:340px; border:1px solid var(--line-strong); border-radius:10px;
+  overflow:hidden; background:var(--paper); }
+
+/* 侧栏桩（只为提供上下文：让「☰ 在侧栏已被占用」这件事看得见） */
+.sb{ width:236px; flex:none; background:var(--sb-bg); padding:10px 12px 6px; border-right:1px solid var(--line); }
+.sb .brand{ display:flex; align-items:center; gap:7px; font-size:14px; font-weight:700; }
+.sb .brand .ver{ margin-left:auto; font-size:10px; font-weight:400; color:var(--mid);
+  background:var(--soft-2); border-radius:999px; padding:1px 8px; }
+.sb .searchrow{ display:flex; align-items:center; gap:6px; margin:10px 0 8px; }
+.sb .fakeinput{ flex:1; height:26px; border:1px solid var(--line); border-radius:6px; background:var(--paper);
+  color:var(--mid); font-size:11px; display:flex; align-items:center; padding:0 8px; }
+.sb .sbtn{ width:26px; height:26px; flex:none; display:inline-flex; align-items:center; justify-content:center;
+  border:0; border-radius:6px; background:transparent; color:var(--mid); font-size:13px; cursor:pointer; }
+.sb .sbtn:hover{ background:var(--sb-hover); color:var(--ink); }
+.sb .tree{ display:flex; flex-direction:column; gap:1px; }
+.sb .trow{ font-size:12px; color:var(--ink); padding:3px 6px; border-radius:5px; }
+.sb .trow.sub{ padding-left:18px; color:var(--mid); }
+.sb .trow.on{ background:var(--sb-selected-leaf); }
+
+.main{ flex:1; min-width:0; display:flex; flex-direction:column; }
+
+/* ── 复刻：.crumbs 顶栏（照抄 styles.css:371-391） ───────────────── */
+.crumbs{
+  display:flex; align-items:center; gap:8px;
+  padding:4px 12px; min-height:36px;
+  border-bottom:1px solid var(--line);
+  flex-shrink:0; background:var(--paper);
+  min-width:0; overflow-x:auto; overflow-y:hidden;
+}
+.crumbs .ant-breadcrumb{ font-size:var(--fs-core); min-width:0; overflow:hidden; flex:0 1 auto;
+  display:flex; align-items:center; }
+.crumbs .crumb{ color:var(--ink); }
+.crumbs .crumb-link{ color:var(--mid); cursor:pointer; }
+.crumbs .crumb-entry{ color:var(--mid); }
+.crumbs .sep{ color:var(--line-strong); padding:0 6px; }
+.grow{ flex:1; min-width:0; }
+.crumbs-slot{ display:inline-flex; align-items:center; flex:none; }
+.topbar-actions{ display:inline-flex; align-items:center; gap:6px; flex:none; }
+
+/* ── 按钮基座（照抄 global.css:55-78 / 104-107） ─────────────────── */
+.btn{ font:inherit; font-size:var(--fs-core); cursor:pointer; height:32px; padding:0 12px;
+  border:1px solid var(--accent); border-radius:var(--radius-btn); background:transparent; color:var(--accent);
+  display:inline-flex; align-items:center; gap:4px;
+  transition:box-shadow .12s, border-color .12s, color .12s, transform .08s, background .12s; }
+.btn:hover:not(:disabled){ box-shadow:var(--shadow-hover); background:transparent; }
+.btn:active:not(:disabled){ transform:translateY(1px); }
+.btn.ghost{ border-color:var(--line); color:var(--ink); background:transparent; }
+.btn.ghost:hover:not(:disabled){ border-color:var(--line-strong); background:transparent; box-shadow:var(--shadow-hover); }
+.btn.small{ height:22px; padding:0 8px; font-size:11px; border-radius:6px; }
+.icon-btn{ width:26px; padding:0; justify-content:center; }
+.icon-btn svg{ display:block; width:var(--icon-md); height:var(--icon-md); }
+.btn.small.icon-btn{ width:22px; padding:0; }
+.btn.small.icon-btn svg{ width:var(--icon-sm); height:var(--icon-sm); }
+.btn svg{ flex-shrink:0; }
+/* 现状里的刷新键：antd ReloadOutlined 是 1em（11px），所以这颗钮是 ~29×22 的横条 */
+.btn.small .anticon{ display:inline-flex; font-size:11px; }
+.btn.small .anticon svg{ width:11px; height:11px; }
+
+/* ── 标签（照抄 global.css:178-191） ─────────────────────────────── */
+.tag{ display:inline-flex; align-items:center; height:22px; padding:0 7px;
+  border:1px solid var(--line-strong); border-radius:999px; background:transparent; color:var(--mid);
+  font-size:11px; white-space:nowrap; }
+.tag.strong{ border-color:var(--accent); color:var(--accent-strong); background:transparent; }
+.cmp-pill{ cursor:pointer; font:inherit; font-size:11px; gap:4px; }
+.cmp-pill:hover{ background:var(--hover); }
+.cmp-pill:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.cmp-pill-caret{ font-size:9px; opacity:.7; }
+/* ── 现状的「on」态：三条规则叠加出来的真实结果（照抄 styles.css:815 / 1880 / 2933）──
+   .topbar-act.on  { background:--hover; border-color:--line-strong; color:--ink }   (0,2,0)
+   .btn.ghost.on   { background:--hover; color:--ink }                               (0,3,0) ← 最高
+   .icon-btn.on    { color:--accent; border-color:--accent }                        (0,2,0)
+   → 实测结果：accent 描边 + --hover 实心底 + 墨色字。 */
+.topbar-act.on{ background:var(--hover); border-color:var(--line-strong); color:var(--ink); }
+.btn.ghost.on{ background:var(--hover); color:var(--ink); }
+.icon-btn.on{ color:var(--accent); border-color:var(--accent); }
+
+/* ══ V1 的改动（只作用在 .v1 这一段） ═══════════════════════════ */
+/* ① 刷新键进 slot，并改成与其它 icon 钮同规格的 22×22 方钮。 */
+.v1 .topbar-actions{ gap:6px; }
+/* ② 按下态：不再 --hover 实心填充（那会和 ghost 空心打架），改 accent 描边 + accent 字色。
+      这与站内 .btn.icon-btn.active（color: accent + hover 底）同族，但去掉了填充，形状统一。 */
+.v1 .topbar-act.on{ background:transparent; border-color:var(--accent); color:var(--accent); }
+.v1 .topbar-act.on:hover{ background:transparent; }
+/* ③ 大纲钮换图标：☰（antd MenuOutlined）与侧栏「收起为 icon 轨」的 ☰ 撞车，
+      改用站内 asset/icon 已有的 pane-side（右侧面板）。 */
+.v1 .rail-toggle-btn svg{ width:var(--icon-sm); height:var(--icon-sm); }
+
+/* ── 说明卡片 ─────────────────────────────────────────────────── */
+.cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin-top:14px; }
+.card{ background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+.card h3{ margin:0 0 8px; font-size:13px; }
+.card ul{ margin:0; padding-left:18px; color:var(--mid); font-size:12.5px; }
+.card li{ margin:3px 0; }
+.card li b{ color:var(--ink); font-weight:600; }
+.tok{ display:inline-block; padding:0 6px; border:1px solid var(--line-strong); border-radius:5px;
+  background:var(--soft); font-size:11px; color:var(--mid); font-family:ui-monospace,Consolas,monospace; }
+.note{ margin-top:14px; padding:10px 12px; border:1px solid var(--line); border-radius:8px;
+  background:var(--paper); color:var(--mid); font-size:12px; }
+.note b{ color:var(--ink); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="phead">
+    <h1>原型 V1 ·「统一方钮」<span class="ver">任务 #77 · 第 5 轮</span></h1>
+    <p>把「刷新键搬进 <code>span.crumbs-slot</code>」和「一排控件规格不一」这两件事一次解决：
+       slot 里五件控件全部是 22×22 的同规格方钮 / 22px 高的 chip，同一种 1px 弱线描边，
+       唯一的例外是完整度胶囊——它是**信息**不是控件，保留胶囊形。开关态不再用实心块，
+       改成 accent 描边 + accent 字色。</p>
+    <div class="warn">本文件是**设计原型**，不是生产代码。落地需要改动
+      <code>src/web/frontend/App.tsx</code>（把刷新键搬进 slot）与
+      <code>src/web/frontend/pages/entries/EntryTopActions.tsx</code> + 样式表，本轮未改任何生产文件。</div>
+  </div>
+
+  <!-- ─────────────── 现状（before） ─────────────── -->
+  <section class="stage">
+    <div class="cap"><b>① 现状</b><span class="tagx">before · 现状的顶栏长这样</span></div>
+    <div class="appmock">
+      <aside class="sb">
+        <div class="brand">nx-sk <span class="ver">v0.49.0</span></div>
+        <div class="searchrow">
+          <span class="fakeinput">搜索条目 / 字段</span>
+          <button class="sbtn" title="收起为 icon 轨" aria-label="收起为 icon 轨">☰</button>
+          <button class="sbtn" title="完全隐藏侧栏" aria-label="完全隐藏侧栏">👁</button>
+        </div>
+        <div class="tree">
+          <div class="trow">求职</div>
+          <div class="trow sub on">前端工程师简历</div>
+          <div class="trow">大模型 API Key</div>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="crumbs">
+          <span class="ant-breadcrumb">
+            <span class="crumb crumb-link">资料库</span><span class="sep">/</span>
+            <span class="crumb crumb-link">求职</span><span class="sep">/</span>
+            <span class="crumb crumb-entry">前端工程师简历</span>
+          </span>
+          <span class="grow"></span>
+          <span class="crumbs-slot">
+            <span class="topbar-actions">
+              <span class="tag cmp-pill strong">完整度 100%<span class="cmp-pill-caret">▾</span></span>
+              <button class="btn small ghost icon-btn topbar-act rail-toggle-btn on" title="收起右侧大纲" aria-label="收起右侧大纲" aria-pressed="true">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn topbar-act" title="打码显示（投屏/截图时用）" aria-label="打码显示" aria-pressed="false">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn" title="更多条目操作" aria-label="更多条目操作" aria-haspopup="menu">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.5" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="12.5" r="1.1" fill="currentColor"/></svg>
+              </button>
+            </span>
+          </span>
+          <button class="btn small ghost" title="刷新数据" aria-label="刷新数据">
+            <span class="anticon"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7L13.4 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 3.4V6h-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </button>
+        </div>
+        <div style="flex:1;padding:22px 26px;">
+          <div style="font-size:17px;font-weight:600;margin-bottom:14px;">前端工程师简历</div>
+          <div style="height:9px;width:62%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:88%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:74%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:41%;border-radius:4px;background:var(--soft-2);"></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <b>现状的毛病（就是主人说「看着很奇怪」的地方）：</b>
+      最右那颗「刷新」是 <b>29×22 的横条</b>（它没挂 <code>icon-btn</code>，只按 <code>.btn.small</code> 算了 padding），
+      而它左边三颗是 <b>22×22 的方钮</b> —— 同一排里两种宽度的同款描边方钮。
+      再加上「收起右侧大纲」按下时是 <code>--hover</code> 实心块、其余是空心描边，
+      一眼看过去像控件坏掉了。
+    </div>
+  </section>
+
+  <!-- ─────────────── V1 ─────────────── -->
+  <section class="stage v1">
+    <div class="cap"><b>② V1 统一方钮</b><span class="tagx">推荐先落这版</span>
+      <span>点「大纲 / 打码」看开关态</span></div>
+    <div class="appmock">
+      <aside class="sb">
+        <div class="brand">nx-sk <span class="ver">v0.49.0</span></div>
+        <div class="searchrow">
+          <span class="fakeinput">搜索条目 / 字段</span>
+          <button class="sbtn" title="收起为 icon 轨" aria-label="收起为 icon 轨">☰</button>
+          <button class="sbtn" title="完全隐藏侧栏" aria-label="完全隐藏侧栏">👁</button>
+        </div>
+        <div class="tree">
+          <div class="trow">求职</div>
+          <div class="trow sub on">前端工程师简历</div>
+          <div class="trow">大模型 API Key</div>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="crumbs">
+          <span class="ant-breadcrumb">
+            <span class="crumb crumb-link">资料库</span><span class="sep">/</span>
+            <span class="crumb crumb-link">求职</span><span class="sep">/</span>
+            <span class="crumb crumb-entry">前端工程师简历</span>
+          </span>
+          <span class="grow"></span>
+          <span class="crumbs-slot">
+            <span class="topbar-actions">
+              <span class="tag cmp-pill strong">完整度 100%<span class="cmp-pill-caret">▾</span></span>
+              <button class="btn small ghost icon-btn topbar-act rail-toggle-btn on" title="收起右侧大纲" aria-label="收起右侧大纲" aria-pressed="true">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.4" y="2.6" width="11.2" height="10.8" rx="2.1" stroke="currentColor" stroke-width="1.3"/><rect x="3.5" y="3.7" width="3.4" height="8.6" rx="1.1" fill="currentColor"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn topbar-act" title="打码显示（投屏/截图时用）" aria-label="打码显示" aria-pressed="false" onclick="this.classList.toggle('on');this.setAttribute('aria-pressed',this.classList.contains('on'))">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn" title="更多条目操作" aria-label="更多条目操作" aria-haspopup="menu">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="3.5" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="12.5" r="1.1" fill="currentColor"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn topbar-act" title="刷新数据" aria-label="刷新数据">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7L13.4 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 3.4V6h-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </span>
+          </span>
+        </div>
+        <div style="flex:1;padding:22px 26px;">
+          <div style="font-size:17px;font-weight:600;margin-bottom:14px;">前端工程师简历</div>
+          <div style="height:9px;width:62%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:88%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:74%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:41%;border-radius:4px;background:var(--soft-2);"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="cards">
+    <div class="card">
+      <h3>解决什么</h3>
+      <ul>
+        <li><b>规格不一</b>：刷新键从 29×22 横条改成 22×22 方钮，slot 里五件控件同高同形。</li>
+        <li><b>按下态割裂</b>：`.on` 从「实心块」改成「accent 描边 + accent 字」，空心/实心不再混排。</li>
+        <li><b>图标撞车</b>：大纲钮的 ☰ 换成站内 <code>pane-side</code>，不再和侧栏「收起为 icon 轨」的 ☰ 同形。</li>
+        <li><b>全局 vs 局部</b>：刷新键从 slot 外（<code>App.tsx:341</code>）搬进 slot，四件同族控件不再被一颗异形钮割开。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>布局与交互</h3>
+      <ul>
+        <li>顺序：<b>完整度 → 大纲 → 打码 → 更多 → 刷新</b>（刷新在最右，离屏幕边缘最近 = 全局工具）。</li>
+        <li>slot 内 gap 6px，与现状一致；slot 与面包屑之间靠 `.grow` 推到底。</li>
+        <li>开关态靠**颜色**表达，不靠填充；`aria-pressed` 语义保持不变。</li>
+        <li>窄屏（≤1100px）沿用现状：大纲钮整颗隐藏（<code>ide-shell.css:172</code>）。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>token 沿用</h3>
+      <ul>
+        <li>描边 <span class="tok">--line</span> / <span class="tok">--line-strong</span></li>
+        <li>字色 <span class="tok">--ink</span> / <span class="tok">--mid</span></li>
+        <li>强调 <span class="tok">--accent</span> / <span class="tok">--accent-strong</span></li>
+        <li>底色 <span class="tok">--paper</span> / <span class="tok">--soft</span> / <span class="tok">--soft-2</span></li>
+        <li>悬浮光 <span class="tok">--shadow-hover</span>（唯一保留的悬浮反馈）</li>
+        <li>尺寸 <span class="tok">--fs-core:12</span> / <span class="tok">--icon-sm:12</span> / <span class="tok">--radius-btn:8</span></li>
+        <li>未引入任何新色值、新圆角、新阴影。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>代价与边界</h3>
+      <ul>
+        <li>宽度：slot 内四颗 22×22 方钮 + 一枚 90×22 胶囊 = <b>202px</b>，
+            现状（含 slot 外的 29×22 刷新键）= <b>211px</b> → <b>实际省 9px</b>。</li>
+        <li>刷新键从「有图标无文字的横条」变成「纯图标方钮」，与 #72「顶栏刷新只留图标」一致，<b>不回退文字</b>。</li>
+        <li>完整度仍是唯一的彩色胶囊 —— 若嫌它仍然突出，看 V3。</li>
+        <li>不解决「五件控件语义混装」，只解决「长得不一样」。语义分层看 V2。</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
