@@ -97,12 +97,6 @@ function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, 
     return token ? ` tbl-fill-${token}` : ` ${pillToneClass(col, opt)}`;
   };
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const openPicker = () => {
-    const r = triggerRef.current?.getBoundingClientRect();
-    if (r) setAnchor({ left: r.left, top: r.top, bottom: r.bottom, right: r.right });
-    setQ('');
-    setOpen(true);
-  };
   const pick = (opt: string) => { onPatch(opt); setOpen(false); };
 
   const shown = useMemo(() => {
@@ -116,6 +110,13 @@ function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, 
     if (i < shown.length) { pick(shown[i]); return; }
     if (onCreateOption && canCreate) { onCreateOption(createLabel); setOpen(false); }
   });
+  const openPicker = () => {
+    const r = triggerRef.current?.getBoundingClientRect();
+    if (r) setAnchor({ left: r.left, top: r.top, bottom: r.bottom, right: r.right });
+    setQ('');
+    nav.setActive(-1);
+    setOpen(true);
+  };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter(); return; }
@@ -180,8 +181,6 @@ function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, 
                   onMouseEnter={() => nav.setActive(i)}
                 >
                   <span className={`tf-pill${fillOf(opt)}`}>{opt}</span>
-                  <span className="grow" />
-                  <span className="tbl-check">{v === opt ? <Icon name="check" size="sm" /> : null}</span>
                 </button>
               ))}
               {canCreate ? (
@@ -266,10 +265,12 @@ export function CellInput({ col, value, mask, cellRef, onPatch, onEnter, onArrow
 }
 
 /** 浮层里的搜索框（B3）：放大镜 + 输入即过滤；打开浮层时自动聚焦。 */
-export function SearchBox({ value, onChange, placeholder = '搜索', autoFocus = true, onKeyDown }: {
+export function SearchBox({ value, onChange, placeholder = '搜索', ariaLabel, autoFocus = true, onKeyDown }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  /** 无障碍名称；默认沿用 placeholder。视觉 placeholder 照飞书统一为「搜索」时，这里仍可写清「搜索什么」。 */
+  ariaLabel?: string;
   autoFocus?: boolean;
   onKeyDown?: (e: ReactKeyboardEvent<HTMLInputElement>) => void;
 }) {
@@ -281,14 +282,14 @@ export function SearchBox({ value, onChange, placeholder = '搜索', autoFocus =
   }, [autoFocus]);
   return (
     <div className="tbl-search">
-      <Icon name="search" size="sm" className="tbl-search-ico" />
+      <Icon name="search" size="lg" className="tbl-search-ico" />
       <input
         ref={ref}
         type="text"
         className="tbl-search-input"
         value={value}
         placeholder={placeholder}
-        aria-label={placeholder}
+        aria-label={ariaLabel || placeholder}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
       />
@@ -303,18 +304,19 @@ export function SearchBox({ value, onChange, placeholder = '搜索', autoFocus =
 
 /** ↑↓ 移动高亮、Enter 选中（B4）。`count` 是当前可见项数；过滤词变化时调用 reset。 */
 export function useListNav(count: number, onPick: (index: number) => void) {
-  const [active, setActive] = useState(0);
-  useEffect(() => { setActive((cur) => (cur >= count ? 0 : cur)); }, [count]);
+  // 初始不高亮任何一项（照飞书：列表打开时没有"默认选中第一行"的底色）；↑↓ / hover 后才出现高亮。
+  const [active, setActive] = useState(-1);
+  useEffect(() => { setActive((cur) => (cur >= count ? -1 : cur)); }, [count]);
   const onKeyDown = useCallback((e: ReactKeyboardEvent<HTMLElement>) => {
     if (!count) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((cur) => (cur + 1) % count); return; }
-    if (e.key === 'ArrowUp') { e.preventDefault(); setActive((cur) => (cur - 1 + count) % count); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((cur) => (cur + 1 + count) % count); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActive((cur) => (cur <= 0 ? count - 1 : cur - 1)); return; }
     if (e.key === 'Enter') {
       e.preventDefault();
       if (active >= 0 && active < count) onPick(active);
     }
   }, [active, count, onPick]);
-  return { active, setActive, reset: () => setActive(0), onKeyDown };
+  return { active, setActive, reset: () => setActive(-1), onKeyDown };
 }
 
 export interface PickerColumn { key: string; label: string; type?: string; computed?: boolean }
@@ -323,7 +325,7 @@ export interface PickerColumn { key: string; label: string; type?: string; compu
  * 可搜索的字段选择列表（D4 / E7）：搜索框 + 行（类型图标 + 字段名 + 当前项打勾）。
  * 筛选 / 排序 / 分组 共用这一份；exclude 里的列不出现（排序里同一列不能加两次）。
  */
-export function FieldPickerList({ columns, value, onPick, exclude, query, onQuery, placeholder = '搜索字段', check = true }: {
+export function FieldPickerList({ columns, value, onPick, exclude, query, onQuery, placeholder = '搜索', check = true }: {
   columns: PickerColumn[];
   value?: string;
   onPick: (key: string) => void;
@@ -345,7 +347,7 @@ export function FieldPickerList({ columns, value, onPick, exclude, query, onQuer
   const nav = useListNav(shown.length, (i) => onPick(shown[i].key));
   return (
     <div className="tbl-picklist">
-      <SearchBox value={query} onChange={(v) => { onQuery(v); nav.reset(); }} placeholder={placeholder} onKeyDown={nav.onKeyDown} />
+      <SearchBox value={query} onChange={(v) => { onQuery(v); nav.reset(); }} placeholder={placeholder} ariaLabel="搜索字段" onKeyDown={nav.onKeyDown} />
       <div className="tbl-rows" role="listbox" aria-label={placeholder}>
         {shown.map((c, i) => (
           <button
@@ -413,7 +415,7 @@ export function IconButton({ name, label, title, onClick, className = '', disabl
       disabled={disabled}
       onClick={(e) => { e.stopPropagation(); onClick(e); }}
     >
-      <Icon name={name} size="sm" />
+      <Icon name={name} size="lg" />
     </button>
   );
 }

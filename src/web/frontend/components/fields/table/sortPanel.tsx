@@ -40,7 +40,6 @@ export function SortPanel({ columns, sorts, onChange, onClose, onBack }: SortPan
           exclude={sorts.filter((_, i) => i !== pick).map((s) => s.field)}
           query={pickQuery}
           onQuery={setPickQuery}
-          placeholder="搜索字段"
           onPick={(key) => {
             const next = sorts.map((s, i) => (i === pick ? { ...s, field: key } : s));
             onChange(next);

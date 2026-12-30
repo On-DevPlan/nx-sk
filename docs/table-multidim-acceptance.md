@@ -295,3 +295,62 @@
   （`local-before/` 改造前、`local-after/` 改造后、`local-after/crops/` 1x 元素图）、左右并排对照
   （`cmp-fieldlist.png` / `cmp-fieldmenu.png` / `cmp-select.png` / `cmp-grid.png`）、量取值
   （`measure-local.json` + `README.md` 对照表）。
+
+---
+
+## Q. 任务 #211：细节复刻（对照飞书官方 + 开源多维表格）
+
+> 依据：任务 #211「你的细节模仿还是不够 我不想给你指明 自己找网站/开源项目学习设计」+ 追加指示「自己登录飞书看官方多维表格，把主要 UI/UX 复刻出来」。
+> 资料源：
+> - **飞书多维表格网页版**（ego-browser 已登录会话，`ycnt0hzdx9be.feishu.cn/base/...` 的「项目汇总」表）：
+>   重测字段列表 / 下拉 / 网格 / 分组 / 行 hover / 排序面板，截图存 `.tool/present/211/feishu-*.png`。
+> - **开源多维表格 APITable**（`github.com/apitable/apitable`）：`konva_grid/constant.ts` 证实
+>   `GRID_OPTION_ITEM_HEIGHT = 20`、`GRID_CELL_VALUE_PADDING = 10`、`GRID_OPTION_ITEM_PADDING = 10`，
+>   `cell_single_select.tsx` 里胶囊 20 高 / 12px 字 / 圆角 16。与飞书实测一致。
+> - **开源多维表格 Teable**（`github.com/teableio/teable`）：`FieldMenu.tsx` / `RecordMenu.tsx` 的分组菜单、
+>   行高定义（短 32 / 中 56 / 高 84 等）、记录菜单结构作为交互参考。
+
+### Q1. 这一轮量到的飞书值 → 落点
+
+| 项 | 飞书实测（2026-12-31） | 本地落点（`table.css` / 组件） |
+| --- | --- | --- |
+| 主表单元格单选胶囊 | **20 高 / 12px 字**（`ul.b-select-value-list` 里 `li 68×20`） | `.tablefield .tf-td .tf-selectcell .tf-pill`：20 高 / 12px / 0 8 padding |
+| 编辑态胶囊（下拉 / 记录详情） | 24 高 / 13px 字 / 圆角 999 | `.tf-pick .tf-pill`、`.tbl-recval .tf-pill` 保持 24/13（新增断言防回归） |
+| 单元格内边距 | 10px（胶囊起点 = 单元格左 + 10） | `.tf-input` / `.tf-selectcell` 左 10 |
+| 行 hover 底色 | `#F2F3F5`（行 472–499 采样） | 新增 `--tfu-rowhover: #f2f3f5`，只用于数据行 hover |
+| 行 hover 首列工具条 | 首列盖一层「记录标题 + 打开记录 ⤢ + ＋」 | `.tf-cellhover` 覆盖首列：标题 + `open-record` 图标按钮（打开 Peek）+ `＋`（下方插入一行）；容器 `pointer-events:none`，点标题仍可进单元格编辑 |
+| 行号 / 首列分隔 | 行号区与首列之间**没有竖线** | `.tf-gutter { border-right: 0 }` + 已有首列去左边框；沟槽 30 → 44，行号 12px #646A73 |
+| 添加行 | 只有左沟一个 `＋`（无文字） | `.tf-addrow` 去掉「新建一行」文案，留 title/aria-label |
+| 分组段 | 段首 16px `#FCFCFC` 间隔带（上下各 1px 线）+ 31px 组头；组头胶囊 20 高；计数文案 `N 条记录` | `.tbl-groupsection::before` 16px 带；`.tbl-grouphead` 32 高 / 无顶边；`.tbl-grouplabel` 20 高并按选项轮转 pastel（视图填色仍优先）；计数改 `N 条记录` |
+| 字段列表行距 | 34 高 + 上下间隙 + 1px 分隔线（相邻行距 44–45） | `.tbl-fieldrow { margin: 5px 4px }` + `::before` 分隔线落在间隙中（行距 44） |
+| 字段搜索框 | 39 高，深 0.8px 下分隔线，placeholder「搜索」，放大镜 16px `#646A73` | `.tbl-fieldcfg .tbl-search` 加下分隔线；`SearchBox` 新增 `ariaLabel`，视觉 placeholder「搜索」、无障碍名仍「搜索字段」；图标 16px `#646A73` |
+| 字段列表 footer | 「＋ 新增字段」是列表尾一行，无独立分隔线 | `.tbl-fieldfoot { border-top: 0 }`，按钮 16px 加号、左缩进 16 |
+| 字段行右侧图标 | 眼睛 / `⋯` 是 16px 图标、按钮 24×24、间距 4px；`⋯` 为横向三点 | `IconButton` 图标改 16px；`.tbl-fieldrow { gap: 4px }`；`.tbl-rowdots svg { rotate(90deg) }`（表头 `⋯` 同） |
+| 下拉选中项 | 灰底 `rgb(237,238,238)`，左右内缩 4px、圆角 4，**没有右侧对勾** | `.tf-optrow[aria-selected="true"] { background: var(--tfu-sel) }`，行 `margin: 0 4px` / 圆角 4；删掉对勾 |
+| 下拉搜索与列表间 | 无分隔线（搜索 36 高，列表 padding 4 0） | 去掉 `.tf-pick-list` 的 `border-top` |
+| 列表初始高亮 | 打开时无「第一行高亮」，↑↓ / hover 才出现 | `useListNav` 初始 `active = -1`；下拉打开时也清成 -1（选中值靠 `aria-selected` 灰底表达） |
+| 主表日期格 | 只有日期文字，无日历图标 | 主表 `::-webkit-calendar-picker-indicator` 静息 opacity 0，hover / focus 才露（Peek 保留图标） |
+| 勾选框 | 主蓝 `#1456F0` | `.tablefield .tf-check { accent-color: var(--tfu-blue) }` |
+| 视图 tab | 激活项白底 + 1px 描边圆角，图标染主蓝；未激活灰字透明底 | `.tbl-vtab.on { background:#fff; box-shadow: 0 0 0 1px var(--tfu-line) }`，图标 `--tfu-blue`；高度 30 / 14px 字 |
+| 浮层面板 | 圆角 12、标题 14/22 w500、输入 / 选择按钮 32 高、边框 `#D0D3D6`、面板内边距 16 左右 | `.tbl-pop` 圆角 12（菜单类 `:has(> .tbl-rowmenu)` 回 6）；`.tbl-panel` padding 12 8；`.tbl-fieldbtn` / `.tbl-dirbtn` / `.tbl-input` 高 32、边框 `--tfu-control` |
+| 滚动条 | 细滚动条 | `.tf-scroll` 8px 细滚动条（thumb `#D0D3D6`） |
+
+### Q2. 保留的本地取舍
+
+- 工具条仍是**图标 + 文字**（#207 A2 的硬验收；飞书官方是纯图标 + tooltip，本轮不改验收口径）。
+- 字段行 `⋯` 菜单保留 D4 六项动作（飞书官方只有编辑 / 创建编组 / 删除三项）；只统一菜单壳规格（圆角 6 / 阴影 / 项高 32）。
+- 记录详情保持用户 mockup（#207 附件 214906）的**单列堆叠**版式（飞书官方「展开记录」弹窗是左标签右值两列）；
+  本轮只修了勾选框在详情里居中 → 左对齐，并保留 24px 编辑胶囊。
+- 飞书官方的全选复选框、行 hover 浮条里的多选 / 拖拽重排、分组菜单箭头属于协作/批量能力，本地不做（B10 不摆假入口）。
+
+### Q3. 验证
+
+- `tests/web-table.mjs` 新增 #211 断言：主表胶囊 20px / 12px、编辑胶囊 24px、添加行无文案、
+  行 hover 工具条可见且标题 = 主列值 / 两个按钮、字段搜索 placeholder「搜索」+ 1px 下分隔线、
+  字段行距 ≥ 43、下拉无对勾 + 选中项 `rgb(237, 238, 240)`、分组计数含「条记录」。
+- 证据目录 `.tool/present/211/`：飞书截图（`feishu-grid-clean.png` / `feishu-fieldlist.png` /
+  `feishu-select-open2.png` / `feishu-row-hover4.png` / `feishu-sort.png` / `feishu-record2.png` 等）、
+  本地改造前 `local-before/`、改造后 `local-after/`（`grid-scroll.png`、`fieldlist-pop.png`、
+  `select-pick-pop.png`、`row-hover-row.png`、`grouped-scroll.png`、`peek.png`、`sort-panel.png`）、
+  计算样式 `local-after/measure.json`。
+- 门禁：`pnpm lint && pnpm typecheck && pnpm build && pnpm test:smoke && pnpm test:unit && pnpm test:web`。

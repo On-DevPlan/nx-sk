@@ -2,6 +2,29 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-31 对照飞书官方 + 开源多维表格细节复刻（任务 #211）
+
+### Changed
+
+- **table 字段第二轮细节复刻**（`components/fields/table/table.css` + `grid.tsx` + `ui.tsx` + `fieldConfig.tsx` +
+  `asset/icon/index.tsx` + `ui/popover.tsx`）：在已登录的飞书多维表格网页版重新量取，并对照开源多维表格
+  APITable（`GRID_OPTION_ITEM_HEIGHT = 20` / `GRID_CELL_VALUE_PADDING = 10`）与 Teable（字段 / 记录菜单）后：
+  - 主表单元格单选胶囊改 **20 高 / 12px**（下拉与记录详情里的编辑胶囊保持 24 / 13）；单元格左内边距 10。
+  - 行 hover 底色 `#F2F3F5`，首列盖一层「记录标题 + 打开记录（新图标 `open-record`）+ 下方插入一行」工具条
+    （容器不吃指针事件，点标题仍落输入框、聚焦即让位）；行号区与首列之间去竖线、行号 12px；添加行只在左沟留 `＋`。
+  - 分组段首加 16px `#FCFCFC` 间隔带；组头胶囊 20 高并按选项轮转 pastel（视图填色优先）；计数改「N 条记录」。
+  - 字段列表行距改 44（34 行 + 间隙 + 落在间隙里的 1px 分隔线）；搜索 39 高带 0.8px 下分隔线、placeholder
+    「搜索」（无障碍名仍「搜索字段」）；footer 去分隔线；眼睛 / `⋯` 改 16px 图标、`⋯` 横向三点；`gap 4`。
+  - 单选下拉：选中项灰底 `#EDEEF0` 内缩 4px 圆角 4、**去掉右侧对勾**；去掉搜索与列表间分隔线；
+    打开列表不预选第一行（↑↓ / hover 才高亮，选中值靠灰底表达）。
+  - 主表日期格静息隐藏浏览器日历图标（hover / focus 才露）；勾选框用主蓝 `#1456F0`。
+  - 视图激活 tab 改白底 + 1px 描边 + 蓝图标、14px 字；浮层默认圆角 12（菜单类 6）、面板内边距 12/8、
+    控件 32 高 + 边框 `#D0D3D6`；表格细滚动条。
+- 测试 `tests/web-table.mjs` 补 #211 断言（胶囊尺寸、添加行无文案、行 hover 工具条、字段搜索 placeholder /
+  分隔线 / 行距、下拉无对勾 + 选中项灰底、分组计数文案）；文档同步
+  `docs/table-multidim-acceptance.md` §Q、`docs/field-notion-ux.md` §10、`docs/behavior-parity.md` D13、
+  `assets/nx-sk/references/B01-表格.md`；证据在 `.tool/present/211/`（不入库）。
+
 ## [Unreleased] - 2026-12-31 照飞书复刻多维表格 UI/UX 与 CSS + Peek 记录列视图（任务 #210）
 
 ### Changed

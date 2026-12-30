@@ -152,7 +152,7 @@ export function FieldConfigPanel(props: FieldConfigProps) {
         {...drag.itemProps(idx)}
       >
         <span className="tbl-rowgrip" {...drag.dragStartProps(idx)} title="拖动调整列顺序" aria-label="拖动调整列顺序">
-          <Icon name="grip" size="sm" />
+          <Icon name="grip" size="lg" />
         </span>
         <ColumnIcon col={c} />
         <button
@@ -196,7 +196,8 @@ export function FieldConfigPanel(props: FieldConfigProps) {
         <SearchBox
           value={q}
           onChange={(v) => { setQ(v); nav.reset(); setMenu(null); }}
-          placeholder="搜索字段"
+          placeholder="搜索"
+          ariaLabel="搜索字段"
           autoFocus={level.kind === 'list'}
           onKeyDown={nav.onKeyDown}
         />
@@ -249,7 +250,7 @@ export function FieldConfigPanel(props: FieldConfigProps) {
             setMenu(null);
             setLevel({ kind: 'card', idx });
           }}>
-            <Icon name="plus" size="sm" />
+            <Icon name="plus" size="lg" />
             <span className="tbl-rowlabel">新增字段</span>
           </button>
         </div>
@@ -446,7 +447,7 @@ export function FieldConfigPanel(props: FieldConfigProps) {
       {/* 三级：字段类型列表（C6）：可搜索 + 分组（常规 / 业务），当前类型打勾 */}
       {level.kind === 'type' && cardCol ? (
         <div className="tbl-picklist">
-          <SearchBox value={qType} onChange={(v) => { setQType(v); typeNav.reset(); }} placeholder="搜索字段类型" onKeyDown={typeNav.onKeyDown} />
+          <SearchBox value={qType} onChange={(v) => { setQType(v); typeNav.reset(); }} placeholder="搜索" ariaLabel="搜索字段类型" onKeyDown={typeNav.onKeyDown} />
           <div className="tbl-rows" role="listbox" aria-label="字段类型">
             {['常规', '业务'].map((groupName) => {
               const items = typeOptions.map((t, i) => ({ ...t, i })).filter((t) => t.group === groupName);

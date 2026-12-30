@@ -136,6 +136,7 @@
 | D10 | 弹层：点外关闭、Esc 关闭（捕获阶段；有二级时先退一级）、靠近底部自动上翻、Tab 焦点圈在浮层内、关闭归还焦点（B1–B9） | `components/ui/popover.tsx` |
 | D11 | 已知缺陷已修：旧列选项输入触发的未定义标识符 `setOptsTick` 已随列属性卡重写删除 | `table/fieldConfig.tsx`（无 `setOptsTick`） |
 | D12 | 任务 #210 视觉与交互增量：网格 / 胶囊 / 浮层 / 菜单 / 下拉样式照飞书实测值（见 `docs/table-multidim-acceptance.md` §P）；字段列表一级无标题栏、行尾 ⋯ 弹出贴行上下文菜单（编辑 / 创建编组 / 删除 置顶置底，六项动作不变）；× 只在激活的单选格可点；行号不吃指针事件（修 `⋮` 点不到）；双击行非控件区打开该行 Peek；记录详情改单列堆叠（主表 D2 文案不变） | `table/table.css`、`table/fieldConfig.tsx`、`table/ui.tsx`、`table/recordDetail.tsx`、`table/grid.tsx`、`ui/popover.tsx` |
+| D13 | 任务 #211 细节复刻：主表单选胶囊 20/12（编辑态 24/13）；行 hover `#F2F3F5` + 首列工具条（标题 / 打开记录 / 下方插入）；行号区无右分隔线、行号 12px；添加行只留 `＋`；分组段首 16px 带 + 组头 20 胶囊 +「N 条记录」；字段列表行距 44、搜索 39 带下分隔线、placeholder「搜索」（aria-label 仍「搜索字段」）、footer 无分隔线、图标 16px 与横向 `⋯`；下拉选中项灰底 `#EDEEF0` 无对勾、打开不预选第一行；日期格静息不露日历按钮；视图 tab 白底描边 + 蓝图标；浮层圆角 12 / 控件 32 高（见 `docs/table-multidim-acceptance.md` §Q） | `table/table.css`、`table/grid.tsx`、`table/ui.tsx`、`table/fieldConfig.tsx`、`ui/popover.tsx`、`asset/icon/index.tsx` |
 
 ### E. 条目模板管理（`src/web/frontend/modules/templates/view.tsx`）
 

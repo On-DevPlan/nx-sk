@@ -51,6 +51,7 @@
 //   表格列类型（8 种 + 计算列 ƒ）            type-text / type-textarea / type-number /
 //                                            type-bool / type-select / type-date /
 //                                            type-month / type-tags / type-formula
+//   行 hover 打开记录详情（任务 #211）       open-record
 
 import type { ReactNode } from 'react';
 
@@ -63,7 +64,7 @@ export type IconName =
   | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send' | 'book' | 'layout'
   | 'eye-off' | 'filter' | 'group' | 'sort' | 'row-height' | 'palette' | 'columns' | 'grid'
   | 'type-text' | 'type-textarea' | 'type-number' | 'type-bool' | 'type-select'
-  | 'type-date' | 'type-month' | 'type-tags' | 'type-formula';
+  | 'type-date' | 'type-month' | 'type-tags' | 'type-formula' | 'open-record';
 
 /** 尺寸三档 → token 变量（定义在 styles/tokens/metrics.css，改那里即全站生效）。 */
 const SIZES: Record<IconSize, string> = {
@@ -301,6 +302,13 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   'type-formula': <path d="M10.4 3.6c-1.5-.5-2.7.3-3 1.8L6.2 11c-.3 1.4-1.4 2-2.7 1.6M4.8 7h4.6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />,
+  // 打开记录详情：圆角方框里再嵌一个实心方块（照飞书行 hover 的展开按钮，任务 #211）。
+  'open-record': (
+    <>
+      <rect x="2.5" y="2.5" width="11" height="11" rx="2.2" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="5.6" y="5.6" width="4.8" height="4.8" rx="1" fill="currentColor" />
+    </>
+  ),
 };
 
 /** DeepSeek 鲸鱼标（官方 logo）的原生 viewBox（宽 × 高）。 */

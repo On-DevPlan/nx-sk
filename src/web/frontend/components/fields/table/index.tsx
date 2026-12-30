@@ -13,10 +13,7 @@
 //   6. D11 旧缺陷（列选项输入触发未定义 setOptsTick）已随列选项输入重写修掉。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import {
-  applyView, columnToDef, computeTable, formatCellValue, normalizeActiveView,
-  normalizeColumnGroups, normalizeViews, viewToJson,
-} from '../../../../../shared/fields/table/index.ts';
+import { applyView, columnToDef, computeTable, formatCellValue, normalizeActiveView, normalizeColumnGroups, normalizeViews, viewToJson } from '../../../../../shared/fields/table/index.ts';
 import type { TableView } from '../../../../../shared/fields/table/index.ts';
 import { useStore } from '../../../store.tsx';
 import { reorderAt, useListDrag } from '../../listDrag/index.tsx';
@@ -431,6 +428,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
           const first = cols.find((c) => !c.computed);
           if (first) setPending(`${at}:${first.key}`);
         }}
+        onInsertAfter={(idx) => { addRow(idx + 1); }}
         onAddColumnClick={() => { addColumn('列1'); }}
       />
 

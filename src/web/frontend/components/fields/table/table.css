@@ -1,4 +1,10 @@
-/* table 字段 · 高级多维表格（任务 #207/208/209/210）。
+/* table 字段 · 高级多维表格（任务 #207/208/209/210/211）。
+ *
+ * 任务 #211「细节复刻」新增实测（飞书多维表格网页版 + 开源多维表格 APITable / Teable 对照，2026-12-31）：
+ *   单元格内单选胶囊 20px 高 / 12px 字（下拉与记录详情里的编辑胶囊才是 24/13）；单元格左右内边距 10；
+ *   字段列表行距：34 高 + 上下 5 间隙 + 1px 分隔线（相邻行间距 11px），搜索 39 高带 1px 下分隔线；
+ *   下拉选中项 = 灰底 #EDEEEE 内缩 4px + 圆角 4（无右侧对勾）；分组段顶部 16px #FCFCFC 间隔带；
+ *   添加行只有左沟一个 ＋（没有「新建一行」文字）；表头图标 / 行号 #646A73、行号 12px。
  *
  * 任务 #210「照飞书复刻」的实测基线（Chrome DevTools 在飞书多维表格网页版量取，2026-12-31）：
  *   字色 #1F2329 · 次要 #646A73 · 字段图标 #2B2F36 · 拖拽图标 #8F959E · 分隔线 #DEE0E3
@@ -20,50 +26,100 @@
   --tfu-line: #dee0e3;
   --tfu-line2: rgba(31, 35, 41, .15);
   --tfu-hover: #f6f7f8;
+  --tfu-rowhover: #f2f3f5;
   --tfu-hover2: rgba(31, 35, 41, .06);
   --tfu-blue: #1456f0;
   --tfu-blue-soft: rgba(20, 86, 240, .10);
   --tfu-danger: #f54a45;
+  --tfu-control: #d0d3d6;
+  --tfu-sel: #edeef0;
+  --tfu-band: #fcfcfc;
 }
 
 /* ── 网格（抄飞书）：表头 35px / 行 32px / #DEE0E3 网格线 / 14px 字 ── */
-.tablefield .tf-scroll { border: 1px solid var(--tfu-line); border-radius: 6px; background: #fff; }
-.tablefield .tf-body { font-size: 14px; color: var(--tfu-text); }
+.tablefield .tf-scroll {
+  border: 1px solid var(--tfu-line); border-radius: 4px; background: #fff;
+  scrollbar-width: thin; scrollbar-color: #d0d3d6 transparent;
+}
+.tablefield .tf-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.tablefield .tf-scroll::-webkit-scrollbar-thumb { background: #d0d3d6; border-radius: 4px; }
+.tablefield .tf-scroll::-webkit-scrollbar-track { background: transparent; }
+.tablefield .tf-body { font-size: 14px; line-height: 22px; color: var(--tfu-text); }
 .tablefield .tf-row { min-height: 31px; border-bottom: 1px solid var(--tfu-line); }
-.tablefield .tf-row:not(.tf-head):not(.tf-total):hover { background: var(--tfu-hover); }
+.tablefield .tf-row:not(.tf-head):not(.tf-total):hover { background: var(--tfu-rowhover); }
 .tablefield .tf-gutter, .tablefield .tf-th, .tablefield .tf-td { border-color: var(--tfu-line); }
-.tablefield .tf-gutter { color: var(--tfu-text2); font-size: 12px; }
+/* 飞书第一列的行号区与首列之间没有竖线：沟槽不带右边框，首列也不带左边框（#211 像素核对）。 */
+.tablefield .tf-gutter { color: var(--tfu-text2); font-size: 12px; border-right: 0; }
 .tablefield .tf-head { background: #fff; border-bottom: 1px solid var(--tfu-line); }
-.tablefield .tf-th { height: 34px; padding: 0 6px 0 10px; gap: 6px; color: var(--tfu-text); font-size: 13.5px; font-weight: 400; }
+.tablefield .tf-th { height: 34px; padding: 0 8px 0 10px; gap: 6px; color: var(--tfu-text); font-size: 14px; font-weight: 400; }
 .tablefield .tf-th:hover { background: var(--tfu-hover); }
-.tablefield .tf-th .tbl-colicon, .tablefield .tf-th .tf-glyph { color: var(--tfu-icon2); }
-.tablefield .tf-td { padding: 0; }
+.tablefield .tf-th .tbl-colicon, .tablefield .tf-th .tf-glyph { color: var(--tfu-text2); }
+.tablefield .tf-td { padding: 0; position: relative; }
+/* 行 hover 工具条（照飞书，任务 #211）：首列盖一层「标题 + 打开记录 + 下方插入一行」。
+ * 容器 pointer-events:none —— 点标题仍命中下面的单元格输入框；输入框聚焦（:focus-within）即让位。 */
+.tablefield .tf-cellhover {
+  position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; gap: 4px;
+  padding: 0 6px 0 10px; background: var(--tfu-rowhover);
+  opacity: 0; visibility: hidden; pointer-events: none;
+}
+.tablefield .tf-row:not(.tf-head):not(.tf-total):hover:not(:focus-within):not(:has(.tf-selectcell.open)) .tf-cellhover { opacity: 1; visibility: visible; }
+.tablefield .tf-cellhover-title {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 14px; line-height: 22px; color: var(--tfu-text);
+}
+.tablefield .tf-cellhover-btn {
+  flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px;
+  background: transparent; color: var(--tfu-icon); cursor: pointer; pointer-events: auto;
+}
+.tablefield .tf-cellhover-btn:hover { background: var(--tfu-hover2); color: var(--tfu-text); }
 .tablefield .tf-bool { min-height: 31px; }
-.tablefield .tf-input { min-height: 31px; padding: 4px 10px; font-size: 14px; color: var(--tfu-text); }
+.tablefield .tf-input { height: auto; min-height: 31px; padding: 4px 10px; font-size: 14px; color: var(--tfu-text); }
 .tablefield .tf-input:focus { background: #fff; box-shadow: inset 0 0 0 1.5px var(--tfu-blue); }
+.tablefield .tf-check { accent-color: var(--tfu-blue); }
+/* 日期 / 月份的浏览器日历按钮：主表静息不显示（飞书日期格只有文字），hover / focus 才露。 */
+.tablefield .tf-td .tf-input[type="date"],
+.tablefield .tf-td .tf-input[type="month"] { height: 31px; }
+.tablefield .tf-td .tf-input[type="date"]::-webkit-calendar-picker-indicator,
+.tablefield .tf-td .tf-input[type="month"]::-webkit-calendar-picker-indicator { opacity: 0; cursor: pointer; transition: opacity .12s; }
+.tablefield .tf-td:hover .tf-input[type="date"]::-webkit-calendar-picker-indicator,
+.tablefield .tf-td:hover .tf-input[type="month"]::-webkit-calendar-picker-indicator,
+.tablefield .tf-input[type="date"]:focus::-webkit-calendar-picker-indicator,
+.tablefield .tf-input[type="month"]:focus::-webkit-calendar-picker-indicator { opacity: .55; }
 .tablefield .tf-calc { background: #fafbfc; }
 .tablefield .tf-td.has-err { background: #fdf3f2; }
 .tablefield .tf-total { background: #fff; border-top: 1px solid var(--tfu-line); color: var(--tfu-text); }
 .tablefield .tf-total .tf-td { padding: 6px 10px; }
 .tablefield .tf-sum-label { color: var(--tfu-text2); }
-.tablefield .tf-addrow { height: 32px; border-top: 1px solid var(--tfu-line); color: var(--tfu-text2); font-size: 13px; }
+.tablefield .tf-addrow { height: 32px; border-top: 1px solid var(--tfu-line); color: var(--tfu-text2); font-size: 14px; }
 .tablefield .tf-addrow:hover { background: var(--tfu-hover); color: var(--tfu-text); }
+.tablefield .tf-addrow .tf-plus { color: var(--tfu-text2); }
+.tablefield .tf-addrow:hover .tf-plus { color: var(--tfu-text); }
 .tablefield .tf-th-more, .tablefield .tf-row-more { color: var(--tfu-text2); }
 .tablefield .tf-th-more:hover, .tablefield .tf-row-more:hover { background: var(--tfu-hover2); color: var(--tfu-text); }
+/* 表头 ⋯ 用横向三点（照飞书）；图标本体是竖向 dots，旋转 90°。 */
+.tablefield .tf-th-more svg { transform: rotate(90deg); }
 /* 行号在 hover 时让位给 ⋮：行号本身不吃指针事件，否则 ⋮ 点不到（任务 #210 真机发现）。 */
-.tablefield .tf-rownum { pointer-events: none; }
+.tablefield .tf-rownum { pointer-events: none; font-size: 12px; }
 .tablefield .tf-row:hover .tf-grip, .tablefield .tf-row:focus-within .tf-grip { opacity: 1; }
 .tablefield .tf-empty { border-color: var(--tfu-line); }
+/* 主表里的单选胶囊是 20px / 12px 的紧凑版（APITable GRID_OPTION_ITEM_HEIGHT=20，飞书实测 20px）；
+   下拉、属性卡、记录详情里的编辑胶囊仍是 24px / 13px。 */
+.tablefield .tf-td .tf-selectcell .tf-pill { height: 20px; padding: 0 8px; font-size: 12px; line-height: 18px; }
+.tablefield .tf-td .tf-selectcell .tf-pill-x { width: 12px; height: 12px; margin-right: -4px; }
+.tablefield .tf-td .tf-selectcell .tf-pill-x svg { width: 10px; height: 10px; }
 
 /* ── 视图标签栏（H1） ── */
-.tbl-views { display: flex; align-items: center; gap: 2px; overflow-x: auto; padding-bottom: 2px; }
+.tbl-views { display: flex; align-items: center; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+/* 视图 tab 照飞书：激活项是白底 + 1px 描边的圆角标签（图标染主蓝），未激活项灰字透明底。 */
 .tbl-vtab {
-  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
-  height: 28px; padding: 0 10px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--tfu-text2); font: inherit; font-size: 13px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  height: 30px; padding: 0 10px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--tfu-text2); font: inherit; font-size: 14px; cursor: pointer;
 }
 .tbl-vtab:hover { background: var(--tfu-hover); color: var(--tfu-text); }
-.tbl-vtab.on { background: var(--tfu-blue-soft); color: var(--tfu-blue); font-weight: 500; }
+.tbl-vtab.on { background: #fff; color: var(--tfu-text); font-weight: 500; box-shadow: 0 0 0 1px var(--tfu-line); }
+.tbl-vtab.on svg { color: var(--tfu-blue); }
 .tbl-vrename { width: 120px; height: 26px; padding: 0 6px; font: inherit; font-size: 13px; }
 .tbl-vadd, .tbl-vmore { flex-shrink: 0; }
 .tbl-vmore.on { background: var(--tfu-hover2); color: var(--tfu-text); }
@@ -77,7 +133,7 @@
 .tbl-tool {
   display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
   height: 28px; padding: 0 8px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--tfu-text2); font: inherit; font-size: 13px; cursor: pointer;
+  background: transparent; color: var(--tfu-text2); font: inherit; font-size: 14px; cursor: pointer;
 }
 .tbl-tool:hover:not(:disabled) { background: var(--tfu-hover2); color: var(--tfu-text); }
 .tbl-tool.on { background: var(--tfu-blue-soft); color: var(--tfu-blue); font-weight: 500; }
@@ -94,13 +150,15 @@
   display: flex; flex-direction: column;
   background: #fff;
   border: 1px solid var(--tfu-line);
-  border-radius: 8px;
+  border-radius: 12px;
   box-shadow: 0 6px 24px rgba(31, 35, 41, .08);
   font-size: 14px; color: var(--tfu-text);
 }
-.tbl-panel { display: flex; flex-direction: column; min-height: 0; padding: 6px; gap: 6px; }
-.tbl-pophd { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 4px 4px 0; }
-.tbl-poptitle { font-size: 14px; font-weight: 600; color: var(--tfu-text); }
+/* 菜单类浮层（行 / 视图菜单）圆角 6，照飞书菜单规格 */
+.tbl-pop:has(> .tbl-rowmenu) { border-radius: 6px; box-shadow: 0 4px 8px rgba(31, 35, 41, .10); }
+.tbl-panel { display: flex; flex-direction: column; min-height: 0; padding: 12px 8px; gap: 8px; }
+.tbl-pophd { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 4px; }
+.tbl-poptitle { font-size: 14px; font-weight: 500; color: var(--tfu-text); }
 .tbl-iconbtn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
@@ -115,7 +173,7 @@
 
 /* ── 搜索框（B3）：飞书式无边框 36-39 高 ── */
 .tbl-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; }
-.tbl-search-ico { flex-shrink: 0; color: var(--tfu-icon2); }
+.tbl-search-ico { flex-shrink: 0; color: var(--tfu-text2); }
 .tbl-search-input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--tfu-text); outline: none; }
 .tbl-search-input::placeholder { color: var(--tfu-icon2); }
 .tbl-search-clear { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--tfu-text2); cursor: pointer; }
@@ -150,18 +208,23 @@
 .tbl-subhead-row { display: flex; align-items: center; gap: 6px; padding: 2px 2px 0; }
 .tbl-staticrow { cursor: default; }
 
-/* ── 字段配置浮层（任务 #210 照飞书）：无一级标题，搜索置顶，列表可滚，底部「新增字段」 ── */
+/* ── 字段配置浮层（任务 #210/211 照飞书）：无一级标题，搜索置顶带下分隔线，
+ *    行 34 高 + 上下间隙 + 1px 分隔线（相邻行距 11px），底部「新增字段」不是独立 footer ── */
 .tbl-fieldpop { overflow: visible; border-radius: 12px; border: 1px solid var(--tfu-line); box-shadow: 0 6px 24px rgba(31, 35, 41, .08); }
 .tbl-fieldcfg { padding: 0; gap: 0; max-height: 520px; }
 .tbl-fieldcfg .tbl-picklist { display: flex; flex-direction: column; min-height: 0; }
-.tbl-fieldcfg .tbl-search { padding: 0 12px; height: 39px; }
-.tbl-fieldlist { padding: 4px 0 2px; overflow-y: auto; max-height: 380px; }
+.tbl-fieldcfg .tbl-search { padding: 0 12px; height: 39px; border-bottom: 1px solid var(--tfu-line2); }
+.tbl-fieldlist { padding: 4px 0 2px; overflow-y: auto; max-height: 420px; }
 .tbl-fieldlist .tbl-empty { padding: 10px 12px; }
 .tbl-fieldrow {
-  position: relative; height: 34px; min-height: 34px; margin: 0 4px; padding: 0 8px 0 0; gap: 0;
+  position: relative; height: 34px; min-height: 34px; margin: 5px 4px; padding: 0 8px 0 0; gap: 4px;
   border-radius: 4px; font-size: 14px; color: var(--tfu-text);
 }
-.tbl-fieldrow + .tbl-fieldrow { box-shadow: 0 -1px 0 0 var(--tfu-line2); }
+/* 行间分隔线落在两行之间的 10px 间隙里（离上一行 4px、离下一行 5px），不再贴行边 */
+.tbl-fieldrow + .tbl-fieldrow::before {
+  content: ''; position: absolute; left: 0; right: 0; top: -6px; height: 1px;
+  background: var(--tfu-line2); pointer-events: none;
+}
 .tbl-fieldrow:hover, .tbl-fieldrow.active, .tbl-fieldrow.menu-open { background: var(--tfu-blue-soft); }
 .tbl-fieldrow .tbl-rowgrip { width: 16px; height: 34px; opacity: 0; transition: opacity .12s; }
 .tbl-fieldrow:hover .tbl-rowgrip, .tbl-fieldrow.active .tbl-rowgrip,
@@ -170,16 +233,20 @@
 .tbl-fieldrow .tbl-rowmain { padding: 0 6px; gap: 6px; font-size: 14px; color: var(--tfu-text); }
 .tbl-fieldrow .tbl-iconbtn { color: var(--tfu-icon); }
 .tbl-fieldrow .tbl-iconbtn:hover { background: var(--tfu-hover2); }
-.tbl-fieldrow .tbl-rowdots { margin-left: 4px; }
+/* 行尾 ⋯ 是横向三点（图标本体是竖向 dots，旋转 90°） */
+.tbl-fieldrow .tbl-rowdots { margin-left: 0; }
+.tablefield .tbl-rowdots svg, .tbl-pop .tbl-rowdots svg { transform: rotate(90deg); }
 .tbl-indent { padding-left: 26px; }
 .tbl-grip-off { visibility: hidden; }
-.tbl-grouprow { height: 32px; min-height: 32px; margin: 2px 4px 0; padding: 0 8px 0 4px; gap: 6px; border-radius: 4px; background: transparent; }
+.tbl-grouprow { height: 32px; min-height: 32px; margin: 4px 4px 0; padding: 0 8px 0 4px; gap: 6px; border-radius: 4px; background: transparent; }
 .tbl-grouprow:hover { background: var(--tfu-hover); }
 .tbl-groupchev { width: 20px; height: 20px; }
 .tbl-groupname { flex: 1; min-width: 0; height: 24px; padding: 0 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--tfu-text); }
 .tbl-groupname:hover, .tbl-groupname:focus { border-color: var(--tfu-line); background: #fff; outline: none; }
-.tbl-fieldfoot { border-top: 1px solid var(--tfu-line2); padding: 4px; }
+/* 「新增字段」照飞书是列表尾部的一行，不加独立分隔线 footer */
+.tbl-fieldfoot { border-top: 0; padding: 0 4px 4px; }
 .tbl-addrow-btn { height: 34px; min-height: 34px; padding: 0 12px; gap: 8px; font-size: 14px; color: var(--tfu-text); border-radius: 4px; }
+.tbl-fieldfoot .tbl-addrow-btn { margin: 4px 0 0; padding: 0 8px 0 16px; gap: 6px; }
 .tbl-addrow-btn:hover:not(:disabled) { background: var(--tfu-hover2); color: var(--tfu-text); }
 
 /* ── 行尾 ⋯ 上下文菜单（C4 + 飞书 编辑 / 创建编组 / 删除） ── */
@@ -213,7 +280,7 @@
 .tbl-prop { display: flex; flex-direction: column; gap: 4px; padding: 4px 6px; }
 .tbl-prop-k { color: var(--tfu-text2); font-size: 12px; }
 .tbl-input {
-  width: 100%; height: 32px; padding: 0 8px; border: 1px solid var(--tfu-line); border-radius: 6px;
+  width: 100%; height: 32px; padding: 0 8px; border: 1px solid var(--tfu-control); border-radius: 6px;
   background: #fff; color: var(--tfu-text); font: inherit; font-size: 14px;
 }
 .tbl-input:focus { outline: none; border-color: var(--tfu-blue); box-shadow: 0 0 0 2px rgba(20, 86, 240, .12); }
@@ -254,9 +321,9 @@
 .tbl-condwrap { display: flex; flex-direction: column; gap: 4px; padding: 4px 2px; border-bottom: 1px solid var(--tfu-line2); }
 .tbl-cond { display: flex; align-items: center; gap: 4px; }
 .tbl-fieldbtn {
-  display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 130px;
-  height: 30px; padding: 0 6px; border: 1px solid var(--tfu-line); border-radius: 6px;
-  background: #fff; color: var(--tfu-text); font: inherit; font-size: 13px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 130px;
+  height: 32px; padding: 0 8px; border: 1px solid var(--tfu-control); border-radius: 6px;
+  background: #fff; color: var(--tfu-text); font: inherit; font-size: 14px; cursor: pointer;
 }
 .tbl-fieldbtn:hover { background: var(--tfu-hover); }
 .tbl-op { width: 88px; flex-shrink: 0; padding: 0 2px; }
@@ -264,8 +331,8 @@
 .tbl-sortrow { gap: 6px; }
 .tbl-ordernum { width: 14px; flex-shrink: 0; color: var(--tfu-text2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .tbl-dirbtn {
-  flex-shrink: 0; height: 28px; padding: 0 8px; border: 1px solid var(--tfu-line); border-radius: 6px;
-  background: #fff; color: var(--tfu-text); font: inherit; font-size: 12.5px; cursor: pointer;
+  flex-shrink: 0; height: 32px; padding: 0 10px; border: 1px solid var(--tfu-control); border-radius: 6px;
+  background: #fff; color: var(--tfu-text); font: inherit; font-size: 14px; cursor: pointer;
 }
 .tbl-dirbtn:hover { background: var(--tfu-hover); }
 .tbl-typegroup { display: flex; flex-direction: column; }
@@ -293,11 +360,15 @@
 /* ── 行高（G7）：短 / 中 / 高 ── */
 .tf-body[data-row-height="short"] .tf-row { min-height: 26px; }
 .tf-body[data-row-height="short"] .tf-input { min-height: 24px; padding: 1px 8px; font-size: 12.5px; }
+.tf-body[data-row-height="short"] .tf-td .tf-input[type="date"],
+.tf-body[data-row-height="short"] .tf-td .tf-input[type="month"] { height: 24px; }
 .tf-body[data-row-height="short"] .tf-bool { min-height: 24px; }
 .tf-body[data-row-height="short"] .tf-th { height: 28px; }
 .tf-body[data-row-height="tall"] .tf-row { min-height: 52px; }
 .tf-body[data-row-height="tall"] .tf-td { align-items: flex-start; }
 .tf-body[data-row-height="tall"] .tf-input { min-height: 48px; padding: 10px 8px; }
+.tf-body[data-row-height="tall"] .tf-td .tf-input[type="date"],
+.tf-body[data-row-height="tall"] .tf-td .tf-input[type="month"] { height: 48px; }
 .tf-body[data-row-height="tall"] .tf-bool { min-height: 48px; }
 .tf-body[data-row-height="tall"] .tf-td.tf-calc, .tf-body[data-row-height="tall"] .tf-total .tf-td { padding-top: 10px; }
 
@@ -312,15 +383,26 @@
 }
 .tbl-colresize:hover { background: var(--tfu-blue); opacity: .35; }
 
-/* ── 分组组头（F2） ── */
+/* ── 分组组头（F2，任务 #211 照飞书）：段首 16px #FCFCFC 间隔带（上下各 1px 线）+ 31px 组头行 ── */
 .tbl-groupsection { display: flex; flex-direction: column; }
+.tbl-groupsection::before {
+  content: ''; display: block; flex-shrink: 0; height: 16px; box-sizing: content-box;
+  background: var(--tfu-band); border-bottom: 1px solid var(--tfu-line);
+}
 .tbl-grouphead {
-  display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; padding: 0 10px;
-  border: 0; border-top: 1px solid var(--tfu-line); border-bottom: 1px solid var(--tfu-line); background: #fff;
-  color: var(--tfu-text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; padding: 0 12px;
+  border: 0; border-bottom: 1px solid var(--tfu-line); background: #fff;
+  color: var(--tfu-text); font: inherit; font-size: 13px; font-weight: 400; cursor: pointer;
 }
 .tbl-grouphead:hover { background: var(--tfu-hover); }
-.tbl-grouplabel { padding: 2px 8px; border-radius: 999px; }
+.tbl-grouplabel {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px;
+  background: var(--tfu-pill, #e4e6ea); font-size: 12px; font-weight: 500; line-height: 18px;
+}
+/* 视图「填色」显式配的色优先于默认 pastel 轮转（填色 token 定义在本规则之前，这里补一次） */
+.tbl-grouplabel.tbl-fill-blue { background: #e0e9ff; }
+.tbl-grouplabel.tbl-fill-gray { background: #e4e6ea; }
+.tbl-grouplabel.tbl-fill-red { background: #fee3e2; }
 .tbl-norows { padding: 12px; }
 
 /* ── 记录详情（Peek 里的列视图，照飞书记录详情：标签在上、值在下，单列排开） ── */
@@ -341,6 +423,7 @@
 .tbl-recval .tf-input:hover { background: var(--tfu-hover); }
 .tbl-recval .tf-input:focus { background: #fff; box-shadow: inset 0 0 0 1.5px var(--tfu-blue); }
 .tbl-recval .tf-input::placeholder { color: var(--tfu-icon2); }
+.tbl-recval .tf-bool { justify-content: flex-start; }
 .tbl-recval .tf-selectcell { width: auto; margin-left: 0; padding: 0; min-height: 24px; background: transparent; }
 .tbl-recval .tf-selectcell:hover { background: transparent; }
 .tbl-recval .tf-selectcell.open { box-shadow: none; background: transparent; }
@@ -352,9 +435,9 @@
 .tbl-rec-foot .tbl-addrow-btn { height: 36px; min-height: 36px; padding: 0; gap: 8px; font-size: 14px; color: var(--tfu-text); }
 .tbl-rec-foot .tbl-addrow-btn:hover:not(:disabled) { background: transparent; color: var(--tfu-blue); }
 
-/* ── 单选格（任务 #209 / #210 照飞书）：胶囊 + × 在胶囊内 + 右侧折叠箭头（hover / 打开时才露） ── */
-.tf-selectcell { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px 0 8px; text-align: left; cursor: pointer; }
-.tablefield .tf-td .tf-selectcell { padding: 0 6px 0 8px; min-height: 31px; }
+/* ── 单选格（任务 #209 / #210 / #211 照飞书）：胶囊 + × 在胶囊内 + 右侧折叠箭头（hover / 打开时才露） ── */
+.tf-selectcell { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0 6px 0 10px; text-align: left; cursor: pointer; }
+.tablefield .tf-td .tf-selectcell { padding: 0 6px 0 10px; min-height: 31px; }
 .tf-selectcell.open { box-shadow: inset 0 0 0 1.5px var(--tfu-blue); background: #fff; }
 .tf-select-empty { color: var(--tfu-icon2); }
 .tf-select-caret { margin-left: auto; flex-shrink: 0; display: inline-flex; color: var(--tfu-text2); }
@@ -392,20 +475,22 @@
 }
 .tf-pill-x:hover { background: rgba(31, 35, 41, .10); color: var(--tfu-text); }
 
-/* ── 单选下拉（照飞书） ── */
+/* ── 单选下拉（照飞书，任务 #211 细修）：
+ *   选中项 = 灰底 #EDEEEE、左右内缩 4px、圆角 4（飞书没有右侧对勾）；
+ *   选项行 32 高；胶囊 24 高 / 13px。 ── */
 .tbl-selectpop { overflow: hidden; border-radius: 6px; border: 1px solid var(--tfu-line); box-shadow: 0 8px 16px rgba(31, 35, 41, .10); }
 .tf-pick { display: flex; flex-direction: column; gap: 0; padding: 0; }
-.tf-pick .tbl-search { height: 36px; padding: 0 12px; gap: 0; }
+.tf-pick .tbl-search { height: 36px; padding: 0 12px; gap: 0; border-bottom: 1px solid var(--tfu-line2); }
 .tf-pick .tbl-search-ico { display: none; }
 .tf-pick .tbl-search-input { height: 36px; font-size: 14px; }
-.tf-pick-list { display: flex; flex-direction: column; padding: 4px 0; border-top: 1px solid var(--tfu-line2); max-height: 264px; overflow-y: auto; }
+.tf-pick-list { display: flex; flex-direction: column; padding: 4px 0; max-height: 264px; overflow-y: auto; }
 .tf-optrow {
-  display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; min-height: 32px;
-  padding: 4px 12px; border: 0; background: transparent; color: var(--tfu-text);
+  display: flex; align-items: center; gap: 6px; width: calc(100% - 8px); height: 32px; min-height: 32px;
+  margin: 0 4px; padding: 4px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--tfu-text);
   font: inherit; font-size: 14px; text-align: left; cursor: pointer;
 }
 .tf-optrow:hover, .tf-optrow.active { background: var(--tfu-hover); }
+.tf-optrow[aria-selected="true"] { background: var(--tfu-sel); }
 .tf-optrow .tf-pill { height: 24px; padding: 0 8px; font-size: 13px; line-height: 22px; }
-.tf-optrow .tbl-check { color: var(--tfu-blue); }
 .tf-optcreate { color: var(--tfu-blue); gap: 6px; }
 .tf-optcreate svg { color: var(--tfu-blue); }

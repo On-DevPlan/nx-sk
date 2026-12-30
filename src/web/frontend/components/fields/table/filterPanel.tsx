@@ -48,7 +48,6 @@ export function FilterPanel({ columns, filter, onChange, onClose, onBack }: Filt
           value={cond?.field}
           query={pickQuery}
           onQuery={setPickQuery}
-          placeholder="搜索字段"
           onPick={(key) => {
             const next = colOf(key);
             if (next) patch(pick, { ...emptyCond(key, next.type) });

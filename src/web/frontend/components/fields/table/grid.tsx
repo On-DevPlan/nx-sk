@@ -3,11 +3,11 @@
 import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import { Icon } from '../../../asset/icon/index.tsx';
 import type { PopoverAnchor } from '../../ui/popover.tsx';
-import { alignOf, CellInput, ColumnIcon, fillClassOf } from './ui.tsx';
+import { alignOf, CellInput, ColumnIcon, fillClassOf, pillToneClass } from './ui.tsx';
 import { formatCellValue } from '../../../../../shared/fields/table/index.ts';
 import type { AppliedView, NormColumn, TableView } from '../../../../../shared/fields/table/index.ts';
 
-const GUTTER = 30;
+const GUTTER = 44;
 const TRAIL = 34;
 
 export interface TableGridProps {
@@ -36,6 +36,8 @@ export interface TableGridProps {
   onEnterFrom: (rowIndex: number, col: any) => void;
   onArrowFrom: (rowIndex: number, col: any, dir: number) => void;
   onAddRowClick: () => void;
+  /** 在指定行下方插入一行（行 hover 工具条的 ＋，照飞书，任务 #211）。 */
+  onInsertAfter: (rowIndex: number) => void;
   onAddColumnClick: () => void;
 }
 
@@ -48,7 +50,7 @@ export function TableGrid(props: TableGridProps) {
   const {
     cols, visibleCols, view, table, applied, mask, liveWidth, collapsedGroups, onToggleGroup,
     colDrag, rowDrag, rowDragEnabled, resizing, onOpenColCard, onOpenRowMenu, onOpenRecord,
-    onResizeStart, onResizeReset, onSetCell, onAddOption, onEnterFrom, onArrowFrom, onAddRowClick, onAddColumnClick,
+    onResizeStart, onResizeReset, onSetCell, onAddOption, onEnterFrom, onArrowFrom, onAddRowClick, onInsertAfter, onAddColumnClick,
   } = props;
 
   if (!cols.length) {
@@ -70,6 +72,8 @@ export function TableGrid(props: TableGridProps) {
   const renderRow = (row: any) => {
     const rawIdx = row.index;
     const dragging = rowDrag.draggingIndex === rawIdx;
+    const titleCol = visibleCols[0];
+    const rowTitle = titleCol ? (formatCellValue(titleCol, row.values[titleCol.key]) || '未命名记录') : '未命名记录';
     return (
       <div
         key={rawIdx}
@@ -99,13 +103,41 @@ export function TableGrid(props: TableGridProps) {
             <span className="tf-grip tbl-grip-off" title="清除筛选 / 排序 / 分组后可拖动行" aria-hidden />
           )}
         </div>
-        {visibleCols.map((c) => {
+        {visibleCols.map((c, vi) => {
           const err = row.errors[c.key];
+          // 照飞书：行 hover 时首列盖一层「记录标题 + 打开记录 + 下方插入一行」工具条；
+          // 容器不吃指针事件（点击标题仍落到下面的输入框，聚焦后 :focus-within 自动让位），只有按钮可点。
+          const hoverBar = vi === 0 ? (
+            <div className="tf-cellhover">
+              <span className="tf-cellhover-title">{rowTitle}</span>
+              <button
+                type="button"
+                className="tf-cellhover-btn"
+                title="打开记录详情"
+                aria-label={`打开第 ${rawIdx + 1} 行记录`}
+                onClick={(e) => { e.stopPropagation(); onOpenRecord(rawIdx); }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <Icon name="open-record" size="md" />
+              </button>
+              <button
+                type="button"
+                className="tf-cellhover-btn"
+                title="在下方插入一行"
+                aria-label={`在第 ${rawIdx + 1} 行下方插入一行`}
+                onClick={(e) => { e.stopPropagation(); onInsertAfter(rawIdx); }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <Icon name="plus" size="md" />
+              </button>
+            </div>
+          ) : null;
           if (c.computed) {
             const text = err ? '#错误' : formatCellValue(c, row.values[c.key]);
             return (
               <div key={c.key} className={`tf-td tf-calc ${alignOf(c)}`} title={err || `= ${c.formula}`}>
                 <span className={err ? 'tf-err' : ''}>{err ? '#错误' : text || '—'}</span>
+                {hoverBar}
               </div>
             );
           }
@@ -123,6 +155,7 @@ export function TableGrid(props: TableGridProps) {
                 colorMap={view.colors?.[c.key]}
                 onCreateOption={(label) => onAddOption(rawIdx, c.key, label)}
               />
+              {hoverBar}
             </div>
           );
         })}
@@ -185,7 +218,7 @@ export function TableGrid(props: TableGridProps) {
         {/* 数据行：按视图（筛选 → 分组 → 组内排序）渲染 */}
         {applied.groups ? applied.groups.map((g) => {
           const collapsed = !!collapsedGroups[`${view.id}:${view.group}:${g.key}`];
-          const fill = groupCol ? fillClassOf(groupCol, g.value, view.colors) : '';
+          const fill = groupCol ? (fillClassOf(groupCol, g.value, view.colors) || ` ${pillToneClass(groupCol, String(g.value ?? ''))}`) : '';
           return (
             <div key={g.key} className="tbl-groupsection">
               <button
@@ -197,7 +230,7 @@ export function TableGrid(props: TableGridProps) {
               >
                 <Icon name="chevron" size="sm" className={collapsed ? 'tbl-rot-l' : ''} />
                 <span className={`tbl-grouplabel${fill}`}>{g.label}</span>
-                <span className="tbl-count">{g.rows.length} 行</span>
+                <span className="tbl-count">{g.rows.length} 条记录</span>
               </button>
               {collapsed ? null : g.rows.map(renderRow)}
             </div>
@@ -237,10 +270,10 @@ export function TableGrid(props: TableGridProps) {
           </div>
         ))}
 
-        {/* 新建行：表尾一整行 */}
-        <button type="button" className="tf-addrow" style={{ gridTemplateColumns: grid }} onClick={onAddRowClick}>
+        {/* 新建行：表尾一整行，照飞书只在左沟画一个 ＋（没有文案） */}
+        <button type="button" className="tf-addrow" style={{ gridTemplateColumns: grid }} title="新建一行" aria-label="新建一行" onClick={onAddRowClick}>
           <span className="tf-gutter"><span className="tf-plus"><Icon name="plus" size="sm" /></span></span>
-          <span className="tf-addrow-label" style={{ gridColumn: '2 / -1' }}>新建一行</span>
+          <span className="tf-addrow-label" style={{ gridColumn: '2 / -1' }} />
         </button>
       </div>
     </div>

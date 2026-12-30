@@ -166,14 +166,14 @@ export function PopoverHead({ title, onBack, onClose, right }: {
     <div className="tbl-pophd">
       {onBack ? (
         <button type="button" className="tbl-iconbtn tbl-back" onClick={onBack} title="返回上一级" aria-label="返回上一级">
-          <Icon name="chevron" size="sm" className="tbl-rot-l" />
+          <Icon name="chevron" size="lg" className="tbl-rot-l" />
         </button>
       ) : null}
       <strong className="tbl-poptitle nowrap">{title}</strong>
       <span className="grow" />
       {right}
       <button type="button" className="tbl-iconbtn tbl-popx" onClick={onClose} title="关闭（Esc）" aria-label="关闭">
-        <Icon name="x" size="sm" />
+        <Icon name="x" size="lg" />
       </button>
     </div>
   );

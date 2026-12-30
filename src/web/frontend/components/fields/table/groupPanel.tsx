@@ -29,7 +29,7 @@ export function GroupPanel({ columns, group, onChange, onClose, onBack }: GroupP
   return (
     <div className="tbl-panel">
       <PopoverHead title="分组" onBack={onBack} onClose={onClose} />
-      <SearchBox value={q} onChange={(v) => { setQ(v); nav.reset(); }} placeholder="搜索字段" onKeyDown={nav.onKeyDown} />
+      <SearchBox value={q} onChange={(v) => { setQ(v); nav.reset(); }} placeholder="搜索" ariaLabel="搜索字段" onKeyDown={nav.onKeyDown} />
       <div className="tbl-rows" role="listbox" aria-label="分组字段">
         {group ? (
           <button type="button" role="option" aria-selected={false} className={`tbl-row${nav.active === 0 ? ' active' : ''}`} data-tbl-group-clear="" onClick={() => onChange('')} onMouseEnter={() => nav.setActive(0)}>

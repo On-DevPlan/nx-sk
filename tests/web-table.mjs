@@ -104,6 +104,18 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     assert.equal(await page.locator('.tbl-vtab').count(), 1, 'H8：单视图也显示视图 tab');
     assert.ok((await page.locator('.tbl-vtab').innerText()).includes('视图 1'));
 
+    // #211：主表细节照飞书（单元格胶囊 20px/12px、添加行只有左沟 ＋、行 hover 工具条）
+    const gridPill = await page.locator('.tf-td .tf-selectcell .tf-pill').first().evaluate((el) => { const cs = getComputedStyle(el); return { h: cs.height, fs: cs.fontSize }; });
+    assert.equal(gridPill.h, '20px', '#211 主表单选胶囊 20 高（APITable GRID_OPTION_ITEM_HEIGHT / 飞书实测）');
+    assert.equal(gridPill.fs, '12px', '#211 主表单选胶囊 12px 字');
+    assert.equal((await page.locator('.tf-addrow').innerText()).trim(), '', '#211 添加行只留左沟 ＋（照飞书，无「新建一行」文案）');
+    await page.locator('.tf-row[data-tbl-row="0"] .tf-td').first().hover();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.tf-row[data-tbl-row="0"] .tf-cellhover').evaluate((el) => getComputedStyle(el).visibility), 'visible', '#211 行 hover 出首列工具条');
+    assert.equal((await page.locator('.tf-row[data-tbl-row="0"] .tf-cellhover-title').innerText()), '甲', '#211 行 hover 工具条显示记录标题');
+    assert.equal(await page.locator('.tf-row[data-tbl-row="0"] .tf-cellhover-btn').count(), 2, '#211 行 hover 工具条：打开记录 + 下方插入一行');
+    await page.mouse.move(1200, 600);
+
     // A7：拖列右边界改列宽（写回列定义 width；双击恢复默认）
     const qtyTh = page.locator('.tf-head .tf-th').nth(1);
     const thBox = await qtyTh.boundingBox();
@@ -120,6 +132,14 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await page.locator('.tbl-fieldlist').waitFor();
     assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').count(), 0, '一级字段列表照飞书不设标题栏（搜索置顶）');
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), '搜索字段', 'B3：搜索框打开即聚焦');
+    assert.equal(await page.locator('.tbl-pop .tbl-search-input').getAttribute('placeholder'), '搜索', '#211 字段列表搜索 placeholder 照飞书用「搜索」');
+    assert.equal(await page.locator('.tbl-fieldcfg .tbl-search').evaluate((el) => getComputedStyle(el).borderBottomWidth), '1px', '#211 字段搜索框带 1px 下分隔线');
+    const fieldRowGap = await page.evaluate(() => {
+      const a = document.querySelectorAll('.tbl-fieldrow')[0].getBoundingClientRect();
+      const b = document.querySelectorAll('.tbl-fieldrow')[1].getBoundingClientRect();
+      return Math.round(b.top - a.top);
+    });
+    assert.ok(fieldRowGap >= 43, `#211 字段行距照飞书（行 34 + 间隙 + 分隔线），实际 ${fieldRowGap}`);
     await page.locator('.tbl-pop .tbl-search-input').inputValue();
     await page.locator('.tbl-pop .tbl-search-input').fill('状态');
     await page.locator('.tbl-fieldrow').first().waitFor();
@@ -217,6 +237,7 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     const heads = await page.locator('.tbl-grouphead').allInnerTexts();
     assert.equal(heads.length, 3, 'select 按 options 分组：未开始 / 进行中 / 已完成');
     assert.ok(heads[0].includes('未开始') && heads[1].includes('进行中') && heads[2].includes('已完成'));
+    assert.ok(heads[0].includes('条记录'), '#211 分组计数照飞书用「N 条记录」');
     await page.locator('.tbl-grouphead').first().click();
     assert.equal(await page.locator('.tf-row[data-tbl-row]').count(), 2, '折叠组头后组内行隐藏');
     await page.locator('.tbl-grouphead').first().click();
@@ -245,6 +266,9 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await page.locator('.tf-pick .tbl-search-input').waitFor({ timeout: 5000 });
     assert.equal(await page.locator('.tf-pick .tbl-search-input').getAttribute('placeholder'), '查找或创建选项');
     assert.equal(await page.locator('.tf-pick [data-tf-option]').count(), 3, '下拉列出全部选项');
+    assert.equal(await page.locator('.tf-pick .tf-optrow .tbl-check').count(), 0, '#211 下拉选项不画右侧对勾（选中项用灰底）');
+    assert.equal(await page.locator('.tf-pick [data-tf-option="进行中"]').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(237, 238, 240)', '#211 选中项灰底 #EDEEF0');
+    assert.equal(await page.locator('.tf-pick .tf-optrow .tf-pill').first().evaluate((el) => getComputedStyle(el).height), '24px', '#211 下拉里的编辑胶囊仍是 24 高');
     await page.locator('.tf-pick [data-tf-option="已完成"]').click();
     await page.waitForTimeout(100);
     assert.ok((await page.locator('[data-cell="0:state"]').innerText()).includes('已完成'), '选中后胶囊显示选项');
