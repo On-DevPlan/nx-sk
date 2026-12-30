@@ -11,11 +11,12 @@ export interface RecordDetailProps {
   colors: Record<string, Record<string, string>>;
   mask: boolean;
   onCell: (rowIndex: number, key: string, value: any) => void;
+  onAddOption: (rowIndex: number, key: string, option: string) => void;
   onAddField: () => void;
   onClose?: () => void;
 }
 
-export function RecordDetail({ table, columns, rowIndex, colors, mask, onCell, onAddField }: RecordDetailProps) {
+export function RecordDetail({ table, columns, rowIndex, colors, mask, onCell, onAddOption, onAddField }: RecordDetailProps) {
   const row = rowIndex !== null && rowIndex >= 0 && rowIndex < table.rows.length ? table.rows[rowIndex] : null;
   if (!row) {
     return (
@@ -53,6 +54,8 @@ export function RecordDetail({ table, columns, rowIndex, colors, mask, onCell, o
                     mask={mask}
                     cellRef={`rec:${c.key}`}
                     onPatch={(v) => onCell(row.index, c.key, v)}
+                    colorMap={colors?.[c.key]}
+                    onCreateOption={(label) => onAddOption(row.index, c.key, label)}
                   />
                 )}
               </div>

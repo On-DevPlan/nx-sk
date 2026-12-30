@@ -2,6 +2,17 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-30 单选格胶囊 + 可搜索/创建选项下拉（任务 #209）
+
+### Changed
+
+- **table 字段的单选格改为飞书式「胶囊 + 可搜索下拉」**（`components/fields/table/ui.tsx` `SelectCell` +
+  `table.css` + `viewOps.ts` `addOptionPatch`）：单元格显示选项胶囊（沿用填色 token）+ `×` 清空，点开下拉
+  顶部是「查找或创建选项」搜索框，选项按胶囊列出、当前项打勾；输入不存在的名称出现「创建选项「…」」，
+  点击即把新选项写回列定义并选中（列定义与单元格值同一次 commit，不互相覆盖）；不在候选里的旧值保留
+  「（不在候选里）」；主表与 Peek 记录详情共用同一控件。`tests/web-table.mjs` 覆盖选已有 / 创建新选项 /
+  × 清空 / 写回列定义。文档同步 `assets/nx-sk/references/B01-表格.md` 与 `docs/table-multidim-acceptance.md` §O。
+
 ## [Unreleased] - 2026-12-30 table 字段高级多维表格 + Peek 记录列视图（任务 #207 / #208）
 
 ### Added

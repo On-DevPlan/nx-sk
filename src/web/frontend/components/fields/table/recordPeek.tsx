@@ -24,13 +24,14 @@ export interface RecordPeekProps {
   colors: Record<string, Record<string, string>>;
   mask: boolean;
   onCell: (rowIndex: number, key: string, value: any) => void;
+  onAddOption: (rowIndex: number, key: string, option: string) => void;
   onAddField: () => void;
 }
 
 export function RecordPeek(props: RecordPeekProps) {
   const {
     label, recTitle, recordIdx, rowCount, entryId, entryTitle, defKey, defLabel, defSensitive, value,
-    mode, onMode, onClose, table, columns, colors, mask, onCell, onAddField,
+    mode, onMode, onClose, table, columns, colors, mask, onCell, onAddOption, onAddField,
   } = props;
   return (
     <Peek
@@ -60,6 +61,7 @@ export function RecordPeek(props: RecordPeekProps) {
         colors={colors}
         mask={mask}
         onCell={onCell}
+        onAddOption={onAddOption}
         onAddField={onAddField}
       />
     </Peek>

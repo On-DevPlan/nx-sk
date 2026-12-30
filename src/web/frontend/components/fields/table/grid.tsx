@@ -30,6 +30,7 @@ export interface TableGridProps {
   onResizeStart: (e: ReactPointerEvent, col: any) => void;
   onResizeReset: (key: string) => void;
   onSetCell: (rowIndex: number, key: string, v: any) => void;
+  onAddOption: (rowIndex: number, key: string, option: string) => void;
   onEnterFrom: (rowIndex: number, col: any) => void;
   onArrowFrom: (rowIndex: number, col: any, dir: number) => void;
   onAddRowClick: () => void;
@@ -45,7 +46,7 @@ export function TableGrid(props: TableGridProps) {
   const {
     cols, visibleCols, view, table, applied, mask, liveWidth, collapsedGroups, onToggleGroup,
     colDrag, rowDrag, rowDragEnabled, resizing, onOpenColCard, onOpenRowMenu,
-    onResizeStart, onResizeReset, onSetCell, onEnterFrom, onArrowFrom, onAddRowClick, onAddColumnClick,
+    onResizeStart, onResizeReset, onSetCell, onAddOption, onEnterFrom, onArrowFrom, onAddRowClick, onAddColumnClick,
   } = props;
 
   if (!cols.length) {
@@ -111,6 +112,8 @@ export function TableGrid(props: TableGridProps) {
                 onPatch={(v) => onSetCell(rawIdx, c.key, v)}
                 onEnter={() => onEnterFrom(rawIdx, c)}
                 onArrow={(d) => onArrowFrom(rawIdx, c, d)}
+                colorMap={view.colors?.[c.key]}
+                onCreateOption={(label) => onAddOption(rawIdx, c.key, label)}
               />
             </div>
           );

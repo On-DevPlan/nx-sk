@@ -25,3 +25,31 @@ export function copyView(src: TableView, id: string, name: string): TableView {
     colors: Object.fromEntries(Object.entries(src.colors).map(([k, m]) => [k, { ...m }])),
   };
 }
+
+/** 新增行的初始值：按列的 default 预填（没有默认值的列留空；计算列跳过）。 */
+export function seedRowOf(cols: any[]): Record<string, any> {
+  const seed: Record<string, any> = {};
+  for (const c of cols) {
+    if (c.computed) continue;
+    if (c.default !== undefined && c.default !== null) seed[c.key] = c.default;
+  }
+  return seed;
+}
+
+/** 查找或创建选项（#209）：把新选项加进列定义，并把该格设成它——同一次 commit 返回。 */
+export function addOptionPatch(
+  cols: any[],
+  rawRows: any[],
+  rowIndex: number,
+  key: string,
+  label: string,
+  columnToDef: (c: any) => any,
+): { columns: any[]; rows: any[] } | null {
+  const gi = cols.findIndex((c) => c.key === key);
+  if (gi < 0) return null;
+  const opts: string[] = cols[gi].options || [];
+  const defs = cols.map(columnToDef);
+  defs[gi] = { ...defs[gi], options: opts.includes(label) ? opts : [...opts, label] };
+  const rows = rawRows.map((r, idx) => (idx === rowIndex ? { ...r, [key]: label } : r));
+  return { columns: defs, rows };
+}

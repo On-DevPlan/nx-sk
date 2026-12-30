@@ -230,6 +230,30 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await closePop();
     assert.ok(await page.locator('.tf-row[data-tbl-row="2"] .tf-td.tbl-fill-blue').count() >= 1, '已完成 格子着色');
 
+    // #209：单选格 = 胶囊 + × + 可搜索下拉「查找或创建选项」（选已有 / 创建新选项）
+    const stateCell = page.locator('[data-cell="0:state"]');
+    await stateCell.click();
+    await page.locator('.tf-pick .tbl-search-input').waitFor({ timeout: 5000 });
+    assert.equal(await page.locator('.tf-pick .tbl-search-input').getAttribute('placeholder'), '查找或创建选项');
+    assert.equal(await page.locator('.tf-pick [data-tf-option]').count(), 3, '下拉列出全部选项');
+    await page.locator('.tf-pick [data-tf-option="已完成"]').click();
+    await page.waitForTimeout(100);
+    assert.ok((await page.locator('[data-cell="0:state"]').innerText()).includes('已完成'), '选中后胶囊显示选项');
+    await page.locator('[data-cell="0:state"]').click();
+    await page.locator('.tf-pick .tbl-search-input').fill('新选项');
+    await page.locator('.tf-pick [data-tf-create-option="新选项"]').waitFor({ timeout: 3000 });
+    await page.locator('.tf-pick [data-tf-create-option="新选项"]').click();
+    await page.waitForTimeout(120);
+    assert.ok((await page.locator('[data-cell="0:state"]').innerText()).includes('新选项'), '创建并选中新选项');
+    // 清空按钮 ×
+    await page.locator('[data-cell="0:state"] .tf-pill-x').click();
+    await page.waitForTimeout(100);
+    assert.ok((await page.locator('[data-cell="0:state"]').innerText()).includes('（未选）'), '× 清空回（未选）');
+    // 再选回已完成（后面保存断言用）
+    await page.locator('[data-cell="0:state"]').click();
+    await page.locator('.tf-pick [data-tf-option="已完成"]').click();
+    await page.waitForTimeout(100);
+
     // I：记录详情（Peek 列视图）：行菜单「打开记录」→ Peek → 编辑同步 → 深链 → 关闭
     await page.locator('.tf-row[data-tbl-row="0"] .tf-row-more').click();
     await page.locator('[data-tbl-row-open]').click();

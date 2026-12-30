@@ -231,3 +231,24 @@
 .tbl-recval .tf-input { min-height: 34px; }
 .tbl-reccalc { padding: 6px 8px; font-variant-numeric: tabular-nums; }
 .tbl-rec-foot { border: var(--border); border-radius: var(--radius-box); overflow: hidden; }
+
+/* ── 单选格：胶囊 + × + 可搜索下拉「查找或创建选项」（任务 #209） ── */
+.tf-selectcell { display: flex; align-items: center; gap: 4px; min-width: 0; text-align: left; cursor: pointer; }
+.tf-selectcell.open { box-shadow: inset 0 0 0 1px var(--accent); background: var(--paper); }
+.tf-select-empty { color: var(--mid); }
+.tf-select-caret { margin-left: auto; flex-shrink: 0; display: inline-flex; color: var(--mid); }
+.tf-pill {
+  display: inline-flex; align-items: center; min-width: 0; max-width: 100%;
+  padding: 1px 8px; border: 0; border-radius: 999px; background: var(--soft-2);
+  color: var(--ink); font: inherit; font-size: 12px; line-height: 1.6;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tf-pill.bad { color: var(--danger); }
+.tf-pill-x {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 16px; height: 16px; border-radius: 50%; color: var(--mid); cursor: pointer;
+}
+.tf-pill-x:hover { background: var(--hover); color: var(--ink); }
+.tf-pick { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+.tf-optrow { min-height: 30px; }
+.tf-optcreate { color: var(--accent); }

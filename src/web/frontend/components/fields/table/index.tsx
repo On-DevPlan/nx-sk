@@ -34,7 +34,7 @@ import { SortPanel } from './sortPanel.tsx';
 import { GroupPanel } from './groupPanel.tsx';
 import { ViewSettingsPanel, RowHeightPanel, ColorPanel } from './viewPanels.tsx';
 import { RecordPeek } from './recordPeek.tsx';
-import { copyView, uniqueViewId, uniqueViewName } from './viewOps.ts';
+import { addOptionPatch, copyView, seedRowOf, uniqueViewId, uniqueViewName } from './viewOps.ts';
 import './table.css';
 
 type PanelKind = 'field' | 'fieldCard' | 'view' | 'filter' | 'group' | 'sort' | 'rowHeight' | 'color';
@@ -133,17 +133,15 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
 
   const setCell = (i: number, key: string, v: any) => commit({ rows: rawRows.map((r, idx) => (idx === i ? { ...r, [key]: v } : r)) });
 
-  const seedRow = () => {
-    const seed: Record<string, any> = {};
-    for (const c of cols) {
-      if (c.computed) continue;
-      if (c.default !== undefined && c.default !== null) seed[c.key] = c.default;
-    }
-    return seed;
+  /** #209：查找或创建选项——把新选项加进列定义并选中它（同一次 commit，避免两次提交互相覆盖）。 */
+  const addOptionAndSet = (rowIndex: number, key: string, label: string) => {
+    const patch = addOptionPatch(cols, rawRows, rowIndex, key, label, columnToDef);
+    if (patch) commit(patch);
   };
+
   const addRow = (at?: number) => {
     const pos = at === undefined ? rawRows.length : at;
-    commit({ rows: [...rawRows.slice(0, pos), seedRow(), ...rawRows.slice(pos)] });
+    commit({ rows: [...rawRows.slice(0, pos), seedRowOf(cols), ...rawRows.slice(pos)] });
     return pos;
   };
   const duplicateRow = (i: number) => commit({ rows: [...rawRows.slice(0, i + 1), { ...rawRows[i] }, ...rawRows.slice(i + 1)] });
@@ -425,6 +423,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
         onResizeStart={onResizeStart}
         onResizeReset={(key) => setColumnWidth(key, null)}
         onSetCell={setCell}
+        onAddOption={addOptionAndSet}
         onEnterFrom={enterFrom}
         onArrowFrom={arrowFrom}
         onAddRowClick={() => {
@@ -591,6 +590,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
           colors={view.colors}
           mask={mask}
           onCell={setCell}
+          onAddOption={addOptionAndSet}
           onAddField={() => { addColumn(); }}
         />
       ) : null}

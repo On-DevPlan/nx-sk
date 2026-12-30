@@ -244,4 +244,6 @@
 - §J：J1–J4、J6–J9 已实现并过（JSON-only；旧值零迁移、保存写回；仍 v1 且只增键；非法 views 报 badInput / 未知列与操作符降级丢弃写进文档与单测；CLI `entry table` / `entry get` / `--set` 不受影响、默认全量原文输出；密文按解密后内存值参与筛选排序；计算列可筛选排序；maxRows/空值语义不变、空值排序总在最后；remap 不动视图）。J5 的 `--view` 可选参数未做（默认全量即可）；J10 未做 2000×20 专项压测（视图引擎均为单趟过滤/排序 + useMemo 依赖拆细；`tests/web-table.mjs` 里 3 行验证正确性）。
 - §K：K1–K8 已实现并过（shared 纯函数；无 type 特判；文件拆分均 < 600 行、无登记项；共用 `components/ui/popover.tsx`；`applyView` 可单测；icon-only 按钮有 title+aria-label、浮层 role=dialog；中文无 emoji；D1–D11 逐条、D11 `setOptsTick` 已删）。
 - §L：L1 单测（`tests/unit/table-view.test.mjs`）；L2/L3 端到端 `tests/web-table.mjs` 已进 `test:web`；L4 文档同步（field-notion-ux §10 / B01-表格 / behavior-parity §2.D / CHANGELOG）；L5 门禁见任务 #208 总结；L6 走查以 `tests/web-table.mjs` 的真机交互断言为准（未附截图；八张参考图的取/舍结论见 §M）。
+- 额外（#209 评论）：单选格改成「胶囊 + × 清空 + 可搜索下拉（查找或创建选项）」——选项带颜色胶囊、当前项打勾，
+  输入不存在的名称可创建并写回列定义（列定义与单元格值同一次 commit）；主表与记录详情共用同一个控件。
 - 额外：字段列表支持编组（`columnGroups`，对应反馈截图里的缩进与「创建编组」）；列表行结构按截图对齐（把手 → 缩进 → 类型图标 → 列名 → 眼睛 / ⋯）。
