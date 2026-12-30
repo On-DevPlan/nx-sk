@@ -36,15 +36,17 @@ interface PopoverPos {
 type BackFn = (() => void) | null;
 const BackCtx = createContext<(fn: BackFn) => void>(() => {});
 
-/** 面板里的二级页面把自己「退回一级」的动作登记给浮层：Esc / 返回按钮共用同一份。 */
+/** 面板里的二级页面把自己「退回一级」的动作登记给浮层：Esc / 返回按钮共用同一份。
+ *  fn 为 null 时（一级）必须登记 null，否则 Esc 会被空回调吃掉、浮层关不掉（任务 #210 实测）。 */
 export function usePopoverBack(fn: BackFn): void {
   const setBack = useContext(BackCtx);
   const ref = useRef<BackFn>(fn);
   ref.current = fn;
+  const active = !!fn;
   useEffect(() => {
-    setBack(() => ref.current);
+    setBack(active ? (() => { ref.current?.(); }) : null);
     return () => setBack(null);
-  }, [setBack]);
+  }, [setBack, active]);
 }
 
 const FOCUSABLE = [
@@ -103,6 +105,8 @@ export function Popover({ anchor, onClose, children, width = 300, maxHeight = 52
       if (!el) return;
       const target = e.target as Node | null;
       if (target && el.contains(target)) return;
+      // 触发元素自己标了 data-popover-ignore（如单选格：浮层开着时点它内部的 × 清空值）→ 不当作「点外」。
+      if (target && (target as Element).closest?.('[data-popover-ignore]')) return;
       // 浮层里的输入控件（如 antd 之类）如果自己挂了 portal，这里照旧关闭——table 不用嵌套 portal。
       onClose();
     };

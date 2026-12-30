@@ -34,6 +34,16 @@ export function cellText(col: any, v: any) {
   return String(v);
 }
 
+/** 单选胶囊的默认配色（任务 #210，照飞书实测）：8 个 pastel 底色按选项顺序轮转；
+ *  视图「填色」（G8）里用户显式配的色（colorMap）优先，覆盖这里的默认色。 */
+export const PILL_TONES = ['#e0e9ff', '#fee7cd', '#caeffc', '#d0f5ce', '#efe6fe', '#c4f2ec', '#faedc2', '#fee3e2'];
+
+export function pillToneClass(col: any, opt: string): string {
+  const opts: string[] = Array.isArray(col?.options) ? col.options : [];
+  const i = opts.indexOf(opt);
+  return `tf-tone-${(i < 0 ? 0 : i) % PILL_TONES.length}`;
+}
+
 /** 单元格的填色 token（G8）：按 select 列选项 → view.colors[colKey][value]。 */
 export function fillClassOf(col: any, value: any, colors?: Record<string, Record<string, string>>): string {
   if (!colors || col?.type !== 'select') return '';
@@ -55,13 +65,17 @@ interface CellInputProps {
   colorMap?: Record<string, string>;
   /** select 列：查找或创建选项（把新选项加进列定义并选中，任务 #209）。 */
   onCreateOption?: (label: string) => void;
+  /** 空值提示（记录详情用飞书文案「请选择选项 / 请输入内容」，主表保持无占位）。 */
+  emptyText?: string;
+  /** 文本 / 数字输入框的 placeholder（主表不传）。 */
+  placeholder?: string;
 }
 
 /**
  * 单选格（任务 #209，照飞书截图）：胶囊 + × 清空，点开可搜索下拉「查找或创建选项」，
  * 选项是带颜色的胶囊、当前项打勾；不在候选里的值显示「（不在候选里）」并保留原值（D2）。
  */
-function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, onCreateOption }: {
+function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, onCreateOption, emptyText = '（未选）' }: {
   col: any;
   value: any;
   cellRef: string;
@@ -70,6 +84,7 @@ function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, 
   onArrow?: (dir: number) => void;
   colorMap?: Record<string, string>;
   onCreateOption?: (label: string) => void;
+  emptyText?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<PopoverAnchor | null>(null);
@@ -79,7 +94,7 @@ function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, 
   const custom = v !== '' && !opts.includes(v);
   const fillOf = (opt: string) => {
     const token = colorMap?.[opt];
-    return token ? ` tbl-fill-${token}` : '';
+    return token ? ` tbl-fill-${token}` : ` ${pillToneClass(col, opt)}`;
   };
   const triggerRef = useRef<HTMLButtonElement>(null);
   const openPicker = () => {
@@ -108,40 +123,43 @@ function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, 
     if (e.key === 'ArrowUp' && e.altKey && onArrow) { e.preventDefault(); onArrow(-1); }
   };
 
+  // 下拉宽度照飞书：不窄于 168，跟单元格同宽（单元格更宽时取单元格宽）。
+  const cellW = anchor?.right && anchor?.left ? Math.round(anchor.right - anchor.left) : 0;
+  const dropW = Math.min(280, Math.max(168, cellW));
+
   return (
     <>
       <button
         ref={triggerRef}
         type="button"
         data-cell={cellRef}
+        data-popover-ignore=""
         className={`tf-input tf-selectcell${open ? ' open' : ''}`}
         aria-haspopup="listbox"
         aria-expanded={open}
-        title={v ? v : '（未选）'}
+        title={v ? v : emptyText}
         onKeyDown={onKeyDown}
         onClick={() => (open ? setOpen(false) : openPicker())}
       >
-        {v === '' ? <span className="tf-select-empty">（未选）</span> : (
+        {v === '' ? <span className="tf-select-empty">{emptyText}</span> : (
           <span className={`tf-pill${custom ? ' bad' : ''}${fillOf(v)}`}>
-            {custom ? `${v}（不在候选里）` : v}
+            <span className="tf-pill-label">{custom ? `${v}（不在候选里）` : v}</span>
+            <span
+              role="button"
+              tabIndex={-1}
+              className="tf-pill-x"
+              title="清空"
+              aria-label="清空选项"
+              onClick={(e) => { e.stopPropagation(); onPatch(''); }}
+            >
+              <Icon name="x" size="sm" />
+            </span>
           </span>
         )}
-        {v !== '' ? (
-          <span
-            role="button"
-            tabIndex={-1}
-            className="tf-pill-x"
-            title="清空"
-            aria-label="清空选项"
-            onClick={(e) => { e.stopPropagation(); onPatch(''); }}
-          >
-            <Icon name="x" size="sm" />
-          </span>
-        ) : null}
         <span className="tf-select-caret" aria-hidden><Icon name="chevron" size="sm" /></span>
       </button>
       {open && anchor ? (
-        <Popover anchor={anchor} onClose={() => setOpen(false)} width={230} label="选择选项">
+        <Popover anchor={anchor} onClose={() => setOpen(false)} width={dropW} label="选择选项" className="tbl-selectpop">
           <div className="tf-pick">
             <SearchBox
               value={q}
@@ -149,14 +167,14 @@ function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, 
               placeholder="查找或创建选项"
               onKeyDown={nav.onKeyDown}
             />
-            <div className="tbl-rows" role="listbox" aria-label="选项">
+            <div className="tf-pick-list" role="listbox" aria-label="选项">
               {shown.map((opt, i) => (
                 <button
                   key={opt}
                   type="button"
                   role="option"
                   aria-selected={v === opt}
-                  className={`tbl-row tf-optrow${nav.active === i ? ' active' : ''}`}
+                  className={`tf-optrow${nav.active === i ? ' active' : ''}`}
                   data-tf-option={opt}
                   onClick={() => pick(opt)}
                   onMouseEnter={() => nav.setActive(i)}
@@ -171,7 +189,7 @@ function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, 
                   type="button"
                   role="option"
                   aria-selected={false}
-                  className={`tbl-row tf-optrow tf-optcreate${nav.active === shown.length ? ' active' : ''}`}
+                  className={`tf-optrow tf-optcreate${nav.active === shown.length ? ' active' : ''}`}
                   data-tf-create-option={createLabel}
                   onClick={() => { onCreateOption?.(createLabel); setOpen(false); }}
                   onMouseEnter={() => nav.setActive(shown.length)}
@@ -190,7 +208,7 @@ function SelectCell({ col, value, cellRef, onPatch, onEnter, onArrow, colorMap, 
 }
 
 /** 一格输入控件（主表单元格与记录详情共用同一套控件，只是布局不同）。 */
-export function CellInput({ col, value, mask, cellRef, onPatch, onEnter, onArrow, colorMap, onCreateOption }: CellInputProps) {
+export function CellInput({ col, value, mask, cellRef, onPatch, onEnter, onArrow, colorMap, onCreateOption, emptyText, placeholder }: CellInputProps) {
   const onKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
     if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter(); return; }
     if (e.key === 'ArrowDown' && e.altKey && onArrow) { e.preventDefault(); onArrow(1); return; }
@@ -218,18 +236,19 @@ export function CellInput({ col, value, mask, cellRef, onPatch, onEnter, onArrow
         onArrow={onArrow}
         colorMap={colorMap}
         onCreateOption={onCreateOption}
+        emptyText={emptyText}
       />
     );
   }
 
   if (col.type === 'number') {
     return (
-      <input {...common} type="number" step="any" className="tf-input num" value={cellText(col, value)} onChange={(e) => onPatch(e.target.value)} />
+      <input {...common} type="number" step="any" placeholder={placeholder} className="tf-input num" value={cellText(col, value)} onChange={(e) => onPatch(e.target.value)} />
     );
   }
 
   if (col.type === 'date' || col.type === 'month') {
-    return <input {...common} type={col.type} className="tf-input" value={cellText(col, value)} onChange={(e) => onPatch(e.target.value)} />;
+    return <input {...common} type={col.type} placeholder={placeholder} className="tf-input" value={cellText(col, value)} onChange={(e) => onPatch(e.target.value)} />;
   }
 
   return (
@@ -238,6 +257,7 @@ export function CellInput({ col, value, mask, cellRef, onPatch, onEnter, onArrow
       type={col.sensitive && mask ? 'password' : 'text'}
       autoComplete="off"
       className="tf-input"
+      placeholder={placeholder}
       value={cellText(col, value)}
       title={cellText(col, value)}
       onChange={(e) => onPatch(e.target.value)}

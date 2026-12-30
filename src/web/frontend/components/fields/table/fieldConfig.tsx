@@ -1,8 +1,9 @@
 // 字段配置浮层（C 节）：一级搜索 + 字段列表（可编组缩进）→ 二级属性卡 → 三级字段类型列表。
 //
-// 行结构照参考图 5：左侧拖拽把手 → 类型图标（与把手之间留缩进）→ 列名 → 眼睛 → ⋯。
+// 行结构照飞书（任务 #210 像素对照）：左侧拖拽把手（hover 才出现）→ 类型图标 → 列名 → 眼睛 → ⋯；
+// 行 ⋯ 弹出贴行右侧的上下文菜单（编辑 / 创建编组 / 删除 置顶与置底，其余列操作居中，动作与旧 D4 等价）；
 // 编组（columnGroups）只是字段列表里的展示组织：组头可折叠/改名/删除，组内字段缩进一级。
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { reorderAt, useListDrag } from '../../listDrag/index.tsx';
 import { PopoverHead, usePopoverBack } from '../../ui/popover.tsx';
@@ -30,8 +31,9 @@ const STANDARD_TYPES = ['text', 'textarea', 'number', 'bool', 'select', 'date', 
 type Level =
   | { kind: 'list' }
   | { kind: 'card'; idx: number }
-  | { kind: 'type'; idx: number }
-  | { kind: 'rowmenu'; idx: number };
+  | { kind: 'type'; idx: number };
+
+interface RowMenuState { idx: number; left: number; top: number }
 
 export interface FieldConfigProps {
   columns: any[];
@@ -68,9 +70,10 @@ export function FieldConfigPanel(props: FieldConfigProps) {
   const [qType, setQType] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [confirmDel, setConfirmDel] = useState(false);
-  const qRef = useRef(q);
+  const [menu, setMenu] = useState<RowMenuState | null>(null);
 
   const drag = useListDrag((from: number, insertAt: number) => {
+    setMenu(null);
     if (reorderAt(columns.map((c) => c.key), from, insertAt) !== columns.map((c) => c.key)) onReorderColumns(from, insertAt);
   }, { axis: 'y' });
 
@@ -84,7 +87,7 @@ export function FieldConfigPanel(props: FieldConfigProps) {
 
   const nav = useListNav(filtered.length, (i) => {
     const item = filtered[i];
-    if (item) { setConfirmDel(false); setLevel({ kind: 'card', idx: item.idx }); }
+    if (item) { setConfirmDel(false); setMenu(null); setLevel({ kind: 'card', idx: item.idx }); }
   });
 
   const typeOptions = useMemo(() => {
@@ -98,10 +101,23 @@ export function FieldConfigPanel(props: FieldConfigProps) {
   }, [qType]);
   const typeNav = useListNav(typeOptions.length, (i) => { const t = typeOptions[i]; if (t) pickType(t.key); });
 
-  const goBack = () => { setConfirmDel(false); setLevel({ kind: 'list' }); qRef.current = q; };
-  usePopoverBack(level.kind === 'list' ? null : goBack);
+  const goBack = () => { setConfirmDel(false); setMenu(null); setLevel({ kind: 'list' }); };
+  usePopoverBack(level.kind === 'list' ? (menu ? () => { setMenu(null); setConfirmDel(false); } : null) : goBack);
 
-  const cardIdx = level.kind === 'card' || level.kind === 'type' || level.kind === 'rowmenu' ? level.idx : -1;
+  // 点菜单外的任何地方（浮层里其它行 / 搜索框 / 空白）收起上下文菜单。
+  useEffect(() => {
+    if (!menu) return undefined;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (t?.closest('.tbl-ctxmenu') || t?.closest('[data-tbl-row-dots]')) return;
+      setMenu(null);
+      setConfirmDel(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [menu]);
+
+  const cardIdx = level.kind === 'card' || level.kind === 'type' ? level.idx : -1;
   const cardCol = cardIdx >= 0 && cardIdx < columns.length ? columns[cardIdx] : null;
 
   function pickType(t: string) {
@@ -118,13 +134,20 @@ export function FieldConfigPanel(props: FieldConfigProps) {
   const groupOf = (key: string) => groups.find((g) => g.columns.includes(key)) || null;
   const shownGroups = new Set<string>();
 
-  const renderRow = ({ c, idx }: { c: any; idx: number }) => {
+  const openMenu = (idx: number, el: Element) => {
+    const r = el.getBoundingClientRect();
+    setConfirmDel(false);
+    const top = Math.max(8, Math.min(r.top - 4, window.innerHeight - 320));
+    setMenu({ idx, left: Math.min(r.right + 4, window.innerWidth - 190), top });
+  };
+
+  const renderRow = ({ c, idx }: { c: any; idx: number }, pos: number) => {
     const grouped = !!groupOf(c.key);
     const isHidden = hidden.includes(c.key);
     return (
       <div
         key={c.key}
-        className={`tbl-row tbl-fieldrow${grouped ? ' tbl-indent' : ''}${nav.active === idx ? ' active' : ''}${drag.dropClass(idx)}`}
+        className={`tbl-row tbl-fieldrow${grouped ? ' tbl-indent' : ''}${nav.active === pos ? ' active' : ''}${menu?.idx === idx ? ' menu-open' : ''}${drag.dropClass(idx)}`}
         data-tbl-field={c.key}
         {...drag.itemProps(idx)}
       >
@@ -135,8 +158,8 @@ export function FieldConfigPanel(props: FieldConfigProps) {
         <button
           type="button"
           className="tbl-rowmain"
-          onClick={() => { setConfirmDel(false); setLevel({ kind: 'card', idx }); }}
-          onMouseEnter={() => nav.setActive(idx)}
+          onClick={() => { setConfirmDel(false); setMenu(null); setLevel({ kind: 'card', idx }); }}
+          onMouseEnter={() => nav.setActive(pos)}
         >
           <span className="tbl-rowlabel nowrap">{c.label}</span>
           {c.sensitive ? <span className="tf-badge bad" title="这一列的值密文落盘">密</span> : null}
@@ -147,36 +170,43 @@ export function FieldConfigPanel(props: FieldConfigProps) {
           onClick={() => onToggleHidden(c.key)}
           className={isHidden ? ' off' : ''}
         />
-        <IconButton name="dots" label={`「${c.label}」列操作`} onClick={() => { setConfirmDel(false); setLevel({ kind: 'rowmenu', idx }); }} />
+        <IconButton
+          name="dots"
+          label={`「${c.label}」列操作`}
+          className="tbl-rowdots"
+          onClick={(e) => (menu?.idx === idx ? setMenu(null) : openMenu(idx, e.currentTarget))}
+        />
       </div>
     );
   };
 
+  const menuCol = menu ? columns[menu.idx] : null;
+  const menuGroup = menuCol ? groupOf(menuCol.key) : null;
+
   return (
     <div className="tbl-panel tbl-fieldcfg">
-      {level.kind === 'list' ? (
-        <PopoverHead title="字段配置" onClose={onClose} />
-      ) : level.kind === 'card' && cardCol ? (
+      {level.kind === 'card' && cardCol ? (
         <PopoverHead title="字段属性" onBack={goBack} onClose={onClose} />
       ) : level.kind === 'type' && cardCol ? (
         <PopoverHead title="字段类型" onBack={() => setLevel({ kind: 'card', idx: cardIdx })} onClose={onClose} />
-      ) : level.kind === 'rowmenu' && cardCol ? (
-        <PopoverHead title="列操作" onBack={goBack} onClose={onClose} />
-      ) : (
-        <PopoverHead title="字段配置" onClose={onClose} />
-      )}
+      ) : null}
 
       {/* 一级列表：保留 DOM，返回时搜索词与滚动位置都还在（B6） */}
       <div className="tbl-picklist" style={level.kind === 'list' ? undefined : { display: 'none' }}>
         <SearchBox
           value={q}
-          onChange={(v) => { setQ(v); nav.reset(); }}
+          onChange={(v) => { setQ(v); nav.reset(); setMenu(null); }}
           placeholder="搜索字段"
           autoFocus={level.kind === 'list'}
           onKeyDown={nav.onKeyDown}
         />
-        <div className="tbl-rows" role="listbox" aria-label="字段列表">
-          {q.trim() ? filtered.map(renderRow) : columns.map((c, idx) => {
+        <div
+          className="tbl-rows tbl-fieldlist"
+          role="listbox"
+          aria-label="字段列表"
+          onScroll={() => { if (menu) { setMenu(null); setConfirmDel(false); } }}
+        >
+          {q.trim() ? filtered.map((it, pos) => renderRow(it, pos)) : columns.map((c, idx) => {
             const g = groupOf(c.key);
             const nodes: any[] = [];
             if (g && !shownGroups.has(g.id)) {
@@ -207,21 +237,75 @@ export function FieldConfigPanel(props: FieldConfigProps) {
               );
             }
             if (g && collapsed[g.id]) return nodes;
-            nodes.push(renderRow({ c, idx }));
+            nodes.push(renderRow({ c, idx }, idx));
             return nodes;
           })}
           {q.trim() && !filtered.length ? <div className="tbl-empty hint">没有匹配的字段</div> : null}
+        </div>
+        <div className="tbl-fieldfoot">
           <button type="button" className="tbl-row tbl-addrow-btn" data-tbl-add-field="" onClick={() => {
             const idx = onAddColumn();
             setConfirmDel(false);
+            setMenu(null);
             setLevel({ kind: 'card', idx });
           }}>
-            <span className="tbl-grip-space" />
-            <Icon name="plus" size="md" />
+            <Icon name="plus" size="sm" />
             <span className="tbl-rowlabel">新增字段</span>
           </button>
         </div>
       </div>
+
+      {/* 行尾 ⋯ 上下文菜单（C4）：贴行右侧浮出，列表保持可见；编辑 / 创建编组 / 删除按飞书，其余列操作归组 */}
+      {menu && menuCol ? (
+        <div
+          className="tbl-rowmenu tbl-ctxmenu"
+          role="menu"
+          aria-label="列操作"
+          data-tbl-ctxmenu={menuCol.key}
+          style={{ left: menu.left, top: menu.top }}
+        >
+          <button type="button" role="menuitem" className="tbl-menuitem" onClick={() => { setMenu(null); setConfirmDel(false); setLevel({ kind: 'card', idx: menu.idx }); }}>
+            <Icon name="pencil" size="sm" /><span>编辑</span>
+          </button>
+          {menuGroup ? (
+            <button type="button" role="menuitem" className="tbl-menuitem" onClick={() => { onGroupRemove(menuGroup.id); setMenu(null); }}>
+              <Icon name="group" size="sm" /><span>移出编组</span>
+            </button>
+          ) : (
+            <button type="button" role="menuitem" className="tbl-menuitem" onClick={() => { onGroupCreate(menuCol.key); setMenu(null); }}>
+              <Icon name="group" size="sm" /><span>创建编组</span>
+            </button>
+          )}
+          <div className="tbl-menusep" role="separator" />
+          <button type="button" role="menuitem" className="tbl-menuitem" disabled={menu.idx === 0} onClick={() => { onMoveColumn(menu.idx, -1); setMenu({ ...menu, idx: menu.idx - 1 }); }}>
+            <Icon name="chevron" size="sm" className="tbl-rot-u" /><span>上移</span>
+          </button>
+          <button type="button" role="menuitem" className="tbl-menuitem" disabled={menu.idx === columns.length - 1} onClick={() => { onMoveColumn(menu.idx, 1); setMenu({ ...menu, idx: menu.idx + 1 }); }}>
+            <Icon name="chevron" size="sm" /><span>下移</span>
+          </button>
+          <button type="button" role="menuitem" className="tbl-menuitem" onClick={() => { const at = onInsertColumn(menu.idx); setMenu(null); setLevel({ kind: 'card', idx: at }); }}>
+            <Icon name="plus" size="sm" /><span>向左插入列</span>
+          </button>
+          <button type="button" role="menuitem" className="tbl-menuitem" onClick={() => { const at = onInsertColumn(menu.idx + 1); setMenu(null); setLevel({ kind: 'card', idx: at }); }}>
+            <Icon name="plus" size="sm" /><span>向右插入列</span>
+          </button>
+          <button type="button" role="menuitem" className="tbl-menuitem" onClick={() => { onDuplicateColumn(menu.idx); setMenu(null); }}>
+            <Icon name="copy" size="sm" /><span>复制属性</span>
+          </button>
+          <div className="tbl-menusep" role="separator" />
+          {confirmDel ? (
+            <div className="tbl-confirm" role="alertdialog" aria-label="确认删除列">
+              <span>删除「{menuCol.label}」？这一列的值会一起删除。</span>
+              <button type="button" className="btn small danger" onClick={() => { onRemoveColumn(menu.idx); setMenu(null); setConfirmDel(false); }}>删除</button>
+              <button type="button" className="btn small ghost" onClick={() => setConfirmDel(false)}>取消</button>
+            </div>
+          ) : (
+            <button type="button" role="menuitem" className="tbl-menuitem danger" onClick={() => setConfirmDel(true)}>
+              <Icon name="trash" size="sm" /><span>删除属性</span>
+            </button>
+          )}
+        </div>
+      ) : null}
 
       {/* 二级：字段属性卡（C5） */}
       {level.kind === 'card' && cardCol ? (
@@ -395,50 +479,6 @@ export function FieldConfigPanel(props: FieldConfigProps) {
             })}
             {!typeOptions.length ? <div className="tbl-empty hint">没有匹配的字段类型</div> : null}
           </div>
-        </div>
-      ) : null}
-
-      {/* 行尾 ⋯ 菜单（C4）：六项动作与旧 D4 一一对应 + 编组 */}
-      {level.kind === 'rowmenu' && cardCol ? (
-        <div className="tbl-rows tbl-rowmenu" role="menu" aria-label="列操作">
-          <button type="button" role="menuitem" className="tbl-row" onClick={() => { setConfirmDel(false); setLevel({ kind: 'card', idx: cardIdx }); }}>
-            <span className="tbl-grip-space" /><Icon name="pencil" size="sm" /><span className="tbl-rowlabel">编辑列</span>
-          </button>
-          <button type="button" role="menuitem" className="tbl-row" disabled={cardIdx === 0} onClick={() => { onMoveColumn(cardIdx, -1); setLevel({ kind: 'rowmenu', idx: cardIdx - 1 }); }}>
-            <span className="tbl-grip-space" /><Icon name="chevron" size="sm" className="tbl-rot-u" /><span className="tbl-rowlabel">上移</span>
-          </button>
-          <button type="button" role="menuitem" className="tbl-row" disabled={cardIdx === columns.length - 1} onClick={() => { onMoveColumn(cardIdx, 1); setLevel({ kind: 'rowmenu', idx: cardIdx + 1 }); }}>
-            <span className="tbl-grip-space" /><Icon name="chevron" size="sm" /><span className="tbl-rowlabel">下移</span>
-          </button>
-          <button type="button" role="menuitem" className="tbl-row" onClick={() => { const at = onInsertColumn(cardIdx); setLevel({ kind: 'card', idx: at }); }}>
-            <span className="tbl-grip-space" /><Icon name="plus" size="sm" /><span className="tbl-rowlabel">向左插入列</span>
-          </button>
-          <button type="button" role="menuitem" className="tbl-row" onClick={() => { const at = onInsertColumn(cardIdx + 1); setLevel({ kind: 'card', idx: at }); }}>
-            <span className="tbl-grip-space" /><Icon name="plus" size="sm" /><span className="tbl-rowlabel">向右插入列</span>
-          </button>
-          <button type="button" role="menuitem" className="tbl-row" onClick={() => { onDuplicateColumn(cardIdx); goBack(); }}>
-            <span className="tbl-grip-space" /><Icon name="copy" size="sm" /><span className="tbl-rowlabel">复制属性</span>
-          </button>
-          {groupOf(cardCol.key) ? (
-            <button type="button" role="menuitem" className="tbl-row" onClick={() => { const g = groupOf(cardCol.key)!; onGroupRemove(g.id); }}>
-              <span className="tbl-grip-space" /><Icon name="group" size="sm" /><span className="tbl-rowlabel">移出编组</span>
-            </button>
-          ) : (
-            <button type="button" role="menuitem" className="tbl-row" onClick={() => { onGroupCreate(cardCol.key); goBack(); }}>
-              <span className="tbl-grip-space" /><Icon name="group" size="sm" /><span className="tbl-rowlabel">创建编组</span>
-            </button>
-          )}
-          {confirmDel ? (
-            <div className="tbl-confirm" role="alertdialog" aria-label="确认删除列">
-              <span>删除「{cardCol.label}」？这一列的值会一起删除。</span>
-              <button type="button" className="btn small danger" onClick={() => { onRemoveColumn(cardIdx); goBack(); }}>删除</button>
-              <button type="button" className="btn small ghost" onClick={() => setConfirmDel(false)}>取消</button>
-            </div>
-          ) : (
-            <button type="button" role="menuitem" className="tbl-row danger" onClick={() => setConfirmDel(true)}>
-              <span className="tbl-grip-space" /><Icon name="trash" size="sm" /><span className="tbl-rowlabel">删除属性</span>
-            </button>
-          )}
         </div>
       ) : null}
     </div>

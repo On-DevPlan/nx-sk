@@ -76,7 +76,9 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
       await page.locator('.tbl-pop').waitFor({ timeout: 5000 });
     };
     const closePop = async () => {
-      await page.locator('.tbl-pop .tbl-popx').first().click();
+      const x = page.locator('.tbl-pop .tbl-popx').first();
+      if (await x.count()) await x.click();
+      else await page.keyboard.press('Escape');
       await page.locator('.tbl-pop').waitFor({ state: 'detached', timeout: 5000 });
     };
 
@@ -115,7 +117,8 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
 
     // C：字段配置 → 搜索 → 属性卡 → 类型列表（三级）→ 新增字段 → 删除二次确认
     await openTool('field');
-    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '字段配置');
+    await page.locator('.tbl-fieldlist').waitFor();
+    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').count(), 0, '一级字段列表照飞书不设标题栏（搜索置顶）');
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), '搜索字段', 'B3：搜索框打开即聚焦');
     await page.locator('.tbl-pop .tbl-search-input').inputValue();
     await page.locator('.tbl-pop .tbl-search-input').fill('状态');
@@ -143,13 +146,19 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     assert.ok((await page.locator('.tbl-typerow').innerText()).includes('日期'));
     await page.locator('.tbl-pop .tbl-back').click();
     assert.equal(await page.locator('.tbl-fieldrow').count(), 6, '新增字段出现在列表');
-    // 行尾 ⋯ → 删除属性 → 二次确认
+    // 行尾 ⋯ 上下文菜单（飞书式贴行弹出：编辑 / 创建编组 / 删除 置顶与置底）→ 删除二次确认
     const newKey = await page.locator('.tbl-fieldrow').last().getAttribute('data-tbl-field');
     assert.equal(newKey, 'col6');
     await page.locator(`[data-tbl-field="${newKey}"] button[aria-label*="列操作"]`).click();
-    await page.locator('.tbl-rowmenu .tbl-row.danger').click();
+    const menuItems = await page.locator('.tbl-ctxmenu .tbl-menuitem').allInnerTexts();
+    assert.equal(menuItems[0], '编辑', 'C4：⋯ 菜单第一项是「编辑」（照飞书）');
+    assert.ok(menuItems.includes('创建编组'), 'C4：⋯ 菜单含「创建编组」');
+    assert.ok(menuItems.includes('上移') && menuItems.includes('下移') && menuItems.includes('复制属性'), 'C4：旧六项动作仍在');
+    assert.equal(menuItems[menuItems.length - 1], '删除属性', 'C4：⋯ 菜单最后一项是「删除属性」（照飞书）');
+    assert.equal(await page.locator('.tbl-fieldcfg .tbl-fieldrow').count(), 6, '⋯ 菜单浮出时字段列表保持可见（不换页）');
+    await page.locator('.tbl-rowmenu .tbl-menuitem.danger').click();
     await page.locator('.tbl-confirm .btn.danger').click();
-    await page.locator('.tbl-pophd .tbl-poptitle').waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('.tbl-fieldrow').length === 5, null, { timeout: 5000 });
     assert.equal(await page.locator('.tbl-fieldrow').count(), 5, '删除字段后回到 5 列');
     await closePop();
 
@@ -239,18 +248,24 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await page.locator('.tf-pick [data-tf-option="已完成"]').click();
     await page.waitForTimeout(100);
     assert.ok((await page.locator('[data-cell="0:state"]').innerText()).includes('已完成'), '选中后胶囊显示选项');
+    // #210：未激活的单选格没有常显的 × / 箭头；点格子中线只打开下拉，不会误清空
+    await page.locator('[data-cell="1:state"]').click();
+    await page.locator('.tf-pick').waitFor({ timeout: 3000 });
+    assert.ok((await page.locator('[data-cell="1:state"]').innerText()).includes('未开始'), '点单选格打开下拉、值没被隐藏的 × 误清');
+    await page.keyboard.press('Escape');
+    await page.locator('.tbl-pop').waitFor({ state: 'detached', timeout: 3000 });
     await page.locator('[data-cell="0:state"]').click();
     await page.locator('.tf-pick .tbl-search-input').fill('新选项');
     await page.locator('.tf-pick [data-tf-create-option="新选项"]').waitFor({ timeout: 3000 });
     await page.locator('.tf-pick [data-tf-create-option="新选项"]').click();
     await page.waitForTimeout(120);
     assert.ok((await page.locator('[data-cell="0:state"]').innerText()).includes('新选项'), '创建并选中新选项');
-    // 清空按钮 ×
+    // 清空按钮 ×（照飞书：× 只在激活单元格出现——先点开下拉再点 ×）
+    await page.locator('[data-cell="0:state"]').click();
     await page.locator('[data-cell="0:state"] .tf-pill-x').click();
     await page.waitForTimeout(100);
     assert.ok((await page.locator('[data-cell="0:state"]').innerText()).includes('（未选）'), '× 清空回（未选）');
     // 再选回已完成（后面保存断言用）
-    await page.locator('[data-cell="0:state"]').click();
     await page.locator('.tf-pick [data-tf-option="已完成"]').click();
     await page.waitForTimeout(100);
 
@@ -272,6 +287,14 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await page.locator('.peek-close').click();
     await page.locator('.tbl-peek').waitFor({ state: 'detached', timeout: 5000 });
     assert.equal((await page.evaluate(() => location.hash)).includes('peek='), false, '关闭 Peek 清掉 peek 参数');
+
+    // #210：双击行（非控件区）也能打开这一行的 Peek 列视图；单选值在 Peek 里是胶囊
+    await page.locator('.tf-row[data-tbl-row="1"] .tf-td.tf-calc').dblclick();
+    await page.locator('.tbl-peek').waitFor({ timeout: 10_000 });
+    assert.ok((await page.locator('.tbl-peek .peek-crumb-field').innerText()).includes('乙'), '双击行打开的是这一行记录');
+    assert.ok(await page.locator('.tbl-rec .tf-pill').count() >= 1, 'Peek 列视图里单选值是胶囊');
+    await page.locator('.peek-close').click();
+    await page.locator('.tbl-peek').waitFor({ state: 'detached', timeout: 5000 });
 
     // H：视图新建 / 重命名 / 切换 / 保存持久化
     await page.locator('.tbl-vadd').click();

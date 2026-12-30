@@ -135,6 +135,7 @@
 | D9 | 空态：无列「这张表还没有列。先「添加列」，或一次把整份数据写进来（CLI 的 columns + rows）。」+ `＋ 添加列`；无行「还没有行」；筛选无命中「没有符合筛选条件的行」 | `table/grid.tsx` |
 | D10 | 弹层：点外关闭、Esc 关闭（捕获阶段；有二级时先退一级）、靠近底部自动上翻、Tab 焦点圈在浮层内、关闭归还焦点（B1–B9） | `components/ui/popover.tsx` |
 | D11 | 已知缺陷已修：旧列选项输入触发的未定义标识符 `setOptsTick` 已随列属性卡重写删除 | `table/fieldConfig.tsx`（无 `setOptsTick`） |
+| D12 | 任务 #210 视觉与交互增量：网格 / 胶囊 / 浮层 / 菜单 / 下拉样式照飞书实测值（见 `docs/table-multidim-acceptance.md` §P）；字段列表一级无标题栏、行尾 ⋯ 弹出贴行上下文菜单（编辑 / 创建编组 / 删除 置顶置底，六项动作不变）；× 只在激活的单选格可点；行号不吃指针事件（修 `⋮` 点不到）；双击行非控件区打开该行 Peek；记录详情改单列堆叠（主表 D2 文案不变） | `table/table.css`、`table/fieldConfig.tsx`、`table/ui.tsx`、`table/recordDetail.tsx`、`table/grid.tsx`、`ui/popover.tsx` |
 
 ### E. 条目模板管理（`src/web/frontend/modules/templates/view.tsx`）
 

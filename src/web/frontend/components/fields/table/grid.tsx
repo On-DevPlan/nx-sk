@@ -27,6 +27,8 @@ export interface TableGridProps {
   resizing: boolean;
   onOpenColCard: (idx: number, anchor: PopoverAnchor) => void;
   onOpenRowMenu: (idx: number, anchor: PopoverAnchor) => void;
+  /** 双击行（非控件区）打开这一行的记录详情（Peek 列视图）。 */
+  onOpenRecord: (idx: number) => void;
   onResizeStart: (e: ReactPointerEvent, col: any) => void;
   onResizeReset: (key: string) => void;
   onSetCell: (rowIndex: number, key: string, v: any) => void;
@@ -45,7 +47,7 @@ function rectOf(el: Element): PopoverAnchor {
 export function TableGrid(props: TableGridProps) {
   const {
     cols, visibleCols, view, table, applied, mask, liveWidth, collapsedGroups, onToggleGroup,
-    colDrag, rowDrag, rowDragEnabled, resizing, onOpenColCard, onOpenRowMenu,
+    colDrag, rowDrag, rowDragEnabled, resizing, onOpenColCard, onOpenRowMenu, onOpenRecord,
     onResizeStart, onResizeReset, onSetCell, onAddOption, onEnterFrom, onArrowFrom, onAddRowClick, onAddColumnClick,
   } = props;
 
@@ -74,6 +76,12 @@ export function TableGrid(props: TableGridProps) {
         className={`tf-row${dragging ? ' dragging' : ''}${rowDragEnabled ? rowDrag.dropClass(rawIdx) : ''}`}
         data-tbl-row={rawIdx}
         style={{ gridTemplateColumns: grid }}
+        title="双击空白处打开这条记录的详情"
+        onDoubleClick={(e) => {
+          const t = e.target as HTMLElement;
+          if (t.closest('input,button,a,label,.tf-selectcell,.tf-grip')) return;
+          onOpenRecord(rawIdx);
+        }}
         {...(rowDragEnabled ? rowDrag.itemProps(rawIdx) : {})}
       >
         <div className="tf-gutter">

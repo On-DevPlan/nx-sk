@@ -42,7 +42,6 @@ interface PanelState { kind: PanelKind; anchor: PopoverAnchor; idx?: number }
 interface MenuState { anchor: PopoverAnchor; idx: number }
 
 const EMPTY_DOC: Record<string, unknown> = {};
-
 function rectAnchor(el: Element): PopoverAnchor {
   const r = el.getBoundingClientRect();
   return { left: r.left, top: r.top, bottom: r.bottom, right: r.right };
@@ -420,6 +419,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
         resizing={resizing}
         onOpenColCard={openColCard}
         onOpenRowMenu={openRowMenu}
+        onOpenRecord={(idx) => { setRecordIdx(idx); setPeekOpen(true); }}
         onResizeStart={onResizeStart}
         onResizeReset={(key) => setColumnWidth(key, null)}
         onSetCell={setCell}
@@ -446,7 +446,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
 
       {/* 字段配置浮层（一级列表 / 二级属性卡 / 三级类型列表） */}
       {panel && (panel.kind === 'field' || panel.kind === 'fieldCard') ? (
-        <Popover anchor={panel.anchor} onClose={closeMenus} width={340} label="字段配置">
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={262} className="tbl-fieldpop" label="字段配置">
           <FieldConfigPanel
             columns={cols}
             groups={columnGroups}
@@ -521,7 +521,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
         const c = cols[colMenu.idx];
         if (!c) return null;
         return (
-          <Popover anchor={colMenu.anchor} onClose={closeMenus} width={340} label="列属性">
+          <Popover anchor={colMenu.anchor} onClose={closeMenus} width={262} className="tbl-fieldpop" label="列属性">
             <FieldConfigPanel
               columns={cols}
               groups={columnGroups}

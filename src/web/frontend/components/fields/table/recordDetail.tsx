@@ -1,7 +1,8 @@
 // 记录详情（I 节）：一条记录按字段纵向列出的「列视图」——与主表同一份数据（I6 双向同步），
 // 控件复用主表的 CellInput（值可编辑，即时保存，同 I8 的「行内编辑即时保存」口径）。
+// 版式照飞书记录详情（任务 #210）：每个字段 = 一行「类型图标 + 列名」小标签，值在下方单列排开。
 import { Icon } from '../../../asset/icon/index.tsx';
-import { alignOf, CellInput, ColumnIcon, fillClassOf } from './ui.tsx';
+import { CellInput, ColumnIcon, fillClassOf } from './ui.tsx';
 import { formatCellValue } from '../../../../../shared/fields/table/index.ts';
 
 export interface RecordDetailProps {
@@ -16,6 +17,13 @@ export interface RecordDetailProps {
   onClose?: () => void;
 }
 
+function emptyHintOf(col: any): string {
+  if (col.type === 'select' || col.type === 'tags') return '请选择选项';
+  if (col.type === 'date' || col.type === 'month') return '年-月-日';
+  if (col.type === 'number') return '请输入数字';
+  return '请输入内容';
+}
+
 export function RecordDetail({ table, columns, rowIndex, colors, mask, onCell, onAddOption, onAddField }: RecordDetailProps) {
   const row = rowIndex !== null && rowIndex >= 0 && rowIndex < table.rows.length ? table.rows[rowIndex] : null;
   if (!row) {
@@ -24,7 +32,7 @@ export function RecordDetail({ table, columns, rowIndex, colors, mask, onCell, o
         <div className="tbl-empty hint">还没有记录。先在最下面的「新建一行」或工具条的「＋ 添加记录」加一条。</div>
         <div className="tbl-rec-foot">
           <button type="button" className="tbl-row tbl-addrow-btn" onClick={onAddField}>
-            <span className="tbl-grip-space" /><Icon name="plus" size="md" /><span className="tbl-rowlabel">新增字段</span>
+            <Icon name="plus" size="sm" /><span className="tbl-rowlabel">新增字段</span>
           </button>
         </div>
       </div>
@@ -44,7 +52,7 @@ export function RecordDetail({ table, columns, rowIndex, colors, mask, onCell, o
                 {c.unit ? <span className="tf-unit">{c.unit}</span> : null}
                 {c.sensitive ? <span className="tf-badge bad" title="这一列的值密文落盘">密</span> : null}
               </div>
-              <div className={`tbl-recval ${alignOf(c)}${err ? ' has-err' : ''}`} title={err || ''}>
+              <div className={`tbl-recval${err ? ' has-err' : ''}`} title={err || ''}>
                 {c.computed ? (
                   <span className={err ? 'tf-err' : 'tbl-reccalc'}>{err ? '#错误' : (formatCellValue(c, row.values?.[c.key]) || '—')}</span>
                 ) : (
@@ -56,6 +64,8 @@ export function RecordDetail({ table, columns, rowIndex, colors, mask, onCell, o
                     onPatch={(v) => onCell(row.index, c.key, v)}
                     colorMap={colors?.[c.key]}
                     onCreateOption={(label) => onAddOption(row.index, c.key, label)}
+                    emptyText={emptyHintOf(c)}
+                    placeholder={emptyHintOf(c)}
                   />
                 )}
               </div>
@@ -65,7 +75,7 @@ export function RecordDetail({ table, columns, rowIndex, colors, mask, onCell, o
       </div>
       <div className="tbl-rec-foot">
         <button type="button" className="tbl-row tbl-addrow-btn" data-tbl-rec-addfield="" onClick={onAddField}>
-          <span className="tbl-grip-space" /><Icon name="plus" size="md" /><span className="tbl-rowlabel">新增字段</span>
+          <Icon name="plus" size="sm" /><span className="tbl-rowlabel">新增字段</span>
         </button>
       </div>
     </div>

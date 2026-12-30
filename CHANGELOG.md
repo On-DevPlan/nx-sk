@@ -2,6 +2,25 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-31 照飞书复刻多维表格 UI/UX 与 CSS + Peek 记录列视图（任务 #210）
+
+### Changed
+
+- **table 字段照着飞书多维表格网页版复刻视觉与交互**（`components/fields/table/table.css` + `ui.tsx` +
+  `fieldConfig.tsx` + `recordDetail.tsx` + `grid.tsx` + `ui/popover.tsx`）：用已登录的飞书页面 DevTools 量取
+  颜色 / 尺寸后抄进 `.tablefield` / `.tbl-pop` / `.tbl-peek` 作用域变量 `--tfu-*`（字色 `#1F2329`、网格线
+  `#DEE0E3`、行高 32 / 表头 35、胶囊 24 高 13px/22 + 8 色 pastel 轮转、字段列表 262 宽 / 圆角 12 / 行高 34 /
+  hover 蓝底、菜单 180 宽 / 圆角 6 / 项高 32、下拉搜索 36 高 / 选项行 32 高、主蓝 `#1456F0`）。
+  字段配置一级不再设标题栏；行尾 `⋯` 改为贴行右侧的上下文菜单（编辑 / 创建编组 / 删除 置顶置底，六项动作保留）；
+  单选格胶囊内嵌 × 且只在激活格可点（修隐藏 × 落格子中线误清值）；未激活格不再常显箭头。
+- **记录详情（Peek 列视图）改为飞书式单列堆叠**：字段小标签（图标 + 列名）在上、值在下，单选为彩色胶囊，
+  空值占位「请输入内容 / 请选择选项 / 年-月-日」；数字左对齐；双击行非控件区也可打开该行 Peek。
+- **缺陷修复**：`.tf-rownum` 不再拦截指针事件（行尾 `⋮` → 打开记录可点）；`usePopoverBack` 在一级登记空回调
+  导致 Esc 关不掉浮层；Popover 支持 `data-popover-ignore`（点触发元素内部 × 不当作点外）。
+- 测试 `tests/web-table.mjs` 同步 New DOM 并补 #210 断言（⋯ 菜单顺序与列表保持可见、点单选格中线不误清、
+  双击行打开 Peek 且单选为胶囊）；文档同步 `docs/table-multidim-acceptance.md` §P、`docs/field-notion-ux.md` §10、
+  `docs/behavior-parity.md` §2.D D12、`assets/nx-sk/references/B01-表格.md`。证据在 `.tool/present/210/`（不入库）。
+
 ## [Unreleased] - 2026-12-30 单选格胶囊 + 可搜索/创建选项下拉（任务 #209）
 
 ### Changed

@@ -1830,7 +1830,7 @@ a.file-name:hover { text-decoration: underline; }
 .tf-gutter-head { background: var(--paper); }
 /* 行号与「⋮ / 拖拽热区」共用同一格：行号绝对定位居中，按钮常驻布局但透明——
    用 display:none 切换会让按钮在 hover 之前量到 0×0，键盘/脚本点开弹层就落在屏幕左上角。 */
-.tf-rownum { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--mid); font-variant-numeric: tabular-nums; }
+.tf-rownum { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--mid); font-variant-numeric: tabular-nums; pointer-events: none; }
 .tf-gutter .tf-row-more, .tf-gutter .tf-grip { opacity: 0; }
 .tf-row:hover .tf-rownum { opacity: 0; }
 .tf-row:hover .tf-row-more, .tf-row-more:focus-visible { opacity: 1; }
