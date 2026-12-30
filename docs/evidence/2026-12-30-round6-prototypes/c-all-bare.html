@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>R6-C 全无框 + 状态点 · nx-sk 顶栏工具栏原型（任务 #78 第 6 轮）</title>
+<style>
+/* ══════════════════════════════════════════════════════════════
+   原型 C / 4 ·「全无框：着色即状态，形状零变化」
+   与第 5 轮四版的形态差异：第 5 轮 V3 只去掉了**图标钮**的框，
+   完整度胶囊仍在（或只降描边）；C 版把「框」从这一排里**彻底清除**——
+   完整度无框无胶囊（本轮已落地到生产），图标钮也无框，
+   状态一律用「着色」表达，形状永远不变。这是 B 的留白思路在
+   「右端内部」的极致版。
+   本文件是**原型**，样式全部内联，不引任何构建产物。
+   ══════════════════════════════════════════════════════════════ */
+:root{
+  --ink:#14161a; --paper:#ffffff; --soft:#f9f8f7; --soft-2:#eeeceb; --mid:#635f59;
+  --accent:#4b6b8a; --accent-strong:#3d586f; --accent-soft:#eef2f6;
+  --line:rgba(55,53,47,.09); --line-strong:rgba(55,53,47,.16);
+  --hover:#eeeceb; --shadow-hover:0 0 0 3px rgba(75,107,138,.12);
+  --fs-core:12px; --icon-sm:12px; --icon-md:14px; --radius-btn:8px;
+  --sb-bg:#f9fafb; --sb-selected-leaf:#ebe9e6; --sb-hover:#ebe8e4;
+}
+*{ box-sizing:border-box; }
+body{ margin:0; background:var(--soft); color:var(--ink);
+  font:13px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+.wrap{ max-width:1320px; margin:0 auto; padding:32px 24px 64px; }
+.phead h1{ margin:0 0 6px; font-size:20px; letter-spacing:.2px; }
+.phead .ver{ display:inline-block; margin-left:8px; padding:1px 8px; border-radius:999px;
+  background:var(--accent-soft); color:var(--accent-strong); font-size:11px; vertical-align:3px; }
+.phead p{ margin:6px 0 0; color:var(--mid); font-size:12.5px; max-width:900px; }
+.phead .warn{ margin-top:10px; padding:8px 10px; border:1px solid var(--line-strong); border-radius:8px;
+  background:var(--paper); color:var(--mid); font-size:12px; }
+.stage{ margin:22px 0 0; }
+.stage > .cap{ display:flex; align-items:baseline; gap:10px; margin:0 0 8px; font-size:12px; color:var(--mid); }
+.stage > .cap b{ color:var(--ink); font-size:12.5px; }
+.stage > .cap .tagx{ padding:0 7px; border:1px solid var(--line-strong); border-radius:999px;
+  font-size:10.5px; color:var(--mid); }
+.appmock{ display:flex; height:340px; border:1px solid var(--line-strong); border-radius:10px;
+  overflow:hidden; background:var(--paper); }
+.sb{ width:236px; flex:none; background:var(--sb-bg); padding:10px 12px 6px; border-right:1px solid var(--line); }
+.sb .brand{ display:flex; align-items:center; gap:7px; font-size:14px; font-weight:700; }
+.sb .brand .ver{ margin-left:auto; font-size:10px; font-weight:400; color:var(--mid);
+  background:var(--soft-2); border-radius:999px; padding:1px 8px; }
+.sb .searchrow{ display:flex; align-items:center; gap:6px; margin:10px 0 8px; }
+.sb .fakeinput{ flex:1; height:26px; border:1px solid var(--line); border-radius:6px; background:var(--paper);
+  color:var(--mid); font-size:11px; display:flex; align-items:center; padding:0 8px; }
+.sb .sbtn{ width:26px; height:26px; flex:none; display:inline-flex; align-items:center; justify-content:center;
+  border:0; border-radius:6px; background:transparent; color:var(--mid); font-size:13px; cursor:pointer; }
+.sb .sbtn:hover{ background:var(--sb-hover); color:var(--ink); }
+.sb .tree{ display:flex; flex-direction:column; gap:1px; }
+.sb .trow{ font-size:12px; color:var(--ink); padding:3px 6px; border-radius:5px; }
+.sb .trow.sub{ padding-left:18px; color:var(--mid); }
+.sb .trow.on{ background:var(--sb-selected-leaf); }
+.main{ flex:1; min-width:0; display:flex; flex-direction:column; }
+.crumbs{ display:flex; align-items:center; gap:8px; padding:4px 12px; min-height:36px;
+  border-bottom:1px solid var(--line); flex-shrink:0; background:var(--paper);
+  min-width:0; overflow-x:auto; overflow-y:hidden; }
+.crumbs .ant-breadcrumb{ font-size:var(--fs-core); min-width:0; overflow:hidden; flex:0 1 auto;
+  display:flex; align-items:center; }
+.crumbs .crumb{ color:var(--ink); }
+.crumbs .crumb-link{ color:var(--mid); cursor:pointer; }
+.crumbs .crumb-entry{ color:var(--mid); }
+.crumbs .sep{ color:var(--line-strong); padding:0 6px; }
+.grow{ flex:1; min-width:0; }
+.crumbs-slot{ display:inline-flex; align-items:center; flex:none; }
+.topbar-actions{ display:inline-flex; align-items:center; gap:6px; flex:none; }
+.btn{ font:inherit; font-size:var(--fs-core); cursor:pointer; height:32px; padding:0 12px;
+  border:1px solid var(--accent); border-radius:var(--radius-btn); background:transparent; color:var(--accent);
+  display:inline-flex; align-items:center; gap:4px;
+  transition:box-shadow .12s, border-color .12s, color .12s, transform .08s, background .12s; }
+.btn:active:not(:disabled){ transform:translateY(1px); }
+.btn.ghost{ border-color:var(--line); color:var(--ink); background:transparent; }
+.btn.ghost:hover:not(:disabled){ border-color:var(--line-strong); background:transparent; box-shadow:var(--shadow-hover); }
+.btn.small{ height:22px; padding:0 8px; font-size:11px; border-radius:6px; }
+.icon-btn{ width:26px; padding:0; justify-content:center; }
+.icon-btn svg{ display:block; width:var(--icon-md); height:var(--icon-md); }
+.btn.small.icon-btn{ width:22px; padding:0; }
+.btn.small.icon-btn svg{ width:var(--icon-sm); height:var(--icon-sm); }
+.btn svg{ flex-shrink:0; }
+/* 现状 on 态的三条叠加规则（照抄生产 styles.css，before 复刻用） */
+.topbar-act.on{ background:var(--hover); border-color:var(--line-strong); color:var(--ink); }
+.btn.ghost.on{ background:var(--hover); color:var(--ink); }
+.icon-btn.on{ color:var(--accent); border-color:var(--accent); }
+
+/* ══ R6-C 的改动 ═══════════════════════════════════════════════ */
+/* 完整度 = 状态文字 + 进度点（无框无底无胶囊；本轮生产已落地同款「无框」口径） */
+.cmp-plain{ display:inline-flex; align-items:center; gap:6px; height:22px; padding:0 6px;
+  border:0; border-radius:6px; background:transparent; color:var(--mid);
+  font:inherit; font-size:11px; white-space:nowrap; cursor:pointer; }
+.cmp-plain:hover{ background:var(--hover); color:var(--ink); }
+.cmp-plain:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.cmp-plain .pct{ font-weight:600; font-variant-numeric:tabular-nums; color:var(--ink); }
+.cmp-plain .meter{ width:34px; height:3px; border-radius:999px; background:var(--soft-2); overflow:hidden; flex:none; }
+.cmp-plain .meter > i{ display:block; height:100%; background:var(--accent); border-radius:999px; }
+/* 图标钮：全部去框。默认 mid 字色；hover 出 --hover 底 + ink 字色；
+   开/关态只改字色（accent）——形状永远一致。 */
+.icon-plain{ width:22px; height:22px; padding:0; display:inline-flex; align-items:center; justify-content:center;
+  border:0; border-radius:6px; background:transparent; color:var(--mid); cursor:pointer; }
+.icon-plain svg{ display:block; width:var(--icon-sm); height:var(--icon-sm); }
+.icon-plain:hover{ background:var(--hover); color:var(--ink); }
+.icon-plain:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.icon-plain:active{ transform:translateY(1px); }
+.icon-plain.on{ color:var(--accent); }
+
+.cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin-top:14px; }
+.card{ background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+.card h3{ margin:0 0 8px; font-size:13px; }
+.card ul{ margin:0; padding-left:18px; color:var(--mid); font-size:12.5px; }
+.card li{ margin:3px 0; }
+.card li b{ color:var(--ink); font-weight:600; }
+.tok{ display:inline-block; padding:0 6px; border:1px solid var(--line-strong); border-radius:5px;
+  background:var(--soft); font-size:11px; color:var(--mid); font-family:ui-monospace,Consolas,monospace; }
+.note{ margin-top:14px; padding:10px 12px; border:1px solid var(--line); border-radius:8px;
+  background:var(--paper); color:var(--mid); font-size:12px; }
+.note b{ color:var(--ink); }
+.state-row{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:10px; }
+.state-chip{ display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 8px;
+  border:1px solid var(--line); border-radius:8px; background:var(--paper); }
+.state-chip .lbl{ font-size:11px; color:var(--mid); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="phead">
+    <h1>原型 C ·「全无框 + 状态点」<span class="ver">任务 #78 · 第 6 轮</span></h1>
+    <p>第 5 轮 V3 已经试过「裸图标」，但它只去了图标钮的框，完整度胶囊原样保留——一排里仍有一个异类。
+       C 版顺着本轮「完整度去胶囊」的生产改动，把这一排的「框」**彻底清零**：完整度 = 状态文字 +
+       一根 34px 迷你进度条；四颗图标钮全部无框；开关态只用 accent 字色表达。
+       一排里不再有任何一种框——形状零变化，状态全靠颜色。</p>
+    <div class="warn">本文件是<b>设计原型</b>。本轮生产代码只落地了「完整度去胶囊」这一件事，工具栏形态仍待拍板。</div>
+  </div>
+
+  <!-- ─────────────── 现状（before） ─────────────── -->
+  <section class="stage">
+    <div class="cap"><b>① 现状</b><span class="tagx">before</span></div>
+    <div class="appmock">
+      <aside class="sb">
+        <div class="brand">nx-sk <span class="ver">v0.49.0</span></div>
+        <div class="searchrow">
+          <span class="fakeinput">搜索条目 / 字段</span>
+          <button class="sbtn" title="收起为 icon 轨"><svg viewBox="0 0 16 16" fill="none" style="width:12px;height:12px"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+          <button class="sbtn" title="完全隐藏侧栏"><svg viewBox="0 0 16 16" fill="none" style="width:12px;height:12px"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg></button>
+        </div>
+        <div class="tree">
+          <div class="trow">求职</div>
+          <div class="trow sub on">前端工程师简历</div>
+          <div class="trow">大模型 API Key</div>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="crumbs">
+          <span class="ant-breadcrumb">
+            <span class="crumb crumb-link">资料库</span><span class="sep">/</span>
+            <span class="crumb crumb-link">求职</span><span class="sep">/</span>
+            <span class="crumb crumb-entry">前端工程师简历</span>
+          </span>
+          <span class="grow"></span>
+          <span class="crumbs-slot">
+            <span class="topbar-actions">
+              <span class="tag cmp-pill strong" style="border:0;border-radius:6px;color:var(--accent-strong);" title="点开看完整度怎么算、还缺哪些字段">完整度 100%<span style="font-size:9px;opacity:.7;">▾</span></span>
+              <button class="btn small ghost icon-btn topbar-act rail-toggle-btn on" title="收起右侧大纲" aria-pressed="true">
+                <svg viewBox="0 0 16 16" fill="none"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn topbar-act" title="打码显示（投屏/截图时用）">
+                <svg viewBox="0 0 16 16" fill="none"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn" title="更多条目操作">
+                <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="3.5" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="12.5" r="1.1" fill="currentColor"/></svg>
+              </button>
+            </span>
+          </span>
+          <button class="btn small ghost" title="刷新数据">
+            <svg viewBox="0 0 16 16" fill="none" style="width:11px;height:11px"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7L13.4 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 3.4V6h-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <div style="flex:1;padding:22px 26px;">
+          <div style="font-size:17px;font-weight:600;margin-bottom:14px;">前端工程师简历</div>
+          <div style="height:9px;width:62%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:88%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:74%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:41%;border-radius:4px;background:var(--soft-2);"></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <b>现状读法：</b>即便完整度已去胶囊，这一排仍有 **4 个框**（3 颗描边方钮 + 1 个 29px 横条）。
+      框是「按钮感」的来源，也是第 5 轮「控件墙」批评没被根治的部分。
+    </div>
+  </section>
+
+  <!-- ─────────────── C 版 ─────────────── -->
+  <section class="stage">
+    <div class="cap"><b>② C 全无框</b><span class="tagx">着色即状态 · 形状零变化</span>
+      <span>点「大纲 / 打码」看开关态</span></div>
+    <div class="appmock">
+      <aside class="sb">
+        <div class="brand">nx-sk <span class="ver">v0.49.0</span></div>
+        <div class="searchrow">
+          <span class="fakeinput">搜索条目 / 字段</span>
+          <button class="sbtn" title="收起为 icon 轨"><svg viewBox="0 0 16 16" fill="none" style="width:12px;height:12px"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+          <button class="sbtn" title="完全隐藏侧栏"><svg viewBox="0 0 16 16" fill="none" style="width:12px;height:12px"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg></button>
+        </div>
+        <div class="tree">
+          <div class="trow">求职</div>
+          <div class="trow sub on">前端工程师简历</div>
+          <div class="trow">大模型 API Key</div>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="crumbs">
+          <span class="ant-breadcrumb">
+            <span class="crumb crumb-link">资料库</span><span class="sep">/</span>
+            <span class="crumb crumb-link">求职</span><span class="sep">/</span>
+            <span class="crumb crumb-entry">前端工程师简历</span>
+          </span>
+          <span class="grow"></span>
+          <span class="crumbs-slot">
+            <span class="topbar-actions">
+              <!-- 完整度：状态文字 + 迷你进度条（无框无胶囊，本轮生产已落地「无框」口径） -->
+              <span class="cmp-plain" title="点开看完整度怎么算、还缺哪些字段" aria-label="完整度 100%，点击查看还缺哪些字段" aria-haspopup="dialog" tabindex="0">
+                <span class="meter" aria-hidden="true"><i style="width:100%"></i></span>完整度 <span class="pct">100%</span>
+              </span>
+              <span class="act-sep" aria-hidden="true" style="width:1px;height:14px;background:var(--line-strong);margin:0 2px;"></span>
+              <!-- 图标钮：全部无框 -->
+              <button class="icon-plain on" title="收起右侧大纲" aria-pressed="true" onclick="this.classList.toggle('on');this.setAttribute('aria-pressed',this.classList.contains('on'))">
+                <svg viewBox="0 0 16 16" fill="none"><rect x="2.4" y="2.6" width="11.2" height="10.8" rx="2.1" stroke="currentColor" stroke-width="1.3"/><rect x="3.5" y="3.7" width="3.4" height="8.6" rx="1.1" fill="currentColor"/></svg>
+              </button>
+              <button class="icon-plain" title="打码显示（投屏/截图时用）" onclick="this.classList.toggle('on');this.setAttribute('aria-pressed',this.classList.contains('on'))">
+                <svg viewBox="0 0 16 16" fill="none"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+              </button>
+              <button class="icon-plain" title="更多条目操作">
+                <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="3.5" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="12.5" r="1.1" fill="currentColor"/></svg>
+              </button>
+              <!-- 刷新键进 slot，同为无框 -->
+              <button class="icon-plain" title="刷新数据">
+                <svg viewBox="0 0 16 16" fill="none"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7L13.4 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 3.4V6h-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </span>
+          </span>
+        </div>
+        <div style="flex:1;padding:22px 26px;">
+          <div style="font-size:17px;font-weight:600;margin-bottom:14px;">前端工程师简历</div>
+          <div style="height:9px;width:62%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:88%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:74%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:41%;border-radius:4px;background:var(--soft-2);"></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <b>与第 5 轮 V3 的差异：</b>V3 是「图标无框、胶囊仍在」；C 是「全排无框」，且完整度加了一根
+      <b>迷你进度条</b>——补上 V3 丢掉的「信息表达」，让完整度去掉胶囊之后仍比纯文字多一层信息。
+      大纲钮沿用 V3 换过的 pane-side 图标（避开与侧栏三横线撞车）。
+    </div>
+  </section>
+
+  <!-- 状态对照 -->
+  <section class="stage">
+    <div class="cap"><b>③ 状态对照</b></div>
+    <div class="cards">
+      <div class="card">
+        <h3>完整度（文字 + 迷你进度条）</h3>
+        <div class="state-row">
+          <span class="state-chip"><span class="cmp-plain"><span class="meter"><i style="width:100%"></i></span>完整度 <span class="pct">100%</span></span><span class="lbl">满</span></span>
+          <span class="state-chip"><span class="cmp-plain"><span class="meter"><i style="width:64%"></i></span>完整度 <span class="pct">64%</span></span><span class="lbl">未满</span></span>
+          <span class="state-chip"><span class="cmp-plain"><span class="meter"><i style="width:20%"></i></span>完整度 <span class="pct">20%</span></span><span class="lbl">刚开</span></span>
+        </div>
+        <ul style="margin-top:10px;">
+          <li>进度条是「信息」不是「控件」——3px 高、无框，与大纲栏的 rail-meter 同款口径。</li>
+          <li>数字用等宽数字，三条对照读起来数值稳定不跳动。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>图标钮（无框，着色即状态）</h3>
+        <div class="state-row">
+          <span class="state-chip"><span class="icon-plain" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><rect x="2.4" y="2.6" width="11.2" height="10.8" rx="2.1" stroke="currentColor" stroke-width="1.3"/><rect x="3.5" y="3.7" width="3.4" height="8.6" rx="1.1" fill="currentColor"/></svg></span><span class="lbl">关 · mid 字色</span></span>
+          <span class="state-chip"><span class="icon-plain on" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><rect x="2.4" y="2.6" width="11.2" height="10.8" rx="2.1" stroke="currentColor" stroke-width="1.3"/><rect x="3.5" y="3.7" width="3.4" height="8.6" rx="1.1" fill="currentColor"/></svg></span><span class="lbl">开 · accent 字色</span></span>
+        </div>
+        <ul style="margin-top:10px;">
+          <li>形状永远一样（无框），只有<b>颜色</b>变化——状态不会读成「控件坏掉」。</li>
+          <li>hover 出 <span class="tok">--hover</span> 底；focus-visible 有 accent 焦点圈。</li>
+          <li>可发现性靠 hover + title + aria；这是本版唯一的代价（与 V3 同）。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>落地映射</h3>
+        <ul>
+          <li><span class="tok">styles.css</span>：<span class="tok">.topbar-act</span> 系列去框
+            （border:0），开关态改 accent 字色；<span class="tok">.cmp-pill</span> 加迷你进度条
+            需要改 <span class="tok">CompletenessPill.tsx</span>（加一个 3px 条 span）。</li>
+          <li><span class="tok">App.tsx</span>：刷新键挂 icon-plain 口径（去框）。</li>
+          <li>改动面：App.tsx + CompletenessPill.tsx + styles.css；无新 token、无新图标。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

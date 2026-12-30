@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>R6-D 双行顶栏 · nx-sk 顶栏工具栏原型（任务 #78 第 6 轮）</title>
+<style>
+/* ══════════════════════════════════════════════════════════════
+   原型 D / 4 ·「双行顶栏：动作组独立成行」
+   与第 5 轮四版的形态差异：四版全都假设「工具栏必须和面包屑挤同一行」，
+   于是左端（长面包屑）与右端（五个控件）在同一行里互相挤压。
+   D 版直接**换行**：第一行 = 面包屑 + 完整度（信息行），
+   第二行 = 动作组整排贴右（动作行），36px + 30px 双行。
+   信息 / 动作物理分层，不再抢同一行的宽度。
+   本文件是**原型**，样式全部内联，不引任何构建产物。
+   ══════════════════════════════════════════════════════════════ */
+:root{
+  --ink:#14161a; --paper:#ffffff; --soft:#f9f8f7; --soft-2:#eeeceb; --mid:#635f59;
+  --accent:#4b6b8a; --accent-strong:#3d586f; --accent-soft:#eef2f6;
+  --line:rgba(55,53,47,.09); --line-strong:rgba(55,53,47,.16);
+  --hover:#eeeceb; --shadow-hover:0 0 0 3px rgba(75,107,138,.12);
+  --fs-core:12px; --icon-sm:12px; --icon-md:14px; --radius-btn:8px;
+  --sb-bg:#f9fafb; --sb-selected-leaf:#ebe9e6; --sb-hover:#ebe8e4;
+}
+*{ box-sizing:border-box; }
+body{ margin:0; background:var(--soft); color:var(--ink);
+  font:13px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+.wrap{ max-width:1320px; margin:0 auto; padding:32px 24px 64px; }
+.phead h1{ margin:0 0 6px; font-size:20px; letter-spacing:.2px; }
+.phead .ver{ display:inline-block; margin-left:8px; padding:1px 8px; border-radius:999px;
+  background:var(--accent-soft); color:var(--accent-strong); font-size:11px; vertical-align:3px; }
+.phead p{ margin:6px 0 0; color:var(--mid); font-size:12.5px; max-width:900px; }
+.phead .warn{ margin-top:10px; padding:8px 10px; border:1px solid var(--line-strong); border-radius:8px;
+  background:var(--paper); color:var(--mid); font-size:12px; }
+.stage{ margin:22px 0 0; }
+.stage > .cap{ display:flex; align-items:baseline; gap:10px; margin:0 0 8px; font-size:12px; color:var(--mid); }
+.stage > .cap b{ color:var(--ink); font-size:12.5px; }
+.stage > .cap .tagx{ padding:0 7px; border:1px solid var(--line-strong); border-radius:999px;
+  font-size:10.5px; color:var(--mid); }
+.appmock{ display:flex; height:380px; border:1px solid var(--line-strong); border-radius:10px;
+  overflow:hidden; background:var(--paper); }
+.sb{ width:236px; flex:none; background:var(--sb-bg); padding:10px 12px 6px; border-right:1px solid var(--line); }
+.sb .brand{ display:flex; align-items:center; gap:7px; font-size:14px; font-weight:700; }
+.sb .brand .ver{ margin-left:auto; font-size:10px; font-weight:400; color:var(--mid);
+  background:var(--soft-2); border-radius:999px; padding:1px 8px; }
+.sb .searchrow{ display:flex; align-items:center; gap:6px; margin:10px 0 8px; }
+.sb .fakeinput{ flex:1; height:26px; border:1px solid var(--line); border-radius:6px; background:var(--paper);
+  color:var(--mid); font-size:11px; display:flex; align-items:center; padding:0 8px; }
+.sb .sbtn{ width:26px; height:26px; flex:none; display:inline-flex; align-items:center; justify-content:center;
+  border:0; border-radius:6px; background:transparent; color:var(--mid); font-size:13px; cursor:pointer; }
+.sb .sbtn:hover{ background:var(--sb-hover); color:var(--ink); }
+.sb .tree{ display:flex; flex-direction:column; gap:1px; }
+.sb .trow{ font-size:12px; color:var(--ink); padding:3px 6px; border-radius:5px; }
+.sb .trow.sub{ padding-left:18px; color:var(--mid); }
+.sb .trow.on{ background:var(--sb-selected-leaf); }
+.main{ flex:1; min-width:0; display:flex; flex-direction:column; }
+.crumbs{ display:flex; align-items:center; gap:8px; padding:4px 12px; min-height:36px;
+  border-bottom:1px solid var(--line); flex-shrink:0; background:var(--paper);
+  min-width:0; overflow-x:auto; overflow-y:hidden; }
+.crumbs .ant-breadcrumb{ font-size:var(--fs-core); min-width:0; overflow:hidden; flex:0 1 auto;
+  display:flex; align-items:center; }
+.crumbs .crumb{ color:var(--ink); }
+.crumbs .crumb-link{ color:var(--mid); cursor:pointer; }
+.crumbs .crumb-entry{ color:var(--mid); }
+.crumbs .sep{ color:var(--line-strong); padding:0 6px; }
+.grow{ flex:1; min-width:0; }
+.crumbs-slot{ display:inline-flex; align-items:center; flex:none; }
+.btn{ font:inherit; font-size:var(--fs-core); cursor:pointer; height:32px; padding:0 12px;
+  border:1px solid var(--accent); border-radius:var(--radius-btn); background:transparent; color:var(--accent);
+  display:inline-flex; align-items:center; gap:4px;
+  transition:box-shadow .12s, border-color .12s, color .12s, transform .08s, background .12s; }
+.btn:hover:not(:disabled){ box-shadow:var(--shadow-hover); background:transparent; }
+.btn:active:not(:disabled){ transform:translateY(1px); }
+.btn.ghost{ border-color:var(--line); color:var(--ink); background:transparent; }
+.btn.ghost:hover:not(:disabled){ border-color:var(--line-strong); background:transparent; box-shadow:var(--shadow-hover); }
+.btn.small{ height:22px; padding:0 8px; font-size:11px; border-radius:6px; }
+.icon-btn{ width:26px; padding:0; justify-content:center; }
+.icon-btn svg{ display:block; width:var(--icon-md); height:var(--icon-md); }
+.btn.small.icon-btn{ width:22px; padding:0; }
+.btn.small.icon-btn svg{ width:var(--icon-sm); height:var(--icon-sm); }
+.btn svg{ flex-shrink:0; }
+.tag{ display:inline-flex; align-items:center; height:22px; padding:0 7px;
+  border:1px solid var(--line-strong); border-radius:999px; background:transparent; color:var(--mid);
+  font-size:11px; white-space:nowrap; }
+
+/* ══ R6-D 的改动 ═══════════════════════════════════════════════ */
+/* 第一行（信息行）：面包屑 + 完整度。完整度 = 裸文字状态（无框无胶囊），
+   紧跟面包屑，与 B 版同款归位——但 D 把动作组也搬走了，信息行更轻。 */
+.d .crumbs{ min-height:36px; }
+.cmp-meta{ display:inline-flex; align-items:center; gap:5px; height:22px; padding:0 6px;
+  border:0; border-radius:6px; background:transparent; color:var(--mid);
+  font:inherit; font-size:11px; white-space:nowrap; cursor:pointer; }
+.cmp-meta:hover{ background:var(--hover); color:var(--ink); }
+.cmp-meta:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.cmp-meta .pct{ color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
+.cmp-meta.full .pct{ color:var(--accent-strong); }
+/* 第二行（动作行）：30px 高，动作组整排贴右。分隔线与第一行共用一根
+   ——第二行自己不画线，贴在第一行的底线下面（两行共享一条边界）。 */
+.act-row{ display:flex; align-items:center; gap:8px; min-height:30px; padding:2px 12px 4px;
+  flex-shrink:0; background:var(--paper); }
+.act-row .crumbs-slot{ margin-left:auto; display:inline-flex; }
+.act-row .topbar-actions{ gap:6px; }
+/* 动作行的开关态：accent 描边 + accent 字（不填色块，沿用第 5 轮 V2 口径） */
+.d .topbar-act.on{ background:transparent; border-color:var(--accent); color:var(--accent); }
+/* 非条目页：第二行动作组为空时整行隐藏（30px 不白占） */
+.act-row:empty{ display:none; }
+
+.cards{ display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin-top:14px; }
+.card{ background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+.card h3{ margin:0 0 8px; font-size:13px; }
+.card ul{ margin:0; padding-left:18px; color:var(--mid); font-size:12.5px; }
+.card li{ margin:3px 0; }
+.card li b{ color:var(--ink); font-weight:600; }
+.tok{ display:inline-block; padding:0 6px; border:1px solid var(--line-strong); border-radius:5px;
+  background:var(--soft); font-size:11px; color:var(--mid); font-family:ui-monospace,Consolas,monospace; }
+.note{ margin-top:14px; padding:10px 12px; border:1px solid var(--line); border-radius:8px;
+  background:var(--paper); color:var(--mid); font-size:12px; }
+.note b{ color:var(--ink); }
+.state-row{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:10px; }
+.state-chip{ display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 8px;
+  border:1px solid var(--line); border-radius:8px; background:var(--paper); }
+.state-chip .lbl{ font-size:11px; color:var(--mid); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="phead">
+    <h1>原型 D ·「双行顶栏：动作组独立成行」<span class="ver">任务 #78 · 第 6 轮</span></h1>
+    <p>第 5 轮四版全部默认「工具栏必须和面包屑挤同一行」，于是两端在同一行里互相挤压。
+       D 版直接**换行**：第一行 = 面包屑 + 完整度（信息行，36px）；
+       第二行 = 动作组整排贴右（动作行，30px）。信息 / 动作物理分层，
+       面包屑再长也不挤压控件，控件再多也不抢路径的宽度。</p>
+    <div class="warn">本文件是<b>设计原型</b>。本轮生产代码只落地了「完整度去胶囊」这一件事，工具栏形态仍待拍板。</div>
+  </div>
+
+  <!-- ─────────────── 现状（before） ─────────────── -->
+  <section class="stage">
+    <div class="cap"><b>① 现状</b><span class="tagx">before</span></div>
+    <div class="appmock">
+      <aside class="sb">
+        <div class="brand">nx-sk <span class="ver">v0.49.0</span></div>
+        <div class="searchrow">
+          <span class="fakeinput">搜索条目 / 字段</span>
+          <button class="sbtn" title="收起为 icon 轨"><svg viewBox="0 0 16 16" fill="none" style="width:12px;height:12px"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+          <button class="sbtn" title="完全隐藏侧栏"><svg viewBox="0 0 16 16" fill="none" style="width:12px;height:12px"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg></button>
+        </div>
+        <div class="tree">
+          <div class="trow">求职</div>
+          <div class="trow sub on">前端工程师简历</div>
+          <div class="trow">大模型 API Key</div>
+        </div>
+      </aside>
+      <div class="main">
+        <div class="crumbs">
+          <span class="ant-breadcrumb">
+            <span class="crumb crumb-link">资料库</span><span class="sep">/</span>
+            <span class="crumb crumb-link">求职</span><span class="sep">/</span>
+            <span class="crumb crumb-link">面试准备</span><span class="sep">/</span>
+            <span class="crumb crumb-link">简历模板库</span><span class="sep">/</span>
+            <span class="crumb crumb-entry">前端工程师简历</span>
+          </span>
+          <span class="grow"></span>
+          <span class="crumbs-slot">
+            <span class="topbar-actions">
+              <span class="tag cmp-pill strong" style="border:0;border-radius:6px;color:var(--accent-strong);" title="点开看完整度怎么算、还缺哪些字段">完整度 100%<span style="font-size:9px;opacity:.7;">▾</span></span>
+              <button class="btn small ghost icon-btn topbar-act rail-toggle-btn on" title="收起右侧大纲" aria-pressed="true">
+                <svg viewBox="0 0 16 16" fill="none"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn topbar-act" title="打码显示（投屏/截图时用）">
+                <svg viewBox="0 0 16 16" fill="none"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn" title="更多条目操作">
+                <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="3.5" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="12.5" r="1.1" fill="currentColor"/></svg>
+              </button>
+            </span>
+          </span>
+          <button class="btn small ghost" title="刷新数据">
+            <svg viewBox="0 0 16 16" fill="none" style="width:11px;height:11px"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7L13.4 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 3.4V6h-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <div style="flex:1;padding:22px 26px;">
+          <div style="font-size:17px;font-weight:600;margin-bottom:14px;">前端工程师简历</div>
+          <div style="height:9px;width:62%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:88%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:74%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:41%;border-radius:4px;background:var(--soft-2);"></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <b>现状读法（长面包屑版）：</b>面包屑一旦变长（5 级路径），右端控件开始被挤——
+      overflow-x:auto 会把整排控件的可见性交给用户横向滚动。**同一行装两种东西**是结构性矛盾。
+    </div>
+  </section>
+
+  <!-- ─────────────── D 版 ─────────────── -->
+  <section class="stage d">
+    <div class="cap"><b>② D 双行顶栏</b><span class="tagx">信息行 36px + 动作行 30px</span></div>
+    <div class="appmock">
+      <aside class="sb">
+        <div class="brand">nx-sk <span class="ver">v0.49.0</span></div>
+        <div class="searchrow">
+          <span class="fakeinput">搜索条目 / 字段</span>
+          <button class="sbtn" title="收起为 icon 轨"><svg viewBox="0 0 16 16" fill="none" style="width:12px;height:12px"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+          <button class="sbtn" title="完全隐藏侧栏"><svg viewBox="0 0 16 16" fill="none" style="width:12px;height:12px"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg></button>
+        </div>
+        <div class="tree">
+          <div class="trow">求职</div>
+          <div class="trow sub on">前端工程师简历</div>
+          <div class="trow">大模型 API Key</div>
+        </div>
+      </aside>
+      <div class="main">
+        <!-- 第一行：信息行（面包屑 + 完整度） -->
+        <div class="crumbs">
+          <span class="ant-breadcrumb">
+            <span class="crumb crumb-link">资料库</span><span class="sep">/</span>
+            <span class="crumb crumb-link">求职</span><span class="sep">/</span>
+            <span class="crumb crumb-link">面试准备</span><span class="sep">/</span>
+            <span class="crumb crumb-link">简历模板库</span><span class="sep">/</span>
+            <span class="crumb crumb-entry">前端工程师简历</span>
+          </span>
+          <span class="grow"></span>
+          <span class="crumbs-slot">
+            <span class="cmp-meta full" title="点开看完整度怎么算、还缺哪些字段" aria-label="完整度 100%，点击查看还缺哪些字段" aria-haspopup="dialog" tabindex="0">
+              完整度 <span class="pct">100%</span>
+            </span>
+          </span>
+        </div>
+        <!-- 第二行：动作行（整排贴右；非条目页整行隐藏） -->
+        <div class="act-row">
+          <span class="crumbs-slot">
+            <span class="topbar-actions">
+              <button class="btn small ghost icon-btn topbar-act rail-toggle-btn on" title="收起右侧大纲" aria-pressed="true">
+                <svg viewBox="0 0 16 16" fill="none"><rect x="2.4" y="2.6" width="11.2" height="10.8" rx="2.1" stroke="currentColor" stroke-width="1.3"/><rect x="3.5" y="3.7" width="3.4" height="8.6" rx="1.1" fill="currentColor"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn topbar-act" title="打码显示（投屏/截图时用）">
+                <svg viewBox="0 0 16 16" fill="none"><path d="M1.5 8s2.4-4.3 6.5-4.3S14.5 8 14.5 8s-2.4 4.3-6.5 4.3S1.5 8 1.5 8z" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn" title="更多条目操作">
+                <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="3.5" r="1.1" fill="currentColor"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/><circle cx="8" cy="12.5" r="1.1" fill="currentColor"/></svg>
+              </button>
+              <button class="btn small ghost icon-btn topbar-act" title="刷新数据">
+                <svg viewBox="0 0 16 16" fill="none"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7L13.4 6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M13.5 3.4V6h-2.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </span>
+          </span>
+        </div>
+        <div style="flex:1;padding:22px 26px;">
+          <div style="font-size:17px;font-weight:600;margin-bottom:14px;">前端工程师简历</div>
+          <div style="height:9px;width:62%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:88%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:74%;border-radius:4px;background:var(--soft-2);margin-bottom:9px;"></div>
+          <div style="height:9px;width:41%;border-radius:4px;background:var(--soft-2);"></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <b>与第 5 轮形态差异：</b>唯一动**行结构**的版本——从「一行塞两类」变成「两类各占一行」。
+      动作行只有 30px（比信息行矮 6px，视觉上是「附属行」不是「新工具条」），
+      两行共用一条边界线，不会读成两个层级的容器。
+      刷新键进 slot（动作行最右）。
+    </div>
+  </section>
+
+  <!-- 状态对照 -->
+  <section class="stage">
+    <div class="cap"><b>③ 状态对照 / 边界</b></div>
+    <div class="cards">
+      <div class="card">
+        <h3>完整度（信息行右端）</h3>
+        <div class="state-row">
+          <span class="state-chip"><span class="cmp-meta full">完整度 <span class="pct">100%</span></span><span class="lbl">满 · accent 字</span></span>
+          <span class="state-chip"><span class="cmp-meta">完整度 <span class="pct">64%</span></span><span class="lbl">未满 · 墨色</span></span>
+        </div>
+        <ul style="margin-top:10px;">
+          <li>无框无底无胶囊；与 B 版同款「元信息归面包屑侧」的归位逻辑。</li>
+          <li>动作行搬走后，完整度是信息行唯一的控件位，视觉上不再有挤压。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>代价（必须说清）</h3>
+        <ul>
+          <li><b>多占 30px 纵向空间</b>——这是四版中唯一「变高」的方案。</li>
+          <li>非条目页（设置 / 文档等）动作组为空：第二行必须整行隐藏，否则 30px 白占。</li>
+          <li>「收起右侧大纲」这类视图开关离右侧大纲远了（隔了一行），关联感略降。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>落地映射（改动面最大）</h3>
+        <ul>
+          <li><span class="tok">App.tsx</span>：.crumbs 下新增 .act-row 容器 + 第二个 slot
+            （或 slotContext 扩展成双 slot）。</li>
+          <li><span class="tok">util/topbarSlot.ts</span> + <span class="tok">EntryTopActions.tsx</span>：
+            slot 机制要从单槽改双槽（元信息槽 / 动作槽）。</li>
+          <li><span class="tok">tests/web-entry-head.mjs</span> 的落位断言全部重写；
+            <span class="tok">web-doc.mjs</span> 等溢出断言也要复核——改动面四版中最大。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

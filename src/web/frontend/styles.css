@@ -814,9 +814,20 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .topbar-act { width: 26px; height: 26px; font-size: 13px; }
 .topbar-act.on { background: var(--hover); border-color: var(--line-strong); color: var(--ink); }
 
-/* 完整度胶囊（N05）：可点，popover 列出已填 / 共、被排除项与缺的字段（可点跳转） */
+/* 完整度显示（N05）：可点，popover 列出已填 / 共、被排除项与缺的字段（可点跳转）。
+   任务 #78（第 6 轮，主人指令「完整度显示不要胶囊 border」）：不再是 .tag 那套
+   描边胶囊——边框、999px 胶囊圆角全部撤掉，改成「纯文字 + 强调色」的状态文字。
+   选择器写成 .tag.cmp-pill（0,2,0，且层序在 global 之后），才能盖过 .tag 与
+   .tag.strong 两条基类规则；.tag 基类本身不动（全局标签别处还在用）。
+   交互反馈保留：hover 出 --hover 底，focus-visible 有 accent 焦点圈，
+   popover 展开中（aria-expanded=true）保持底色，点开状态仍然看得出来。
+   类名 cmp-pill 保留（tests/web-entry-head.mjs 依赖），caret 也保留——
+   去掉边框后「▾」是它可点可展开的主要可供性提示。 */
 .cmp-pill { cursor: pointer; font: inherit; font-size: 11px; gap: 4px; }
+.tag.cmp-pill { border: 0; border-radius: 6px; background: transparent; padding: 0 6px; color: var(--ink); }
+.tag.cmp-pill.strong { color: var(--accent-strong); }
 .cmp-pill:hover { background: var(--hover); }
+.cmp-pill[aria-expanded='true'] { background: var(--hover); }
 .cmp-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cmp-pill-caret { font-size: 9px; opacity: .7; }
 .cmp-pop { width: 280px; max-width: 72vw; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
