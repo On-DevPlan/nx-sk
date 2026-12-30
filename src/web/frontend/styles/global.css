@@ -276,12 +276,17 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
   font-weight: 600;
   flex-shrink: 0;
 }
-.dialog-body { padding: 10px 14px; overflow: auto; min-height: 0; }
+/* 任务 #81：弹窗上下留白。内容区上下 10px 太贴边（正文紧贴标题栏与底栏），
+   主人批注「弹窗需要增加一点上下padding，弹窗组件是全局复用的」——
+   所以改在这一层，全站 `.dialog` 一起受益，而不是给某个变体单独打补丁。
+   16px / 12px 是实测定下的：比原来的 10px / 8px 明显宽松，但紧凑的确认框
+   （DialogHost）仍只有 135px 高，不会撑成一个大盒子。 */
+.dialog-body { padding: 16px 14px; overflow: auto; min-height: 0; }
 .dialog-foot {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
-  padding: 8px 14px;
+  padding: 12px 14px;
   border-top: var(--border);
   flex-shrink: 0;
 }
