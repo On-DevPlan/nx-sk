@@ -90,7 +90,14 @@ export default function CompletenessPill({
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        完整度 {c.ratio}%
+        {/* 任务 #79（第 7 轮，落地第 6 轮原型 C「全无框」）：左边补一根 34px 迷你进度条，
+            把「量」显性化——进度条是信息不是控件，所以无框、槽用弱色。
+            按钮本体仍是 button + popover（不换成 span），aria 与 caret 全部保留。 */}
+        <span className="cmp-meter-mini" aria-hidden="true">
+          <i style={{ width: `${Math.max(0, Math.min(100, c.ratio))}%` }} />
+        </span>
+        <span className="cmp-label">完整度</span>
+        <span className="cmp-pct">{c.ratio}%</span>
         <span className="cmp-pill-caret" aria-hidden>▾</span>
       </button>
     </Popover>

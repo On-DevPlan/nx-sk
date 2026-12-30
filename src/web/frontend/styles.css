@@ -811,8 +811,35 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
    顶栏、左边的统计删掉。于是条目页不再有第二条头部行。 */
 .crumbs-slot { display: inline-flex; align-items: center; flex: none; }
 .topbar-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-.topbar-act { width: 26px; height: 26px; font-size: 13px; }
-.topbar-act.on { background: var(--hover); border-color: var(--line-strong); color: var(--ink); }
+/* 任务 #79（第 7 轮，主人指令「方案c实施」= 第 6 轮原型 C「全无框」）：
+   这一排的「框」彻底清零——图标钮全部裸化（无边框、透明底、22×22），
+   开关态只用 accent 字色表达（形状零变化），完整度改成
+   「文字 + 34px 迷你进度条」（去胶囊之后信息不丢）。
+   选择器一律带 `.app .crumbs` 前缀：`.btn.ghost:hover:not(:disabled)`（0,4,0）
+   与 `.btn.ghost.on`（0,3,0）会抢底色/字色，靠更高特异性压住它们。
+   图标钮的形状永远一致，状态只靠颜色——「开」不会读成「控件坏掉」。 */
+.app .crumbs .topbar-act {
+  width: 22px; height: 22px; padding: 0;
+  font-size: var(--icon-sm);
+  border: 0; border-radius: 6px;
+  background: transparent; color: var(--mid);
+  box-shadow: none;
+  justify-content: center;
+}
+.app .crumbs .topbar-act:hover:not(:disabled) {
+  background: var(--hover); color: var(--ink);
+  border-color: transparent; box-shadow: none;
+}
+.app .crumbs .topbar-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app .crumbs .topbar-act:active:not(:disabled) { transform: translateY(1px); }
+/* 开关态：只着色——不要实心底、不要描边，形状与关态完全一致 */
+.app .crumbs .topbar-act.on {
+  background: transparent; border-color: transparent;
+  color: var(--accent); box-shadow: none;
+}
+.app .crumbs .topbar-act.on:hover:not(:disabled) { background: var(--hover); color: var(--accent); }
+/* 信息（完整度）与动作（图标组）之间的 1px 弱竖线——分组，不是控件框 */
+.topbar-actions .act-sep { width: 1px; height: 14px; flex: none; background: var(--line-strong); }
 
 /* 完整度显示（N05）：可点，popover 列出已填 / 共、被排除项与缺的字段（可点跳转）。
    任务 #78（第 6 轮，主人指令「完整度显示不要胶囊 border」）：不再是 .tag 那套
@@ -822,7 +849,9 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
    交互反馈保留：hover 出 --hover 底，focus-visible 有 accent 焦点圈，
    popover 展开中（aria-expanded=true）保持底色，点开状态仍然看得出来。
    类名 cmp-pill 保留（tests/web-entry-head.mjs 依赖），caret 也保留——
-   去掉边框后「▾」是它可点可展开的主要可供性提示。 */
+   去掉边框后「▾」是它可点可展开的主要可供性提示。
+   任务 #79（第 7 轮，落地第 6 轮原型 C）：左边补一根 34px 的迷你进度条——
+   它是**信息**不是控件（所以无框、槽用 --soft-2），把去胶囊后丢掉的「量」还回来。 */
 .cmp-pill { cursor: pointer; font: inherit; font-size: 11px; gap: 4px; }
 .tag.cmp-pill { border: 0; border-radius: 6px; background: transparent; padding: 0 6px; color: var(--ink); }
 .tag.cmp-pill.strong { color: var(--accent-strong); }
@@ -830,6 +859,14 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .cmp-pill[aria-expanded='true'] { background: var(--hover); }
 .cmp-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cmp-pill-caret { font-size: 9px; opacity: .7; }
+/* 迷你进度条：3px 高、999px 圆角；槽 --soft-2、填充 --accent */
+.cmp-meter-mini {
+  width: 34px; height: 3px; flex: none;
+  border-radius: 999px; background: var(--soft-2); overflow: hidden;
+}
+.cmp-meter-mini > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+/* 百分比：等宽数字，数值变化时字宽不跳 */
+.cmp-pct { font-weight: 600; font-variant-numeric: tabular-nums; }
 .cmp-pop { width: 280px; max-width: 72vw; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
 .cmp-pop-head { display: flex; align-items: baseline; gap: 8px; }
 .cmp-pop-head strong { font-size: 13px; color: var(--ink); }

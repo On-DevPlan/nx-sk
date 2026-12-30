@@ -8,6 +8,11 @@
 // 状态仍然在条目页（完整度要当前条目、右栏大纲折叠是视图偏好、打码是全局 ui 状态、
 // 更多菜单是条目动作清单），DOM 位置归 App 顶栏：用顶栏插槽 + portal 搬过去，
 // 不必把半个页面状态提到 App（插槽见 util/topbarSlot.ts）。
+//
+// 任务 #79（第 7 轮，主人指令「方案c实施」= 第 6 轮原型 C「全无框」）：这一排的
+// 框彻底清零——三颗图标钮裸化（无边框、透明底），开关态只用 accent 字色，
+// 完整度左边加一根 34px 迷你进度条，信息与动作之间加一根 1px 弱竖线分组。
+// 形态全部写在 styles.css 的 `.app .crumbs .topbar-act` 里，这里只挂类名。
 import { createPortal } from 'react-dom';
 import { EyeInvisibleOutlined, EyeOutlined, MenuOutlined } from '@ant-design/icons';
 import type { SerializedEntry } from '../../../../shared/model.ts';
@@ -45,6 +50,9 @@ export default function EntryTopActions({
         <button type="button" className="btn small" onClick={onCreateEntry}>新建条目</button>
       ) : null}
       {current ? <CompletenessPill current={current} onJump={onJump} /> : null}
+      {/* 任务 #79（第 7 轮，落地第 6 轮原型 C「全无框」）：完整度是**信息**、
+          后面三颗是**动作**，中间用一根 1px 弱竖线分组（不是控件框）。 */}
+      <span className="act-sep" aria-hidden="true" />
       <button
         type="button"
         className={`btn small ghost icon-btn topbar-act rail-toggle-btn${railCollapsed ? '' : ' on'}`}
@@ -70,6 +78,7 @@ export default function EntryTopActions({
         searchable
         searchPlaceholder="搜索操作…"
         items={entryMenu}
+        buttonClass="topbar-act"
       />
     </div>
   );

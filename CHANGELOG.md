@@ -2,6 +2,27 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-30 顶栏工具栏落地方案 C：全排零框 + 完整度迷你进度条（任务 #79）
+
+### Changed
+
+- **顶栏动作组改「全无框」**（`styles.css` + `pages/entries/CompletenessPill.tsx` + `pages/entries/EntryTopActions.tsx` + `App.tsx`）：
+  第 6 轮四个原型只出设计、没动生产代码，本轮主人点名「方案c实施」，把第 6 轮的 C 版
+  （`docs/evidence/2026-12-30-round6-prototypes/c-all-bare.html`）落地成生产代码——
+  ① 顶栏里每一枚图标钮（大纲 / 打码 / 更多 / 刷新数据）**去框**：无边框、透明底、22×22，
+  默认 `--mid` 字色，hover 才出 `--hover` 底 + `--ink` 字色，focus-visible 保留 2px accent 焦点圈；
+  ② **开关态只用颜色表达**：`on` 态不再有实心底、也不再要描边，只把字色改成 `--accent`，形状零变化
+  （选择器改用 `.app .crumbs .topbar-act.on`，特异性压住 `.btn.ghost.on` 与 `.icon-btn.on` 这两条会抢底色的老规则）；
+  ③ 完整度显示左边补一根 **34×3 的迷你进度条**（槽 `--soft-2`、填充 `--accent`、`aria-hidden`），
+  百分比数字用 `tabular-nums` + 600 字重——第 6 轮已落地的「完整度不要胶囊 border」口径原样保留；
+  ④ 完整度与图标组之间加一根 1px 弱竖线，把「信息」与「动作」分开。
+  popover 内容与跳转、`aria-haspopup` / `aria-expanded` / caret、「更多」菜单的动作清单、
+  刷新键的位置与 `btn` 类名全部保持原样（`tests/web-entry-head.mjs` 的落位断言不受影响）。
+  实测（真实 app，临时 HOME）：整排占宽 197px → 236.6px（迷你进度条占 34px），
+  四枚图标钮的 border 由 `1px solid` 变为 `0px none`、底色全透明。
+  设计与取舍、以及仍待主人拍板的项（caret 去留 / 图标是否换 pane-side / 分隔线留否）见
+  `docs/evidence/2026-12-30-round7/`。
+
 ## [Unreleased] - 2026-12-29 「新建条目」改成纯加号 icon 钮（任务 #75）
 
 ### Changed

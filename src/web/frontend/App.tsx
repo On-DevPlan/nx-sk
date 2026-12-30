@@ -338,7 +338,11 @@ export default function App() {
               {/* 任务 #71：条目页动作组的落点（完整度 / 大纲 / 打码 / 更多）。
                   放在「刷新数据」左边——主区右上角这一组整体上移一行到顶栏。 */}
               <span className="crumbs-slot" ref={slotRef} />
-              <button className="btn small ghost" onClick={refreshAll} title="刷新数据" aria-label="刷新数据">
+              {/* 任务 #79（第 7 轮，落地第 6 轮原型 C「全无框」）：刷新键与动作组里的
+                  图标钮同规格——裸图标、无边框、透明底、22×22。
+                  位置不动（它在所有页面都在，搬进条目页的动作组会让非条目页失去刷新入口）。
+                  btn 类保留：tests/web-entry-head.mjs 断言顶栏里还有 .btn。 */}
+              <button className="btn small ghost icon-btn topbar-act" onClick={refreshAll} title="刷新数据" aria-label="刷新数据">
                 <ReloadOutlined />
               </button>
             </div>
