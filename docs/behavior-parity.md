@@ -115,21 +115,26 @@
 - 字段标签区：`label` + 敏感 `密文` tag + `def.fill` 策略 tag（`fillLabel || fill`）+ `key`（`fieldEditor.tsx`）。
 - 未知类型：落到 `controlOf()` 的 `?? TextControl`（`fields/index.ts`）——见 §4-D2。
 
-### D. 表格字段（`components/fields/table.tsx`）
+### D. 表格字段（`components/fields/table/`，任务 #208 起拆成目录）
+
+> #208 起 `table` 字段升级为高级多维表格（清单见 `docs/table-multidim-acceptance.md`）：
+> 主页面 = 视图标签栏 + 工具条 8 入口 + 表格/表尾统计；列表浮层（`components/ui/popover.tsx` 共用壳 +
+> `fieldConfig / filterPanel / sortPanel / groupPanel / viewPanels`）；记录详情 = Peek 子页列视图
+> （`recordPeek / recordDetail`）；视图纯函数在 `src/shared/fields/table/view.ts`。D1–D11 逐条保留：
 
 | # | 行为 | 证据 |
 | --- | --- | --- |
-| D1 | 单元格键盘：Enter 下移同列，末行则新建一行并聚焦；Alt+↑/↓ 同列上下移动 | :81-85,368-378 |
-| D2 | 单元格控件：bool checkbox（`是/否` title）、select（「（未选）」+ 非法值「（不在候选里）」）、number、date、month、其余 text；敏感列在打码态用 password | :88-137 |
-| D3 | 表头：类型字形、列名、单位、`密` 标记、`⋮` 列设置、末尾 `＋` 加列；拖表头移动列 | :390-425 |
-| D4 | 列菜单全部项与文案（列名/类型/key/公式/单位/默认值/选项/统计/密文/左移/右移/左右插入/复制属性/删除属性） | :546-659 |
-| D5 | 改列 key 连值一起搬；key 删空忽略；删列连值一起删 | :292-359 |
-| D6 | 行：行号、`⋮` 行菜单（上方插入/下方插入/复制/删除）、`⠿` 拖拽 | :429-456,662-672 |
-| D7 | 统计行默认开启；总开关关闭写 `summary:false`；统计方式 11 个选项 | :44-56,237-246,528-531 |
-| D8 | 公式错误：格子显示 `#错误`，title 带错误；底部最多 3 条 + 「另有 N 处」 | :450-458,539-546 |
-| D9 | 空态：无列「这张表还没有列。先「添加列」，或一次把整份数据写进来（CLI 的 columns + rows）。」+ `＋ 添加列`；无行「还没有行」 | :516,520-527,533-536 |
-| D10 | 弹层：点外关闭、Esc 关闭（捕获阶段）、靠近底部自动上翻 | :142-190 |
-| D11 | 已知缺陷：列选项输入触发未定义标识符 `setOptsTick`（:624，`declare` 仅为让 TS 编过，运行期仍 ReferenceError） | 见 §4-D1 |
+| D1 | 单元格键盘：Enter 下移同列，末行则新建一行并聚焦；Alt+↑/↓ 同列上下移动 | `table/index.tsx` enterFrom / arrowFrom；`table/grid.tsx` CellInput 绑定 |
+| D2 | 单元格控件：bool checkbox（`是/否` title）、select（「（未选）」+ 非法值「（不在候选里）」）、number、date、month、其余 text；敏感列在打码态用 password | `table/ui.tsx` CellInput（主表与记录详情共用） |
+| D3 | 表头：16×16 类型图标（B8 登记进 `asset/icon`）、列名、单位、`密` 标记、`⋯` 列设置（打开同一张属性卡，C1）、末尾 `＋` 加列；拖表头移动列；右边界可拖列宽、双击恢复默认（A7） | `table/grid.tsx` 表头段 |
+| D4 | 列菜单全部项与文案（列名 / 类型 / key / 公式 / 单位 / 默认值 / 选项 / 统计 / 密文 / 左移 / 右移 / 左右插入 / 复制属性 / 删除属性）——列头 `⋯` 与字段配置列表行尾 `⋯` 同一份动作（含二次确认删除；选项输入不再触发未定义标识符） | `table/fieldConfig.tsx` 属性卡 + 行尾菜单 |
+| D5 | 改列 key 连值一起搬（视图里的 hiddenFields / sorts / filter / group / colors 与编组引用一起搬）；key 删空忽略；删列连值一起删（视图里的引用同步清掉） | `table/index.tsx` patchColumn / removeColumn |
+| D6 | 行：行号、`⋮` 行菜单（打开记录 / 上方插入 / 下方插入 / 复制 / 删除）、拖拽把手（筛选 / 排序 / 分组生效时不拖、title 说明） | `table/grid.tsx` + `chrome.tsx` RowMenu |
+| D7 | 统计行默认开启；总开关关闭写 `summary:false`（开关挪进视图配置面板）；统计方式 11 个选项（按类型自动 + 不统计 + 9 种聚合）；统计随筛选后的可见行走（E4） | `table/viewPanels.tsx` + `shared/fields/table/view.ts` applyView |
+| D8 | 公式错误：格子显示 `#错误`，title 带错误；底部最多 3 条 + 「另有 N 处」 | `table/grid.tsx` + `table/index.tsx` 错误条 |
+| D9 | 空态：无列「这张表还没有列。先「添加列」，或一次把整份数据写进来（CLI 的 columns + rows）。」+ `＋ 添加列`；无行「还没有行」；筛选无命中「没有符合筛选条件的行」 | `table/grid.tsx` |
+| D10 | 弹层：点外关闭、Esc 关闭（捕获阶段；有二级时先退一级）、靠近底部自动上翻、Tab 焦点圈在浮层内、关闭归还焦点（B1–B9） | `components/ui/popover.tsx` |
+| D11 | 已知缺陷已修：旧列选项输入触发的未定义标识符 `setOptsTick` 已随列属性卡重写删除 | `table/fieldConfig.tsx`（无 `setOptsTick`） |
 
 ### E. 条目模板管理（`src/web/frontend/modules/templates/view.tsx`）
 

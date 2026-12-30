@@ -2,6 +2,35 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-30 table 字段高级多维表格 + Peek 记录列视图（任务 #207 / #208）
+
+### Added
+
+- **table 字段升级为高级多维表格**（`src/shared/fields/table/view.ts` + `components/fields/table/*` +
+  `components/ui/popover.tsx`）：
+  - 主页面只呈现数据：视图标签栏（多视图 / 重命名 / 复制 / 删除 / 单视图也显示 `＋`）+ 一行 8 入口工具条
+    （添加记录 / 字段配置 / 视图配置 / 筛选 / 分组 / 排序 / 行高 / 填色）+ 表头（16×16 类型图标、列宽可拖、
+    双击恢复默认、`⋯` 进属性卡）+ 数据行 + 表尾统计；旧底部「统计行复选框 + N 行 · N 列」条删除（开关进视图配置）。
+  - 一套共用浮层壳 `components/ui/popover.tsx`（portal / 夹紧 / 上翻 / 点外 / Esc 逐层退 / Tab 焦点圈 / 归还焦点）；
+    所有浮层是「搜索框 + 纵向列表」的嵌套层级：字段配置（列表 → 属性卡 → 字段类型列表，支持编组缩进）、
+    视图配置、筛选（按列类型出操作符与值控件）、排序（多条件 / 方向切换 / 同列不重复）、分组（select/bool）、
+    行高（短/中/高）、填色（select 选项逐项上色，颜色由既有 token 派生）、属性可见性（搜索 / 眼睛 / 全部隐藏 /
+    拖拽列序 / 主列不可隐藏）。
+  - 视图引擎纯函数（`applyView`）口径写死为 **筛选 → 分组 → 组内排序**，表尾统计按筛选后的可见行算；
+    视图配置 `views` / `activeView` 与字段编组 `columnGroups` 以 plain JSON 存进表格值（旧值零迁移、
+    保存时显式写回默认视图；非法的 views 报 `badInput`，未知列 / 操作符降级丢弃）。
+  - **记录详情走 Peek 子页列视图**：`table` 登记 `caps.peek = true`，`?entry=<条目>&peek=<字段 key>` 深链；
+    侧边 / 居中 / 整页三态，内容为「一条记录按字段纵向列出的列视图」（类型图标 + 列名 + 可编辑值，
+    与主表同一份数据双向同步，底部 `＋ 新增字段`）；行 `⋯` 菜单新增「打开记录」，「＋ 添加记录」后直接打开。
+  - 修复旧缺陷 D11（列选项输入触发未定义 `setOptsTick`）；修复全局 `.right { margin-left: auto }` 把右对齐
+    列头 / 单元格压成内容宽、拖列宽看不出变宽的问题。
+  - 新增 icon：`eye-off / filter / group / sort / row-height / palette / columns / grid` 与 8 种列类型 + 计算列
+    共 9 颗 `type-*` 线性图标（登记进 `asset/icon`）。
+  - 测试：`tests/unit/table-view.test.mjs`（视图纯函数 + core 透传 9 条）、`tests/web-table.mjs`（端到端：
+    字段配置 / 排序 / 筛选 / 可见性 / 分组 / 行高 / 填色 / 列宽 / Peek 记录详情深链 / 视图持久化，已进 `test:web`）。
+  - 文档：`docs/table-multidim-acceptance.md`（补 §O 实现记录）、`docs/field-notion-ux.md` §10、
+    `docs/behavior-parity.md` §2.D、`assets/nx-sk/references/B01-表格.md`（+ 生成物）。
+
 ## [Unreleased] - 2026-12-30 顶栏工具栏落地方案 C：全排零框 + 完整度迷你进度条（任务 #79）
 
 ### Changed

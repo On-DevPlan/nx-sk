@@ -4,7 +4,8 @@ import '../../../shared/fields/table/manifest.ts';
 import { seal as fieldSeal } from './seal.ts';
 import { badInput } from '../../errors.ts';
 import {
-  coerceCell, columnToDef, normalizeSpec, renderTableText, sanitizeColumns, sanitizeTotals,
+  coerceCell, columnToDef, normalizeActiveView, normalizeColumnGroups, normalizeSpec, normalizeViews,
+  renderTableText, sanitizeColumnGroups, sanitizeColumns, sanitizeTotals, sanitizeViews,
 } from '../../../shared/fields/table/index.ts';
 import type { FieldBehavior } from '../../../shared/fields/types.ts';
 import { displayRow, identityRemap, isSensitiveDef } from '../common.ts';
@@ -81,6 +82,23 @@ export function normalizeTable(def: any, input: any): any {
   }
   if (given && given.summary === false) doc.summary = false;
   else if (!given && def.summary === false) doc.summary = false;
+  // 视图配置（J1–J4）：plain JSON，键名可自定；未知列 / 未知操作符按「降级」处理（丢弃那一项），
+  // 结构性错误（不是数组 / 空数组）报 badInput。旧值没有这两键，原样不写。
+  if (given && given.views !== undefined) {
+    try {
+      doc.views = sanitizeViews(given.views, columns, { where: `字段「${def.label}」` });
+    } catch (e) {
+      throw badInput((e as Error).message);
+    }
+    doc.activeView = normalizeActiveView(given.activeView, doc.views);
+  }
+  if (given && given.columnGroups !== undefined) {
+    try {
+      doc.columnGroups = sanitizeColumnGroups(given.columnGroups, columns, { where: `字段「${def.label}」` });
+    } catch (e) {
+      throw badInput((e as Error).message);
+    }
+  }
   return doc;
 }
 
@@ -150,13 +168,24 @@ const defined = defineBehavior('table', {
     // 表格读出去永远是**自描述的完整文档**：columns / rows / 可选 totals。
     const spec: any = normalizeSpec(def, raw);
     const subs = spec.columns;
-    return {
+    const out: any = {
       v: spec.v,
       columns: spec.columns.map((c: any) => columnToDef(c)),
       rows: spec.rows.map((row: any) => displayRow(subs, row, opts)),
       ...(Array.isArray(spec.totals) ? { totals: spec.totals } : {}),
       ...(spec.summary === false ? { summary: false } : {}),
     };
+    // 视图配置只增不改：值里有才带出来（旧值不凭空长出一个默认视图，J2）。
+    if (spec.views !== undefined) {
+      const views = normalizeViews(spec.views, spec.columns);
+      out.views = views;
+      out.activeView = normalizeActiveView(spec.activeView, views);
+    }
+    if (spec.columnGroups !== undefined) {
+      const groups = normalizeColumnGroups(spec.columnGroups, spec.columns);
+      if (groups.length) out.columnGroups = groups;
+    }
+    return out;
   },
   refs: () => [],
   remap: identityRemap,

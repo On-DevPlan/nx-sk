@@ -47,6 +47,52 @@ function totalsText(fnName: string, value: unknown, list: unknown[], col: JsonRo
 }
 
 /**
+ * 表尾统计的现算：给一组「已强转 + 已算好计算列」的行，按 spec 的 totals / 列 total 出统计行。
+ * 视图引擎会传**筛选后的可见行**（E4）；整表计算传全量行。
+ */
+export function computeTotals(spec: Pick<TableSpec, 'summary' | 'totals'>, columns: NormColumn[], computedRows: JsonRow[]): ComputedTotal[] {
+  return buildTotals(spec as TableSpec, columns).map((t) => {
+    const values: Record<string, unknown> = {};
+    const texts: Record<string, string> = {};
+    const errs: Record<string, string> = {};
+    if (t.agg) {
+      for (const [ref, fnName] of Object.entries(t.agg) as Array<[string, string]>) {
+        const col = findColumn(columns, ref);
+        if (!col) { errs[String(ref)] = '没有这一列'; continue; }
+        const fn = (HELPERS as unknown as JsonRow)[fnName];
+        if (typeof fn !== 'function' || !AGG_FNS.includes(fnName)) {
+          errs[col.key] = `未知的统计函数「${fnName}」（可用：${AGG_FNS.join(' / ')}）`;
+          continue;
+        }
+        const list = computedRows.map((r) => r[col.key] ?? null);
+        const v = fn(list);
+        values[col.key] = v;
+        texts[col.key] = totalsText(fnName, v, list, col);
+      }
+    }
+    let value = null;
+    let text = '';
+    if (t.expr) {
+      const { vars, names } = totalsVars(columns, computedRows);
+      const r = evalFormula(t.expr, vars, { names });
+      if (r.ok) {
+        value = r.value;
+        const target = t.cell ? findColumn(columns, t.cell) : null;
+        if (target) {
+          values[target.key] = r.value;
+          texts[target.key] = formatCellValue(target, r.value);
+        } else {
+          text = r.value === null ? '' : (typeof r.value === 'number' ? formatNumber(r.value, t.precision, t.unit) : String(r.value));
+        }
+      } else {
+        errs[t.cell || '__expr'] = r.error;
+      }
+    }
+    return { key: t.key, label: t.label, values, texts, errors: errs, value, text };
+  });
+}
+
+/**
  * 算一张表。输入是**字段定义 + 条目里的值**（值可以是行数组，也可以是自描述对象），输出：
  *
  *   { v, columns, rows: [{ raw, values, errors }], totals: [{ label, values, texts, errors, value }],
@@ -98,45 +144,7 @@ export function computeTable(def: JsonRow | null | undefined, value: unknown): C
   }
 
   const computedRows: JsonRow[] = out.map((r) => r.values as JsonRow);
-  const totals: ComputedTotal[] = buildTotals(spec, columns).map((t) => {
-    const values: Record<string, unknown> = {};
-    const texts: Record<string, string> = {};
-    const errs: Record<string, string> = {};
-    if (t.agg) {
-      for (const [ref, fnName] of Object.entries(t.agg) as Array<[string, string]>) {
-        const col = findColumn(columns, ref);
-        if (!col) { errs[String(ref)] = '没有这一列'; continue; }
-        const fn = (HELPERS as unknown as JsonRow)[fnName];
-        if (typeof fn !== 'function' || !AGG_FNS.includes(fnName)) {
-          errs[col.key] = `未知的统计函数「${fnName}」（可用：${AGG_FNS.join(' / ')}）`;
-          continue;
-        }
-        const list = computedRows.map((r) => r[col.key] ?? null);
-        const v = fn(list);
-        values[col.key] = v;
-        texts[col.key] = totalsText(fnName, v, list, col);
-      }
-    }
-    let value = null;
-    let text = '';
-    if (t.expr) {
-      const { vars, names } = totalsVars(columns, computedRows);
-      const r = evalFormula(t.expr, vars, { names });
-      if (r.ok) {
-        value = r.value;
-        const target = t.cell ? findColumn(columns, t.cell) : null;
-        if (target) {
-          values[target.key] = r.value;
-          texts[target.key] = formatCellValue(target, r.value);
-        } else {
-          text = r.value === null ? '' : (typeof r.value === 'number' ? formatNumber(r.value, t.precision, t.unit) : String(r.value));
-        }
-      } else {
-        errs[t.cell || '__expr'] = r.error;
-      }
-    }
-    return { key: t.key, label: t.label, values, texts, errors: errs, value, text };
-  });
+  const totals: ComputedTotal[] = computeTotals(spec, columns, computedRows);
 
   return {
     v: spec.v,

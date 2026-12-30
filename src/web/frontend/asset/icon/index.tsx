@@ -40,6 +40,17 @@
 //   发送 / 入袋（source 命令输入条）         send
 //   交给 DSH（DeepSeek 鲸鱼标，品牌实心标）   deepseek
 //   自动布局（dbdesign 画布按外键排布）       layout
+//   隐藏 / 不可见（属性可见性眼睛关闭）       eye-off
+//   筛选条件                                 filter
+//   分组                                     group
+//   排序                                     sort
+//   行高                                     row-height
+//   填色 / 条件着色                          palette
+//   字段配置（列设置）                       columns
+//   视图（表格视图 tab）                     grid
+//   表格列类型（8 种 + 计算列 ƒ）            type-text / type-textarea / type-number /
+//                                            type-bool / type-select / type-date /
+//                                            type-month / type-tags / type-formula
 
 import type { ReactNode } from 'react';
 
@@ -49,7 +60,10 @@ export type IconName =
   | 'plus' | 'x' | 'download' | 'copy' | 'pencil' | 'check' | 'save' | 'eye'
   | 'image' | 'upload' | 'search' | 'dots' | 'history' | 'reload'
   | 'pane-side' | 'pane-center' | 'pane-full' | 'new-tab' | 'sliders'
-  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send' | 'book' | 'layout';
+  | 'grip' | 'trash' | 'undo' | 'swap' | 'arrow-right' | 'chevron' | 'send' | 'book' | 'layout'
+  | 'eye-off' | 'filter' | 'group' | 'sort' | 'row-height' | 'palette' | 'columns' | 'grid'
+  | 'type-text' | 'type-textarea' | 'type-number' | 'type-bool' | 'type-select'
+  | 'type-date' | 'type-month' | 'type-tags' | 'type-formula';
 
 /** 尺寸三档 → token 变量（定义在 styles/tokens/metrics.css，改那里即全站生效）。 */
 const SIZES: Record<IconSize, string> = {
@@ -197,6 +211,96 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M6.8 4.8h2.4M4.6 7v2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
     </>
   ),
+  // 任务 #207/208：table 高级多维表格新增图标（一律 16 格 viewBox、currentColor 线性）。
+  'eye-off': (
+    <>
+      <path d="M2.2 8s2.4-4.3 6.5-4.3c1 0 1.9.2 2.7.6M12.8 5.2c1.1.8 2 1.8 2.3 2.8 0 0-2.4 4.3-6.5 4.3-1 0-1.9-.2-2.7-.6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+      <circle cx="8" cy="8" r="2" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M2.6 2.6l10.8 10.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </>
+  ),
+  filter: <path d="M2.5 3.5h11L9.5 8v4.2l-3 1.2V8z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />,
+  group: (
+    <>
+      <rect x="2.4" y="2.8" width="11.2" height="3" rx="1" stroke="currentColor" strokeWidth="1.2" />
+      <rect x="4.6" y="6.5" width="9" height="3" rx="1" stroke="currentColor" strokeWidth="1.2" />
+      <rect x="4.6" y="10.2" width="9" height="3" rx="1" stroke="currentColor" strokeWidth="1.2" />
+    </>
+  ),
+  sort: (
+    <>
+      <path d="M4 2.8v10M1.8 10.4L4 12.8l2.2-2.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M7.4 4.2h6M7.4 8h4.4M7.4 11.8h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </>
+  ),
+  'row-height': (
+    <>
+      <path d="M5.5 3v10M3.6 4.9L5.5 3l1.9 1.9M3.6 11.1l1.9 1.9 1.9-1.9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9 4.4h4.5M9 8h3.2M9 11.6h4.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </>
+  ),
+  palette: (
+    <>
+      <path d="M8 2.4a5.6 5.6 0 1 0 0 11.2c.9 0 1.4-.6 1.4-1.3 0-.6-.3-.9-.3-1.4 0-.7.6-1.3 1.4-1.3h1.3a2.4 2.4 0 0 0 2.2-2.4C14 4.7 11.4 2.4 8 2.4z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      <circle cx="5.6" cy="6.4" r=".9" fill="currentColor" />
+      <circle cx="8.2" cy="4.9" r=".9" fill="currentColor" />
+      <circle cx="10.8" cy="6.2" r=".9" fill="currentColor" />
+    </>
+  ),
+  columns: (
+    <>
+      <rect x="2.4" y="3" width="11.2" height="10" rx="1.4" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M5.8 3v10M10.2 3v10" stroke="currentColor" strokeWidth="1.1" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="2.4" y="2.4" width="4.8" height="4.8" rx="1" stroke="currentColor" strokeWidth="1.2" />
+      <rect x="8.8" y="2.4" width="4.8" height="4.8" rx="1" stroke="currentColor" strokeWidth="1.2" />
+      <rect x="2.4" y="8.8" width="4.8" height="4.8" rx="1" stroke="currentColor" strokeWidth="1.2" />
+      <rect x="8.8" y="8.8" width="4.8" height="4.8" rx="1" stroke="currentColor" strokeWidth="1.2" />
+    </>
+  ),
+  'type-text': (
+    <>
+      <path d="M3 4.2h10M8 4.2v8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M5.4 12.2h5.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </>
+  ),
+  'type-textarea': <path d="M2.8 4h10.4M2.8 7h10.4M2.8 10h10.4M2.8 13h6.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />,
+  'type-number': <path d="M6.2 2.8L4.8 13.2M11 2.8L9.6 13.2M2.8 6h10.6M2.4 10h10.6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />,
+  'type-bool': (
+    <>
+      <rect x="2.8" y="2.8" width="10.4" height="10.4" rx="2.2" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M5.3 8.2l1.9 1.9 3.6-3.9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  'type-select': (
+    <>
+      <circle cx="8" cy="8" r="5.6" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M5.6 7.2L8 9.6l2.4-2.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  'type-date': (
+    <>
+      <rect x="2.4" y="3.4" width="11.2" height="9.6" rx="1.4" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M2.4 6.4h11.2M5.2 2.4v2M10.8 2.4v2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    </>
+  ),
+  'type-month': (
+    <>
+      <rect x="2.4" y="3.4" width="11.2" height="9.6" rx="1.4" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M2.4 6.4h11.2M5.2 2.4v2M10.8 2.4v2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+      <circle cx="8" cy="9.8" r="1.1" fill="currentColor" />
+    </>
+  ),
+  'type-tags': (
+    <>
+      <path d="M2.8 3.4a.6.6 0 0 1 .6-.6h4.8l5.2 5.2a.9.9 0 0 1 0 1.3l-4.5 4.5a.9.9 0 0 1-1.3 0L2.8 8.4z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      <circle cx="5.6" cy="5.6" r=".9" fill="currentColor" />
+    </>
+  ),
+  'type-formula': <path d="M10.4 3.6c-1.5-.5-2.7.3-3 1.8L6.2 11c-.3 1.4-1.4 2-2.7 1.6M4.8 7h4.6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />,
 };
 
 /** DeepSeek 鲸鱼标（官方 logo）的原生 viewBox（宽 × 高）。 */

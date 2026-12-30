@@ -54,6 +54,10 @@ export interface TableSpec {
   totals: JsonRow[] | undefined;
   summary: boolean | undefined;
   maxRows: number | null;
+  /** 视图配置（views / activeView）与字段编组：原样透传由视图引擎归一，不参与计算。 */
+  views: unknown;
+  activeView: unknown;
+  columnGroups: unknown;
 }
 
 // —— 列定义 ——
@@ -294,6 +298,9 @@ export function normalizeSpec(def: JsonRow | null | undefined, value: unknown): 
   let declaredColumns: unknown = null;
   let declaredTotals;
   let declaredSummary;
+  let declaredViews;
+  let declaredActiveView;
+  let declaredColumnGroups;
   let v = 1;
 
   if (Array.isArray(value)) {
@@ -305,6 +312,9 @@ export function normalizeSpec(def: JsonRow | null | undefined, value: unknown): 
     rawRows = Array.isArray(value.rows) ? value.rows : [];
     if (value.totals !== undefined) declaredTotals = value.totals;
     if (value.summary !== undefined) declaredSummary = value.summary;
+    if (value.views !== undefined) declaredViews = value.views;
+    if (value.activeView !== undefined) declaredActiveView = value.activeView;
+    if (value.columnGroups !== undefined) declaredColumnGroups = value.columnGroups;
     if (Number.isFinite(Number(value.v))) v = Number(value.v);
   }
   const rows = rawRows.filter(isPlainRow);
@@ -326,6 +336,9 @@ export function normalizeSpec(def: JsonRow | null | undefined, value: unknown): 
     totals,
     summary,
     maxRows: Number.isFinite(Number(def?.maxRows)) ? Number(def?.maxRows) : null,
+    views: declaredViews,
+    activeView: declaredActiveView,
+    columnGroups: declaredColumnGroups,
   };
 }
 

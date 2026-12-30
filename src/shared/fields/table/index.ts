@@ -31,6 +31,13 @@ export {
   normalizeColumns, inferColumns, columnToDef,
   sanitizeColumns, sanitizeTotals, normalizeSpec, buildTotals, coerceCell, checkFormulaNames,
 } from './schema.ts';
-export { computeTable } from './compute.ts';
+export { computeTable, computeTotals } from './compute.ts';
+export {
+  ROW_HEIGHTS, ROW_HEIGHT_LABELS, COLOR_TOKENS, COLOR_LABELS, FILTER_OPS, OP_LABELS,
+  DEFAULT_ROW_HEIGHT, opsForType, dirLabels, defaultView, normalizeViews, sanitizeViews,
+  normalizeActiveView, viewToJson, normalizeColumnGroups, sanitizeColumnGroups,
+  rowMatchesFilter, sortRows, groupRows, isGroupable, applyView,
+} from './view.ts';
+export type { RowHeight, FilterCondition, TableFilter, SortCondition, TableView, ColumnGroup, RowGroup, AppliedView } from './view.ts';
 export { formatNumber, formatCellValue, renderTableText } from './text.ts';
 

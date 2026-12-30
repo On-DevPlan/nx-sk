@@ -1,0 +1,312 @@
+// 任务 #208：table 字段高级多维表格端到端（真 serve + Playwright + 隔离数据目录）。
+// 覆盖 L2：字段配置（搜索 → 嵌套属性卡 → 字段类型列表 / 新增字段 / 删除二次确认）、
+// 排序（选字段 / 切方向 / 生效）、筛选（生效 + 表尾按可见行统计）、属性可见性（隐藏列）、
+// 分组 + 折叠、行高、填色、记录详情（Peek 列视图 / 编辑双向同步 / 深链重开）、
+// 视图新建 / 重命名 / 切换 / 刷新持久化 / 删除不能删最后一个。
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { freePort } from './helpers.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const BIN = join(ROOT, 'bin', 'nx-sk.mjs');
+const CHROME = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find((p) => existsSync(p));
+const skip = !CHROME ? '本机没有 Chrome（用 NX_SK_CHROME 指定）' : false;
+
+async function waitUp(base) {
+  for (let i = 0; i < 160; i += 1) {
+    try { const r = await fetch(`${base}/api/bootstrap`); if (r.ok) return; } catch { /* up soon */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`服务没起来: ${base}`);
+}
+
+const COLS = [
+  { key: 'name', label: '名称', type: 'text' },
+  { key: 'qty', label: '数量', type: 'number', total: 'sum' },
+  { key: 'state', label: '状态', type: 'select', options: ['未开始', '进行中', '已完成'] },
+  { key: 'done', label: '完成', type: 'bool' },
+  { key: 'double', label: '加倍', type: 'number', formula: 'qty * 2' },
+];
+const ROWS = [
+  { name: '甲', qty: 2, state: '进行中', done: true },
+  { name: '乙', qty: 10, state: '未开始', done: false },
+  { name: '丙', qty: 5, state: '已完成', done: false },
+];
+
+test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 + 视图持久化', { skip, timeout: 240_000 }, async () => {
+  const { chromium } = await import('playwright-core');
+  const home = await mkdtemp(join(tmpdir(), 'nx-sk-table-'));
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const env = { ...process.env, NX_SK_HOME: home, NX_SK_STORE_DB: join(home, 'nxsk.db') };
+  delete env.NX_SK_PASSPHRASE;
+  const child = spawn(process.execPath, [BIN, 'serve', '--port', String(port), '--no-open'], { env, cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  const log = [];
+  child.stdout.on('data', (c) => log.push(String(c)));
+  child.stderr.on('data', (c) => log.push(String(c)));
+  let browser;
+  const api = (path, method = 'GET', body) => fetch(`${base}${path}`, {
+    method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
+  }).then(async (r) => { const j = await r.json(); if (!j.ok) throw new Error(`${method} ${path}: ${j.error}`); return j.data; });
+
+  try {
+    await waitUp(base);
+    const created = await api('/api/entries', 'POST', { title: '多维表格用例', 'view-mode': 'card' });
+    const id = created.id;
+    await api(`/api/entries/${id}/blocks`, 'POST', { name: '任务表', type: 'table' });
+    const dump = await api(`/api/entries/${id}`);
+    const tableKey = dump.structure.find((n) => n.label === '任务表')?.key;
+    assert.ok(tableKey, 'table 字段没有建出来');
+    await api(`/api/entries/${id}`, 'PATCH', { set: { 任务表: { columns: COLS, rows: ROWS } } });
+    const saveNow = async () => {
+      const patched = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes(`/api/entries/${id}`), { timeout: 10_000 });
+      await page.keyboard.press('Control+s');
+      const res = await patched;
+      assert.equal(res.status(), 200, 'Ctrl+S 应触发保存');
+      await page.waitForTimeout(250);
+    };
+    const openTool = async (kind) => {
+      await page.locator(`[data-tbl-tool="${kind}"]`).click();
+      await page.locator('.tbl-pop').waitFor({ timeout: 5000 });
+    };
+    const closePop = async () => {
+      await page.locator('.tbl-pop .tbl-popx').first().click();
+      await page.locator('.tbl-pop').waitFor({ state: 'detached', timeout: 5000 });
+    };
+
+    browser = await chromium.launch({ executablePath: CHROME, headless: true });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.tablefield .tf-head').waitFor({ timeout: 20_000 });
+
+    // A1/A2/A3：工具条 8 个入口；旧底部条（统计行复选框 + N 行 · N 列）不在
+    const tools = await page.locator('.tbl-toolbar .tbl-tool').allInnerTexts();
+    assert.equal(tools.length, 8, `工具条应有 8 个入口，实际 ${tools.length}: ${tools.join('|')}`);
+    for (const name of ['添加记录', '字段配置', '视图配置', '筛选', '分组', '排序', '行高', '填色']) {
+      assert.ok(tools.some((t) => t.includes(name)), `工具条缺「${name}」`);
+    }
+    assert.equal(await page.locator('.tf-bar').count(), 0, '旧版底部统计行复选框条不再常驻');
+    assert.equal(await page.locator('.tf-body .tf-row[data-tbl-row]').count(), 3);
+    assert.ok((await page.locator('.tf-total').innerText()).includes('17'), '初始合计 = 2+10+5 = 17');
+    assert.ok((await page.locator('.tf-total').innerText()).includes('34'), '计算列合计 = 34');
+    assert.equal(await page.locator('.tbl-vtab').count(), 1, 'H8：单视图也显示视图 tab');
+    assert.ok((await page.locator('.tbl-vtab').innerText()).includes('视图 1'));
+
+    // A7：拖列右边界改列宽（写回列定义 width；双击恢复默认）
+    const qtyTh = page.locator('.tf-head .tf-th').nth(1);
+    const thBox = await qtyTh.boundingBox();
+    const beforeW = thBox.width;
+    await page.mouse.move(thBox.x + thBox.width - 2, thBox.y + thBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(thBox.x + thBox.width + 60, thBox.y + thBox.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+    assert.ok((await qtyTh.boundingBox()).width > beforeW + 30, '拖列边界后列变宽');
+
+    // C：字段配置 → 搜索 → 属性卡 → 类型列表（三级）→ 新增字段 → 删除二次确认
+    await openTool('field');
+    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '字段配置');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), '搜索字段', 'B3：搜索框打开即聚焦');
+    await page.locator('.tbl-pop .tbl-search-input').inputValue();
+    await page.locator('.tbl-pop .tbl-search-input').fill('状态');
+    await page.locator('.tbl-fieldrow').first().waitFor();
+    assert.equal(await page.locator('.tbl-fieldrow').count(), 1, '搜索「状态」只剩一列');
+    await page.locator('.tbl-pop .tbl-search-input').fill('');
+    assert.equal(await page.locator('.tbl-fieldrow').count(), 5);
+    // 搜索词在回来时还在（B6）
+    await page.locator('.tbl-pop .tbl-search-input').fill('数量');
+    await page.locator('[data-tbl-field="qty"] .tbl-rowmain').click();
+    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '字段属性');
+    assert.equal(await page.locator('.tbl-pop input[aria-label="列名"]').inputValue(), '数量');
+    // 返回一级：搜索词保留
+    await page.locator('.tbl-pop .tbl-back').click();
+    assert.equal(await page.locator('.tbl-pop .tbl-search-input').inputValue(), '数量', 'B6：返回不丢搜索词');
+    await page.locator('.tbl-pop .tbl-search-input').fill('');
+    // 新增字段 → 自动打开属性卡 → 进类型列表选日期
+    await page.locator('[data-tbl-add-field]').click();
+    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '字段属性');
+    await page.locator('.tbl-typerow').click();
+    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '字段类型');
+    assert.ok(await page.locator('.tbl-pop .tbl-subhead').allInnerTexts().then((x) => x.includes('常规') && x.includes('业务')));
+    await page.locator('[data-tbl-type="date"]').click();
+    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '字段属性', 'C6：选类型立即生效并回到属性卡');
+    assert.ok((await page.locator('.tbl-typerow').innerText()).includes('日期'));
+    await page.locator('.tbl-pop .tbl-back').click();
+    assert.equal(await page.locator('.tbl-fieldrow').count(), 6, '新增字段出现在列表');
+    // 行尾 ⋯ → 删除属性 → 二次确认
+    const newKey = await page.locator('.tbl-fieldrow').last().getAttribute('data-tbl-field');
+    assert.equal(newKey, 'col6');
+    await page.locator(`[data-tbl-field="${newKey}"] button[aria-label*="列操作"]`).click();
+    await page.locator('.tbl-rowmenu .tbl-row.danger').click();
+    await page.locator('.tbl-confirm .btn.danger').click();
+    await page.locator('.tbl-pophd .tbl-poptitle').waitFor();
+    assert.equal(await page.locator('.tbl-fieldrow').count(), 5, '删除字段后回到 5 列');
+    await closePop();
+
+    // D：排序 → 添加条件 → 选字段（搜索）→ 切方向 → 生效
+    await openTool('sort');
+    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '设置排序条件');
+    await page.locator('[data-tbl-add-sort]').click();
+    await page.locator('.tbl-sortrow .tbl-fieldbtn').click();
+    await page.locator('.tbl-pop .tbl-search-input').fill('数量');
+    await page.locator('[data-tbl-pick="qty"]').click();
+    assert.equal(await page.locator('.tbl-sortrow .tbl-dirbtn').innerText(), '0→9');
+    assert.equal(await page.locator('.tf-row[data-tbl-row]').first().getAttribute('data-tbl-row'), '0', '升序：甲(2) 在最前');
+    await page.locator('.tbl-sortrow .tbl-dirbtn').click();
+    assert.equal(await page.locator('.tbl-sortrow .tbl-dirbtn').innerText(), '9→0');
+    assert.equal(await page.locator('.tf-row[data-tbl-row]').first().getAttribute('data-tbl-row'), '1', '降序：乙(10) 在最前');
+    await closePop();
+
+    // E：筛选 → 条件生效 + 表尾按可见行统计（E4）
+    await openTool('filter');
+    await page.locator('[data-tbl-add-cond]').click();
+    await page.locator('.tbl-condval input').fill('乙');
+    await page.waitForTimeout(120);
+    assert.equal(await page.locator('.tf-row[data-tbl-row]').count(), 1, '筛选只剩乙');
+    const totalText = await page.locator('.tf-total').innerText();
+    assert.ok(totalText.includes('10'), '表尾统计按可见行算：只剩乙的 qty=10');
+    assert.equal(totalText.includes('17'), false, '不再显示全表合计 17');
+    await page.locator('.tbl-pop').getByRole('button', { name: '清空' }).click();
+    await page.waitForTimeout(120);
+    assert.equal(await page.locator('.tf-row[data-tbl-row]').count(), 3);
+    await closePop();
+
+    // G2–G6：视图配置 → 属性可见性 → 隐藏「完成」列
+    await openTool('view');
+    assert.equal(await page.locator('[data-tbl-view-row]').count(), 7, 'H3：布局/属性可见性/筛选/排序/分组/行高/填色');
+    await page.locator('[data-tbl-view-row="visibility"]').click();
+    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '属性可见性');
+    // G4：全部隐藏 / 全部显示；主列（第一列）不可隐藏
+    const hideAll = page.locator('.tbl-subhead-row .btn');
+    await hideAll.click();
+    assert.equal(await hideAll.innerText(), '全部显示');
+    assert.equal(await page.locator('[data-tbl-vis="name"] button[aria-label*="主列"]').isDisabled(), true, 'G3：主列不可隐藏');
+    await hideAll.click();
+    assert.equal(await hideAll.innerText(), '全部隐藏');
+    await page.locator('.tbl-pop .tbl-search-input').fill('完成');
+    assert.equal(await page.locator('.tbl-visrow').count(), 1);
+    await page.locator('[data-tbl-vis="done"] button[aria-label*="隐藏"]').click();
+    assert.equal(await page.locator('[data-tbl-vis="done"] button[aria-label*="显示"]').count(), 1, '眼睛切换为隐藏态');
+    await page.locator('.tbl-pop .tbl-back').click();
+    await closePop();
+    assert.equal((await page.locator('.tf-head').innerText()).includes('完成'), false, '隐藏列不在表头出现');
+
+    // F：分组（select）→ 组头 / 折叠
+    await openTool('group');
+    await page.locator('[data-tbl-group-field="state"]').click();
+    await closePop();
+    const heads = await page.locator('.tbl-grouphead').allInnerTexts();
+    assert.equal(heads.length, 3, 'select 按 options 分组：未开始 / 进行中 / 已完成');
+    assert.ok(heads[0].includes('未开始') && heads[1].includes('进行中') && heads[2].includes('已完成'));
+    await page.locator('.tbl-grouphead').first().click();
+    assert.equal(await page.locator('.tf-row[data-tbl-row]').count(), 2, '折叠组头后组内行隐藏');
+    await page.locator('.tbl-grouphead').first().click();
+    // 清除分组
+    await openTool('group');
+    await page.locator('[data-tbl-group-clear]').click();
+    await closePop();
+    assert.equal(await page.locator('.tbl-grouphead').count(), 0);
+
+    // G7：行高 → 高
+    await openTool('rowHeight');
+    await page.locator('[data-tbl-rowheight="tall"]').click();
+    await closePop();
+    assert.equal(await page.locator('.tf-body').getAttribute('data-row-height'), 'tall');
+
+    // G8：填色 → 「已完成」蓝
+    await openTool('color');
+    const colorRow = page.locator('.tbl-colorrow[data-tbl-color="state"]').filter({ hasText: '已完成' });
+    await colorRow.locator('button[aria-label*="填蓝"]').click();
+    await closePop();
+    assert.ok(await page.locator('.tf-row[data-tbl-row="2"] .tf-td.tbl-fill-blue').count() >= 1, '已完成 格子着色');
+
+    // I：记录详情（Peek 列视图）：行菜单「打开记录」→ Peek → 编辑同步 → 深链 → 关闭
+    await page.locator('.tf-row[data-tbl-row="0"] .tf-row-more').click();
+    await page.locator('[data-tbl-row-open]').click();
+    await page.locator('.tbl-peek').waitFor({ timeout: 10_000 });
+    assert.ok((await page.locator('.tbl-peek .peek-crumb-field').innerText()).includes('甲'), 'Peek 头部标题 = 主列值');
+    assert.equal(await page.locator('.tbl-rec [data-tbl-recfield]').count(), 4, '记录详情按当前视图可见列（完成 已隐藏）');
+    const hashOpen = await page.evaluate(() => location.hash);
+    assert.ok(hashOpen.includes(`peek=${encodeURIComponent(tableKey)}`), 'Peek 深链写入 ?peek=');
+    await page.locator('.tbl-rec [data-tbl-recfield="name"] input').fill('甲改');
+    await page.waitForTimeout(120);
+    assert.equal(await page.locator('.tf-body .tf-row[data-tbl-row="0"] [data-cell="0:name"]').inputValue(), '甲改', 'I6：详情改值 → 主表立刻变');
+    await saveNow();
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.tbl-peek').waitFor({ timeout: 20_000 });
+    assert.ok((await page.locator('.tbl-peek .peek-crumb-field').innerText()).includes('甲改'), '刷新后 Peek 深链重开且值保留');
+    await page.locator('.peek-close').click();
+    await page.locator('.tbl-peek').waitFor({ state: 'detached', timeout: 5000 });
+    assert.equal((await page.evaluate(() => location.hash)).includes('peek='), false, '关闭 Peek 清掉 peek 参数');
+
+    // H：视图新建 / 重命名 / 切换 / 保存持久化
+    await page.locator('.tbl-vadd').click();
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('.tbl-vtab').count(), 2, '＋ 新建视图 2');
+    assert.ok((await page.locator('.tbl-vtab.on').innerText()).includes('视图 2'));
+    await page.locator('.tbl-vtab.on').dblclick();
+    await page.locator('.tbl-vrename').fill('第二阶段');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(100);
+    assert.ok((await page.locator('.tbl-vtab').nth(1).innerText()).includes('第二阶段'));
+    // H5：在视图 2 改行高 = 短 → 切回视图 1 仍是高
+    await openTool('rowHeight');
+    await page.locator('[data-tbl-rowheight="short"]').click();
+    await closePop();
+    assert.equal(await page.locator('.tf-body').getAttribute('data-row-height'), 'short');
+    await page.locator('.tbl-vtab').first().click();
+    await page.waitForTimeout(100);
+    assert.ok((await page.locator('.tbl-vtab.on').innerText()).includes('视图 1'));
+    assert.equal(await page.locator('.tf-body').getAttribute('data-row-height'), 'tall', '切视图立刻按该视图配置呈现');
+    // 切回视图 2 再切回视图 1 后保存
+    await page.locator('.tbl-vtab').nth(1).click();
+    await page.waitForTimeout(80);
+    assert.equal(await page.locator('.tf-body').getAttribute('data-row-height'), 'short');
+    await page.locator('.tbl-vtab').first().click();
+    await page.waitForTimeout(80);
+    await saveNow();
+    const saved = await api(`/api/entries/${id}`);
+    const doc = saved.values[tableKey];
+    assert.equal(doc.views.length, 2, '两个视图写回字段值（H6 / J2）');
+    assert.equal(doc.activeView, 'v1');
+    assert.equal(doc.views[0].rowHeight, 'tall');
+    assert.deepEqual(doc.views[0].hiddenFields, ['done']);
+    assert.deepEqual(doc.views[0].sorts, [{ field: 'qty', dir: 'desc' }]);
+    assert.deepEqual(doc.views[0].colors, { state: { 已完成: 'blue' } });
+    assert.deepEqual(doc.views[1].hiddenFields, ['done'], '新建视图复制当前配置（H4）');
+    assert.equal(doc.views[1].name, '第二阶段');
+    assert.equal(doc.views[1].rowHeight, 'short', '视图 2 改了行高低');
+    assert.equal(doc.views[0].rowHeight, 'tall');
+    assert.equal(typeof doc.columns[1].width, 'number', 'A7：列宽写回列定义 width');
+    assert.deepEqual(doc.rows.length, 3, '视图配置不影响行数据');
+    // 刷新后保持
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.tablefield .tf-head').waitFor({ timeout: 20_000 });
+    assert.equal(await page.locator('.tbl-vtab').count(), 2, '刷新后视图还在');
+    assert.ok((await page.locator('.tbl-vtab').nth(1).innerText()).includes('第二阶段'));
+    // 删除视图：删一个剩一个；只剩一个时删除项禁用
+    await page.locator('.tbl-vmore').click();
+    await page.locator('.tbl-rowmenu .tbl-row.danger').click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.tbl-vtab').count(), 1, '删除一个视图');
+    await page.locator('.tbl-vmore').click();
+    assert.equal(await page.locator('.tbl-rowmenu .tbl-row.danger').isDisabled(), true, 'H4：不能删除最后一个视图');
+
+    assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
+  } catch (e) {
+    throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);
+  } finally {
+    if (browser) await browser.close();
+    child.kill();
+  }
+});

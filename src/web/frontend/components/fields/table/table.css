@@ -1,0 +1,233 @@
+/* table 字段 · 高级多维表格（任务 #207/208）：视图标签栏 / 工具条 / 列表浮层 / 记录详情列视图。
+ * 网格与单元格仍沿用 styles.css 的 .tf-*；这里只加新部件与行高 / 填色。 */
+
+/* ── 视图标签栏（H1） ── */
+.tbl-views { display: flex; align-items: center; gap: 2px; overflow-x: auto; padding-bottom: 2px; }
+.tbl-vtab {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+  height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-btn);
+  background: transparent; color: var(--mid); font: inherit; font-size: 12px; cursor: pointer;
+}
+.tbl-vtab:hover { background: var(--hover); color: var(--ink); }
+.tbl-vtab.on { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.tbl-vrename { width: 120px; height: 26px; padding: 0 6px; font: inherit; font-size: 12px; }
+.tbl-vadd, .tbl-vmore { flex-shrink: 0; }
+.tbl-vmore.on { background: var(--hover); color: var(--ink); }
+
+/* ── 工具条（A2）：一行 8 个入口 ── */
+.tbl-toolbar {
+  display: flex; align-items: center; gap: 2px; min-height: 34px; max-height: 40px;
+  overflow-x: auto; overflow-y: hidden; white-space: nowrap; padding: 2px 0;
+  border-bottom: var(--border);
+}
+.tbl-tool {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  height: 28px; padding: 0 7px; border: 0; border-radius: var(--radius-btn);
+  background: transparent; color: var(--mid); font: inherit; font-size: 12px; cursor: pointer;
+}
+.tbl-tool:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.tbl-tool.on { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.tbl-tool:disabled { opacity: .4; cursor: default; }
+.tbl-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px;
+  background: var(--accent); color: var(--paper); font-size: 10px; line-height: 1;
+}
+
+/* ── 通用浮层（components/ui/popover.tsx） ── */
+.tbl-pop {
+  position: fixed; z-index: 90; overflow: auto;
+  display: flex; flex-direction: column;
+  background: var(--paper);
+  border: var(--border);
+  border-radius: var(--radius-box);
+  box-shadow: var(--shadow-float);
+  font-size: 12px;
+}
+.tbl-panel { display: flex; flex-direction: column; min-height: 0; padding: 6px; gap: 6px; }
+.tbl-pophd { display: flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 2px; }
+.tbl-poptitle { font-size: 13px; font-weight: 600; }
+.tbl-iconbtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px;
+  background: transparent; color: var(--mid); cursor: pointer;
+}
+.tbl-iconbtn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.tbl-iconbtn:disabled { opacity: .3; cursor: default; }
+.tbl-iconbtn.off { color: var(--mid); opacity: .55; }
+.tbl-rot-l { transform: rotate(90deg); }
+.tbl-rot-r { transform: rotate(-90deg); }
+.tbl-rot-u { transform: rotate(180deg); }
+
+/* ── 搜索框（B3） ── */
+.tbl-search { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: var(--border); border-radius: var(--radius-btn); background: var(--soft); }
+.tbl-search-ico { flex-shrink: 0; color: var(--mid); }
+.tbl-search-input { flex: 1; min-width: 0; height: 28px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 12.5px; outline: none; }
+.tbl-search-clear { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--mid); cursor: pointer; }
+.tbl-search-clear:hover { background: var(--hover); color: var(--ink); }
+
+/* ── 列表行（B2）：把手 → 图标（缩进）→ 名称 → 行尾状态 ── */
+.tbl-rows { display: flex; flex-direction: column; min-height: 0; }
+.tbl-row {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px;
+  padding: 0 8px; border: 0; border-radius: 5px; background: transparent;
+  color: var(--ink); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.tbl-row:hover:not(:disabled), .tbl-row.active { background: var(--hover); }
+.tbl-row:disabled { opacity: .4; cursor: default; }
+.tbl-row.danger { color: var(--danger); }
+.tbl-rowmain { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tbl-grip-space { width: 14px; flex-shrink: 0; }
+.tbl-rowgrip {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 16px; height: 22px; color: var(--mid); cursor: grab;
+}
+.tbl-rowgrip:active { cursor: grabbing; }
+.tbl-colicon { flex-shrink: 0; color: var(--mid); }
+.tbl-rowlabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbl-rowkey { flex-shrink: 0; color: var(--mid); font-size: 11px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+.tbl-rowsub { color: var(--mid); font-size: 11.5px; }
+.tbl-check { width: 16px; flex-shrink: 0; display: inline-flex; justify-content: center; color: var(--accent); }
+.tbl-count { color: var(--mid); font-size: 11px; flex-shrink: 0; }
+.tbl-arrow { color: var(--mid); }
+.tbl-empty { padding: 10px 8px; }
+.tbl-subhead { padding: 6px 8px 2px; color: var(--mid); font-size: 11px; font-weight: 600; }
+.tbl-subhead-row { display: flex; align-items: center; gap: 6px; padding: 2px 2px 0; }
+.tbl-staticrow { cursor: default; }
+.tbl-addrow-btn { color: var(--mid); }
+.tbl-addrow-btn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+
+/* 表格列（B4 键盘高亮）与编组缩进（截图里的缩进：组内字段比组头向右一级） */
+.tbl-fieldrow { padding-left: 6px; }
+.tbl-indent { padding-left: 26px; }
+.tbl-grouprow { margin-top: 2px; background: var(--soft); }
+.tbl-groupchev { width: 20px; height: 20px; }
+.tbl-groupname { flex: 1; min-width: 0; height: 24px; padding: 0 4px; border: 1px solid transparent; background: transparent; font: inherit; font-size: 12px; font-weight: 600; }
+.tbl-groupname:hover, .tbl-groupname:focus { border-color: var(--line-strong); background: var(--paper); }
+
+/* ── 字段属性卡（C5） ── */
+.tbl-card { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.tbl-prop { display: flex; flex-direction: column; gap: 3px; padding: 4px 6px; }
+.tbl-prop-k { color: var(--mid); font-size: 11px; }
+.tbl-input {
+  width: 100%; height: 28px; padding: 0 7px; border: var(--border); border-radius: var(--radius-btn);
+  background: var(--paper); color: var(--ink); font: inherit; font-size: 12.5px;
+}
+.tbl-input:focus { outline: none; border-color: var(--line-strong); }
+.tbl-input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl-typerow { background: var(--soft); }
+.tbl-switchrow { cursor: default; }
+.tbl-switchrow:hover { background: transparent; }
+.tbl-hint { padding: 2px 8px; color: var(--mid); font-size: 11px; }
+.tbl-foot { padding: 4px 8px 2px; color: var(--mid); font-size: 11px; border-top: var(--border); }
+.tbl-confirm {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 4px 6px; padding: 8px; border: var(--border); border-radius: var(--radius-btn); background: var(--soft);
+  font-size: 12px;
+}
+.tbl-cardacts { border-top: var(--border); padding-top: 4px; }
+.tbl-rowmenu { padding: 2px; }
+
+/* 开关（眼睛 / 密文 / 统计行） */
+.tbl-toggle {
+  position: relative; flex-shrink: 0; width: 28px; height: 16px; padding: 0; margin-left: auto;
+  border: 0; border-radius: 999px; background: var(--soft-2); cursor: pointer;
+}
+.tbl-toggle.on { background: var(--accent); }
+.tbl-toggle-knob {
+  position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--paper); transition: transform .12s;
+}
+.tbl-toggle.on .tbl-toggle-knob { transform: translateX(12px); }
+
+/* ── 筛选 / 排序 / 分组 / 视图配置 ── */
+.tbl-logic { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.tbl-seg {
+  height: 26px; padding: 0 9px; border: var(--border); border-radius: var(--radius-btn);
+  background: transparent; color: var(--mid); font: inherit; font-size: 12px; cursor: pointer;
+}
+.tbl-seg.on { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.tbl-condwrap { display: flex; flex-direction: column; gap: 4px; padding: 4px 2px; border-bottom: var(--border); }
+.tbl-cond { display: flex; align-items: center; gap: 4px; }
+.tbl-fieldbtn {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 130px;
+  height: 28px; padding: 0 6px; border: var(--border); border-radius: var(--radius-btn);
+  background: var(--paper); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer;
+}
+.tbl-fieldbtn:hover { background: var(--hover); }
+.tbl-op { width: 88px; flex-shrink: 0; padding: 0 2px; }
+.tbl-condval { padding-left: 2px; }
+.tbl-sortrow { gap: 6px; }
+.tbl-ordernum { width: 14px; flex-shrink: 0; color: var(--mid); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tbl-dirbtn {
+  flex-shrink: 0; height: 26px; padding: 0 8px; border: var(--border); border-radius: var(--radius-btn);
+  background: var(--paper); color: var(--ink); font: inherit; font-size: 11.5px; cursor: pointer;
+}
+.tbl-dirbtn:hover { background: var(--hover); }
+.tbl-typegroup { display: flex; flex-direction: column; }
+.tbl-rh-preview { width: 22px; height: 12px; border: 1px solid currentColor; border-radius: 2px; opacity: .6; }
+.tbl-rh-preview[data-h="short"] { height: 8px; }
+.tbl-rh-preview[data-h="tall"] { height: 16px; }
+
+/* ── 填色（G8）：颜色只由既有 token 派生，不引新色板 ── */
+.tbl-fill-blue { background: var(--accent-soft); }
+.tbl-fill-gray { background: var(--soft-2); }
+.tbl-fill-red { background: color-mix(in srgb, var(--danger) 12%, var(--paper)); }
+.tf-td.tbl-fill-blue, .tf-td.tbl-fill-gray, .tf-td.tbl-fill-red { border-radius: 0; }
+.tf-td.has-err { background: #fdf3f2; }
+.tbl-colorblock { display: flex; flex-direction: column; padding-bottom: 4px; border-bottom: var(--border); }
+.tbl-optpill { padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+.tbl-colorrow { min-height: 30px; }
+.tbl-swatch {
+  width: 18px; height: 18px; flex-shrink: 0; padding: 0; border: 1px solid var(--line-strong);
+  border-radius: 50%; cursor: pointer;
+}
+.tbl-swatch.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tbl-swatch-none { display: inline-flex; align-items: center; justify-content: center; background: var(--paper); color: var(--mid); }
+.tbl-swatch-none svg { width: 10px; height: 10px; }
+
+/* ── 行高（G7） ── */
+.tf-body[data-row-height="short"] .tf-row { min-height: 24px; }
+.tf-body[data-row-height="short"] .tf-input { min-height: 22px; padding: 1px 8px; font-size: 12px; }
+.tf-body[data-row-height="short"] .tf-bool { min-height: 22px; }
+.tf-body[data-row-height="short"] .tf-th { height: 26px; }
+.tf-body[data-row-height="tall"] .tf-row { min-height: 52px; }
+.tf-body[data-row-height="tall"] .tf-td { align-items: flex-start; }
+.tf-body[data-row-height="tall"] .tf-input { min-height: 48px; padding: 10px 8px; }
+.tf-body[data-row-height="tall"] .tf-bool { min-height: 48px; }
+.tf-body[data-row-height="tall"] .tf-td.tf-calc, .tf-body[data-row-height="tall"] .tf-total .tf-td { padding-top: 10px; }
+
+/* ── 列宽调整把手（A7） ── */
+.tf-th { position: relative; padding-right: 8px; }
+/* 全局 .right { margin-left: auto } 是给行内按钮组用的；表格里右对齐的列头 / 单元格是网格项，
+   继承它会被压成内容宽、不再填满网格轨道（拖宽列也看不出变宽）。这里归零。 */
+.tf-th.right, .tf-td.right { margin-left: 0; }
+.tbl-colresize {
+  position: absolute; top: 0; right: -3px; width: 7px; height: 100%;
+  cursor: col-resize; z-index: 3;
+}
+.tbl-colresize:hover { background: var(--accent); opacity: .35; }
+
+/* ── 分组组头（F2） ── */
+.tbl-groupsection { display: flex; flex-direction: column; }
+.tbl-grouphead {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 30px; padding: 0 8px;
+  border: 0; border-top: var(--border); border-bottom: var(--border); background: var(--soft);
+  color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.tbl-grouphead:hover { background: var(--hover); }
+.tbl-grouplabel { padding: 1px 8px; border-radius: 999px; }
+.tbl-norows { padding: 12px; }
+
+/* ── 记录详情（Peek 里的列视图，I 节） ── */
+.tbl-peek .peek-body { padding: 0; }
+.tbl-rec { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.tbl-recrows { display: flex; flex-direction: column; border: var(--border); border-radius: var(--radius-box); overflow: hidden; }
+.tbl-recrow { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: stretch; border-bottom: var(--border); }
+.tbl-recrow:last-child { border-bottom: 0; }
+.tbl-reclabel { display: flex; align-items: center; gap: 6px; padding: 6px 10px; color: var(--mid); font-size: 12px; background: var(--soft); border-right: var(--border); }
+.tbl-recval { display: flex; align-items: center; min-width: 0; }
+.tbl-recval.has-err { background: #fdf3f2; }
+.tbl-recval .tf-input { min-height: 34px; }
+.tbl-reccalc { padding: 6px 8px; font-variant-numeric: tabular-nums; }
+.tbl-rec-foot { border: var(--border); border-radius: var(--radius-box); overflow: hidden; }

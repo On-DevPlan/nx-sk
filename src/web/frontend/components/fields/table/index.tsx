@@ -1,249 +1,103 @@
-// 表格字段（`type: 'table'`）的编辑界面 —— 目标手感是「Notion 的数据库」。
+// 表格字段（`type: 'table'`）的编辑界面 —— 高级多维表格的第一层（A 节：数据为主）。
 //
-// **这张表是自描述的**：列、行、公式、统计配置全部存在条目数据里（不在条目模板字典里）。
-// 所以这里除了填格子，还能直接**加列 / 改列类型 / 改公式**——改完就是这条数据的一部分，
-// 不会影响同条目模板下的其它条目。字段定义里的 columns 只是「新建时的初始列」。
+// 主页面只呈现数据：视图标签栏 + 一行工具条（8 个入口）+ 表头/数据行/表尾统计；
+// 字段配置 / 视图配置 / 筛选 / 分组 / 排序 / 行高 / 填色 全部收进悬浮的列表式浮层（B 节），
+// 记录详情走 Peek 子页（I 节）按字段纵向列出（列视图）。
 //
-// 六条刻意的取舍：
-//   1. **行与列都有抓手**：行抓手在**左侧沟槽**（cursor 抓手 + ⋮ 菜单），列抓手就是表头本身。
-//      排序是这类表最常见的编辑动作，一排 ↑↓ 按钮既占地方又说不清「会插到哪」。
-//   2. **列管理挂在列头上**（⋮ 打开）：改名 / 换类型 / 单位 / 汇总 / 默认值 / 密文 / 选项 / 公式
-//      + 左移右移、左右插入、复制属性、删除属性。以前那一大块「列设置」表单铺在表格下面，
-//      一列一行、七八个输入框，读起来像后台配置页——现在收进列头的弹层，表格回到「只有数据」。
-//   3. **计算列不落盘、也不可编辑**：它由公式从同行的值算出来；把结果存下来，
-//      下次改了一个数字而忘记重算，就会出现「存下来的合计和现在的数据对不上」。
-//   4. **合计就摆在表尾**，不是另一个面板。看数的人不该先点一个按钮才知道总数。
-//   5. **回车往下走**（最后一格回车就新起一行），Alt+↑/↓ 改上下行的同一个格子 ——
-//      录一张表时手不用离开键盘，这是「像表格」和「像一堆输入框」的分界。
-//   6. 每行都是**独立 grid**：列宽只由列定义决定，内容再长也不会把某一行撑歪。
-//
-// P3.5：实现从 `components/tableField.jsx` 原样迁入本文件（控件不再有第二份实现）。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { TABLE_CELL_TYPES, computeTable, columnToDef, formatCellValue } from '../../../../../shared/fields/table/index.ts';
+// 取舍：
+//   1. 所有浮层共用 components/ui/popover.tsx 一套壳（portal / 夹紧 / 上翻 / 点外 / Esc / 焦点圈）。
+//   2. 视图配置（views / activeView）写进 table 值里，plain JSON；旧值零迁移（读时补默认视图，保存写回）。
+//   3. 视图引擎在 shared/fields/table/view.ts（纯函数）：筛选 → 分组 → 组内排序；Web 与单测同源。
+//   4. 列顺序只有一份：doc.columns；视图只记 hiddenFields（G5：拖表头与属性可见性拖拽共用一份列序）。
+//   5. 所有属性修改即时 commit（C9 二选一全表统一：即时生效，保存条目后落盘）。
+//   6. D11 旧缺陷（列选项输入触发未定义 setOptsTick）已随列选项输入重写修掉。
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import {
+  applyView, columnToDef, computeTable, formatCellValue, normalizeActiveView,
+  normalizeColumnGroups, normalizeViews, viewToJson,
+} from '../../../../../shared/fields/table/index.ts';
+import type { TableView } from '../../../../../shared/fields/table/index.ts';
 import { useStore } from '../../../store.tsx';
-import { Icon } from '../../../asset/icon/index.tsx';
 import { reorderAt, useListDrag } from '../../listDrag/index.tsx';
+import { peekDefault } from '../../peek/index.tsx';
+import type { PeekMode } from '../../peek/index.tsx';
+import { useFieldPeek } from '../../peek/route.ts';
+import { Popover } from '../../ui/popover.tsx';
+import type { PopoverAnchor } from '../../ui/popover.tsx';
 import type { ControlProps } from '../types.ts';
+import { TableGrid } from './grid.tsx';
+import { RowMenu, TableToolbar, ViewMenu, ViewTabs } from './chrome.tsx';
+import { FieldConfigPanel } from './fieldConfig.tsx';
+import { FilterPanel } from './filterPanel.tsx';
+import { SortPanel } from './sortPanel.tsx';
+import { GroupPanel } from './groupPanel.tsx';
+import { ViewSettingsPanel, RowHeightPanel, ColorPanel } from './viewPanels.tsx';
+import { RecordPeek } from './recordPeek.tsx';
+import { copyView, uniqueViewId, uniqueViewName } from './viewOps.ts';
+import './table.css';
 
-// behavior-parity §4-D1 的已知缺陷（基线同款，1:1 保留）：这里引用的 `setOptsTick`
-// 在基线里就没有定义，运行期会抛 ReferenceError（选项状态已更新，仅控制台留痕）。
-// `declare` 不产生任何运行时代码，只是让 TS 认这个名字；行为与基线逐字相同。
-declare const setOptsTick: (fn: (n: number) => number) => void;
+type PanelKind = 'field' | 'fieldCard' | 'view' | 'filter' | 'group' | 'sort' | 'rowHeight' | 'color';
+interface PanelState { kind: PanelKind; anchor: PopoverAnchor; idx?: number }
+interface MenuState { anchor: PopoverAnchor; idx: number }
 
-const GUTTER = 30; // 左侧沟槽：行号 / 抓手 / 行菜单。写死宽度——它是操作区，不是内容列
-const TRAIL = 34;  // 表头末尾的「＋」列：加列的入口就长在列该长的位置（Notion 的做法）
+const EMPTY_DOC: Record<string, unknown> = {};
 
-const alignOf = (col: any) => col.align || (col.type === 'number' ? 'right' : (col.type === 'bool' ? 'center' : 'left'));
-
-/** 列头的类型记号：只用单色字符（emoji 在面板里是禁的，见 consistency 测试）。 */
-const TYPE_GLYPH: Record<string, string> = {
-  text: 'Aa', textarea: '¶', number: '#', bool: '□', select: '▾', date: '▦', month: '▦', tags: '≡',
-};
-
-const TOTAL_OPTIONS: [string, string][] = [
-  ['', '按类型自动'],
-  ['none', '不统计'],
-  ['sum', '求和'],
-  ['avg', '平均'],
-  ['count', '计数（非空）'],
-  ['countTrue', '计数（是）'],
-  ['countFalse', '计数（否）'],
-  ['min', '最小'],
-  ['max', '最大'],
-  ['distinct', '去重计数'],
-  ['median', '中位数'],
-];
-
-const TYPE_LABEL: Record<string, string> = {
-  text: '文本', textarea: '长文本', number: '数字', bool: '勾选',
-  select: '单选', date: '日期', month: '月份', tags: '多选',
-};
-
-function cellText(col: any, v: any) {
-  if (v === null || v === undefined) return '';
-  if (col.type === 'tags') return Array.isArray(v) ? v.join('、') : String(v);
-  return String(v);
+function rectAnchor(el: Element): PopoverAnchor {
+  const r = el.getBoundingClientRect();
+  return { left: r.left, top: r.top, bottom: r.bottom, right: r.right };
 }
 
-interface CellInputProps {
-  col: any;
-  value: any;
-  mask: boolean;
-  cellRef: string;
-  onPatch: (v: any) => void;
-  onEnter: () => void;
-  onArrow: (dir: number) => void;
-}
-
-/** 一格输入控件。计算列不在这里 —— 它渲染成只读文本。 */
-function CellInput({ col, value, mask, cellRef, onPatch, onEnter, onArrow }: CellInputProps) {
-  const onKeyDown = (e: any) => {
-    if (e.key === 'Enter') { e.preventDefault(); onEnter(); return; }
-    if (e.key === 'ArrowDown' && e.altKey) { e.preventDefault(); onArrow(1); return; }
-    if (e.key === 'ArrowUp' && e.altKey) { e.preventDefault(); onArrow(-1); }
-  };
-  // className 由每个分支自己写（checkbox 用 tf-check，其余 tf-input / num / tf-select）
-  const common = { 'data-cell': cellRef, onKeyDown };
-
-  if (col.type === 'bool') {
-    const checked = value === true || value === 'true' || value === '是' || value === 1 || value === '1';
-    return (
-      <label className="tf-bool" title={checked ? '是（点击改成否）' : '否（点击改成是）'}>
-        <input {...common} className="tf-check" type="checkbox" checked={checked} onChange={(e) => onPatch(e.target.checked)} />
-      </label>
-    );
-  }
-
-  if (col.type === 'select') {
-    const v = value === null || value === undefined ? '' : String(value);
-    const opts = col.options || [];
-    const custom = v !== '' && !opts.includes(v);
-    return (
-      <select {...common} className="tf-input tf-select" value={v} onChange={(e) => onPatch(e.target.value)}>
-        <option value="">（未选）</option>
-        {opts.map((o: any) => <option key={o} value={o}>{o}</option>)}
-        {custom ? <option value={v}>{v}（不在候选里）</option> : null}
-      </select>
-    );
-  }
-
-  if (col.type === 'number') {
-    return (
-      <input {...common} type="number" step="any" className="tf-input num" value={cellText(col, value)} onChange={(e) => onPatch(e.target.value)} />
-    );
-  }
-
-  if (col.type === 'date' || col.type === 'month') {
-    return <input {...common} type={col.type} className="tf-input" value={cellText(col, value)} onChange={(e) => onPatch(e.target.value)} />;
-  }
-
-  return (
-    <input
-      {...common}
-      type={col.sensitive && mask ? 'password' : 'text'}
-      autoComplete="off"
-      className="tf-input"
-      value={cellText(col, value)}
-      title={cellText(col, value)}
-      onChange={(e) => onPatch(e.target.value)}
-    />
-  );
-}
-
-interface PopoverProps {
-  anchor: { left: number; top: number; bottom: number };
-  onClose: () => void;
-  children: ReactNode;
-  width?: number;
-}
-
-interface PopoverPos {
-  left: number;
-  top?: number;
-  bottom?: number;
-  maxHeight: number;
-}
-
-/** 浮层：锚在某个元素上，点外面 / Esc 关闭。挂到 body，免得被表格的滚动容器裁掉。 */
-function Popover({ anchor, onClose, children, width = 300 }: PopoverProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  // 先按估算高度摆一次，挂载后量到真实高度再校正 —— 只按「下面是 300px 够不够」猜，
-  // 行菜单这种 130px 的小弹层会被无谓地翻到上面去（真实体验：菜单跑到屏幕上方）。
-  const place = (h: number): PopoverPos => {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const left = Math.max(8, Math.min(anchor.left - 12, vw - width - 8));
-    const below = vh - anchor.bottom - 8;
-    const above = anchor.top - 8;
-    const openUp = below < h && above > below;
-    return openUp
-      ? { left, bottom: vh - anchor.top + 6, maxHeight: Math.max(160, Math.min(above, 520)) }
-      : { left, top: anchor.bottom + 6, maxHeight: Math.max(160, Math.min(below, 520)) };
-  };
-  const [pos, setPos] = useState<PopoverPos>(() => place(220));
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const next = place(el.offsetHeight);
-    setPos((cur) => (cur.top === next.top && cur.bottom === next.bottom && cur.left === next.left && cur.maxHeight === next.maxHeight ? cur : next));
-    // place 只依赖 anchor 与 width，跟着这两个走
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchor, width]);
-
-  useEffect(() => {
-    const onDown = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('keydown', onKey, true);
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div className="tf-pop" ref={ref} style={{ ...pos, width }} role="dialog">
-      {children}
-    </div>,
-    document.body,
-  );
-}
-
-interface MenuItemProps {
-  glyph: string;
-  onClick: () => void;
-  danger?: boolean;
-  disabled?: boolean;
-  children: ReactNode;
-}
-
-/** 弹层里的一行操作（图标用字符，不用 emoji）。 */
-function MenuItem({ glyph, onClick, danger, disabled, children }: MenuItemProps) {
-  return (
-    <button type="button" className={`tf-pop-item${danger ? ' danger' : ''}`} onClick={onClick} disabled={disabled}>
-      <span className="tf-pop-glyph">{glyph}</span>
-      <span className="grow nowrap">{children}</span>
-    </button>
-  );
-}
-
-export function TableControl({ def, value, onChange }: ControlProps) {
-  // store 目前还是 JSX（P5 才迁 TS），`createContext(null)` 让 TS 把它推成 never。
+export function TableControl({ def, value, onChange, ctx }: ControlProps) {
   const { ui } = useStore() as any;
   const mask = !!ui.mask;
   const rootRef = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState('');
-  const [colMenu, setColMenu] = useState<any>(null); // { idx, rect }
-  const [rowMenu, setRowMenu] = useState<any>(null); // { idx, rect }
+  const [panel, setPanel] = useState<PanelState | null>(null);
+  const [colMenu, setColMenu] = useState<MenuState | null>(null);
+  const [rowMenu, setRowMenu] = useState<MenuState | null>(null);
+  const [viewMenu, setViewMenu] = useState<{ anchor: PopoverAnchor } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [liveWidth, setLiveWidth] = useState<Record<string, number>>({});
+  const [resizing, setResizing] = useState(false);
+  const [recordIdx, setRecordIdx] = useState<number | null>(null);
+
+  // Peek 子页走地址栏路由（`?entry=<id>&peek=<字段 key>`）：刷新后直达这个表格的记录详情。
+  const [peekOpen, setPeekOpen] = useFieldPeek(String(def.key), ctx);
+  const [peekMode, setPeekMode] = useState<PeekMode>(() => peekDefault('table', 'side'));
 
   const table = useMemo(() => computeTable(def, value), [def, value]);
   const cols: any[] = table.columns;
-  const rows = useMemo(() => table.rows.map((r: any) => r.raw), [table]);
+  const rawRows: any[] = useMemo(() => table.rows.map((r: any) => r.raw), [table]);
+  const baseDoc: any = useMemo(() => (value && typeof value === 'object' && !Array.isArray(value) ? value : EMPTY_DOC), [value]);
 
-  /** 一次改动 = 一份**完整的**表格文档（列、行都在里面），而不是只回写行。 */
+  const views = useMemo<TableView[]>(() => normalizeViews(baseDoc.views, cols), [baseDoc.views, cols]);
+  const activeId = normalizeActiveView(baseDoc.activeView, views);
+  const view = views.find((v) => v.id === activeId) || views[0];
+  const columnGroups = useMemo(() => normalizeColumnGroups(baseDoc.columnGroups, cols), [baseDoc.columnGroups, cols]);
+  const applied = useMemo(() => applyView(table, view), [table, view]);
+  const visibleCols = applied.columns;
+  const summaryOn = table.summary !== false;
+
+  /** 一次改动 = 一份完整的表格文档（列 / 行 / 视图 / 编组都在里面），视图配置显式写回（J2）。 */
   const commit = useCallback((patch: any = {}) => {
-    const base = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-    onChange({
-      ...base,
-      v: 1,
-      columns: patch.columns || table.columns.map((c: any) => columnToDef(c)),
-      rows: patch.rows || table.rows.map((r: any) => r.raw),
-    });
-  }, [onChange, table, value]);
-
-  /** 表尾统计的总开关。开 = 去掉这个键（回到「按类型自动」），关 = 显式写 false。 */
-  const setSummary = (on: boolean) => {
-    const base = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-    const next: any = { ...base, v: 1, columns: cols.map((c) => columnToDef(c)), rows };
-    if (on) {
-      delete next.summary;
-      if (Array.isArray(next.totals) && !next.totals.length) delete next.totals;
-    } else next.summary = false;
+    const nextCols = patch.columns || table.columns.map((c: any) => columnToDef(c));
+    const nextRows = patch.rows || table.rows.map((r: any) => r.raw);
+    const nextViews: TableView[] = patch.views !== undefined ? patch.views : views;
+    const nextGroups = patch.columnGroups !== undefined ? patch.columnGroups : columnGroups;
+    const next: any = { ...baseDoc, v: 1, columns: nextCols, rows: nextRows, views: nextViews.map(viewToJson) };
+    const wanted = patch.activeView !== undefined ? patch.activeView : activeId;
+    next.activeView = next.views.some((v: any) => v.id === wanted) ? wanted : next.views[0].id;
+    if (nextGroups.length) next.columnGroups = nextGroups;
+    else delete next.columnGroups;
     onChange(next);
+  }, [onChange, table, baseDoc, views, activeId, columnGroups]);
+
+  const setView = (patch: Partial<TableView>) => {
+    commit({ views: views.map((v) => (v.id === view.id ? { ...v, ...patch } : v)) });
   };
+  const switchView = (id: string) => commit({ views, activeView: id });
 
   useEffect(() => {
     if (!pending) return;
@@ -253,15 +107,32 @@ export function TableControl({ def, value, onChange }: ControlProps) {
       if (el.select && el.type !== 'checkbox') el.select();
     }
     setPending('');
-  }, [pending, rows.length]);
+  }, [pending, rawRows.length]);
 
-  const grid = `${GUTTER}px ${cols.map((c) => (c.width ? `${c.width}px` : 'minmax(96px, 1fr)')).join(' ')} ${TRAIL}px`;
-  // 行宽的下限：列多了就把容器撑开、横向滚动，而不是把每列压到看不见。
-  const minWidth = cols.reduce((sum: number, c: any) => sum + (c.width || 96), 0) + GUTTER + TRAIL;
+  // 深链打开 Peek 时默认选第一条；删行后把越界的选中行夹回来。
+  useEffect(() => {
+    if (peekOpen && recordIdx === null && table.rows.length) setRecordIdx(0);
+    else if (recordIdx !== null && recordIdx >= table.rows.length) setRecordIdx(table.rows.length ? table.rows.length - 1 : null);
+  }, [peekOpen, recordIdx, table.rows.length]);
 
-  const setCell = (i: number, key: string, v: any) => commit({ rows: rows.map((r: any, idx: number) => (idx === i ? { ...r, [key]: v } : r)) });
+  const closeMenus = () => { setPanel(null); setColMenu(null); setRowMenu(null); setViewMenu(null); };
+  const togglePanel = (kind: PanelKind, e: { currentTarget: Element }, idx?: number) => {
+    const anchor = rectAnchor(e.currentTarget);
+    const same = panel && panel.kind === kind && panel.idx === idx;
+    setColMenu(null); setRowMenu(null); setViewMenu(null);
+    setPanel(same ? null : { kind, anchor, idx });
+  };
+  const openColCard = (idx: number, anchor: PopoverAnchor) => {
+    setPanel(null); setRowMenu(null); setViewMenu(null);
+    setColMenu((cur) => (cur && cur.idx === idx ? null : { idx, anchor }));
+  };
+  const openRowMenu = (idx: number, anchor: PopoverAnchor) => {
+    setPanel(null); setColMenu(null); setViewMenu(null);
+    setRowMenu((cur) => (cur && cur.idx === idx ? null : { idx, anchor }));
+  };
 
-  /** 新增行时按列的 `default` 预填：没有默认值的列留空（不写 null，空着就是空着）。 */
+  const setCell = (i: number, key: string, v: any) => commit({ rows: rawRows.map((r, idx) => (idx === i ? { ...r, [key]: v } : r)) });
+
   const seedRow = () => {
     const seed: Record<string, any> = {};
     for (const c of cols) {
@@ -271,47 +142,38 @@ export function TableControl({ def, value, onChange }: ControlProps) {
     return seed;
   };
   const addRow = (at?: number) => {
-    const pos = at === undefined ? rows.length : at;
-    const next = [...rows.slice(0, pos), seedRow(), ...rows.slice(pos)];
-    commit({ rows: next });
+    const pos = at === undefined ? rawRows.length : at;
+    commit({ rows: [...rawRows.slice(0, pos), seedRow(), ...rawRows.slice(pos)] });
     return pos;
   };
-  const duplicateRow = (i: number) => commit({ rows: [...rows.slice(0, i + 1), { ...rows[i] }, ...rows.slice(i + 1)] });
-  const removeRow = (i: number) => commit({ rows: rows.filter((_: any, idx: number) => idx !== i) });
-
-  // 拖拽排序：落点给的是**插入位**。拖回原位时 reorderAt 返回同一个数组 —— 这时不 commit，
-  // 否则条目会被标成「有改动」而其实没动。
-  const rowDrag = useListDrag((from: number, insertAt: number) => {
-    const next = reorderAt(rows, from, insertAt);
-    if (next !== rows) commit({ rows: next });
-  }, { axis: 'y' });
-  const colDrag = useListDrag((from: number, insertAt: number) => {
-    const next = reorderAt(cols.map(columnToDef), from, insertAt);
-    if (next !== cols) commit({ columns: next });
-  }, { axis: 'x' });
-
-  const patchColumn = (i: number, patch: any) => {
-    const oldKey = cols[i].key;
-    // 把 key 删空不算一次修改：空 key 的列在归一阶段就会被丢掉，看起来像「清空输入框，
-    // 整列连数据一起消失了」。忽略空输入，等用户敲出新的 key 再改名。
-    const nextKey = patch.key === undefined ? oldKey : String(patch.key).trim();
-    if (patch.key !== undefined && !nextKey) return;
-    const next = cols.map((c) => columnToDef(c));
-    next[i] = { ...next[i], ...patch, ...(patch.key !== undefined ? { key: nextKey } : {}) };
-    // 改列 key 要**连值一起搬**：只改定义的话，那些格子会变成「没有列的数据」，
-    // 保存时被挡下来（看起来像「改个名字数据就没了」）。
-    let nextRows = rows;
-    if (nextKey !== oldKey) {
-      nextRows = rows.map((r: any) => {
-        if (!(oldKey in r)) return r;
-        const copy = { ...r };
-        copy[nextKey] = copy[oldKey];
-        delete copy[oldKey];
-        return copy;
-      });
-    }
-    commit({ columns: next, rows: nextRows });
+  const duplicateRow = (i: number) => commit({ rows: [...rawRows.slice(0, i + 1), { ...rawRows[i] }, ...rawRows.slice(i + 1)] });
+  const removeRow = (i: number) => commit({ rows: rawRows.filter((_: any, idx: number) => idx !== i) });
+  const addRecord = () => {
+    if (!cols.length) return;
+    const at = addRow();
+    setRecordIdx(at);
+    setPeekOpen(true);
   };
+
+  const rowDrag = useListDrag((from: number, insertAt: number) => {
+    const next = reorderAt(rawRows, from, insertAt);
+    if (next !== rawRows) commit({ rows: next });
+  }, { axis: 'y' });
+  const rowDragEnabled = !view.sorts.length && !view.group && !view.filter.conditions.length;
+
+  const reorderColumns = (from: number, insertAt: number) => {
+    const defs = cols.map(columnToDef);
+    const next = reorderAt(defs, from, insertAt);
+    if (next !== defs) commit({ columns: next });
+  };
+  const colDrag = useListDrag((fromVi: number, insertAtVi: number) => {
+    const fromKey = visibleCols[fromVi]?.key;
+    if (!fromKey) return;
+    const fromG = cols.findIndex((c) => c.key === fromKey);
+    const targetKey = insertAtVi < visibleCols.length ? visibleCols[insertAtVi].key : '';
+    const targetG = targetKey ? cols.findIndex((c) => c.key === targetKey) : cols.length;
+    reorderColumns(fromG, targetG);
+  }, { axis: 'x' });
 
   const uniqueKey = (base: string) => {
     let key = base;
@@ -320,42 +182,130 @@ export function TableControl({ def, value, onChange }: ControlProps) {
     return key;
   };
   const newColumn = (label: string) => ({ key: uniqueKey(`col${cols.length + 1}`), label, type: 'text' });
-  const insertColumn = (i: number) => {
-    const at = Math.max(0, Math.min(cols.length, i));
-    const next = cols.map(columnToDef);
-    next.splice(at, 0, newColumn(`列${cols.length + 1}`));
-    commit({ columns: next });
-    setColMenu(null);
+  const addColumn = (label = `列${cols.length + 1}`) => {
+    const defs = cols.map(columnToDef);
+    defs.push(newColumn(label));
+    commit({ columns: defs });
+    return defs.length - 1;
+  };
+  const insertColumn = (at: number, label = `列${cols.length + 1}`) => {
+    const pos = Math.max(0, Math.min(cols.length, at));
+    const defs = cols.map(columnToDef);
+    defs.splice(pos, 0, newColumn(label));
+    commit({ columns: defs });
+    return pos;
   };
   const duplicateColumn = (i: number) => {
     const src = cols[i];
+    if (!src) return;
     const key = uniqueKey(`${src.key}Copy`);
-    const next = cols.map(columnToDef);
-    next.splice(i + 1, 0, { ...columnToDef(src), key, label: `${src.label} 副本` });
-    // 连值一起复制：只复制定义会得到一列全是空的「副本」
-    const nextRows = rows.map((r: any) => ({ ...r, [key]: r[src.key] }));
-    commit({ columns: next, rows: nextRows });
-    setColMenu(null);
+    const defs = cols.map(columnToDef);
+    defs.splice(i + 1, 0, { ...columnToDef(src), key, label: `${src.label} 副本` });
+    commit({ columns: defs, rows: rawRows.map((r) => ({ ...r, [key]: r[src.key] })) });
   };
   const moveColumn = (i: number, dir: number) => {
     const j = i + dir;
     if (j < 0 || j >= cols.length) return;
-    const next = cols.map(columnToDef);
-    [next[i], next[j]] = [next[j], next[i]];
-    commit({ columns: next });
-    setColMenu((m: any) => (m ? { ...m, idx: j } : m));
+    const defs = cols.map(columnToDef);
+    [defs[i], defs[j]] = [defs[j], defs[i]];
+    commit({ columns: defs });
   };
-  /** 删列要连值一起删：只删定义会让那些格子变成「没有列的数据」，写入时被挡下来。 */
   const removeColumn = (i: number) => {
     const gone = cols[i];
-    const next = cols.filter((_: any, idx: number) => idx !== i).map(columnToDef);
-    const nextRows = rows.map((r: any) => {
-      const copy = { ...r };
-      delete copy[gone.key];
-      return copy;
+    if (!gone) return;
+    const key = gone.key;
+    const defs = cols.filter((_: any, idx: number) => idx !== i).map(columnToDef);
+    const rows = rawRows.map((r) => { const copy = { ...r }; delete copy[key]; return copy; });
+    const nextViews = views.map((v) => {
+      const colors: Record<string, Record<string, string>> = {};
+      for (const [k, m] of Object.entries(v.colors)) if (k !== key) colors[k] = { ...m };
+      return {
+        ...v,
+        hiddenFields: v.hiddenFields.filter((k) => k !== key),
+        sorts: v.sorts.filter((s) => s.field !== key),
+        filter: { ...v.filter, conditions: v.filter.conditions.filter((c) => c.field !== key) },
+        group: v.group === key ? '' : v.group,
+        colors,
+      };
     });
-    commit({ columns: next, rows: nextRows });
-    setColMenu(null);
+    const groups = columnGroups.map((g) => ({ ...g, columns: g.columns.filter((k) => k !== key) })).filter((g) => g.columns.length);
+    commit({ columns: defs, rows, views: nextViews, columnGroups: groups });
+  };
+  const patchColumn = (i: number, patch: any) => {
+    const oldCol = cols[i];
+    if (!oldCol) return;
+    const oldKey = oldCol.key;
+    const nextKey = patch.key === undefined ? oldKey : String(patch.key).trim();
+    if (patch.key !== undefined && !nextKey) return;
+    const defs = cols.map(columnToDef);
+    defs[i] = { ...defs[i], ...patch, ...(patch.key !== undefined ? { key: nextKey } : {}) };
+    const rows = nextKey !== oldKey
+      ? rawRows.map((r) => {
+          if (!(oldKey in r)) return r;
+          const copy = { ...r };
+          copy[nextKey] = copy[oldKey];
+          delete copy[oldKey];
+          return copy;
+        })
+      : rawRows;
+    // 改列 key 时把视图 / 编组里按 key 的引用一起搬走，不留悬空引用（C10 / D5）。
+    const nextViews = nextKey !== oldKey ? views.map((v) => {
+      const colors: Record<string, Record<string, string>> = {};
+      for (const [k, m] of Object.entries(v.colors)) colors[k === oldKey ? nextKey : k] = { ...m };
+      return {
+        ...v,
+        hiddenFields: v.hiddenFields.map((k) => (k === oldKey ? nextKey : k)),
+        sorts: v.sorts.map((s) => (s.field === oldKey ? { ...s, field: nextKey } : s)),
+        filter: { ...v.filter, conditions: v.filter.conditions.map((c) => (c.field === oldKey ? { ...c, field: nextKey } : c)) },
+        group: v.group === oldKey ? nextKey : v.group,
+        colors,
+      };
+    }) : views;
+    const groups = columnGroups.map((g) => ({ ...g, columns: g.columns.map((k) => (k === oldKey ? nextKey : k)) }));
+    commit({ columns: defs, rows, views: nextViews, columnGroups: groups });
+  };
+
+  const setColumnWidth = (key: string, width: number | null) => {
+    const defs = cols.map(columnToDef);
+    const idx = defs.findIndex((c) => c.key === key);
+    if (idx < 0) return;
+    if (width === null) delete defs[idx].width;
+    else defs[idx] = { ...defs[idx], width };
+    commit({ columns: defs });
+  };
+  const onResizeStart = (e: ReactPointerEvent, c: any) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const th = (e.currentTarget as HTMLElement).closest('.tf-th') as HTMLElement | null;
+    const startW = c.width || th?.getBoundingClientRect().width || 120;
+    let last = Math.round(startW);
+    setResizing(true);
+    // 拖宽度把手时不能同时触发表头的 HTML5 拖列（同一颗鼠标按下）：先直接摘掉 draggable。
+    th?.setAttribute('draggable', 'false');
+    const onMove = (ev: PointerEvent) => {
+      last = Math.max(60, Math.round(startW + ev.clientX - startX));
+      setLiveWidth((prev) => ({ ...prev, [c.key]: last }));
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setResizing(false);
+      th?.setAttribute('draggable', 'true');
+      setLiveWidth((prev) => { const next = { ...prev }; delete next[c.key]; return next; });
+      setColumnWidth(c.key, last);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const setSummary = (on: boolean) => {
+    const next: any = { ...baseDoc, v: 1, columns: cols.map(columnToDef), rows: rawRows, views: views.map(viewToJson), activeView: activeId };
+    if (on) {
+      delete next.summary;
+      if (Array.isArray(next.totals) && !next.totals.length) delete next.totals;
+    } else next.summary = false;
+    onChange(next);
   };
 
   const focusCell = (i: number, key: string) => {
@@ -365,177 +315,127 @@ export function TableControl({ def, value, onChange }: ControlProps) {
       if (el.select && el.type !== 'checkbox' && el.type !== 'select') el.select();
     }
   };
-  /** 回车：下一行同一列；已经是最后一行就新起一行，焦点落在新格子上。 */
-  const enterFrom = (i: number, col: any) => {
-    if (i + 1 < rows.length) { focusCell(i + 1, col.key); return; }
-    addRow();
-    setPending(`${i + 1}:${col.key}`);
+  const enterFrom = (rowIndex: number, col: any) => {
+    const list = applied.rows;
+    const pos = list.findIndex((r) => r.index === rowIndex);
+    const next = pos >= 0 ? list[pos + 1] : null;
+    if (next) { focusCell(next.index, col.key); return; }
+    const at = addRow();
+    setPending(`${at}:${col.key}`);
   };
-  /** Alt+↑/↓：同列上下移动。 */
-  const arrowFrom = (i: number, col: any, dir: number) => {
-    const j = i + dir;
-    if (j < 0 || j >= rows.length) return;
-    focusCell(j, col.key);
+  const arrowFrom = (rowIndex: number, col: any, dir: number) => {
+    const list = applied.rows;
+    const pos = list.findIndex((r) => r.index === rowIndex);
+    const next = list[pos + dir];
+    if (next) focusCell(next.index, col.key);
   };
 
-  const summaryOn = table.summary !== false;
-  const menuCol = colMenu ? cols[colMenu.idx] : null;
-  const menuRow = rowMenu ? rowMenu.idx : null;
+  const toggleHidden = (key: string) => {
+    const hidden = view.hiddenFields.includes(key) ? view.hiddenFields.filter((k) => k !== key) : [...view.hiddenFields, key];
+    setView({ hiddenFields: hidden });
+  };
+
+  const onGroupCreate = (key: string) => {
+    let n = columnGroups.length + 1;
+    let id = `g${n}`;
+    while (columnGroups.some((g) => g.id === id)) { n += 1; id = `g${n}`; }
+    let nameN = columnGroups.length + 1;
+    while (columnGroups.some((g) => g.name === `编组 ${nameN}`)) nameN += 1;
+    commit({ columnGroups: [...columnGroups, { id, name: `编组 ${nameN}`, columns: [key] }] });
+  };
+  const onGroupRemove = (id: string) => commit({ columnGroups: columnGroups.filter((g) => g.id !== id) });
+  const onGroupRename = (id: string, name: string) => commit({ columnGroups: columnGroups.map((g) => (g.id === id ? { ...g, name } : g)) });
+
+  const addView = () => {
+    // 新视图默认复制当前视图配置（H4 写清：复制，不是空白）。
+    const nv = copyView(view, uniqueViewId(views), uniqueViewName(views));
+    commit({ views: [...views, nv], activeView: nv.id });
+  };
+  const duplicateView = (id: string) => {
+    const src = views.find((v) => v.id === id);
+    if (!src) return;
+    const nv = copyView(src, uniqueViewId(views), `${src.name} 副本`);
+    commit({ views: [...views, nv], activeView: nv.id });
+  };
+  const removeView = (id: string) => {
+    if (views.length <= 1) return;
+    const rest = views.filter((v) => v.id !== id);
+    commit({ views: rest, activeView: rest.some((v) => v.id === activeId) ? activeId : rest[0].id });
+  };
+  const commitRename = () => {
+    if (!renaming) return;
+    const text = renaming.text.trim();
+    if (text) commit({ views: views.map((v) => (v.id === renaming.id ? { ...v, name: text } : v)) });
+    setRenaming(null);
+  };
+
+  const label = def.label || '表格';
+  const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
+  const entryTitle = typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : '';
+  const recRow = recordIdx !== null ? table.rows[recordIdx] : null;
+  const firstCol = cols[0];
+  const recTitle = recRow && firstCol ? (formatCellValue(firstCol, recRow.values[firstCol.key]) || '未命名记录') : '未命名记录';
+  const filterCount = view.filter.conditions.length;
+  const sortCount = view.sorts.length;
+  const panelKind = panel?.kind === 'fieldCard' ? 'field' : panel?.kind;
 
   return (
-    <div className="tablefield" ref={rootRef}>
-      {cols.length ? (
-        <div className="tf-scroll">
-          <div className="tf-body" style={{ minWidth }}>
-            {/* 表头：整格可拖（里面没有输入框，不会跟文本选择打架）—— 拖表头就是搬这一列 */}
-            <div className="tf-row tf-head" style={{ gridTemplateColumns: grid }}>
-              <div className="tf-gutter tf-gutter-head" />
-              {cols.map((c, idx) => (
-                <div
-                  key={c.key}
-                  className={`tf-th ${alignOf(c)}${colDrag.dropClass(idx)}`}
-                  {...colDrag.dragStartProps(idx)}
-                  {...colDrag.itemProps(idx)}
-                >
-                  <span className={`tf-glyph${c.computed ? ' calc' : ''}`} aria-hidden>
-                    {c.computed ? 'ƒ' : (TYPE_GLYPH[c.type] || 'Aa')}
-                  </span>
-                  <span className="tf-th-label" title={c.hint || (c.computed ? `计算列：${c.formula}` : c.label)}>{c.label}</span>
-                  {c.unit ? <span className="tf-unit">{c.unit}</span> : null}
-                  {c.sensitive ? <span className="tf-badge bad" title="这一列的值密文落盘">密</span> : null}
-                  <button
-                    type="button"
-                    className="tf-th-more"
-                    title="这一列的设置"
-                    aria-label={`「${c.label}」列设置`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      setColMenu({ idx, rect });
-                    }}
-                  ><Icon name="dots" size="sm" /></button>
-                </div>
-              ))}
-              <div className="tf-th-add">
-                <button type="button" className="tf-th-add-btn" title="在最右边添加一列" onClick={() => {
-                  const next = cols.map(columnToDef);
-                  next.push(newColumn(`列${cols.length + 1}`));
-                  commit({ columns: next });
-                  setColMenu({ idx: next.length - 1, rect: rootRef.current!.getBoundingClientRect() });
-                }}><Icon name="plus" size="sm" /></button>
-              </div>
-            </div>
+    <div className="tablefield" ref={rootRef} data-tbl-table="">
+      {/* 视图标签栏（H1 / H8：只有一个视图时也显示 + ＋） + 工具条（A2 八个入口） */}
+      <ViewTabs
+        views={views}
+        activeId={activeId}
+        renaming={renaming}
+        menuOpen={!!viewMenu}
+        onSwitch={switchView}
+        onStartRename={(id, text) => { setRenaming({ id, text }); setViewMenu(null); }}
+        onRenameText={(text) => setRenaming((cur) => (cur ? { ...cur, text } : cur))}
+        onCommitRename={commitRename}
+        onCancelRename={() => setRenaming(null)}
+        onAdd={addView}
+        onToggleMenu={(e) => { const a = rectAnchor(e.currentTarget); setPanel(null); setColMenu(null); setRowMenu(null); setViewMenu((cur) => (cur ? null : { anchor: a })); }}
+      />
+      <TableToolbar
+        panelKind={panelKind}
+        hasCols={cols.length > 0}
+        filterCount={filterCount}
+        sortCount={sortCount}
+        groupActive={!!view.group}
+        onAddRecord={addRecord}
+        onToggle={(kind, e) => togglePanel(kind, e)}
+      />
 
-            {/* 数据行：左侧沟槽 = 行号 / 抓手 / 行菜单 */}            {table.rows.map((row: any, i: number) => (
-              <div
-                key={i}
-                className={`tf-row${rowDrag.draggingIndex === i ? ' dragging' : ''}${rowDrag.dropClass(i)}`}
-                style={{ gridTemplateColumns: grid }}
-                {...rowDrag.itemProps(i)}
-              >
-                <div className="tf-gutter">
-                  <span className="tf-rownum">{i + 1}</span>
-                  <button
-                    type="button"
-                    className="tf-row-more"
-                    title="这一行的操作"
-                    aria-label={`第 ${i + 1} 行操作`}
-                    onClick={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      setRowMenu({ idx: i, rect });
-                    }}
-                  >⋮</button>
-                  <span {...rowDrag.handleProps(i)} className="tf-grip" title="拖动调整这一行的顺序" />
-                </div>
-                {cols.map((c) => {
-                  const err = row.errors[c.key];
-                  if (c.computed) {
-                    const text = err ? '#错误' : formatCellValue(c, row.values[c.key]);
-                    return (
-                      <div key={c.key} className={`tf-td tf-calc ${alignOf(c)}`} title={err || `= ${c.formula}`}>
-                        <span className={err ? 'tf-err' : ''}>{err ? '#错误' : text || '—'}</span>
-                      </div>
-                    );
-                  }
-                  return (
-                    <div key={c.key} className={`tf-td ${alignOf(c)}${err ? ' has-err' : ''}`} title={err || ''}>
-                      <CellInput
-                        col={c}
-                        value={row.raw?.[c.key]}
-                        mask={mask}
-                        cellRef={`${i}:${c.key}`}
-                        onPatch={(v) => setCell(i, c.key, v)}
-                        onEnter={() => enterFrom(i, c)}
-                        onArrow={(d) => arrowFrom(i, c, d)}
-                      />
-                    </div>
-                  );
-                })}
-                <div className="tf-td tf-td-add" />
-              </div>
-            ))}
+      <TableGrid
+        rootRef={rootRef}
+        cols={cols}
+        visibleCols={visibleCols}
+        view={view}
+        table={table}
+        applied={applied}
+        mask={mask}
+        liveWidth={liveWidth}
+        collapsedGroups={collapsedGroups}
+        onToggleGroup={(key) => setCollapsedGroups((m) => ({ ...m, [key]: !m[key] }))}
+        colDrag={colDrag}
+        rowDrag={rowDrag}
+        rowDragEnabled={rowDragEnabled}
+        resizing={resizing}
+        onOpenColCard={openColCard}
+        onOpenRowMenu={openRowMenu}
+        onResizeStart={onResizeStart}
+        onResizeReset={(key) => setColumnWidth(key, null)}
+        onSetCell={setCell}
+        onEnterFrom={enterFrom}
+        onArrowFrom={arrowFrom}
+        onAddRowClick={() => {
+          const at = addRow();
+          const first = cols.find((c) => !c.computed);
+          if (first) setPending(`${at}:${first.key}`);
+        }}
+        onAddColumnClick={() => { addColumn('列1'); }}
+      />
 
-            {/* 统计行：合计就摆在表尾，不用点开任何东西 */}
-            {table.totals.map((t: any, ti: number) => (
-              <div key={`t${ti}`} className="tf-row tf-total" style={{ gridTemplateColumns: grid }}>
-                <div className="tf-gutter" />
-                {cols.map((c, idx) => {
-                  const err = t.errors[c.key];
-                  const txt = err ? '#错误' : (t.texts[c.key] ?? '');
-                  if (idx === 0) {
-                    return (
-                      <div key={c.key} className={`tf-td ${alignOf(c)}`} title={err || ''}>
-                        <span className="tf-sum-label">{t.label}</span>
-                        {txt ? <span className="tf-sum-val">{txt}</span> : null}
-                        {!txt && t.text ? <span className="tf-sum-val">{t.text}</span> : null}
-                      </div>
-                    );
-                  }
-                  return (
-                    <div key={c.key} className={`tf-td ${alignOf(c)}`} title={err || ''}>
-                      <span className={err ? 'tf-err' : 'tf-sum-val'}>{txt}</span>
-                    </div>
-                  );
-                })}
-                <div className="tf-td tf-td-add" />
-              </div>
-            ))}
-
-            {/* 新建行：像 Notion 那样就是表尾一整行，不用去工具栏找按钮 */}
-            <button type="button" className="tf-addrow" style={{ gridTemplateColumns: grid }} onClick={() => {
-              const at = addRow();
-              const first = cols.find((c) => !c.computed);
-              if (first) setPending(`${at}:${first.key}`);
-            }}>
-              <span className="tf-gutter"><span className="tf-plus"><Icon name="plus" size="sm" /></span></span>
-              <span className="tf-addrow-label" style={{ gridColumn: '2 / -1' }}>新建一行</span>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="tf-empty hint">这张表还没有列。先「添加列」，或一次把整份数据写进来（CLI 的 columns + rows）。</div>
-      )}
-
-      <div className="tf-bar">
-        {cols.length ? null : (
-          <button type="button" className="btn small" onClick={() => {
-            const next = cols.map(columnToDef);
-            next.push(newColumn('列1'));
-            commit({ columns: next });
-            setColMenu({ idx: 0, rect: rootRef.current!.getBoundingClientRect() });
-          }}>＋ 添加列</button>
-        )}
-        <label className="inline hint" title="表尾显示一行统计（数字求和、勾选计是，也可逐列指定）">
-          <input type="checkbox" checked={summaryOn} onChange={(e) => setSummary(e.target.checked)} />
-          统计行
-        </label>
-        <span className="grow" />
-        <span className="hint">
-          {rows.length ? `${rows.length} 行 · ${cols.length} 列` : '还没有行'}
-          {table.errorCount ? <span className="bad">　·　{table.errorCount} 处公式错误</span> : null}
-        </span>
-      </div>
-
+      {/* 公式错误（D8）：格子 #错误 + 底部最多 3 条 + 「另有 N 处」 */}
       {table.errors.length ? (
         <div className="tf-errors">
           {table.errors.slice(0, 3).map((e: any, k: number) => (
@@ -545,129 +445,155 @@ export function TableControl({ def, value, onChange }: ControlProps) {
         </div>
       ) : null}
 
-      {menuCol ? (
-        <Popover anchor={colMenu.rect} onClose={() => setColMenu(null)} width={344}>
-          <div className="tf-pop-head">
-            <span className="tf-glyph large" aria-hidden>{menuCol.computed ? 'ƒ' : (TYPE_GLYPH[menuCol.type] || 'Aa')}</span>
-            <input
-              className="tf-pop-title"
-              value={menuCol.label}
-              placeholder="列名"
-              aria-label="列名"
-              onChange={(e) => patchColumn(colMenu.idx, { label: e.target.value })}
-            />
-            <select
-              className="tf-pop-type"
-              value={menuCol.computed ? 'formula' : menuCol.type}
-              aria-label="列类型"
-              onChange={(e) => {
-                const t = e.target.value;
-                if (t === 'formula') patchColumn(colMenu.idx, { type: 'number', formula: menuCol.formula || '' });
-                else patchColumn(colMenu.idx, { type: t, formula: '', options: t === 'select' ? (menuCol.options?.length ? menuCol.options : ['选项1', '选项2']) : [] });
-              }}
-            >
-              {TABLE_CELL_TYPES.map((t: string) => <option key={t} value={t}>{TYPE_LABEL[t] || t}</option>)}
-              <option value="formula">计算列（JS）</option>
-            </select>
-          </div>
-
-          <div className="tf-pop-field">
-            <span className="tf-pop-key">key</span>
-            <input
-              className="mono"
-              value={menuCol.key}
-              placeholder="列 key（公式里引用它）"
-              aria-label="列 key"
-              onChange={(e) => patchColumn(colMenu.idx, { key: e.target.value })}
-            />
-          </div>
-
-          {menuCol.computed ? (
-            <div className="tf-pop-field">
-              <span className="tf-pop-key">公式</span>
-              <input
-                className="mono"
-                value={menuCol.formula || ''}
-                placeholder="例如 qty * price"
-                aria-label="公式"
-                onChange={(e) => patchColumn(colMenu.idx, { formula: e.target.value })}
-              />
-            </div>
-          ) : (
-            <>
-              <div className="tf-pop-row">
-                <label className="tf-pop-field tight">
-                  <span className="tf-pop-key">单位</span>
-                  <input value={menuCol.unit || ''} placeholder="元 / 小时" onChange={(e) => patchColumn(colMenu.idx, { unit: e.target.value })} />
-                </label>
-                <label className="tf-pop-field tight">
-                  <span className="tf-pop-key">默认值</span>
-                  <input
-                    value={menuCol.default === undefined || menuCol.default === null ? '' : String(menuCol.default)}
-                    placeholder="新增行时的初值"
-                    onChange={(e) => patchColumn(colMenu.idx, { default: e.target.value })}
-                  />
-                </label>
-              </div>
-              {menuCol.type === 'select' ? (
-                <div className="tf-pop-field">
-                  <span className="tf-pop-key">选项</span>
-                  <input
-                    value={(menuCol.options || []).join('，')}
-                    placeholder="未开始，进行中，已完成"
-                    aria-label="下拉选项"
-                    onChange={(e) => {
-                      const options = e.target.value.split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
-                      patchColumn(colMenu.idx, { options });
-                      setOptsTick((n) => n + 1);
-                    }}
-                  />
-                </div>
-              ) : null}
-            </>
-          )}
-
-          <div className="tf-pop-field">
-            <span className="tf-pop-key">统计</span>
-            <select
-              value={menuCol.total || ''}
-              aria-label="表尾统计方式"
-              onChange={(e) => patchColumn(colMenu.idx, { total: e.target.value })}
-            >
-              {TOTAL_OPTIONS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
-            </select>
-            {!menuCol.computed ? (
-              <label className="tf-pop-check" title="这一列的值以 AES-256-GCM 密文落盘">
-                <input type="checkbox" checked={!!menuCol.sensitive} onChange={(e) => patchColumn(colMenu.idx, { sensitive: e.target.checked })} />
-                密文
-              </label>
-            ) : null}
-          </div>
-
-          <div className="tf-pop-sep" />
-          <div className="tf-pop-grid">
-            <MenuItem glyph="←" disabled={colMenu.idx === 0} onClick={() => moveColumn(colMenu.idx, -1)}>左移</MenuItem>
-            <MenuItem glyph="→" disabled={colMenu.idx === cols.length - 1} onClick={() => moveColumn(colMenu.idx, 1)}>右移</MenuItem>
-            <MenuItem glyph="⇤" onClick={() => insertColumn(colMenu.idx)}>向左插入列</MenuItem>
-            <MenuItem glyph="⇥" onClick={() => insertColumn(colMenu.idx + 1)}>向右插入列</MenuItem>
-            <MenuItem glyph="⧉" onClick={() => duplicateColumn(colMenu.idx)}>复制属性</MenuItem>
-            <MenuItem glyph="×" danger onClick={() => removeColumn(colMenu.idx)}>删除属性</MenuItem>
-          </div>
-          <div className="tf-pop-foot">改动立即生效（保存条目后落盘）。key 建议英文，公式里最好写。</div>
+      {/* 字段配置浮层（一级列表 / 二级属性卡 / 三级类型列表） */}
+      {panel && (panel.kind === 'field' || panel.kind === 'fieldCard') ? (
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={340} label="字段配置">
+          <FieldConfigPanel
+            columns={cols}
+            groups={columnGroups}
+            hidden={view.hiddenFields}
+            initialIdx={panel.kind === 'fieldCard' ? panel.idx ?? null : null}
+            onClose={closeMenus}
+            onPatchColumn={patchColumn}
+            onMoveColumn={moveColumn}
+            onInsertColumn={(at) => insertColumn(at)}
+            onDuplicateColumn={duplicateColumn}
+            onRemoveColumn={removeColumn}
+            onReorderColumns={reorderColumns}
+            onToggleHidden={toggleHidden}
+            onAddColumn={() => addColumn()}
+            onGroupCreate={onGroupCreate}
+            onGroupRemove={onGroupRemove}
+            onGroupRename={onGroupRename}
+          />
         </Popover>
       ) : null}
 
-      {menuRow !== null ? (
-        <Popover anchor={rowMenu.rect} onClose={() => setRowMenu(null)} width={184}>
-          <div className="tf-pop-grid one">
-            <MenuItem glyph="⇧" onClick={() => { addRow(menuRow); setRowMenu(null); }}>在上方插入一行</MenuItem>
-            <MenuItem glyph="⇩" onClick={() => { addRow(menuRow + 1); setRowMenu(null); }}>在下方插入一行</MenuItem>
-            <MenuItem glyph="⧉" onClick={() => { duplicateRow(menuRow); setRowMenu(null); }}>复制这一行</MenuItem>
-            <MenuItem glyph="×" danger onClick={() => { removeRow(menuRow); setRowMenu(null); }}>删除这一行</MenuItem>
-          </div>
+      {panel && panel.kind === 'view' ? (
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={300} label="视图配置">
+          <ViewSettingsPanel
+            columns={cols}
+            view={view}
+            summaryOn={summaryOn}
+            onSummary={setSummary}
+            onPatchView={setView}
+            onFilter={(next) => setView({ filter: next })}
+            onSorts={(next) => setView({ sorts: next })}
+            onGroup={(key) => setView({ group: key })}
+            onHidden={(next) => setView({ hiddenFields: next })}
+            onReorderColumns={reorderColumns}
+            onClose={closeMenus}
+          />
         </Popover>
+      ) : null}
+
+      {panel && panel.kind === 'filter' ? (
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={360} label="筛选">
+          <FilterPanel columns={visibleCols} filter={view.filter} onChange={(next) => setView({ filter: next })} onClose={closeMenus} />
+        </Popover>
+      ) : null}
+
+      {panel && panel.kind === 'sort' ? (
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={360} label="排序">
+          <SortPanel columns={visibleCols} sorts={view.sorts} onChange={(next) => setView({ sorts: next })} onClose={closeMenus} />
+        </Popover>
+      ) : null}
+
+      {panel && panel.kind === 'group' ? (
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={280} label="分组">
+          <GroupPanel columns={cols} group={view.group} onChange={(key) => setView({ group: key })} onClose={closeMenus} />
+        </Popover>
+      ) : null}
+
+      {panel && panel.kind === 'rowHeight' ? (
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={220} label="行高">
+          <RowHeightPanel value={view.rowHeight} onChange={(rowHeight) => setView({ rowHeight })} onClose={closeMenus} />
+        </Popover>
+      ) : null}
+
+      {panel && panel.kind === 'color' ? (
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={320} label="填色">
+          <ColorPanel columns={cols} colors={view.colors} onChange={(colors) => setView({ colors })} onClose={closeMenus} />
+        </Popover>
+      ) : null}
+
+      {/* 表头 ⋯：直接打开该列属性卡（与字段配置二级卡同一张，C1） */}
+      {colMenu ? (() => {
+        const c = cols[colMenu.idx];
+        if (!c) return null;
+        return (
+          <Popover anchor={colMenu.anchor} onClose={closeMenus} width={340} label="列属性">
+            <FieldConfigPanel
+              columns={cols}
+              groups={columnGroups}
+              hidden={view.hiddenFields}
+              initialIdx={colMenu.idx}
+              onClose={closeMenus}
+              onPatchColumn={patchColumn}
+              onMoveColumn={moveColumn}
+              onInsertColumn={(at) => insertColumn(at)}
+              onDuplicateColumn={duplicateColumn}
+              onRemoveColumn={removeColumn}
+              onReorderColumns={reorderColumns}
+              onToggleHidden={toggleHidden}
+              onAddColumn={() => addColumn()}
+              onGroupCreate={onGroupCreate}
+              onGroupRemove={onGroupRemove}
+              onGroupRename={onGroupRename}
+            />
+          </Popover>
+        );
+      })() : null}
+
+      {/* 行菜单（D6 六项中的插入 / 复制 / 删除 + I1 打开记录） */}
+      {rowMenu ? (
+        <Popover anchor={rowMenu.anchor} onClose={closeMenus} width={200} label="行操作">
+          <RowMenu
+            onOpenRecord={() => { const idx = rowMenu.idx; closeMenus(); setRecordIdx(idx); setPeekOpen(true); }}
+            onInsertBefore={() => { addRow(rowMenu.idx); closeMenus(); }}
+            onInsertAfter={() => { addRow(rowMenu.idx + 1); closeMenus(); }}
+            onDuplicate={() => { duplicateRow(rowMenu.idx); closeMenus(); }}
+            onRemove={() => { removeRow(rowMenu.idx); closeMenus(); }}
+          />
+        </Popover>
+      ) : null}
+
+      {/* 视图 ⋯ 菜单（H4：重命名 / 复制 / 删除） */}
+      {viewMenu ? (
+        <Popover anchor={viewMenu.anchor} onClose={closeMenus} width={200} label="视图操作">
+          <ViewMenu
+            canDelete={views.length > 1}
+            onRename={() => { setRenaming({ id: view.id, text: view.name }); closeMenus(); }}
+            onDuplicate={() => { duplicateView(view.id); closeMenus(); }}
+            onDelete={() => { removeView(view.id); closeMenus(); }}
+          />
+        </Popover>
+      ) : null}
+
+      {/* 记录详情：Peek 子页（侧边 / 居中 / 整页），一条记录按字段纵向列出的列视图（I 节） */}
+      {peekOpen ? (
+        <RecordPeek
+          label={label}
+          recTitle={recTitle}
+          recordIdx={recordIdx}
+          rowCount={table.rows.length}
+          entryId={entryId}
+          entryTitle={entryTitle}
+          defKey={String(def.key)}
+          defLabel={String(def.label || '')}
+          defSensitive={def.sensitive === true}
+          value={value}
+          mode={peekMode}
+          onMode={setPeekMode}
+          onClose={() => setPeekOpen(false)}
+          table={table}
+          columns={visibleCols}
+          colors={view.colors}
+          mask={mask}
+          onCell={setCell}
+          onAddField={() => { addColumn(); }}
+        />
       ) : null}
     </div>
   );
 }
-
