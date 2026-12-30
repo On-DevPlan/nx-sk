@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { useStore } from '../../store.tsx';
 import {
   BINARY_ASSET_META,
-  assetRefMeta, binaryAssetItemOf, binaryAssetStyleOf, binaryAssetSummary, formatSize,
+  assetRefMeta, binaryAssetItemOf, binaryAssetStyleOf, formatSize,
 } from '../../../../shared/binary-asset.ts';
 import { binaryAssetPreviewDocument } from '../../../../shared/binary-asset-preview.ts';
 import {
@@ -258,7 +258,6 @@ export function BinaryAssetWorkbench({
       <div className="hub-root ba-root">
         <div className="hub-summary-bar">
           <strong>{doc.title?.trim() || meta.label}</strong>
-          <span className="hub-card-name">{binaryAssetSummary(doc)}</span>
         </div>
         <BinaryAssetGallery
           kind={kind}
