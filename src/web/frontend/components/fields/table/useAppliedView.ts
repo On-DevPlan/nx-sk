@@ -5,7 +5,7 @@ import { applyView } from '../../../../../shared/fields/table/index.ts';
 
 export function useAppliedView(table: any, view: any) {
   const base = useMemo(() => applyView(table, view), [table, view]);
-  const sortSig = `${view.id}|${view.autoSort ? '1' : '0'}|${JSON.stringify(view.sorts.map((s: any) => [s.field, s.dir]))}|${JSON.stringify(view.filter)}|${view.group}|${view.groupDir}|${JSON.stringify(view.hiddenFields)}`;
+  const sortSig = `${view.id}|${view.autoSort ? '1' : '0'}|${JSON.stringify(view.sorts.map((s: any) => [s.field, s.dir]))}|${JSON.stringify(view.filter)}|${view.group}|${view.groupDir}`;
   const frozenRef = useRef<{ sig: string; order: number[] } | null>(null);
   return useMemo(() => {
     if (view.autoSort || !view.sorts.length || base.groups) {
