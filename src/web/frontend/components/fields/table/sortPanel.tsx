@@ -1,6 +1,7 @@
 // 排序浮层（D 节）：标题「设置排序条件」+ 条件行（拖拽把手 / 字段选择器 / 两段方向 / 删除）+ 选择条件。
 // #214 照飞书实时版：518 宽、标题 ? 帮助、无序号列、方向分段控件、选择条件按钮 98×32。
-// 排序只影响展示（D5）：不改 rows 落盘顺序；条件存进当前视图（D6）。不摆「自动排序」（D7 选择不做）。
+// 排序只影响展示（D5）：不改 rows 落盘顺序；条件存进当前视图（D6）。
+// #214：补「自动排序」真开关（view.autoSort，默认开）：关掉后改值保持当前行序，排序条件变化才重排。
 import { useMemo, useState } from 'react';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { reorderAt, useListDrag } from '../../listDrag/index.tsx';
@@ -12,12 +13,14 @@ import type { SortCondition } from '../../../../../shared/fields/table/index.ts'
 export interface SortPanelProps {
   columns: any[];
   sorts: SortCondition[];
+  autoSort?: boolean;
   onChange: (next: SortCondition[]) => void;
+  onAutoSort?: (next: boolean) => void;
   onClose: () => void;
   onBack?: () => void;
 }
 
-export function SortPanel({ columns, sorts, onChange, onClose, onBack }: SortPanelProps) {
+export function SortPanel({ columns, sorts, autoSort = true, onChange, onAutoSort, onClose, onBack }: SortPanelProps) {
   const [pick, setPick] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [pickQuery, setPickQuery] = useState('');
@@ -73,7 +76,27 @@ export function SortPanel({ columns, sorts, onChange, onClose, onBack }: SortPan
 
   return (
     <div className="tbl-panel tbl-sortpanel">
-      <PopoverHead title="设置排序条件" onBack={onBack} onClose={onClose} help />
+      <PopoverHead
+        title="设置排序条件"
+        onBack={onBack}
+        onClose={onClose}
+        help
+        right={(
+          <span className="tbl-autosort">
+            <span className="tbl-autosort-label">自动排序</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoSort}
+              aria-label="自动排序"
+              className={`tbl-switch${autoSort ? ' on' : ''}`}
+              onClick={() => onAutoSort?.(!autoSort)}
+            >
+              <span className="tbl-switch-knob" />
+            </button>
+          </span>
+        )}
+      />
       <div className="tbl-rows" role="list" aria-label="排序条件">
         {sorts.map((s, i) => {
           const col = colOf(s.field);

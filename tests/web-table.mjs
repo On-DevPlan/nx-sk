@@ -213,7 +213,22 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     assert.equal(await page.locator('.tbl-pop .tbl-help').count(), 1, '#214 标题旁 ? 帮助图标');
     const addSortBox = await page.locator('[data-tbl-add-sort]').boundingBox();
     assert.equal(Math.round(addSortBox.width), 98, '#214 选择条件按钮 98 宽（飞书实测）');
+    // #214 自动排序真开关：关闭后改值行序冻结；重新打开立刻重排
+    const autoSw = page.locator('.tbl-autosort [role="switch"]');
+    assert.equal(await autoSw.getAttribute('aria-checked'), 'true', '#214 自动排序默认开');
+    await autoSw.click();
+    assert.equal(await autoSw.getAttribute('aria-checked'), 'false');
     await closePop();
+    await page.locator('[data-cell="0:qty"]').fill('20');
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.tf-row[data-tbl-row]').first().getAttribute('data-tbl-row'), '1', '#214 自动排序关闭：改值后行序冻结（乙仍最前）');
+    await openTool('sort');
+    await page.locator('.tbl-autosort [role="switch"]').click();
+    await closePop();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.tf-row[data-tbl-row]').first().getAttribute('data-tbl-row'), '0', '#214 自动排序打开：立刻按新值重排（甲 20 最前）');
+    await page.locator('[data-cell="0:qty"]').fill('2');
+    await page.waitForTimeout(150);
 
     // E：筛选 → 条件生效 + 表尾按可见行统计（E4）
     await openTool('filter');

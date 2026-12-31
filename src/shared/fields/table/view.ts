@@ -75,6 +75,8 @@ export interface TableView {
   type: 'grid';
   filter: TableFilter;
   sorts: SortCondition[];
+  /** 自动排序：改值后立刻按排序条件重排（#214 照飞书排序面板开关）；关 = 保持当前行序，直到排序条件变化 */
+  autoSort: boolean;
   group: string;
   groupDir: 'asc' | 'desc';
   hiddenFields: string[];
@@ -89,6 +91,7 @@ export function defaultView(_columns: Array<{ key: string }>, id = 'v1', name = 
     id, name, type: 'grid',
     filter: { logic: 'and', conditions: [] },
     sorts: [],
+    autoSort: true,
     group: '',
     groupDir: 'asc',
     hiddenFields: [],
@@ -125,6 +128,7 @@ function cleanView(raw: unknown, columns: Array<{ key: string }>, fallbackId: st
       sorts.push({ field, dir: s.dir === 'desc' ? 'desc' : 'asc' });
     }
   }
+  const autoSort = raw.autoSort !== false;
   const group = String(raw.group || '');
   const groupDir = raw.groupDir === 'desc' ? 'desc' : 'asc';
   const hiddenFields: string[] = [];
@@ -152,6 +156,7 @@ function cleanView(raw: unknown, columns: Array<{ key: string }>, fallbackId: st
     id, name, type: 'grid',
     filter: { logic, conditions },
     sorts,
+    autoSort,
     group: keys.has(group) ? group : '',
     groupDir,
     hiddenFields,
@@ -197,6 +202,7 @@ export function viewToJson(view: TableView): JsonRow {
     id: view.id, name: view.name, type: 'grid',
     filter: { logic: view.filter.logic, conditions: view.filter.conditions.map((c) => ({ field: c.field, op: c.op, value: c.value })) },
     sorts: view.sorts.map((s) => ({ field: s.field, dir: s.dir })),
+    autoSort: view.autoSort,
     group: view.group,
     groupDir: view.groupDir,
     hiddenFields: [...view.hiddenFields],

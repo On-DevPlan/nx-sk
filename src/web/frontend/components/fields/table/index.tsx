@@ -13,7 +13,8 @@
 //   6. D11 旧缺陷（列选项输入触发未定义 setOptsTick）已随列选项输入重写修掉。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { applyView, columnToDef, computeTable, formatCellValue, normalizeActiveView, normalizeColumnGroups, normalizeViews, viewToJson } from '../../../../../shared/fields/table/index.ts';
+import { columnToDef, computeTable, formatCellValue, normalizeActiveView, normalizeColumnGroups, normalizeViews, viewToJson } from '../../../../../shared/fields/table/index.ts';
+import { useAppliedView } from './useAppliedView.ts';
 import type { TableView } from '../../../../../shared/fields/table/index.ts';
 import { useStore } from '../../../store.tsx';
 import { reorderAt, useListDrag } from '../../listDrag/index.tsx';
@@ -72,7 +73,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
   const activeId = normalizeActiveView(baseDoc.activeView, views);
   const view = views.find((v) => v.id === activeId) || views[0];
   const columnGroups = useMemo(() => normalizeColumnGroups(baseDoc.columnGroups, cols), [baseDoc.columnGroups, cols]);
-  const applied = useMemo(() => applyView(table, view), [table, view]);
+  const applied = useAppliedView(table, view);
   const visibleCols = applied.columns;
   const summaryOn = table.summary !== false;
 
@@ -492,7 +493,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
 
       {panel && panel.kind === 'sort' ? (
         <Popover anchor={panel.anchor} onClose={closeMenus} width={518} label="排序">
-          <SortPanel columns={visibleCols} sorts={view.sorts} onChange={(next) => setView({ sorts: next })} onClose={closeMenus} />
+          <SortPanel columns={visibleCols} sorts={view.sorts} autoSort={view.autoSort} onChange={(next) => setView({ sorts: next })} onAutoSort={(autoSort) => setView({ autoSort })} onClose={closeMenus} />
         </Popover>
       ) : null}
 

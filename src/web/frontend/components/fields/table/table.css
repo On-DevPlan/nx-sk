@@ -174,6 +174,19 @@
   width: 14px; height: 14px; border: 1px solid var(--tfu-blue); border-radius: 50%;
   color: var(--tfu-blue); font-size: 10px; line-height: 1; font-weight: 600;
 }
+/* 排序面板「自动排序」开关（#214 照飞书：12/20 次要色标签 + 40×22 蓝开关） */
+.tbl-autosort { display: inline-flex; align-items: center; gap: 8px; margin-right: 4px; }
+.tbl-autosort-label { color: var(--tfu-text2); font-size: 12px; line-height: 20px; }
+.tbl-switch {
+  position: relative; flex-shrink: 0; width: 40px; height: 22px; padding: 0; border: 0; border-radius: 999px;
+  background: #d0d3d6; cursor: pointer; transition: background .12s;
+}
+.tbl-switch.on { background: var(--tfu-blue); }
+.tbl-switch-knob {
+  position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  transition: transform .12s; box-shadow: 0 1px 2px rgba(31, 35, 41, .2);
+}
+.tbl-switch.on .tbl-switch-knob { transform: translateX(18px); }
 .tbl-sortpanel .tbl-rows, .tbl-filterpanel .tbl-rows, .tbl-grouppanel .tbl-rows, .tbl-colorpanel .tbl-rows { padding: 0 16px; }
 .tbl-sortpanel .tbl-logic, .tbl-filterpanel .tbl-logic { padding: 2px 16px 6px; }
 .tbl-condfoot { display: flex; align-items: center; height: 32px; min-height: 32px; margin: 4px 0 0; padding: 0 16px; border: 0; background: transparent; }
