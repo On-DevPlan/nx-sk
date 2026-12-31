@@ -120,6 +120,7 @@ export function TableToolbar({ panelKind, hasCols, filterCount, sortCount, group
           title="更多添加方式"
           aria-haspopup="menu"
           aria-expanded={!!addMenu}
+          data-popover-ignore=""
           disabled={!hasCols}
           onClick={(e) => {
             const r = (e.currentTarget as Element).getBoundingClientRect();

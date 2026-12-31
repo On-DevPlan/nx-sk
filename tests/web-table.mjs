@@ -443,9 +443,19 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await page.locator('.tbl-tool-caret').click();
     await page.locator('.tbl-rowmenu [role="menuitem"]').first().waitFor({ timeout: 5000 });
     assert.ok((await page.locator('.tbl-rowmenu').innerText()).includes('仅添加一行'));
+    // #214：▾ 再点一次应关闭菜单（data-popover-ignore 防 pointerdown 先关后 onClick 重开）
+    await page.locator('.tbl-tool-caret').click();
+    await page.locator('.tbl-rowmenu').waitFor({ state: 'detached', timeout: 3000 });
+    await page.locator('.tbl-tool-caret').click();
     await page.locator('.tbl-rowmenu [role="menuitem"]', { hasText: '仅添加一行' }).click();
     await page.waitForTimeout(150);
     assert.equal(await page.locator('.tf-body .tf-row[data-tbl-row]').count(), rowsBefore + 1, '#214 ▾ 菜单「仅添加一行」真实加一行');
+    // 「添加记录并打开详情」真实打开新行 Peek
+    await page.locator('.tbl-tool-caret').click();
+    await page.locator('.tbl-rowmenu [role="menuitem"]', { hasText: '添加记录并打开详情' }).click();
+    await page.locator('.tbl-peek').waitFor({ timeout: 10_000 });
+    await page.locator('.peek-close').click();
+    await page.locator('.tbl-peek').waitFor({ state: 'detached', timeout: 5000 });
 
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {
