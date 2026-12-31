@@ -18,7 +18,7 @@ const spec = actionSpec({
           set: { type: 'kv', hint: '字段=值，可重复；键可用 key 或中文标签' },
           data: { type: 'json', hint: '整份 JSON，或 @文件路径' },
           tags: { type: 'array' },
-          'view-mode': { type: 'string', hint: '呈现方式：card（卡片块，默认）或 doc（整页文档）' },
+          'view-mode': { type: 'string', hint: '呈现方式：card（卡片块，默认）或 doc（整页文档）或 canvas（画布）' },
           draft: { type: 'boolean', hint: '草稿：允许空标题、跳过重名检查（面板新建用）' },
           'dry-run': { type: 'boolean' },
         },

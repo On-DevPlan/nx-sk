@@ -56,8 +56,10 @@
  * v18（2026-12-26，任务 #182）：**数据修复，无 DDL**——v17 之后被旧进程 / 旧前端按 v17 前形状
  * 回写的 html-hub 值（演示丢了 data 链接、slots 为空）重跑 compact：按演示名认领归属下同名的
  * 卡片级 long-data，把 data / sig / historyCount 补回字段值（内容不丢）。
+ * v19（2026-12-31，任务 #87）：**画布视图**——entries.view_mode 增加 canvas 枚举（重建表去旧 CHECK）；
+ * 画布节点坐标 / 块间链接 / 摄像机落在 entries.ext.canvas，不新增列。
  */
-export const CURRENT_SCHEMA_VERSION = 18;
+export const CURRENT_SCHEMA_VERSION = 19;
 
 /**
  * 运行时最低 Node 版本。

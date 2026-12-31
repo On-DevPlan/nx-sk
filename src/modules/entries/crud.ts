@@ -10,6 +10,8 @@ import { displayPath } from '../../core/paths.ts';
 import { computeTable } from '../../shared/fields/table/index.ts';
 import { nextSort, subtreeOf } from '../../core/tree.ts';
 import { buildTreeFromDefs, liveRows, rowsToTree, structureView } from '../../shared/structureTree.ts';
+import { isDetachedField, isRetiredFieldRow } from '../../core/store-shape.ts';
+import { parseCanvasLayout, pruneCanvasLinks } from '../../shared/canvasLayout.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import {
   autoTitle, defsForEntry, isPlainRow, mergeInputs, prepareWrite, resolveEntry, resolveOwnRow,
@@ -166,7 +168,8 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   }
 
   const givenTags = Array.isArray(tags) ? tags.map(String).map((x) => x.trim()).filter(Boolean) : [];
-  const mode: 'card' | 'doc' = (viewMode ?? viewModeKebab) === 'doc' ? 'doc' : 'card';
+  const mode: 'card' | 'doc' | 'canvas' = (viewMode ?? viewModeKebab) === 'doc' ? 'doc'
+    : (viewMode ?? viewModeKebab) === 'canvas' ? 'canvas' : 'card';
   const entry: StoreEntry = {
     id: newEntryId, title: finalTitle, desc: String(desc ?? '').trim(), tags: givenTags,
     viewMode: mode,
@@ -205,19 +208,24 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   const incoming = mergeInputs(patch.set, patch.data);
   const unset: string[] = patch.unset || [];
   const ownRows = entryStructures(store).get(target.id) || null;
-  // v14：呈现方式（card / doc）。只认这两个值，别的一律当没传。
+  // v14：呈现方式（card / doc / canvas）。只认这三个值，别的一律当没传。
   const viewModePatch = patch.viewMode ?? patch['view-mode'];
   if (viewModePatch !== undefined && viewModePatch !== null && viewModePatch !== ''
-    && viewModePatch !== 'card' && viewModePatch !== 'doc') {
-    throw badInput('呈现方式只能是 card 或 doc');
+    && viewModePatch !== 'card' && viewModePatch !== 'doc' && viewModePatch !== 'canvas') {
+    throw badInput('呈现方式只能是 card、doc 或 canvas');
   }
-  const nextViewMode: 'card' | 'doc' | undefined = viewModePatch === 'doc' ? 'doc'
-    : viewModePatch === 'card' ? 'card' : undefined;
+  const nextViewMode: 'card' | 'doc' | 'canvas' | undefined = viewModePatch === 'doc' ? 'doc'
+    : viewModePatch === 'canvas' ? 'canvas' : viewModePatch === 'card' ? 'card' : undefined;
+  // 任务 #87：画布布局（节点坐标 / 块间链接 / 摄像机）随条目持久化到 entries.ext.canvas。
+  const canvasPatch = patch.canvas;
+  const nextCanvas = canvasPatch !== undefined && canvasPatch !== null
+    ? parseCanvasLayout(canvasPatch)
+    : undefined;
 
   const changedKeys = [...Object.keys(incoming), ...unset.map((k) => `-${k}`)];
   if (!changedKeys.length && patch.title === undefined && patch.tags === undefined
-    && patch.desc === undefined && nextViewMode === undefined) {
-    throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --view-mode / --tags');
+    && patch.desc === undefined && nextViewMode === undefined && nextCanvas === undefined) {
+    throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --view-mode / --canvas / --tags');
   }
   const unsetKeys: string[] = [];
   for (const k of unset) {
@@ -253,6 +261,16 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
     if (patch.title !== undefined) e.title = String(patch.title);
     if (patch.desc !== undefined) e.desc = String(patch.desc ?? '').trim();
     if (nextViewMode !== undefined) e.viewMode = nextViewMode;
+    if (nextCanvas !== undefined) {
+      const liveKeys = new Set((ownRows || [])
+        .filter((r) => !isDetachedField(r) && !isRetiredFieldRow(r))
+        .map((r) => r.key));
+      const clean = pruneCanvasLinks(nextCanvas, liveKeys);
+      const ext = e.ext && typeof e.ext === 'object' && !Array.isArray(e.ext)
+        ? { ...(e.ext as Record<string, unknown>) } : {};
+      ext.canvas = clean;
+      e.ext = ext;
+    }
     if (Array.isArray(patch.tags)) {
       e.tags = [...new Set(patch.tags.map(String).map((x) => x.trim()).filter(Boolean))];
     }
@@ -264,9 +282,10 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   const finalEntry = after.entries.find((x) => x.id === target.id)!;
   return {
     status: 'ok', id: finalEntry.id, title: finalEntry.title, desc: finalEntry.desc,
-    viewMode: finalEntry.viewMode === 'doc' ? 'doc' : 'card',
+    viewMode: finalEntry.viewMode === 'doc' ? 'doc' : finalEntry.viewMode === 'canvas' ? 'canvas' : 'card',
+    canvas: parseCanvasLayout((finalEntry.ext as Record<string, unknown> | undefined)?.canvas),
     // 报**名称**（key 是内部哈希，人不认）；改动清单也按名称。
-    changed: [...Object.keys(values).map((k) => nameOfKey(ownRows, k)), ...unsetKeys.map((k) => `-${nameOfKey(ownRows, k)}`), ...(nextViewMode ? ['viewMode'] : [])],
+    changed: [...Object.keys(values).map((k) => nameOfKey(ownRows, k)), ...unsetKeys.map((k) => `-${nameOfKey(ownRows, k)}`), ...(nextViewMode ? ['viewMode'] : []), ...(nextCanvas ? ['canvas'] : [])],
     newFields: newFields.map((f) => String(f.label || f.key)),
     completeness: completeness(finalEntry, entryStructures(after).get(finalEntry.id)),
   };

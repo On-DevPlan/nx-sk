@@ -8,7 +8,10 @@ import type { MoreMenuEntry } from '../../components/menu/index.tsx';
 export interface EntryMenuHandlers {
   onCopyRef: () => void;
   onOpenHistory: () => void;
+  /** 在卡片视图与文档视图之间切换（保持既有二态语义，不动它）。 */
   onSetViewMode: () => void;
+  /** 切到 / 切出画布视图（任务 #87）：画布与块视图并列，是第三种呈现。 */
+  onSetCanvasMode?: () => void;
   onCloneEntry: () => void;
   onRemoveEntry: () => void;
   /** 任务 #150：打开「已移除字段」恢复弹窗（主页面不再常驻管理条）。 */
@@ -16,9 +19,10 @@ export interface EntryMenuHandlers {
 }
 
 export function entryMenuItems(
-  { onCopyRef, onOpenHistory, onSetViewMode, onCloneEntry, onRemoveEntry, onOpenDetached }: EntryMenuHandlers,
-  opts: { viewMode: 'card' | 'doc'; detachedCount?: number },
+  { onCopyRef, onOpenHistory, onSetViewMode, onSetCanvasMode, onCloneEntry, onRemoveEntry, onOpenDetached }: EntryMenuHandlers,
+  opts: { viewMode: 'card' | 'doc' | 'canvas'; detachedCount?: number },
 ): MoreMenuEntry[] {
+  const inCanvas = opts.viewMode === 'canvas';
   return [
     { key: 'copy', icon: 'copy', label: '复制条目定位', keywords: 'copy locator cli', onClick: onCopyRef },
     { key: 'history', icon: 'history', label: '变化历史', keywords: 'history timeline', onClick: onOpenHistory },
@@ -29,6 +33,16 @@ export function entryMenuItems(
       keywords: 'card doc view mode',
       onClick: onSetViewMode,
     },
+    // 画布视图与块视图并列：单独一个动作，不挤进上面的二态切换。
+    ...(onSetCanvasMode
+      ? [{
+          key: 'canvas',
+          icon: 'pane-full' as const,
+          label: inCanvas ? '切回块视图' : '切换为画布视图',
+          keywords: 'canvas graph board view mode',
+          onClick: onSetCanvasMode,
+        }]
+      : []),
     ...(opts.detachedCount && onOpenDetached
       ? [{
           key: 'detached',

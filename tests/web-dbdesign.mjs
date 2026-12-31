@@ -66,6 +66,9 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     await page.getByRole('button', { name: '载入 RBAC 示例' }).click();
     await page.locator('.dbd-peek').waitFor({ timeout: 15_000 });
     assert.equal(await page.locator('.dbd-table').count(), 5, 'RBAC 应有 5 张表');
+    // React Flow 的边是在表卡挂载之后异步挂上去的（实测约 200–300ms 后才出现在 DOM 里），
+    // 直接 count 会和它赛跑。这里先等第一条边落地，再数条数——断的还是同一条断言。
+    await page.locator('.dbd-edge').first().waitFor({ timeout: 15_000 });
     assert.equal(await page.locator('.dbd-edge').count(), 4, 'RBAC 应有 4 条外键连线');
     // 改进：未选表时也能在「全部评论」看到 RBAC 的两条用户批注 + 一条 AI 评论（人不用先猜该点哪张表）。
     // 任务 #143：用户评论（notes）与 AI 评论（aiNotes）用不同样式渲染。
@@ -314,6 +317,8 @@ test('web dbdesign：RBAC 画布、评论、外键、DDL 导出与保存回读',
     assert.doesNotMatch(await page.locator('.dbd-chip').innerText(), /5 表/);
     await page.locator('.dbd-chip').click();
     await page.locator('.dbd-peek').waitFor({ timeout: 5000 });
+    // 同上：等边挂上来再数（React Flow 的边异步挂载，直接 count 会赛跑输）。
+    await page.locator('.dbd-edge').first().waitFor({ timeout: 15_000 });
     assert.equal(await page.locator('.dbd-edge').count(), 5, '刷新后应多出一条外键连线');
     // 回读后 AI 评论仍以 AI 样式出现（不混进用户评论卡片）。
     const reloadedAiNote = page.locator('.dbd-note-ai').filter({ hasText: 'AI 留痕：已检查 username 约束' }).first();

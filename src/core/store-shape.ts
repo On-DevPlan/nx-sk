@@ -180,7 +180,7 @@ function parseExt(raw: unknown): unknown {
 
 function normalizeEntry(raw: RawEntry | null | undefined): StoreEntry | null {
   if (!raw || typeof raw !== 'object' || !raw.id) return null;
-  const viewMode: EntryViewMode = raw.viewMode === 'doc' ? 'doc' : 'card';
+  const viewMode: EntryViewMode = raw.viewMode === 'doc' ? 'doc' : raw.viewMode === 'canvas' ? 'canvas' : 'card';
   return {
     id: String(raw.id),
     title: String(raw.title || ''),

@@ -161,7 +161,7 @@ export function readStore(db: Conn): LoadedRaw {
     desc: String(e.description ?? ''),
     // v11：版式与排序（这一条怎么显示）；空串 = 从没用过自己的版式。
     ext: parseJson(e.ext, null),
-    viewMode: e.view_mode === 'doc' ? 'doc' : 'card',
+    viewMode: e.view_mode === 'doc' ? 'doc' : e.view_mode === 'canvas' ? 'canvas' : 'card',
     tags: (parseJson(e.tags, []) as unknown[]).map(String),
     values: valuesByEntry.get(String(e.id)) || {},
     parent: e.folder_parent == null ? null : String(e.folder_parent),
@@ -262,7 +262,7 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
         // v11：ext 是 JSON 文档；null 原样存 'null'（= 没自定义过版式）
         ext: JSON.stringify(e.ext ?? null),
         tags: JSON.stringify(e.tags || []),
-        viewMode: e.viewMode === 'doc' ? 'doc' : 'card',
+        viewMode: e.viewMode === 'doc' ? 'doc' : e.viewMode === 'canvas' ? 'canvas' : 'card',
         createdAt: e.createdAt ?? null, updatedAt: e.updatedAt ?? null,
       });
       const parent = e.parent && treeIds.has(e.parent) && e.parent !== e.id ? e.parent : null;

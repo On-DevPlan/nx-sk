@@ -74,6 +74,7 @@ export default function EntryOutlineRail({
   viewMode,
   onJump,
   onSetViewMode,
+  onSetCanvasMode,
   onDraftDesc,
   onEditTags,
   onOpenHistory,
@@ -87,10 +88,12 @@ export default function EntryOutlineRail({
   current: SerializedEntry | null;
   structure: BlockView[];
   fieldDefs: FieldDef[];
-  viewMode: 'card' | 'doc';
+  viewMode: 'card' | 'doc' | 'canvas';
   /** 滚到某个块并聚焦（key 就是结构树的 key）。 */
   onJump: (key: string) => void;
   onSetViewMode: () => void;
+  /** 任务 #87：切到 / 切出画布视图（与块视图并列的第三种呈现）。 */
+  onSetCanvasMode?: () => void;
   /** 任务 #74：条目 desc（一句话说明）从正文面板收进大纲属性区，随「保存」一起提交。 */
   onDraftDesc: (desc: string) => void;
   onEditTags: () => void;
@@ -286,6 +289,13 @@ export default function EntryOutlineRail({
                       {viewMode === 'doc' ? '文档视图' : '卡片视图'}
                       <Icon name={viewMode === 'doc' ? 'pane-full' : 'pane-side'} size="sm" />
                     </button>
+                    {/* 任务 #87：画布视图是并列的第三种呈现，单独一个钮，不挤进二态切换。 */}
+                    {onSetCanvasMode ? (
+                      <button type="button" className="rail-link" onClick={onSetCanvasMode}>
+                        {viewMode === 'canvas' ? '切回块视图' : '画布视图'}
+                        <Icon name="pane-full" size="sm" />
+                      </button>
+                    ) : null}
                   </span>
                 </div>
                 <div className="rail-prop">

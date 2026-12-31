@@ -409,8 +409,8 @@ test('v18 修复迁移：v17 后被旧形状回写的字段值按演示名认领
     at,
   });
   assert.equal(schemaVersion(db), 17);
-  const applied = migrate(db); // 17 → 18：数据修复
-  assert.deepEqual(applied, [18]);
+  const applied = migrate(db); // 17 → 18（数据修复）→ 19（view_mode 放宽 CHECK）
+  assert.deepEqual(applied, [18, 19]);
   const row = db.get('SELECT value FROM field_data WHERE id = :id', { id: 'd_heal_owner' });
   const healed = JSON.parse(String(row.value));
   const demo = healed.demos[0];
@@ -425,8 +425,8 @@ test('v18 修复迁移：v17 后被旧形状回写的字段值按演示名认领
   const hydrated = hydrateHtmlHubDoc(healed, db);
   assert.equal(hydrated.demos[0].styles[0].slots.html, '<div id="heal">救回来的内容</div>');
   assert.equal(hydrated.demos[0].styles[0].history.length, 1);
-  // 再跑一次迁移是空转：已到 v18，字段值已带链接、长记录内容不变
-  assert.equal(schemaVersion(db), 18);
+  // 再跑一次迁移是空转：已到当前版本，字段值已带链接、长记录内容不变
+  assert.equal(schemaVersion(db), 19);
   assert.deepEqual(migrate(db), []);
   assert.equal(String(db.get('SELECT value FROM field_data_long').value), payload);
   db.close();

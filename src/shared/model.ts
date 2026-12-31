@@ -8,8 +8,25 @@
 import type { FieldDef, FieldType } from './fields/types.ts';
 import type { TreeNode } from './tree.ts';
 
-/** 条目的呈现方式：card = 卡片/块版式；doc = 整页文档式（v14）。 */
-export type EntryViewMode = 'card' | 'doc';
+/** 条目的呈现方式：card = 卡片/块版式；doc = 整页文档式（v14）；canvas = 画布视图（任务 #87）。 */
+export type EntryViewMode = 'card' | 'doc' | 'canvas';
+
+/** 画布上的一条块间链接（任务 #87）：from / to 都是当前条目的结构行 key。 */
+export interface CanvasLink {
+  id: string;
+  from: string;
+  to: string;
+}
+
+/** 条目自己的画布布局（任务 #87）：节点坐标 + 用户定义的块间链接。 */
+export interface CanvasLayout {
+  /** 块 key → 画布世界坐标；仅存用户拖动过的节点，其余按结构顺序自动排版。 */
+  positions: Record<string, { x: number; y: number }>;
+  /** 用户定义的块间链接关系。 */
+  links: CanvasLink[];
+  /** 摄像机状态（缩放与平移），随条目切换还原。 */
+  camera?: { x: number; y: number; scale: number };
+}
 
 /** 条目。 */
 export interface Entry {
@@ -19,8 +36,10 @@ export interface Entry {
   desc: string;
   /** v11：版式与排序（entries.ext 列）——这一条怎么显示；null = 没有自定义编排。 */
   ext?: unknown;
-  /** v14：呈现方式（card / doc）。旧条目缺省 = card。 */
+  /** v14：呈现方式（card / doc / canvas）。旧条目缺省 = card。 */
   viewMode?: EntryViewMode;
+  /** 任务 #87：画布视图的布局与链接关系（落在 entries.ext.canvas）。 */
+  canvas?: CanvasLayout;
   tags: string[];
   values: Record<string, unknown>;
   /** folders 表：父条目；根节点为 null。 */
@@ -34,8 +53,10 @@ export interface Entry {
 /** 条目读出去的形状（`core/render.ts` 的唯一序列化出口，面板与 CLI 共用）。 */
 export interface SerializedEntry {
   id: string;
-  /** v14：条目的呈现方式（card 卡片块 / doc 整页文档）。 */
+  /** v14：条目的呈现方式（card 卡片块 / doc 整页文档 / canvas 画布）。 */
   viewMode?: EntryViewMode;
+  /** 任务 #87：画布视图的节点坐标与块间链接关系。 */
+  canvas?: CanvasLayout;
   title: string;
   /** v10：一句话说明（旧数据/未设置时为空串）。 */
   desc?: string;

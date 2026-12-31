@@ -18,7 +18,8 @@ const spec = actionSpec({
           title: { type: 'string' },
           desc: { type: 'string', hint: '一句话说明（空串 = 清空）' },
           tags: { type: 'array' },
-          'view-mode': { type: 'string', hint: '呈现方式：card（卡片块）/ doc（整页文档）' },
+          'view-mode': { type: 'string', hint: '呈现方式：card（卡片块）/ doc（整页文档）/ canvas（画布）' },
+          canvas: { type: 'json', hint: '画布布局 JSON：{positions, links, camera}' },
           'dry-run': { type: 'boolean' },
         },
   render: (d: Parameters<typeof service.renderEntryChange>[0]) => service.renderEntryChange(d)

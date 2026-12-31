@@ -17,6 +17,7 @@ import type { SerializedEntry } from '../shared/model.ts';
 import type { EntryFieldView } from './store-shape.ts';
 import { isDetachedField, isRetiredFieldRow } from './store-shape.ts';
 import { isContainerDef } from '../shared/defTree.ts';
+import { canvasLayoutOf } from '../shared/canvasLayout.ts';
 export { isBlank, isStoredEmpty } from './values.ts';
 export { displaySensitive } from './sensitive.ts';
 
@@ -45,7 +46,9 @@ export interface ReadField {
  */
 export interface EntryLike {
   id: string;
-  /** v14：呈现方式（card / doc）；缺省按 card。 */
+  /** v11：版式与排序（entries.ext 列），画布布局随它下发。 */
+  ext?: unknown;
+  /** v14：呈现方式（card / doc / canvas）；缺省按 card。 */
   viewMode?: string;
   title: string;
   /** v10：一句话说明；旧夹具/旧草稿可能没有。 */
@@ -149,7 +152,8 @@ export function serializeEntry(
   }
   return {
     id: entry.id,
-    viewMode: entry.viewMode === 'doc' ? 'doc' : 'card',
+    viewMode: entry.viewMode === 'doc' ? 'doc' : entry.viewMode === 'canvas' ? 'canvas' : 'card',
+    canvas: canvasLayoutOf(entry.ext),
     title: entry.title,
     desc: entry.desc || '',
     tags: entry.tags || [],

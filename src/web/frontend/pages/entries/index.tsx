@@ -28,6 +28,9 @@ import { useFileDragMask } from './useFileDragMask.ts';
 import { removeFieldWithUndo } from './removeField.ts';
 import { fieldRefClipboard, fieldScenarioArgs, fieldScenarioClipboard } from './copyFieldRef.ts';
 import { buildFieldScenarioPrompt, isDshEmbedded, sendPromptToDsh } from '../../util/dshBridge.ts';
+import type { CanvasLayout } from '../../../../shared/model.ts';
+import EntryCanvasView from './EntryCanvasView.tsx';
+import { normalizeViewMode, useCanvasSelection, useEntryViewMode } from './useEntryViewMode.ts';
 import type { Draft, EntryDetail } from './viewTypes.ts';
 
 /**
@@ -73,6 +76,8 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   }, []);
   const entryRef = useRef(ui.entry);
   entryRef.current = ui.entry;
+  // 任务 #87：画布视图与块视图共享当前选中块（双向定位）+ 画布布局回写。
+  const { canvasSelected, setCanvasSelected } = useCanvasSelection();
 
   const loadEntry = useCallback(async (id: string, preserve = false) => {
     if (!id) {
@@ -267,13 +272,13 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     await load(id);
     toast('已转换块类型');
   });
-  const setViewMode = guard(async () => {
-    const id = entryIdOf();
-    if (!id) return;
-    const next = current?.viewMode === 'doc' ? 'card' : 'doc';
-    await api(`/api/entries/${encodeURIComponent(id)}`, { method: 'PATCH', body: { 'view-mode': next } });
-    await load(id);
-    await reload();
+  const viewMode = normalizeViewMode(current?.viewMode);
+  const { setViewMode, toggleDocMode, toggleCanvasMode } = useEntryViewMode({
+    viewMode,
+    entryId: entryIdOf(),
+    load,
+    reload,
+    guard,
   });
   const commitTitle = guard(async () => {
     const id = current?.id;
@@ -607,12 +612,13 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     ? entryMenuItems({
         onCopyRef: () => { void copyEntryRef(current || draft); },
         onOpenHistory: () => setEntryHistoryOpen(true),
-        onSetViewMode: () => { void setViewMode(); },
+        onSetViewMode: () => { void toggleDocMode(); },
+        onSetCanvasMode: () => { void toggleCanvasMode(); },
         onCloneEntry: cloneEntry,
         onRemoveEntry: () => { void removeEntry(); },
         onOpenDetached: () => setDetachedOpen(true),
       }, {
-        viewMode: current?.viewMode === 'doc' ? 'doc' : 'card',
+        viewMode,
         detachedCount: current?.detachedFields?.length || 0,
       })
     : [];
@@ -655,6 +661,21 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
       ) : null}
 
       <div className="cols">
+        {viewMode === 'canvas' ? (
+          <EntryCanvasView
+            detail={current}
+            draft={draft}
+            structure={structure}
+            selectedKey={canvasSelected}
+            onSelect={setCanvasSelected}
+            onLayoutSaved={(canvas: CanvasLayout) => setDetail((d) => (d ? { ...d, canvas } : d))}
+            onOpenBlock={(key) => {
+              setCanvasSelected(key);
+              void setViewMode('card');
+              setTimeout(() => { void jumpToBlock(key); }, 120);
+            }}
+          />
+        ) : (
         <EntryDetailColumn
           draft={draft}
           current={current}
@@ -685,6 +706,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           onDiscard={discardChanges}
           onlyEmpty={!railCollapsed && onlyEmpty}
         />
+        )}
 
         {/* 大纲是「正文的索引」：用 renderStructure——doc 模式里容器已被拍平，
             这样点每一行都能真的滚到块（列一个点不动的分组行就是死控件）。 */}
@@ -694,9 +716,10 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
             current={current}
             structure={renderStructure}
             fieldDefs={fieldDefs}
-            viewMode={current?.viewMode === 'doc' ? 'doc' : 'card'}
+            viewMode={viewMode}
             onJump={jumpToBlock}
-            onSetViewMode={setViewMode}
+            onSetViewMode={toggleDocMode}
+            onSetCanvasMode={toggleCanvasMode}
             onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
             onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
             onOpenHistory={() => setEntryHistoryOpen(true)}

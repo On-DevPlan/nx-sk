@@ -17,6 +17,8 @@ import './styles/ide-shell.css';
 import './styles/filter-picker.css';
 // 图文（md）字段的实时编辑面（任务 #159）：CodeMirror + live preview 装饰。
 import './styles/md-live.css';
+// 画布视图（任务 #87）：舞台与工具条。
+import './styles/canvas.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
