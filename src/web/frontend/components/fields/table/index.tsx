@@ -370,7 +370,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
   const entryTitle = typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : '';
   const recRow = recordIdx !== null ? table.rows[recordIdx] : null;
   const firstCol = cols[0];
-  const recTitle = recRow && firstCol ? (formatCellValue(firstCol, recRow.values[firstCol.key]) || '未命名记录') : '未命名记录';
+  const recTitle = recRow && firstCol ? (formatCellValue(firstCol.unit ? { ...firstCol, unit: '' } : firstCol, recRow.values[firstCol.key]) || '未命名记录') : '未命名记录';
   const filterCount = view.filter.conditions.length;
   const sortCount = view.sorts.length;
   const panelKind = panel?.kind === 'fieldCard' ? 'field' : panel?.kind;
@@ -398,6 +398,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
         sortCount={sortCount}
         groupActive={!!view.group}
         onAddRecord={addRecord}
+        onAddRecordOnly={() => { addRow(); }}
         onToggle={(kind, e) => togglePanel(kind, e)}
       />
 

@@ -4,6 +4,7 @@
 import { Icon } from '../../../asset/icon/index.tsx';
 import { CellInput, ColumnIcon, fillClassOf } from './ui.tsx';
 import { formatCellValue } from '../../../../../shared/fields/table/index.ts';
+const uiText = (col: any, value: unknown) => formatCellValue(col && col.unit ? { ...col, unit: '' } : col, value);
 
 export interface RecordDetailProps {
   table: any;
@@ -53,7 +54,7 @@ export function RecordDetail({ table, columns, rowIndex, colors, mask, onCell, o
               </div>
               <div className={`tbl-recval${err ? ' has-err' : ''}`} title={err || ''}>
                 {c.computed ? (
-                  <span className={err ? 'tf-err' : 'tbl-reccalc'}>{err ? '#错误' : (formatCellValue(c, row.values?.[c.key]) || '—')}</span>
+                  <span className={err ? 'tf-err' : 'tbl-reccalc'}>{err ? '#错误' : (uiText(c, row.values?.[c.key]) || '—')}</span>
                 ) : (
                   <CellInput
                     col={c}

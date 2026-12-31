@@ -1,6 +1,9 @@
 // table 字段主页面顶部：视图标签栏（H1 / H8）+ 工具条（A2 八个入口）+ 行菜单 / 视图菜单。
 // 从 index.tsx 拆出（K3 单文件 < 600 行）。
+import { useState } from 'react';
 import { Icon } from '../../../asset/icon/index.tsx';
+import { Popover } from '../../ui/popover.tsx';
+import type { PopoverAnchor } from '../../ui/popover.tsx';
 import type { TableView } from '../../../../../shared/fields/table/index.ts';
 
 export interface ViewTabsProps {
@@ -75,15 +78,17 @@ export interface TableToolbarProps {
   sortCount: number;
   groupActive: boolean;
   onAddRecord: () => void;
+  onAddRecordOnly?: () => void;
   onToggle: (kind: 'field' | 'view' | 'filter' | 'group' | 'sort' | 'rowHeight' | 'color', e: { currentTarget: Element }) => void;
 }
 
 /** 工具条（A2 / #214）：照飞书实时版一行 8 个纯图标入口（24×26 触区 + tooltip/aria-label），顺序同飞书；窄容器横向滚动（A3）。 */
-export function TableToolbar({ panelKind, hasCols, filterCount, sortCount, groupActive, onAddRecord, onToggle }: TableToolbarProps) {
+export function TableToolbar({ panelKind, hasCols, filterCount, sortCount, groupActive, onAddRecord, onAddRecordOnly, onToggle }: TableToolbarProps) {
+  const [addMenu, setAddMenu] = useState<PopoverAnchor | null>(null);
   const btn = (kind: 'field' | 'view' | 'filter' | 'group' | 'sort' | 'rowHeight' | 'color', icon: any, text: string, badge?: number | string, title?: string) => (
     <button
       type="button"
-      className={`tbl-tool${panelKind === kind ? ' on' : ''}${badge ? ' has-badge' : ''}`}
+      className={`tbl-tool${panelKind === kind ? ' on' : ''}`}
       data-tbl-tool={kind}
       aria-pressed={panelKind === kind}
       aria-label={text}
@@ -96,17 +101,46 @@ export function TableToolbar({ panelKind, hasCols, filterCount, sortCount, group
   );
   return (
     <div className="tbl-toolbar" role="toolbar" aria-label="表格工具条">
-      <button
-        type="button"
-        className="tbl-tool tbl-tool-add"
-        data-tbl-tool="addRecord"
-        aria-label="添加记录"
-        disabled={!hasCols}
-        title={hasCols ? '添加一条记录并打开详情' : '先添加列'}
-        onClick={onAddRecord}
-      >
-        <Icon name="plus" size="lg" />
-      </button>
+      <span className="tbl-tool-split">
+        <button
+          type="button"
+          className="tbl-tool tbl-tool-add"
+          data-tbl-tool="addRecord"
+          aria-label="添加记录"
+          disabled={!hasCols}
+          title={hasCols ? '添加一条记录并打开详情' : '先添加列'}
+          onClick={onAddRecord}
+        >
+          <Icon name="plus" size="lg" />
+        </button>
+        <button
+          type="button"
+          className="tbl-tool-caret"
+          aria-label="添加记录 更多"
+          title="更多添加方式"
+          aria-haspopup="menu"
+          aria-expanded={!!addMenu}
+          disabled={!hasCols}
+          onClick={(e) => {
+            const r = (e.currentTarget as Element).getBoundingClientRect();
+            setAddMenu(addMenu ? null : { left: r.left, top: r.top, bottom: r.bottom });
+          }}
+        >
+          <Icon name="chevron" size="sm" />
+        </button>
+      </span>
+      {addMenu ? (
+        <Popover anchor={addMenu} onClose={() => setAddMenu(null)} width={200} label="添加记录">
+          <div className="tbl-rows tbl-rowmenu" role="menu" aria-label="添加记录">
+            <button type="button" role="menuitem" className="tbl-row" onClick={() => { setAddMenu(null); onAddRecord(); }}>
+              <Icon name="plus" size="sm" /><span className="tbl-rowlabel">添加记录并打开详情</span>
+            </button>
+            <button type="button" role="menuitem" className="tbl-row" onClick={() => { setAddMenu(null); (onAddRecordOnly || onAddRecord)(); }}>
+              <Icon name="plus" size="sm" /><span className="tbl-rowlabel">仅添加一行</span>
+            </button>
+          </div>
+        </Popover>
+      ) : null}
       {btn('field', <Icon name="columns" size="lg" />, '字段配置', undefined, '字段配置（字段列表 / 属性 / 类型）')}
       {btn('view', <Icon name="sliders" size="lg" />, '视图配置', undefined, '视图配置（布局 / 属性可见性 / 筛选 / 排序 / 分组 / 行高 / 填色 / 统计行）')}
       {btn('filter', <Icon name="filter" size="lg" />, '筛选', filterCount || undefined, '筛选条件')}

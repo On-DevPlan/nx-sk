@@ -5,6 +5,9 @@ import { Icon } from '../../../asset/icon/index.tsx';
 import type { PopoverAnchor } from '../../ui/popover.tsx';
 import { alignOf, CellInput, ColumnIcon, fillClassOf, pillToneClass } from './ui.tsx';
 import { formatCellValue } from '../../../../../shared/fields/table/index.ts';
+
+// #214：面板不再有「单位」编辑，旧数据带 unit 也不在 UI 追加单位（CLI/API 保留原样）。
+const uiText = (col: any, value: unknown) => formatCellValue(col && col.unit ? { ...col, unit: '' } : col, value);
 import type { AppliedView, NormColumn, TableView } from '../../../../../shared/fields/table/index.ts';
 
 const GUTTER = 44;
@@ -76,7 +79,7 @@ export function TableGrid(props: TableGridProps) {
     const rawIdx = row.index;
     const dragging = rowDrag.draggingIndex === rawIdx;
     const titleCol = visibleCols[0];
-    const rowTitle = titleCol ? (formatCellValue(titleCol, row.values[titleCol.key]) || '未命名记录') : '未命名记录';
+    const rowTitle = titleCol ? (uiText(titleCol, row.values[titleCol.key]) || '未命名记录') : '未命名记录';
     return (
       <div
         key={rawIdx}
@@ -136,7 +139,7 @@ export function TableGrid(props: TableGridProps) {
             </div>
           ) : null;
           if (c.computed) {
-            const text = err ? '#错误' : formatCellValue(c, row.values[c.key]);
+            const text = err ? '#错误' : uiText(c, row.values[c.key]);
             return (
               <div key={c.key} className={`tf-td tf-calc ${alignOf(c)}`} title={err || `= ${c.formula}`}>
                 <span className={err ? 'tf-err' : ''}>{err ? '#错误' : text || '—'}</span>

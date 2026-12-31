@@ -28,7 +28,7 @@ async function waitUp(base) {
 
 const COLS = [
   { key: 'name', label: '名称', type: 'text' },
-  { key: 'qty', label: '数量', type: 'number', total: 'sum' },
+  { key: 'qty', label: '数量', type: 'number', total: 'sum', unit: '元' },
   { key: 'state', label: '状态', type: 'select', options: ['未开始', '进行中', '已完成'] },
   { key: 'done', label: '完成', type: 'bool' },
   { key: 'double', label: '加倍', type: 'number', formula: 'qty * 2' },
@@ -97,14 +97,17 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     for (const name of ['添加记录', '字段配置', '视图配置', '筛选', '分组', '排序', '行高', '填色']) {
       assert.ok(tools.some((t) => t.includes(name)), `工具条缺「${name}」`);
     }
-    const tool0 = await page.locator('.tbl-toolbar .tbl-tool').first().evaluate((el) => { const cs = getComputedStyle(el); return { w: cs.width, h: cs.height, text: el.innerText.trim() }; });
+    const tool0 = await page.locator('.tbl-toolbar .tbl-tool').nth(1).evaluate((el) => { const cs = getComputedStyle(el); return { w: cs.width, h: cs.height, text: el.innerText.trim() }; });
     assert.equal(tool0.w, '36px', '#214 工具条入口 36 宽（飞书实时：24×26 图标 + 36 宽触区）');
     assert.equal(tool0.h, '26px', '#214 工具条高 26（飞书实时）');
     assert.equal(tool0.text, '', '#214 工具条是纯图标（飞书实时版），名称走 aria-label / tooltip');
+    const split = await page.locator('.tbl-tool-split').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    assert.equal(split, 44, '#214 添加记录分体按钮 44 宽（飞书实时：24 主 + 20 ▾）');
     assert.equal(await page.locator('.tf-bar').count(), 0, '旧版底部统计行复选框条不再常驻');
     assert.equal(await page.locator('.tf-body .tf-row[data-tbl-row]').count(), 3);
     assert.ok((await page.locator('.tf-total').innerText()).includes('17'), '初始合计 = 2+10+5 = 17');
     assert.ok((await page.locator('.tf-total').innerText()).includes('34'), '计算列合计 = 34');
+    assert.equal((await page.locator('.tf-total').innerText()).includes('元'), false, '#214 旧数据 unit 也不在 UI 合计里追加（面板已无单位编辑）');
     assert.equal(await page.locator('.tbl-vtab').count(), 1, 'H8：单视图也显示视图 tab');
     assert.ok((await page.locator('.tbl-vtab').innerText()).includes('视图 1'));
 
@@ -433,6 +436,16 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await page.waitForTimeout(200);
     assert.equal(await page.locator('.tbl-vtab').count(), 2, '#214 另存为新视图：新增一个视图并切过去');
     assert.ok((await page.locator('.tbl-vtab.on').innerText()).includes('视图 2'));
+    await page.keyboard.press('Escape');
+
+    // #214 添加记录分体 ▾：弹真实菜单（添加并打开详情 / 仅添加一行）
+    const rowsBefore = await page.locator('.tf-body .tf-row[data-tbl-row]').count();
+    await page.locator('.tbl-tool-caret').click();
+    await page.locator('.tbl-rowmenu [role="menuitem"]').first().waitFor({ timeout: 5000 });
+    assert.ok((await page.locator('.tbl-rowmenu').innerText()).includes('仅添加一行'));
+    await page.locator('.tbl-rowmenu [role="menuitem"]', { hasText: '仅添加一行' }).click();
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator('.tf-body .tf-row[data-tbl-row]').count(), rowsBefore + 1, '#214 ▾ 菜单「仅添加一行」真实加一行');
 
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {

@@ -453,7 +453,9 @@ export function applyView(table: ComputedTable, view: TableView): AppliedView {
   rows = sortRows(rows, view.sorts, colMap);
   const groups = groupRows(rows, view.group, colMap, view.groupDir);
   const flat = groups ? groups.flatMap((g) => g.rows) : rows;
-  const totals = computeTotals({ summary: table.summary, totals: table.declaredTotals } as any, table.columns, flat.map((r) => r.values as JsonRow));
+  // #214：面板不再有「单位」编辑——UI 合计文本不带 unit（CLI 的 computeTable 仍保留旧值行为）
+  const uiCols = table.columns.map((c) => (c.unit ? { ...c, unit: '' } : c));
+  const totals = computeTotals({ summary: table.summary, totals: table.declaredTotals } as any, uiCols as any, flat.map((r) => r.values as JsonRow));
   return { columns, rows: flat, groups, totals, hiddenCount: hidden.size };
 }
 
