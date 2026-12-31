@@ -690,14 +690,23 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
    正好压住工具栏右端的发送键（任务 #120 反馈「错位」）；改为贴输入区右上角，
    右缘与发送键对齐（.blk 有 4px 左右内边距，控件内边距 12px，故 right = 4 + 12 + 1px 边框），
    顶缘与输入区首行对齐（top = 10px 内边距 + 1px 边框）。
-   输入区右侧留出 chip 的宽度（.src-composer-input 的 padding-right），长文本不会钻进 chip 底下。 */
+   输入区右侧留出 chip 的宽度（.src-composer-input 的 padding-right），长文本不会钻进 chip 底下。
+
+   边框重叠（任务 #85 反馈「样式有问题，border 重叠」）：chip 自己那圈 1px 描边是
+   box-shadow 0 0 0 1px，画在 chip 的**框外**一圈；而 chip 里的菜单钮（.btn.small.icon-btn）
+   高 22px，比 chip 原来的 20px 还高 1px，被 align-items:center 顶得上下各探出 1px，
+   它自己那条 1px 边（.btn.ghost 的 --line 边）于是正好落在 chip 那圈描边的同一行像素上：
+   实测上、下各有一段 22px 宽的边线与 chip 的描边完全同段重叠，看着就是「边框重了 / 双线」，
+   圆角处还会互相啃掉一截。
+   改法：chip 高度对齐菜单钮（22px），按钮完整落在 chip 框内、描边只在框外一圈；
+   chip 内部不再画第二圈边（菜单钮去掉自身边框），边框全程只留一层。 */
 .blk-head--float {
   position: absolute;
   right: 17px;
   top: 11px;
   z-index: 2;
   min-height: 0;
-  height: 20px;
+  height: 22px; /* 与里面的菜单钮同高：钮不再探出 chip 框外，也就不会和 chip 的描边同段 */
   align-items: center;
   gap: 2px;
   padding: 0 2px 0 4px;
@@ -719,8 +728,10 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
   line-height: 1;
   padding: 0 1px;
 }
-/* 壳头自己已经只在悬浮时出现，菜单钮就不用再等「悬浮到壳头上」才现身 */
-.blk-head--float .blk-menu-btn { opacity: 1; }
+/* 壳头自己已经只在悬浮时出现，菜单钮就不用再等「悬浮到壳头上」才现身；
+   chip 已经自带一圈 1px 描边，菜单钮再带一条 1px 边就成了「套了两层」（任务 #85），
+   这里只留图标与悬浮光晕，边框统一由 chip 那圈描边承担。 */
+.blk-head--float .blk-menu-btn { opacity: 1; border: 0; }
 /* 字段详情弹窗：定义行 + 只读值预览 */
 .fldinfo { border: var(--border); border-radius: 6px; overflow: hidden; }
 .fldinfo-row { display: flex; gap: 12px; padding: 6px 10px; font-size: 12px; border-top: var(--border); }
