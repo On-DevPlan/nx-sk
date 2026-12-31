@@ -113,6 +113,7 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
   }, [peekOpen, recordIdx, table.rows.length]);
 
   const closeMenus = () => { setPanel(null); setColMenu(null); setRowMenu(null); setViewMenu(null); };
+  const saveAsView = () => { addView(); closeMenus(); };
   const togglePanel = (kind: PanelKind, e: { currentTarget: Element }, idx?: number) => {
     const anchor = rectAnchor(e.currentTarget);
     const same = panel && panel.kind === kind && panel.idx === idx;
@@ -487,19 +488,19 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
 
       {panel && panel.kind === 'filter' ? (
         <Popover anchor={panel.anchor} onClose={closeMenus} width={518} label="筛选">
-          <FilterPanel columns={visibleCols} filter={view.filter} onChange={(next) => setView({ filter: next })} onClose={closeMenus} />
+          <FilterPanel columns={visibleCols} filter={view.filter} onChange={(next) => setView({ filter: next })} onSaveAsView={saveAsView} onClose={closeMenus} />
         </Popover>
       ) : null}
 
       {panel && panel.kind === 'sort' ? (
         <Popover anchor={panel.anchor} onClose={closeMenus} width={518} label="排序">
-          <SortPanel columns={visibleCols} sorts={view.sorts} autoSort={view.autoSort} onChange={(next) => setView({ sorts: next })} onAutoSort={(autoSort) => setView({ autoSort })} onClose={closeMenus} />
+          <SortPanel columns={visibleCols} sorts={view.sorts} autoSort={view.autoSort} onChange={(next) => setView({ sorts: next })} onAutoSort={(autoSort) => setView({ autoSort })} onSaveAsView={saveAsView} onClose={closeMenus} />
         </Popover>
       ) : null}
 
       {panel && panel.kind === 'group' ? (
         <Popover anchor={panel.anchor} onClose={closeMenus} width={518} label="分组">
-          <GroupPanel columns={cols} group={view.group} groupDir={view.groupDir} onChange={(key) => setView({ group: key })} onChangeDir={(groupDir) => setView({ groupDir })} onClose={closeMenus} />
+          <GroupPanel columns={cols} group={view.group} groupDir={view.groupDir} onChange={(key) => setView({ group: key })} onChangeDir={(groupDir) => setView({ groupDir })} onSaveAsView={saveAsView} onClose={closeMenus} />
         </Popover>
       ) : null}
 

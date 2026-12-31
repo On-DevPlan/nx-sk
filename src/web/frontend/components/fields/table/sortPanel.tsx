@@ -16,11 +16,12 @@ export interface SortPanelProps {
   autoSort?: boolean;
   onChange: (next: SortCondition[]) => void;
   onAutoSort?: (next: boolean) => void;
+  onSaveAsView?: () => void;
   onClose: () => void;
   onBack?: () => void;
 }
 
-export function SortPanel({ columns, sorts, autoSort = true, onChange, onAutoSort, onClose, onBack }: SortPanelProps) {
+export function SortPanel({ columns, sorts, autoSort = true, onChange, onAutoSort, onSaveAsView, onClose, onBack }: SortPanelProps) {
   const [pick, setPick] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [pickQuery, setPickQuery] = useState('');
@@ -150,6 +151,11 @@ export function SortPanel({ columns, sorts, autoSort = true, onChange, onAutoSor
         </button>
       </div>
       {free.length ? null : <div className="tbl-hint">所有可见列都已经在排序条件里了</div>}
+      {onSaveAsView && sorts.length ? (
+        <div className="tbl-saveasrow">
+          <button type="button" className="tbl-saveas" onClick={onSaveAsView}>另存为新视图</button>
+        </div>
+      ) : null}
     </div>
   );
 }

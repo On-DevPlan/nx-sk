@@ -423,6 +423,16 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     assert.equal(await page.locator('.tbl-vtab').count(), 1, '删除一个视图');
     await page.locator('.tbl-vmore').click();
     assert.equal(await page.locator('.tbl-rowmenu .tbl-row.danger').isDisabled(), true, 'H4：不能删除最后一个视图');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(100);
+
+    // #214 另存为新视图：带排序条件的面板底部出现蓝色链接，点击复制当前视图并切过去
+    await openTool('sort');
+    assert.equal(await page.locator('.tbl-saveas').innerText(), '另存为新视图');
+    await page.locator('.tbl-saveas').click();
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('.tbl-vtab').count(), 2, '#214 另存为新视图：新增一个视图并切过去');
+    assert.ok((await page.locator('.tbl-vtab.on').innerText()).includes('视图 2'));
 
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {

@@ -11,6 +11,7 @@ export interface FilterPanelProps {
   columns: any[];
   filter: TableFilter;
   onChange: (next: TableFilter) => void;
+  onSaveAsView?: () => void;
   onClose: () => void;
   onBack?: () => void;
 }
@@ -20,7 +21,7 @@ function emptyCond(field: string, type: string): FilterCondition {
   return { field, op: ops[0], value: '' };
 }
 
-export function FilterPanel({ columns, filter, onChange, onClose, onBack }: FilterPanelProps) {
+export function FilterPanel({ columns, filter, onChange, onSaveAsView, onClose, onBack }: FilterPanelProps) {
   const [pick, setPick] = useState<number | null>(null);
   const [pickQuery, setPickQuery] = useState('');
   usePopoverBack(pick !== null ? () => setPick(null) : (onBack ? onBack : null));
@@ -130,6 +131,11 @@ export function FilterPanel({ columns, filter, onChange, onClose, onBack }: Filt
         <span className="tbl-grip-space" /><Icon name="plus" size="md" /><span className="tbl-rowlabel">添加条件</span>
       </button>
       {columns.length ? null : <div className="tbl-empty hint">当前没有列，先添加字段</div>}
+      {onSaveAsView && filter.conditions.length ? (
+        <div className="tbl-saveasrow">
+          <button type="button" className="tbl-saveas" onClick={onSaveAsView}>另存为新视图</button>
+        </div>
+      ) : null}
     </div>
   );
 }

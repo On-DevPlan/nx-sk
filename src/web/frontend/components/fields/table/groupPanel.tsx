@@ -12,11 +12,12 @@ export interface GroupPanelProps {
   groupDir?: 'asc' | 'desc';
   onChange: (next: string) => void;
   onChangeDir?: (next: 'asc' | 'desc') => void;
+  onSaveAsView?: () => void;
   onClose: () => void;
   onBack?: () => void;
 }
 
-export function GroupPanel({ columns, group, groupDir = 'asc', onChange, onChangeDir, onClose, onBack }: GroupPanelProps) {
+export function GroupPanel({ columns, group, groupDir = 'asc', onChange, onChangeDir, onSaveAsView, onClose, onBack }: GroupPanelProps) {
   const [q, setQ] = useState('');
   const [picking, setPicking] = useState(false);
   const groupable = useMemo(() => columns.filter((c) => isGroupable(c)), [columns]);
@@ -101,6 +102,11 @@ export function GroupPanel({ columns, group, groupDir = 'asc', onChange, onChang
       ) : null}
       {!groupable.length ? (
         <div className="tbl-empty hint">当前没有可分组的列（只有单选 / 勾选列可分组）</div>
+      ) : null}
+      {onSaveAsView && col ? (
+        <div className="tbl-saveasrow">
+          <button type="button" className="tbl-saveas" onClick={onSaveAsView}>另存为新视图</button>
+        </div>
       ) : null}
     </div>
   );
