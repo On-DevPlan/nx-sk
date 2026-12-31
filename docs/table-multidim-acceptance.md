@@ -388,6 +388,6 @@
   12. 旧数据 `unit` 在 UI 单元格 / 合计 / 详情也不追加（数据层保留给 CLI/API 兼容）。
 - **仍存差异（已写进 matrix §11 路线图）**：字段属性提交式（本地统一即时保存）、行内字段下拉（本地二级「选择字段」面板）、
   记录详情 tabs、旧数据 `unit` 数据层保留（UI 不显示）、自动排序关闭后的手工行序仅会话内冻结。
-- 验证（最终 build f139e31）：`pnpm lint` 0 error、`pnpm typecheck` 0、`pnpm build` 0、`pnpm test:unit` 548/548、
+- 验证（最终 build da39352）：`pnpm lint` 0 error、`pnpm typecheck` 0、`pnpm build` 0、`pnpm test:unit` 548/548、
   `pnpm test:web` 41/41（含 `web-table` 新断言；`web-md-live` 在并发评审负载下曾偶发待办渲染超时，重跑 41/41 通过，与 table 无关）；
   证据在 `.tool/present/214/`。
