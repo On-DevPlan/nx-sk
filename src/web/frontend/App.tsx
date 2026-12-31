@@ -80,7 +80,7 @@ interface CurrentView {
 }
 
 export default function App() {
-  const { boot, bootError, ui, patchUi, reload, toast, dialog } = useStore();
+  const { boot, bootError, ui, uiRef, patchUi, reload, toast, dialog } = useStore();
   const [sbState, setSbStateRaw] = useState<SbState>(loadSbState);
   const [sbFloatOpen, setSbFloatOpen] = useState(false);
   // 任务 #71：顶栏插槽——条目页的动作组（完整度 / 大纲 / 打码 / 更多）渲染进这里，
@@ -139,8 +139,13 @@ export default function App() {
   }, []);
 
   // hash → ui：挂载时把深链里的选择写回 ui，之后交给 hashchange。
+  // 用 ref 记住「上一次由 hash 解析出的视图」；地址栏是视图/条目选择的唯一真相，
+  // 每次 hashchange 都按当前 hash 同步 ui，不依赖导航发起方先 patchUi 的那一次写入
+  // （两者交错或只改了 hash 时，画面会停在旧视图/旧条目，要手动刷新才对齐，任务 #86）。
+  const routeViewRef = useRef('');
   useEffect(() => {
     const from = routeFromHash();
+    routeViewRef.current = from.view;
     patchUi({ view: from.view, ...(from.entry ? { entry: from.entry } : {}) });
     // 旧模板深链归一到规范地址（replaceState，不新增历史）。
     // 工具页允许带自己的查询参数（如 `#/files?file=<id>`）：只归一 path，不吞掉 ?file=；
@@ -159,11 +164,19 @@ export default function App() {
   useEffect(() => {
     const on = () => {
       const from = routeFromHash();
-      patchUi({ view: from.view, ...(from.entry ? { entry: from.entry } : {}) });
+      const prev = routeViewRef.current;
+      routeViewRef.current = from.view;
+      // 地址栏是视图的唯一真相：切视图、在同一视图内换条目深链，都要在本次 hashchange
+      // 同步回 ui（只跳过同视图下没有 entry 的纯查询串变化，如 ?file= 定位）。
+      // 以前「from.view 没变就不 patchUi」会让 `#/entries?entry=A` → `#/entries?entry=B`
+      // 时 ui.entry 停在 A：地址栏已是 B、画面还是 A，要手动刷新才对齐（任务 #86）。
+      if (from.view !== prev || (from.entry && from.entry !== uiRef.current?.entry)) {
+        patchUi({ view: from.view, ...(from.entry ? { entry: from.entry } : {}) });
+      }
     };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
-  }, [patchUi]);
+  }, [patchUi, uiRef]);
 
   /** 打开一条条目（侧栏树共用）：路由 + ui.entry 一起走，focus 清空。
    *  走 requestNavigate：条目页有未保存草稿时可先保存/取消。 */
