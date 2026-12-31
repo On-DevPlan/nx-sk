@@ -5,7 +5,8 @@
 //
 // 视图配置全部是 plain JSON，存在 table 值里（`views` / `activeView`）：
 //   { id, name, type: 'grid', filter: { logic, conditions }, sorts: [{ field, dir }],
-//     group: '<列 key 或空>', hiddenFields: ['列 key'], rowHeight: 'short|medium|tall',
+//     group: '<列 key 或空>', groupDir: 'asc|desc', autoSort: boolean, hiddenFields: ['列 key'],
+//     rowHeight: 'short|medium|tall|extra'（低 / 中等 / 高 / 超高）,
 //     colors: { [列 key]: { [选项值]: '<token 名>' } } }
 //
 // 列顺序只有一份真相：doc.columns 的顺序；视图只记**隐藏**了哪些列（G5：与表头拖拽共用一份列序）。
@@ -15,9 +16,10 @@ import { computeTotals } from './compute.ts';
 import type { ComputedRow, ComputedTable, ComputedTotal } from './compute.ts';
 import type { NormColumn } from './schema.ts';
 
-export const ROW_HEIGHTS = ['short', 'medium', 'tall'] as const;
+// #214 照飞书实时版：四档 低 / 中等 / 高 / 超高，默认「低」（32px）。
+export const ROW_HEIGHTS = ['short', 'medium', 'tall', 'extra'] as const;
 export type RowHeight = (typeof ROW_HEIGHTS)[number];
-export const ROW_HEIGHT_LABELS: Record<string, string> = { short: '短', medium: '中', tall: '高' };
+export const ROW_HEIGHT_LABELS: Record<string, string> = { short: '低', medium: '中等', tall: '高', extra: '超高' };
 
 /** 填色可选色：全部由既有设计 token 派生，不引入新色板（G8）。 */
 export const COLOR_TOKENS = ['blue', 'gray', 'red'] as const;
@@ -84,7 +86,7 @@ export interface TableView {
   colors: Record<string, Record<string, string>>;
 }
 
-export const DEFAULT_ROW_HEIGHT: RowHeight = 'medium';
+export const DEFAULT_ROW_HEIGHT: RowHeight = 'short';
 
 export function defaultView(_columns: Array<{ key: string }>, id = 'v1', name = '视图 1'): TableView {
   return {
@@ -139,8 +141,13 @@ function cleanView(raw: unknown, columns: Array<{ key: string }>, fallbackId: st
       if (keys.has(key) && !seenHidden.has(key)) { seenHidden.add(key); hiddenFields.push(key); }
     }
   }
-  const rowHeight = (ROW_HEIGHTS as readonly string[]).includes(String(raw.rowHeight))
-    ? (String(raw.rowHeight) as RowHeight) : DEFAULT_ROW_HEIGHT;
+  // 旧视图（#214 之前保存，没有 autoSort / groupDir 键）的三档里默认 'medium' 就是 32px 矮行，
+  // 迁移到新四档时映射成 'short'（低 32px），视觉不变；旧 'tall' 仍为 'tall'（高）。
+  const rawRh = String(raw.rowHeight);
+  const legacyRh = raw.autoSort === undefined && raw.groupDir === undefined;
+  let rowHeight: RowHeight = (ROW_HEIGHTS as readonly string[]).includes(rawRh)
+    ? (rawRh as RowHeight) : DEFAULT_ROW_HEIGHT;
+  if (legacyRh && rawRh === 'medium') rowHeight = 'short';
   const colors: Record<string, Record<string, string>> = {};
   if (isPlainRow(raw.colors)) {
     for (const [colKey, map] of Object.entries(raw.colors)) {

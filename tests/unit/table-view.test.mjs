@@ -34,7 +34,7 @@ test('normalizeViews：旧值没有 views → 补一个默认视图；非法项�
   assert.equal(v.length, 1);
   assert.equal(v[0].id, 'v1');
   assert.equal(v[0].type, 'grid');
-  assert.equal(v[0].rowHeight, 'medium');
+  assert.equal(v[0].rowHeight, 'short', '#214 默认行高=低（32px）');
   assert.deepEqual(v[0].hiddenFields, []);
   assert.deepEqual(v[0].sorts, []);
   assert.equal(v[0].group, '');
@@ -61,7 +61,7 @@ test('normalizeViews：旧值没有 views → 补一个默认视图；非法项�
   assert.deepEqual(n[0].sorts, [{ field: 'qty', dir: 'desc' }]);
   assert.equal(n[0].group, '');
   assert.deepEqual(n[0].hiddenFields, ['name']);
-  assert.equal(n[0].rowHeight, 'medium');
+  assert.equal(n[0].rowHeight, 'short', '非法 rowHeight 回落默认低');
   assert.deepEqual(n[0].colors, { state: { 已完成: 'blue' } });
 
   // 重复 id 自动去重
@@ -162,6 +162,17 @@ test('applyView：可见列按 hiddenFields 过滤；表尾统计按筛选后的
   // 无筛选时合计 17
   const all = T.applyView(t, view());
   assert.equal(all.totals.find((x) => x.label === '合计').values.qty, 17);
+});
+
+test('行高四档 低/中等/高/超高 + 旧视图默认 medium 迁移到 short（#214）', () => {
+  assert.deepEqual([...T.ROW_HEIGHTS], ['short', 'medium', 'tall', 'extra']);
+  assert.deepEqual(T.ROW_HEIGHT_LABELS, { short: '低', medium: '中等', tall: '高', extra: '超高' });
+  const legacy = T.normalizeViews([{ id: 'v1', rowHeight: 'medium' }], COLS)[0];
+  assert.equal(legacy.rowHeight, 'short', '旧视图（无 autoSort）的默认 medium 32px → 低');
+  assert.equal(legacy.autoSort, true);
+  const fresh = T.normalizeViews([{ id: 'v1', rowHeight: 'medium', autoSort: true }], COLS)[0];
+  assert.equal(fresh.rowHeight, 'medium', '新视图显式选的中等保留');
+  assert.equal(T.normalizeViews([{ id: 'v1', rowHeight: 'extra', autoSort: true }], COLS)[0].rowHeight, 'extra');
 });
 
 test('视图配置 JSON-only：viewToJson 往返相等（对齐不变量 I9）', () => {

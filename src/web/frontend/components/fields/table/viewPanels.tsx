@@ -105,14 +105,14 @@ export function ViewSettingsPanel(props: ViewSettingsProps) {
 
 export function RowHeightPanel({ value, onChange, onClose, onBack }: {
   value: string;
-  onChange: (v: 'short' | 'medium' | 'tall') => void;
+  onChange: (v: 'short' | 'medium' | 'tall' | 'extra') => void;
   onClose: () => void;
   onBack?: () => void;
 }) {
   usePopoverBack(onBack || null);
   const nav = useListNav(ROW_HEIGHTS.length, (i) => onChange(ROW_HEIGHTS[i]));
   return (
-    <div className="tbl-panel">
+    <div className="tbl-panel tbl-rhpanel">
       <PopoverHead title="行高" onBack={onBack} onClose={onClose} />
       <div className="tbl-rows" role="listbox" aria-label="行高">
         {ROW_HEIGHTS.map((h, i) => (
@@ -126,10 +126,8 @@ export function RowHeightPanel({ value, onChange, onClose, onBack }: {
             onClick={() => onChange(h)}
             onMouseEnter={() => nav.setActive(i)}
           >
-            <span className="tbl-grip-space" />
             <span className="tbl-rh-preview" aria-hidden data-h={h} />
             <span className="tbl-rowlabel">{ROW_HEIGHT_LABELS[h]}</span>
-            <span className="tbl-check">{value === h ? <Icon name="check" size="sm" /> : null}</span>
           </button>
         ))}
       </div>
