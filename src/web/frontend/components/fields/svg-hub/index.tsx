@@ -55,7 +55,6 @@ export function SvgHubControl({ def, value, onChange, ctx }: ControlProps) {
         <span className="hub-chip-text">
           <strong>{doc.title?.trim() || label}</strong>
         </span>
-        <span className="hub-chip-go" aria-hidden>→</span>
       </button>
 
       {open ? (
