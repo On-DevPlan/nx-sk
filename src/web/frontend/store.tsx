@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { api } from './api/client.ts';
 import type { Boot, UiState } from '../../shared/model.ts';
 
@@ -103,6 +103,8 @@ export interface StoreValue {
   boot: Boot | null;
   bootError: string | null;
   ui: UiState;
+  /** 只读镜像：供事件监听在同一次回调里读取最新 ui，避免依赖 ui 反复重挂监听。 */
+  uiRef: RefObject<UiState>;
   patchUi: (patch: Partial<UiState>) => void;
   reload: () => Promise<Boot | null>;
   toast: (message: string, kind?: string, undo?: ToastItem['undo'], key?: string) => void;
@@ -119,6 +121,9 @@ export function StoreProvider({ children }: { children?: ReactNode }) {
   const [boot, setBoot] = useState<Boot | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [ui, setUi] = useState<UiState>(loadUi);
+  /** hashchange 监听等同步读取最新 ui（比如同一视图内换条目深链），不靠重建监听。 */
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [dialogState, setDialogState] = useState<DialogState | null>(null);
   /** 任务 #110：当前 toast 列表的镜像（合并同一条时要在 setState 之外先看一眼）。 */
@@ -220,7 +225,7 @@ export function StoreProvider({ children }: { children?: ReactNode }) {
   }, [toast]);
 
   const value = useMemo<StoreValue>(() => ({
-    boot, bootError, ui, patchUi, reload, toast, dialog, closeDialog, guard, toasts, dialogState,
+    boot, bootError, ui, uiRef, patchUi, reload, toast, dialog, closeDialog, guard, toasts, dialogState,
   }), [boot, bootError, ui, patchUi, reload, toast, dialog, closeDialog, guard, toasts, dialogState]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
