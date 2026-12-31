@@ -124,24 +124,29 @@
 .tbl-vadd, .tbl-vmore { flex-shrink: 0; }
 .tbl-vmore.on { background: var(--tfu-hover2); color: var(--tfu-text); }
 
-/* ── 工具条（A2）：一行 8 个入口 ── */
+/* ── 工具条（A2 / #214）：照飞书实时版一行 8 个纯图标入口 ──
+ * 飞书实测（2026-12-31）：工具栏高 26、每个入口 24×26 图标 + 36 宽触区（gap 0，中心距 36）、
+ * 图标 16px #1F2329（添加记录为主蓝 #1456F0）、hover 灰底、激活浅蓝底 + 主蓝 —— 不带文字。 */
 .tbl-toolbar {
-  display: flex; align-items: center; gap: 2px; min-height: 34px; max-height: 40px;
-  overflow-x: auto; overflow-y: hidden; white-space: nowrap; padding: 2px 0;
-  border-bottom: 1px solid var(--tfu-line);
+  display: flex; align-items: center; gap: 0; min-height: 26px; max-height: 26px;
+  overflow-x: auto; overflow-y: hidden; white-space: nowrap; padding: 0; border-bottom: 0;
 }
 .tbl-tool {
-  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
-  height: 28px; padding: 0 8px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--tfu-text2); font: inherit; font-size: 14px; cursor: pointer;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0; flex-shrink: 0;
+  width: 36px; height: 26px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--tfu-text); font: inherit; cursor: pointer;
 }
-.tbl-tool:hover:not(:disabled) { background: var(--tfu-hover2); color: var(--tfu-text); }
-.tbl-tool.on { background: var(--tfu-blue-soft); color: var(--tfu-blue); font-weight: 500; }
+.tbl-tool svg { width: 16px; height: 16px; }
+.tbl-tool:hover:not(:disabled) { background: var(--tfu-hover); color: var(--tfu-text); }
+.tbl-tool.on { background: var(--tfu-blue-soft); color: var(--tfu-blue); }
+.tbl-tool-add { color: var(--tfu-blue); }
+.tbl-tool-add:hover:not(:disabled) { background: var(--tfu-blue-soft); color: var(--tfu-blue); }
 .tbl-tool:disabled { opacity: .4; cursor: default; }
 .tbl-badge {
+  position: absolute; top: 1px; right: 2px;
   display: inline-flex; align-items: center; justify-content: center;
-  min-width: 15px; height: 15px; padding: 0 4px; border-radius: 999px;
-  background: var(--tfu-blue); color: #fff; font-size: 10px; line-height: 1;
+  min-width: 13px; height: 13px; padding: 0 3px; border-radius: 999px;
+  background: var(--tfu-blue); color: #fff; font-size: 9px; line-height: 1;
 }
 
 /* ── 通用浮层（components/ui/popover.tsx） ── */
@@ -157,6 +162,28 @@
 /* 菜单类浮层（行 / 视图菜单）圆角 6，照飞书菜单规格 */
 .tbl-pop:has(> .tbl-rowmenu) { border-radius: 6px; box-shadow: 0 4px 8px rgba(31, 35, 41, .10); }
 .tbl-panel { display: flex; flex-direction: column; min-height: 0; padding: 12px 8px; gap: 8px; }
+/* #214 照飞书实时面板：筛选 / 排序 / 分组 / 填色 518 宽、padding 16 0、标题 14/22 w500 + 蓝色 ? 图标 */
+.tbl-sortpanel, .tbl-filterpanel, .tbl-grouppanel, .tbl-colorpanel { padding: 16px 0; gap: 0; }
+.tbl-sortpanel .tbl-pophd, .tbl-filterpanel .tbl-pophd, .tbl-grouppanel .tbl-pophd, .tbl-colorpanel .tbl-pophd {
+  min-height: 24px; padding: 0 12px 0 16px; gap: 4px;
+}
+.tbl-sortpanel .tbl-pophd .tbl-poptitle, .tbl-filterpanel .tbl-pophd .tbl-poptitle,
+.tbl-grouppanel .tbl-pophd .tbl-poptitle, .tbl-colorpanel .tbl-pophd .tbl-poptitle { line-height: 22px; }
+.tbl-help {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 14px; height: 14px; border: 1px solid var(--tfu-blue); border-radius: 50%;
+  color: var(--tfu-blue); font-size: 10px; line-height: 1; font-weight: 600;
+}
+.tbl-sortpanel .tbl-rows, .tbl-filterpanel .tbl-rows, .tbl-grouppanel .tbl-rows, .tbl-colorpanel .tbl-rows { padding: 0 16px; }
+.tbl-sortpanel .tbl-logic, .tbl-filterpanel .tbl-logic { padding: 2px 16px 6px; }
+.tbl-condfoot { display: flex; align-items: center; height: 32px; min-height: 32px; margin: 4px 0 0; padding: 0 16px; border: 0; background: transparent; }
+.tbl-filterpanel .tbl-condfoot { height: 32px; padding: 0 16px; gap: 8px; }
+.tbl-filterpanel .tbl-condfoot .tbl-grip-space { display: none; }
+.tbl-condfoot .tbl-addcondbtn, .tbl-addcondbtn {
+  width: 98px; max-width: 98px; height: 32px; padding: 0 10px 0 12px; justify-content: space-between; gap: 4px;
+  color: var(--tfu-icon2); font-weight: 400;
+}
+.tbl-addcondbtn svg { color: var(--tfu-text2); flex-shrink: 0; }
 .tbl-pophd { display: flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 4px; }
 .tbl-poptitle { font-size: 14px; font-weight: 500; color: var(--tfu-text); }
 .tbl-iconbtn {
@@ -277,6 +304,8 @@
 
 /* ── 字段属性卡（C5） ── */
 .tbl-card { display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 2px 4px 6px; overflow-y: auto; }
+/* 卡片是 flex 列且可滚动：子项不许被压缩，否则内容超高时底部的动作行 / 脚注会叠在一起（#214 实测） */
+.tbl-card > * { flex-shrink: 0; }
 .tbl-prop { display: flex; flex-direction: column; gap: 4px; padding: 4px 6px; }
 .tbl-prop-k { color: var(--tfu-text2); font-size: 12px; }
 .tbl-input {
@@ -328,13 +357,23 @@
 .tbl-fieldbtn:hover { background: var(--tfu-hover); }
 .tbl-op { width: 88px; flex-shrink: 0; padding: 0 2px; }
 .tbl-condval { padding-left: 2px; }
-.tbl-sortrow { gap: 6px; }
-.tbl-ordernum { width: 14px; flex-shrink: 0; color: var(--tfu-text2); font-size: 12px; font-variant-numeric: tabular-nums; }
-.tbl-dirbtn {
-  flex-shrink: 0; height: 32px; padding: 0 10px; border: 1px solid var(--tfu-control); border-radius: 6px;
-  background: #fff; color: var(--tfu-text); font: inherit; font-size: 14px; cursor: pointer;
+.tbl-sortrow { gap: 6px; height: 38px; min-height: 38px; padding: 0 4px; }
+.tbl-sortrow .tbl-rowgrip { width: 20px; height: 32px; color: var(--tfu-text2); }
+.tbl-sortrow .tbl-rowgrip svg { width: 16px; height: 16px; }
+.tbl-sortrow .tbl-fieldbtn { width: 98px; max-width: 98px; padding: 0 8px 0 10px; justify-content: flex-start; gap: 4px; }
+.tbl-sortrow .tbl-fieldbtn > .nowrap { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tbl-sortrow .tbl-fieldbtn > svg { flex-shrink: 0; color: var(--tfu-text2); }
+/* 方向分段控件（飞书：底 #F5F6F7 圆角 6 padding 4；选中项白底 + 主蓝字 w600） */
+.tbl-dirseg {
+  display: flex; align-items: center; flex-shrink: 0; width: 228px; height: 38px; padding: 4px;
+  background: #f5f6f7; border-radius: 6px;
 }
-.tbl-dirbtn:hover { background: var(--tfu-hover); }
+.tbl-dirbtn {
+  flex: 1; height: 30px; padding: 0; border: 0; border-radius: 5px; background: transparent;
+  color: var(--tfu-text2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.tbl-dirbtn:hover { color: var(--tfu-text); }
+.tbl-dirbtn.on { background: #fff; color: var(--tfu-blue); box-shadow: inset 0 0 0 1px var(--tfu-line2); }
 .tbl-typegroup { display: flex; flex-direction: column; }
 .tbl-rh-preview { width: 22px; height: 12px; border: 1px solid currentColor; border-radius: 2px; opacity: .6; }
 .tbl-rh-preview[data-h="short"] { height: 8px; }

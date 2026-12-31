@@ -91,12 +91,16 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
     await page.locator('.tablefield .tf-head').waitFor({ timeout: 20_000 });
 
-    // A1/A2/A3：工具条 8 个入口；旧底部条（统计行复选框 + N 行 · N 列）不在
-    const tools = await page.locator('.tbl-toolbar .tbl-tool').allInnerTexts();
+    // A1/A2/A3：工具条 8 个入口（#214 照飞书实时版：纯图标 36×26 + aria-label/tooltip）；旧底部条不在
+    const tools = await page.locator('.tbl-toolbar .tbl-tool').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || ''));
     assert.equal(tools.length, 8, `工具条应有 8 个入口，实际 ${tools.length}: ${tools.join('|')}`);
     for (const name of ['添加记录', '字段配置', '视图配置', '筛选', '分组', '排序', '行高', '填色']) {
       assert.ok(tools.some((t) => t.includes(name)), `工具条缺「${name}」`);
     }
+    const tool0 = await page.locator('.tbl-toolbar .tbl-tool').first().evaluate((el) => { const cs = getComputedStyle(el); return { w: cs.width, h: cs.height, text: el.innerText.trim() }; });
+    assert.equal(tool0.w, '36px', '#214 工具条入口 36 宽（飞书实时：24×26 图标 + 36 宽触区）');
+    assert.equal(tool0.h, '26px', '#214 工具条高 26（飞书实时）');
+    assert.equal(tool0.text, '', '#214 工具条是纯图标（飞书实时版），名称走 aria-label / tooltip');
     assert.equal(await page.locator('.tf-bar').count(), 0, '旧版底部统计行复选框条不再常驻');
     assert.equal(await page.locator('.tf-body .tf-row[data-tbl-row]').count(), 3);
     assert.ok((await page.locator('.tf-total').innerText()).includes('17'), '初始合计 = 2+10+5 = 17');
@@ -150,7 +154,12 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await page.locator('.tbl-pop .tbl-search-input').fill('数量');
     await page.locator('[data-tbl-field="qty"] .tbl-rowmain').click();
     assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '字段属性');
-    assert.equal(await page.locator('.tbl-pop input[aria-label="列名"]').inputValue(), '数量');
+    assert.equal(await page.locator('.tbl-pop input[aria-label="标题"]').inputValue(), '数量');
+    // #214：owner 指示去掉「单位」——属性卡不再有单位输入，表头不渲染单位 chip；标签照飞书用「标题 / 字段类型」
+    assert.equal(await page.locator('.tbl-pop input[aria-label="单位"]').count(), 0, '#214 字段属性卡没有「单位」输入');
+    assert.equal(await page.locator('.tbl-pop .tbl-prop-k', { hasText: '单位' }).count(), 0, '#214 属性卡没有单位标签');
+    assert.equal(await page.locator('.tf-unit').count(), 0, '#214 表头 / 记录详情不渲染单位 chip');
+    assert.ok((await page.locator('.tbl-pop .tbl-prop-k').allInnerTexts()).includes('字段类型'), '#214 属性卡有「字段类型」标签');
     // 返回一级：搜索词保留
     await page.locator('.tbl-pop .tbl-back').click();
     assert.equal(await page.locator('.tbl-pop .tbl-search-input').inputValue(), '数量', 'B6：返回不丢搜索词');
@@ -186,14 +195,24 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await openTool('sort');
     assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '设置排序条件');
     await page.locator('[data-tbl-add-sort]').click();
-    await page.locator('.tbl-sortrow .tbl-fieldbtn').click();
+    // #214：选择条件 ▾ 打开字段选择器（飞书下拉语义），选完才加条件
     await page.locator('.tbl-pop .tbl-search-input').fill('数量');
     await page.locator('[data-tbl-pick="qty"]').click();
-    assert.equal(await page.locator('.tbl-sortrow .tbl-dirbtn').innerText(), '0→9');
+    const dirBtns = page.locator('.tbl-sortrow .tbl-dirbtn');
+    assert.equal(await dirBtns.count(), 2, '#214 排序方向是两段式分段控件（升序 / 降序）');
+    assert.equal(await dirBtns.nth(0).innerText(), '0→9');
+    assert.equal(await dirBtns.nth(0).getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('.tf-row[data-tbl-row]').first().getAttribute('data-tbl-row'), '0', '升序：甲(2) 在最前');
-    await page.locator('.tbl-sortrow .tbl-dirbtn').click();
-    assert.equal(await page.locator('.tbl-sortrow .tbl-dirbtn').innerText(), '9→0');
+    await dirBtns.nth(1).click();
+    assert.equal(await dirBtns.nth(1).innerText(), '9→0');
+    assert.equal(await dirBtns.nth(1).getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('.tf-row[data-tbl-row]').first().getAttribute('data-tbl-row'), '1', '降序：乙(10) 在最前');
+    // #214 面板规格照飞书实时量取：518 宽 / 标题旁 ? 帮助图标 / 选择条件 98×32
+    const sortPop = await page.locator('.tbl-pop').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    assert.equal(sortPop, 518, '#214 排序浮层 518 宽（飞书实测）');
+    assert.equal(await page.locator('.tbl-pop .tbl-help').count(), 1, '#214 标题旁 ? 帮助图标');
+    const addSortBox = await page.locator('[data-tbl-add-sort]').boundingBox();
+    assert.equal(Math.round(addSortBox.width), 98, '#214 选择条件按钮 98 宽（飞书实测）');
     await closePop();
 
     // E：筛选 → 条件生效 + 表尾按可见行统计（E4）
@@ -230,13 +249,27 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await closePop();
     assert.equal((await page.locator('.tf-head').innerText()).includes('完成'), false, '隐藏列不在表头出现');
 
-    // F：分组（select）→ 组头 / 折叠
+    // F：分组（select）→ 组头 / 折叠（#214 照飞书：选择条件 ▾ → 字段选择器 → 条件行 + 选项顺序/倒序）
     await openTool('group');
-    await page.locator('[data-tbl-group-field="state"]').click();
+    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '设置分组条件');
+    assert.equal(await page.locator('.tbl-pop').evaluate((el) => Math.round(el.getBoundingClientRect().width)), 518, '#214 分组浮层 518 宽');
+    await page.locator('[data-tbl-group-add]').click();
+    await page.locator('.tbl-pop [data-tbl-pick="state"]').click();
+    assert.equal(await page.locator('.tbl-sortrow [data-tbl-group-field="state"]').count(), 1, '#214 分组条件行显示字段按钮');
+    assert.equal(await page.locator('[data-tbl-groupdir]').count(), 2, '#214 分组方向两段：选项顺序 / 选项倒序');
     await closePop();
     const heads = await page.locator('.tbl-grouphead').allInnerTexts();
     assert.equal(heads.length, 3, 'select 按 options 分组：未开始 / 进行中 / 已完成');
     assert.ok(heads[0].includes('未开始') && heads[1].includes('进行中') && heads[2].includes('已完成'));
+    // #214：选项倒序 → 组序反转为 已完成 / 进行中 / 未开始
+    await openTool('group');
+    await page.locator('[data-tbl-groupdir="desc"]').click();
+    await closePop();
+    const headsDesc = await page.locator('.tbl-grouphead').allInnerTexts();
+    assert.ok(headsDesc[0].includes('已完成') && headsDesc[2].includes('未开始'), '选项倒序：组序反转');
+    await openTool('group');
+    await page.locator('[data-tbl-groupdir="asc"]').click();
+    await closePop();
     assert.ok(heads[0].includes('条记录'), '#211 分组计数照飞书用「N 条记录」');
     await page.locator('.tbl-grouphead').first().click();
     assert.equal(await page.locator('.tf-row[data-tbl-row]').count(), 2, '折叠组头后组内行隐藏');
@@ -253,8 +286,11 @@ test('web table：高级多维表格主页面 + 浮层 + 列视图记录详情 +
     await closePop();
     assert.equal(await page.locator('.tf-body').getAttribute('data-row-height'), 'tall');
 
-    // G8：填色 → 「已完成」蓝
+    // G8：填色 → 「已完成」蓝（#214 照飞书：518 宽 / 标题「设置填色条件」+ ?）
     await openTool('color');
+    assert.equal(await page.locator('.tbl-pophd .tbl-poptitle').innerText(), '设置填色条件');
+    assert.equal(await page.locator('.tbl-pop .tbl-help').count(), 1, '#214 填色面板标题旁 ? 图标');
+    assert.equal(await page.locator('.tbl-pop').evaluate((el) => Math.round(el.getBoundingClientRect().width)), 518, '#214 填色面板 518 宽');
     const colorRow = page.locator('.tbl-colorrow[data-tbl-color="state"]').filter({ hasText: '已完成' });
     await colorRow.locator('button[aria-label*="填蓝"]').click();
     await closePop();

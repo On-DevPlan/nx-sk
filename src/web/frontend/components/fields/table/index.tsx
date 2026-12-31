@@ -485,31 +485,31 @@ export function TableControl({ def, value, onChange, ctx }: ControlProps) {
       ) : null}
 
       {panel && panel.kind === 'filter' ? (
-        <Popover anchor={panel.anchor} onClose={closeMenus} width={360} label="筛选">
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={518} label="筛选">
           <FilterPanel columns={visibleCols} filter={view.filter} onChange={(next) => setView({ filter: next })} onClose={closeMenus} />
         </Popover>
       ) : null}
 
       {panel && panel.kind === 'sort' ? (
-        <Popover anchor={panel.anchor} onClose={closeMenus} width={360} label="排序">
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={518} label="排序">
           <SortPanel columns={visibleCols} sorts={view.sorts} onChange={(next) => setView({ sorts: next })} onClose={closeMenus} />
         </Popover>
       ) : null}
 
       {panel && panel.kind === 'group' ? (
-        <Popover anchor={panel.anchor} onClose={closeMenus} width={280} label="分组">
-          <GroupPanel columns={cols} group={view.group} onChange={(key) => setView({ group: key })} onClose={closeMenus} />
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={518} label="分组">
+          <GroupPanel columns={cols} group={view.group} groupDir={view.groupDir} onChange={(key) => setView({ group: key })} onChangeDir={(groupDir) => setView({ groupDir })} onClose={closeMenus} />
         </Popover>
       ) : null}
 
       {panel && panel.kind === 'rowHeight' ? (
-        <Popover anchor={panel.anchor} onClose={closeMenus} width={220} label="行高">
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={120} label="行高">
           <RowHeightPanel value={view.rowHeight} onChange={(rowHeight) => setView({ rowHeight })} onClose={closeMenus} />
         </Popover>
       ) : null}
 
       {panel && panel.kind === 'color' ? (
-        <Popover anchor={panel.anchor} onClose={closeMenus} width={320} label="填色">
+        <Popover anchor={panel.anchor} onClose={closeMenus} width={518} label="填色">
           <ColorPanel columns={cols} colors={view.colors} onChange={(colors) => setView({ colors })} onClose={closeMenus} />
         </Popover>
       ) : null}

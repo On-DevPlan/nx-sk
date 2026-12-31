@@ -38,6 +38,7 @@ test('normalizeViews：旧值没有 views → 补一个默认视图；非法项�
   assert.deepEqual(v[0].hiddenFields, []);
   assert.deepEqual(v[0].sorts, []);
   assert.equal(v[0].group, '');
+  assert.equal(v[0].groupDir, 'asc', '#214 分组方向默认选项顺序');
 
   const n = T.normalizeViews([{
     id: 'a', name: 'A', type: 'kanban',
@@ -159,6 +160,7 @@ test('视图配置 JSON-only：viewToJson 往返相等（对齐不变量 I9）',
     filter: { logic: 'or', conditions: [{ field: 'name', op: 'contains', value: '甲' }] },
     sorts: [{ field: 'qty', dir: 'desc' }],
     group: 'state',
+    groupDir: 'desc',
     hiddenFields: ['due'],
     rowHeight: 'tall',
     colors: { state: { 已完成: 'blue' } },

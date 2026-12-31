@@ -64,9 +64,12 @@ export function TableGrid(props: TableGridProps) {
     );
   }
 
+  // #214：未设 width 的列按飞书默认列宽 160（旧默认 minmax(96px,1fr) 在窄容器里挤成 101px，
+  // 表头 / 日期被截断成「下…」「2026/12/」；飞书实测列宽 100–235，文字列约 160–200）。
+  const DEFAULT_COL_W = 160;
   const widthOf = (c: NormColumn) => liveWidth[c.key] ?? c.width;
-  const grid = `${GUTTER}px ${visibleCols.map((c) => { const w = widthOf(c); return w ? `${w}px` : 'minmax(96px, 1fr)'; }).join(' ')} ${TRAIL}px`;
-  const minWidth = visibleCols.reduce((sum, c) => sum + (widthOf(c) || 96), 0) + GUTTER + TRAIL;
+  const grid = `${GUTTER}px ${visibleCols.map((c) => { const w = widthOf(c); return w ? `${w}px` : `minmax(${DEFAULT_COL_W}px, 1fr)`; }).join(' ')} ${TRAIL}px`;
+  const minWidth = visibleCols.reduce((sum, c) => sum + (widthOf(c) || DEFAULT_COL_W), 0) + GUTTER + TRAIL;
   const groupCol = view.group ? cols.find((c) => c.key === view.group) : null;
 
   const renderRow = (row: any) => {
@@ -182,7 +185,6 @@ export function TableGrid(props: TableGridProps) {
               >
                 <ColumnIcon col={c} />
                 <span className="tf-th-label" title={c.hint || (c.computed ? `计算列：${c.formula}` : c.label)}>{c.label}</span>
-                {c.unit ? <span className="tf-unit">{c.unit}</span> : null}
                 {c.sensitive ? <span className="tf-badge bad" title="这一列的值密文落盘">密</span> : null}
                 <button
                   type="button"

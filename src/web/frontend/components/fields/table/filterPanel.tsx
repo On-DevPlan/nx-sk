@@ -60,14 +60,16 @@ export function FilterPanel({ columns, filter, onChange, onClose, onBack }: Filt
   }
 
   return (
-    <div className="tbl-panel">
-      <PopoverHead title="筛选" onBack={onBack} onClose={onClose} />
-      <div className="tbl-logic" role="group" aria-label="条件关系">
-        <button type="button" className={`tbl-seg${filter.logic === 'and' ? ' on' : ''}`} aria-pressed={filter.logic === 'and'} onClick={() => onChange({ ...filter, logic: 'and' })}>满足全部</button>
-        <button type="button" className={`tbl-seg${filter.logic === 'or' ? ' on' : ''}`} aria-pressed={filter.logic === 'or'} onClick={() => onChange({ ...filter, logic: 'or' })}>满足任一</button>
-        <span className="grow" />
-        <button type="button" className="btn small ghost" disabled={!filter.conditions.length} onClick={() => onChange({ ...filter, conditions: [] })}>清空</button>
-      </div>
+    <div className="tbl-panel tbl-filterpanel">
+      <PopoverHead title="设置筛选条件" onBack={onBack} onClose={onClose} help />
+      {filter.conditions.length ? (
+        <div className="tbl-logic" role="group" aria-label="条件关系">
+          <button type="button" className={`tbl-seg${filter.logic === 'and' ? ' on' : ''}`} aria-pressed={filter.logic === 'and'} onClick={() => onChange({ ...filter, logic: 'and' })}>满足全部</button>
+          <button type="button" className={`tbl-seg${filter.logic === 'or' ? ' on' : ''}`} aria-pressed={filter.logic === 'or'} onClick={() => onChange({ ...filter, logic: 'or' })}>满足任一</button>
+          <span className="grow" />
+          <button type="button" className="btn small ghost" onClick={() => onChange({ ...filter, conditions: [] })}>清空</button>
+        </div>
+      ) : null}
       <div className="tbl-rows">
         {filter.conditions.map((cond, i) => {
           const col = colOf(cond.field);
@@ -123,10 +125,9 @@ export function FilterPanel({ columns, filter, onChange, onClose, onBack }: Filt
             </div>
           );
         })}
-        {!filter.conditions.length ? <div className="tbl-empty hint">还没有筛选条件</div> : null}
       </div>
-      <button type="button" className="tbl-row tbl-addrow-btn" data-tbl-add-cond="" disabled={!columns.length} onClick={add}>
-        <span className="tbl-grip-space" /><Icon name="plus" size="md" /><span className="tbl-rowlabel">添加筛选条件</span>
+      <button type="button" className="tbl-row tbl-addrow-btn tbl-condfoot" data-tbl-add-cond="" disabled={!columns.length} onClick={add}>
+        <span className="tbl-grip-space" /><Icon name="plus" size="md" /><span className="tbl-rowlabel">添加条件</span>
       </button>
       {columns.length ? null : <div className="tbl-empty hint">当前没有列，先添加字段</div>}
     </div>

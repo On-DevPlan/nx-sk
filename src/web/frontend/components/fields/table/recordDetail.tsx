@@ -49,7 +49,6 @@ export function RecordDetail({ table, columns, rowIndex, colors, mask, onCell, o
               <div className="tbl-reclabel">
                 <ColumnIcon col={c} />
                 <span className="nowrap" title={c.hint || (c.computed ? `计算列：${c.formula}` : c.label)}>{c.label}</span>
-                {c.unit ? <span className="tf-unit">{c.unit}</span> : null}
                 {c.sensitive ? <span className="tf-badge bad" title="这一列的值密文落盘">密</span> : null}
               </div>
               <div className={`tbl-recval${err ? ' has-err' : ''}`} title={err || ''}>

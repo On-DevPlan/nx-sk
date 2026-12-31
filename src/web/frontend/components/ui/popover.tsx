@@ -155,12 +155,13 @@ export function Popover({ anchor, onClose, children, width = 300, maxHeight = 52
   );
 }
 
-/** 浮层头部：二级带 `←` 返回，一级只有标题；右侧恒有关闭 `×`。 */
-export function PopoverHead({ title, onBack, onClose, right }: {
+/** 浮层头部：二级带 `←` 返回，一级只有标题；标题后可选 `?` 帮助图标（#214 照飞书筛选/排序/分组/填色面板）；右侧恒有关闭 `×`。 */
+export function PopoverHead({ title, onBack, onClose, right, help }: {
   title: ReactNode;
   onBack?: () => void;
   onClose: () => void;
   right?: ReactNode;
+  help?: boolean;
 }) {
   return (
     <div className="tbl-pophd">
@@ -170,6 +171,7 @@ export function PopoverHead({ title, onBack, onClose, right }: {
         </button>
       ) : null}
       <strong className="tbl-poptitle nowrap">{title}</strong>
+      {help ? <span className="tbl-help" aria-hidden>?</span> : null}
       <span className="grow" />
       {right}
       <button type="button" className="tbl-iconbtn tbl-popx" onClick={onClose} title="关闭（Esc）" aria-label="关闭">

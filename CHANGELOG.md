@@ -2,6 +2,26 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2026-12-31 全 UX 对照表 + 飞书实时版像素复刻（任务 #214）
+
+### Changed
+
+- **table 字段照飞书实时版再复刻一层**（`components/fields/table/chrome.tsx` / `table.css` / `grid.tsx` /
+  `sortPanel.tsx` / `filterPanel.tsx` / `groupPanel.tsx` / `viewPanels.tsx` / `fieldConfig.tsx` / `index.tsx` +
+  `components/ui/popover.tsx`）：用 ego-browser 在已登录飞书多维表格实测（2026-12-31）后：
+  - 工具条改**纯图标**：高 26、入口 36×26、图标 16px、添加记录主蓝，名称走 tooltip / aria-label；无下边框。
+  - 未设 width 的列默认宽度 96 → **160px**，表头 / 日期 / 金额不再被截断。
+  - 筛选 / 排序 / 分组 / 填色浮层统一 **518 宽**、padding 16 0、标题蓝色 `?`；排序去序号列、方向改两段式分段控件、
+    「选择条件 ▾」改为真正打开字段选择器；筛选空态不再写「还没有筛选条件」，有条件下才显示 and/or + 清空。
+  - 行高菜单 220 → 120 宽；字段属性卡修 flex 压缩导致的底部重叠。
+  - **去掉字段属性「单位」输入**（owner 指示），表头 / 记录详情不再渲染单位 chip；标签照飞书改「标题 / 字段类型」。
+    `unit` 仅保留在数据层兼容旧值与 CLI，面板不再编辑。
+- 新增 `docs/table-ux-matrix.md`：9 组 59 项全 UX 对照表（飞书实时值 / 本地基线 / 本轮 / 差异 / 路线图）；
+  `docs/table-multidim-acceptance.md` 追加 §R（并声明 A2 / C5 / A6 / D3 / D2 相关旧口径以 §R 为准）。
+- 测试 `tests/web-table.mjs`：工具条 aria-label + 36×26 + 纯图标、排序两段方向 / 518 / ? / 98×32 选择条件、
+  填色面板标题与 518、字段属性无单位输入 / 无 `.tf-unit`、标题/字段类型标签断言。
+- 证据：`.tool/present/214/`（不入库）——飞书实时截图 + 量取、本地 before/after、`cmp-*-deep.png` 并排图。
+
 ## [Unreleased] - 2026-12-31 对照飞书官方 + 开源多维表格细节复刻（任务 #211）
 
 ### Changed

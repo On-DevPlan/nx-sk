@@ -1,67 +1,107 @@
-// 分组浮层（F 节）：只列可分组列（select / bool）；单选切换分组列，清除分组一键回未分组。
+// 分组浮层（F 节）：照飞书实时版（#214）——标题「设置分组条件 ?」+ 条件行（把手 / 字段 98×32 /
+// 「选项顺序 · 选项倒序」分段 / ×）+ 98×32「选择条件 ▾」；字段选择器复用 FieldPickerList（E7）。
 import { useMemo, useState } from 'react';
 import { Icon } from '../../../asset/icon/index.tsx';
 import { PopoverHead, usePopoverBack } from '../../ui/popover.tsx';
-import { ColumnIcon, SearchBox, useListNav } from './ui.tsx';
+import { ColumnIcon, FieldPickerList } from './ui.tsx';
 import { isGroupable } from '../../../../../shared/fields/table/index.ts';
 
 export interface GroupPanelProps {
   columns: any[];
   group: string;
+  groupDir?: 'asc' | 'desc';
   onChange: (next: string) => void;
+  onChangeDir?: (next: 'asc' | 'desc') => void;
   onClose: () => void;
   onBack?: () => void;
 }
 
-export function GroupPanel({ columns, group, onChange, onClose, onBack }: GroupPanelProps) {
+export function GroupPanel({ columns, group, groupDir = 'asc', onChange, onChangeDir, onClose, onBack }: GroupPanelProps) {
   const [q, setQ] = useState('');
-  const groupable = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return columns.filter((c) => isGroupable(c) && (!needle || `${c.label} ${c.key}`.toLowerCase().includes(needle)));
-  }, [columns, q]);
-  usePopoverBack(onBack || null);
-  const nav = useListNav(groupable.length + (group ? 1 : 0), (i) => {
-    if (group && i === 0) { onChange(''); return; }
-    const c = groupable[group ? i - 1 : i];
-    if (c) onChange(c.key);
-  });
+  const [picking, setPicking] = useState(false);
+  const groupable = useMemo(() => columns.filter((c) => isGroupable(c)), [columns]);
+  const col = group ? columns.find((c) => c.key === group) : null;
+  usePopoverBack(picking ? () => setPicking(false) : (onBack || null));
+
+  if (picking) {
+    return (
+      <div className="tbl-panel tbl-grouppanel">
+        <PopoverHead title="选择字段" onBack={() => setPicking(false)} onClose={onClose} />
+        <FieldPickerList
+          columns={groupable}
+          value={group}
+          query={q}
+          onQuery={setQ}
+          onPick={(key) => { onChange(key); setPicking(false); }}
+          placeholder="搜索字段"
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className="tbl-panel">
-      <PopoverHead title="分组" onBack={onBack} onClose={onClose} />
-      <SearchBox value={q} onChange={(v) => { setQ(v); nav.reset(); }} placeholder="搜索" ariaLabel="搜索字段" onKeyDown={nav.onKeyDown} />
-      <div className="tbl-rows" role="listbox" aria-label="分组字段">
-        {group ? (
-          <button type="button" role="option" aria-selected={false} className={`tbl-row${nav.active === 0 ? ' active' : ''}`} data-tbl-group-clear="" onClick={() => onChange('')} onMouseEnter={() => nav.setActive(0)}>
-            <span className="tbl-grip-space" />
-            <Icon name="x" size="md" />
-            <span className="tbl-rowlabel">清除分组</span>
-          </button>
-        ) : null}
-        {groupable.map((c, i) => {
-          const idx = group ? i + 1 : i;
-          return (
+    <div className="tbl-panel tbl-grouppanel">
+      <PopoverHead title="设置分组条件" onBack={onBack} onClose={onClose} help />
+      <div className="tbl-rows" role="list" aria-label="分组条件">
+        {col ? (
+          <div className="tbl-row tbl-sortrow">
+            <span className="tbl-rowgrip" aria-hidden><Icon name="grip" size="sm" /></span>
             <button
-              key={c.key}
               type="button"
-              role="option"
-              aria-selected={group === c.key}
-              className={`tbl-row${nav.active === idx ? ' active' : ''}`}
-              data-tbl-group-field={c.key}
-              onClick={() => onChange(c.key)}
-              onMouseEnter={() => nav.setActive(idx)}
+              className="tbl-fieldbtn"
+              title="选择分组字段"
+              aria-label="选择分组字段"
+              data-tbl-group-field={col.key}
+              onClick={() => { setQ(''); setPicking(true); }}
             >
-              <span className="tbl-grip-space" />
-              <ColumnIcon col={c} />
-              <span className="tbl-rowlabel nowrap">{c.label}</span>
-              <span className="tbl-check">{group === c.key ? <Icon name="check" size="sm" /> : null}</span>
+              <ColumnIcon col={col} />
+              <span className="nowrap">{col.label}</span>
+              <Icon name="chevron" size="sm" />
             </button>
-          );
-        })}
-        {!groupable.length ? (
-          <div className="tbl-empty hint">{q.trim() ? '没有匹配的字段' : '当前没有可分组的列（只有单选 / 勾选列可分组）'}</div>
+            <div className="tbl-dirseg" role="group" aria-label="分组方向">
+              <button
+                type="button"
+                className={`tbl-dirbtn${groupDir !== 'desc' ? ' on' : ''}`}
+                aria-pressed={groupDir !== 'desc'}
+                data-tbl-groupdir="asc"
+                onClick={() => onChangeDir?.('asc')}
+              >
+                选项顺序
+              </button>
+              <button
+                type="button"
+                className={`tbl-dirbtn${groupDir === 'desc' ? ' on' : ''}`}
+                aria-pressed={groupDir === 'desc'}
+                data-tbl-groupdir="desc"
+                onClick={() => onChangeDir?.('desc')}
+              >
+                选项倒序
+              </button>
+            </div>
+            <button type="button" className="tbl-iconbtn" aria-label="清除分组" title="清除分组" data-tbl-group-clear="" onClick={() => onChange('')}>
+              <Icon name="x" size="lg" />
+            </button>
+          </div>
         ) : null}
       </div>
+      {!col ? (
+        <div className="tbl-condfoot">
+          <button
+            type="button"
+            className="tbl-fieldbtn tbl-addcondbtn"
+            data-tbl-group-add=""
+            disabled={!groupable.length}
+            aria-label="选择条件"
+            onClick={() => { setQ(''); setPicking(true); }}
+          >
+            <span className="nowrap">选择条件</span>
+            <Icon name="chevron" size="sm" />
+          </button>
+        </div>
+      ) : null}
+      {!groupable.length ? (
+        <div className="tbl-empty hint">当前没有可分组的列（只有单选 / 勾选列可分组）</div>
+      ) : null}
     </div>
   );
 }

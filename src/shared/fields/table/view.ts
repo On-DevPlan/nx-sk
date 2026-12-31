@@ -76,6 +76,7 @@ export interface TableView {
   filter: TableFilter;
   sorts: SortCondition[];
   group: string;
+  groupDir: 'asc' | 'desc';
   hiddenFields: string[];
   rowHeight: RowHeight;
   colors: Record<string, Record<string, string>>;
@@ -89,6 +90,7 @@ export function defaultView(_columns: Array<{ key: string }>, id = 'v1', name = 
     filter: { logic: 'and', conditions: [] },
     sorts: [],
     group: '',
+    groupDir: 'asc',
     hiddenFields: [],
     rowHeight: DEFAULT_ROW_HEIGHT,
     colors: {},
@@ -124,6 +126,7 @@ function cleanView(raw: unknown, columns: Array<{ key: string }>, fallbackId: st
     }
   }
   const group = String(raw.group || '');
+  const groupDir = raw.groupDir === 'desc' ? 'desc' : 'asc';
   const hiddenFields: string[] = [];
   const seenHidden = new Set<string>();
   if (Array.isArray(raw.hiddenFields)) {
@@ -150,6 +153,7 @@ function cleanView(raw: unknown, columns: Array<{ key: string }>, fallbackId: st
     filter: { logic, conditions },
     sorts,
     group: keys.has(group) ? group : '',
+    groupDir,
     hiddenFields,
     rowHeight,
     colors,
@@ -194,6 +198,7 @@ export function viewToJson(view: TableView): JsonRow {
     filter: { logic: view.filter.logic, conditions: view.filter.conditions.map((c) => ({ field: c.field, op: c.op, value: c.value })) },
     sorts: view.sorts.map((s) => ({ field: s.field, dir: s.dir })),
     group: view.group,
+    groupDir: view.groupDir,
     hiddenFields: [...view.hiddenFields],
     rowHeight: view.rowHeight,
     colors: Object.fromEntries(Object.entries(view.colors).map(([k, m]) => [k, { ...m }])),
@@ -362,7 +367,7 @@ export function isGroupable(col: NormColumn | undefined | null): boolean {
 
 export interface RowGroup { key: string; value: unknown; label: string; rows: ComputedRow[] }
 
-export function groupRows(rows: ComputedRow[], groupKey: string, colMap: Map<string, NormColumn>): RowGroup[] | null {
+export function groupRows(rows: ComputedRow[], groupKey: string, colMap: Map<string, NormColumn>, dir: 'asc' | 'desc' = 'asc'): RowGroup[] | null {
   if (!groupKey) return null;
   const col = colMap.get(groupKey);
   if (!isGroupable(col)) return null;
@@ -381,7 +386,11 @@ export function groupRows(rows: ComputedRow[], groupKey: string, colMap: Map<str
     buckets.set('b:false', { key: 'b:false', value: false, label: '否', rows: [] });
     buckets.set('empty', { key: 'empty', value: null, label: '（空）', rows: [] });
   }
-  const preset = [...buckets.keys()];
+  // #214：选项倒序（飞书分组面板「选项顺序 / 选项倒序」）——预设桶反序，空值桶仍排最后
+  const presetAll = [...buckets.keys()];
+  const preset = dir === 'desc'
+    ? [...presetAll.filter((k) => k !== 'empty').reverse(), ...presetAll.filter((k) => k === 'empty')]
+    : presetAll;
   for (const row of rows) {
     const v = row.values[groupKey];
     if (isBlank(v)) { push('empty', null, '（空）', row); continue; }
@@ -423,7 +432,7 @@ export function applyView(table: ComputedTable, view: TableView): AppliedView {
   const columns = table.columns.filter((c) => !hidden.has(c.key));
   let rows = table.rows.filter((r) => rowMatchesFilter(r, view.filter, colMap));
   rows = sortRows(rows, view.sorts, colMap);
-  const groups = groupRows(rows, view.group, colMap);
+  const groups = groupRows(rows, view.group, colMap, view.groupDir);
   const flat = groups ? groups.flatMap((g) => g.rows) : rows;
   const totals = computeTotals({ summary: table.summary, totals: table.declaredTotals } as any, table.columns, flat.map((r) => r.values as JsonRow));
   return { columns, rows: flat, groups, totals, hiddenCount: hidden.size };

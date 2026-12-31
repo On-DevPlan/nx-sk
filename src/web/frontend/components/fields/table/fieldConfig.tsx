@@ -312,22 +312,25 @@ export function FieldConfigPanel(props: FieldConfigProps) {
       {level.kind === 'card' && cardCol ? (
         <div className="tbl-card">
           <div className="tbl-prop">
-            <span className="tbl-prop-k">列名</span>
+            <span className="tbl-prop-k">标题</span>
             <input
               className="tbl-input"
               value={cardCol.label}
-              placeholder="列名"
-              aria-label="列名"
+              placeholder="请输入字段标题"
+              aria-label="标题"
               onChange={(e) => onPatchColumn(cardIdx, { label: e.target.value })}
             />
           </div>
 
-          <button type="button" className="tbl-row tbl-typerow" onClick={() => { setQType(''); setLevel({ kind: 'type', idx: cardIdx }); }}>
-            <ColumnIcon col={cardCol} />
-            <span className="tbl-rowlabel">{cardCol.computed ? '公式（计算列）' : (TYPE_LABEL[cardCol.type] || cardCol.type)}</span>
-            <span className="grow" />
-            <Icon name="chevron" size="sm" className="tbl-rot-r" />
-          </button>
+          <div className="tbl-prop">
+            <span className="tbl-prop-k">字段类型</span>
+            <button type="button" className="tbl-row tbl-typerow" onClick={() => { setQType(''); setLevel({ kind: 'type', idx: cardIdx }); }}>
+              <ColumnIcon col={cardCol} />
+              <span className="tbl-rowlabel">{cardCol.computed ? '公式（计算列）' : (TYPE_LABEL[cardCol.type] || cardCol.type)}</span>
+              <span className="grow" />
+              <Icon name="chevron" size="sm" className="tbl-rot-r" />
+            </button>
+          </div>
 
           <div className="tbl-prop">
             <span className="tbl-prop-k">key</span>
@@ -353,10 +356,6 @@ export function FieldConfigPanel(props: FieldConfigProps) {
             </div>
           ) : (
             <>
-              <div className="tbl-prop">
-                <span className="tbl-prop-k">单位</span>
-                <input className="tbl-input" value={cardCol.unit || ''} placeholder="元 / 小时" aria-label="单位" onChange={(e) => onPatchColumn(cardIdx, { unit: e.target.value })} />
-              </div>
               <div className="tbl-prop">
                 <span className="tbl-prop-k">默认值</span>
                 <input

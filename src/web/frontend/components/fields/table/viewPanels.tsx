@@ -156,8 +156,8 @@ export function ColorPanel({ columns, colors, onChange, onClose, onBack }: {
     onChange(next);
   };
   return (
-    <div className="tbl-panel">
-      <PopoverHead title="填色" onBack={onBack} onClose={onClose} />
+    <div className="tbl-panel tbl-colorpanel">
+      <PopoverHead title="设置填色条件" onBack={onBack} onClose={onClose} help />
       <div className="tbl-rows">
         {selectCols.map((c) => (
           <div key={c.key} className="tbl-colorblock">
