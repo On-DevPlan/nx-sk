@@ -126,8 +126,8 @@
 | --- | --- | --- |
 | D1 | 单元格键盘：Enter 下移同列，末行则新建一行并聚焦；Alt+↑/↓ 同列上下移动 | `table/index.tsx` enterFrom / arrowFrom；`table/grid.tsx` CellInput 绑定 |
 | D2 | 单元格控件：bool checkbox（`是/否` title）、select（「（未选）」+ 非法值「（不在候选里）」）、number、date、month、其余 text；敏感列在打码态用 password | `table/ui.tsx` CellInput（主表与记录详情共用） |
-| D3 | 表头：16×16 类型图标（B8 登记进 `asset/icon`）、列名、单位、`密` 标记、`⋯` 列设置（打开同一张属性卡，C1）、末尾 `＋` 加列；拖表头移动列；右边界可拖列宽、双击恢复默认（A7） | `table/grid.tsx` 表头段 |
-| D4 | 列菜单全部项与文案（列名 / 类型 / key / 公式 / 单位 / 默认值 / 选项 / 统计 / 密文 / 左移 / 右移 / 左右插入 / 复制属性 / 删除属性）——列头 `⋯` 与字段配置列表行尾 `⋯` 同一份动作（含二次确认删除；选项输入不再触发未定义标识符） | `table/fieldConfig.tsx` 属性卡 + 行尾菜单 |
+| D3 | 表头：16×16 类型图标（B8 登记进 `asset/icon`）、列名、`密` 标记、`⋯` 列设置（打开同一张属性卡，C1）、末尾 `＋` 加列；拖表头移动列；右边界可拖列宽、双击恢复默认（A7）（#214 起表头不再渲染单位 chip） | `table/grid.tsx` 表头段 |
+| D4 | 列菜单全部项与文案（标题 / 字段类型 / key / 公式 / 默认值 / 选项 / 统计 / 密文 / 左移 / 右移 / 左右插入 / 复制属性 / 删除属性；#214 起去掉「单位」输入，`unit` 仅兼容旧数据 / CLI）——列头 `⋯` 与字段配置列表行尾 `⋯` 同一份动作（含二次确认删除；选项输入不再触发未定义标识符） | `table/fieldConfig.tsx` 属性卡 + 行尾菜单 |
 | D5 | 改列 key 连值一起搬（视图里的 hiddenFields / sorts / filter / group / colors 与编组引用一起搬）；key 删空忽略；删列连值一起删（视图里的引用同步清掉） | `table/index.tsx` patchColumn / removeColumn |
 | D6 | 行：行号、`⋮` 行菜单（打开记录 / 上方插入 / 下方插入 / 复制 / 删除）、拖拽把手（筛选 / 排序 / 分组生效时不拖、title 说明） | `table/grid.tsx` + `chrome.tsx` RowMenu |
 | D7 | 统计行默认开启；总开关关闭写 `summary:false`（开关挪进视图配置面板）；统计方式 11 个选项（按类型自动 + 不统计 + 9 种聚合）；统计随筛选后的可见行走（E4） | `table/viewPanels.tsx` + `shared/fields/table/view.ts` applyView |

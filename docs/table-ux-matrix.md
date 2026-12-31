@@ -4,7 +4,7 @@
 >
 > 资料与证据（全部在 `.tool/present/214/`，`.tool/` 不入库）：
 > - 飞书源：ego-browser 打开 owner 已登录的飞书多维表格（`ycnt0hzdx9be.feishu.cn/base/...`，base token 不写入公开文档）「项目总表」，2026-12-31 09:00–09:35 实测；
->   逐元素 `getComputedStyle` / `getBoundingClientRect` 量取，脚本 `.tool/ego-214/r5..r12.mjs`；截图 `feishu-*.png`。
+>   逐元素 `getComputedStyle` / `getBoundingClientRect` 量取，脚本 `.tool/ego-214/r5..r14.mjs`；截图 `feishu-*.png`。
 > - 本地源：Playwright + 隔离 `NX_SK_HOME`（不碰真实库）跑 `node .tool/scripts/shot-214.mjs`，
 >   截图 `local-before/`（#211 基线）与 `local-after/`（本轮最终 CSS 后重拍）、计算样式 `local-*/measure.json`
 >   （网格 / 工具条 / 面板尺寸）。
@@ -21,7 +21,7 @@
 | 1.1 | 主页面职责 | 只有数据 + 视图 tab + 一行工具条；配置全部进浮层 | 同 | 同 | 一致 | `feishu-base.png` / `local-after/page.png` |
 | 1.2 | 视图标签栏 | 高 30 内、图标 + 名称、激活白底 1px 描边、尾部 ＋ / ⋯ | 同（单视图也显示） | 同 | 一致 | `cmp-grid-deep.png` |
 | 1.3 | 工具条高度 | **26px**（量取 `bitable-view-toolbar` 26 高） | 34px + 下边框 | **26px、无下边框** | 已修 | `cmp-toolbar.png` |
-| 1.4 | 工具条形态 | **纯图标**：8 个入口，图标 16px，触区 36×26（添加记录 44×26 带 ▾） | 图标 + 文字，88×28 | **纯图标 36×26 + aria-label/tooltip；添加记录主蓝** | 已修 | `cmp-toolbar.png` |
+| 1.4 | 工具条形态 | **纯图标**：8 个入口，图标 16px，触区 36×26（添加记录 44×26 带 ▾） | 图标 + 文字，88×28 | **纯图标 36×26 + aria-label/tooltip；添加记录主蓝**（无 ▾ 分体，见 §11） | 已修（图标/尺寸；▾ 分体差异已记） | `cmp-toolbar.png` |
 | 1.5 | 工具条入口顺序 | ＋ / 字段配置 / 视图配置 / 筛选 / 分组 / 排序 / 行高 / 填色 | 同 | 同 | 一致 | `cmp-toolbar.png` |
 | 1.6 | 工具条激活态 | 浮层打开项浅色底高亮（蓝/品牌色）、图标换色 | 浅蓝底 + 蓝字 | 同（省略文字后只换图标色） | 已修 | 同上 |
 | 1.7 | 浮层总壳 | 白底、圆角 12、`0 4px 8px -8px rgba(31,35,41,.06)` 级阴影、点外/Esc 关 | 同 | 同 | 一致 | 各 `feishu-*.png` / `local-after/*-pop.png` |
@@ -140,4 +140,5 @@
 | P2 | 飞书行内字段选择 dropdown（排序/筛选/分组） | 复用 FieldPickerList 做锚定 dropdown，替换二级面板（当前统一为二级「选择字段」面板，行为等价） |
 | P2 | 记录详情 tabs 详情/历史 + 两列版式 | 按 I3 可选做「历史」；版式保持 owner mockup |
 | P2 | 旧数据 `unit` 在面板无清除入口（CLI/API 仍可改） | 若要彻底废弃：在 normalizeTable 里迁移清掉 unit，或属性卡提供「清除单位」 |
+| P3 | 添加记录按钮无飞书 44×26 的 ▾ 分体下拉 | 加真实「添加记录并打开详情 / 仅添加」菜单后补 ▾ |
 | — | 协作 / 分享 / 自动化 / AI 输入框 | 不做（本地单机边界，B10 不摆假入口） |

@@ -140,6 +140,14 @@ test('分组：select 跟 options 顺序 + 空值组；bool 是 / 否 / 空；�
   assert.equal(T.applyView(t, view({ group: 'name' })).groups, null);
 });
 
+test('分组方向 groupDir：选项倒序反转预设桶；不在 options 的旧值排在（空）之前（#214）', () => {
+  const rows = [...ROWS, { name: '戊', qty: 1, done: false, state: '旧值', due: '', tags: [] }];
+  const t = table(rows);
+  const labels = (dir) => T.applyView(t, view({ group: 'state', groupDir: dir })).groups.map((g) => g.label);
+  assert.deepEqual(labels('asc'), ['未开始', '进行中', '已完成', '旧值', '（空）']);
+  assert.deepEqual(labels('desc'), ['已完成', '进行中', '未开始', '旧值', '（空）']);
+});
+
 test('applyView：可见列按 hiddenFields 过滤；表尾统计按筛选后的可见行算（E4）', () => {
   const t = table();
   const v = view({ hiddenFields: ['due', 'tags'], filter: { logic: 'and', conditions: [{ field: 'done', op: 'is', value: true }] } });

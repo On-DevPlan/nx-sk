@@ -407,7 +407,13 @@ export function groupRows(rows: ComputedRow[], groupKey: string, colMap: Map<str
       push(`s:${String(v)}`, String(v), String(v), row);
     }
   }
-  const keys = [...preset.filter((k) => buckets.get(k)!.rows.length > 0), ...order.filter((k) => !preset.includes(k))];
+  // 不在 options 里的旧值桶排在（空）之前，空值桶恒最后（#214 评审实测修正）
+  const unknown = order.filter((k) => !preset.includes(k));
+  const keys = [
+    ...preset.filter((k) => k !== 'empty' && buckets.get(k)!.rows.length > 0),
+    ...unknown,
+    ...(buckets.get('empty')!.rows.length > 0 ? ['empty'] : []),
+  ];
   const seen = new Set<string>();
   const out: RowGroup[] = [];
   for (const k of keys) {
