@@ -87,8 +87,9 @@
   html-hub / svg-hub / rive / blender / visualize）沿用各自的「按钮 + Peek」控件。
 - **空态也收成一个按钮**（任务 #216 评审 P2-5）：artifact / html-hub / mindmap / svg-hub / rive /
   visualize / dbdesign / a2ui / blender 这些 section 型重字段空着时，文档正文里只留一个
-  `.doc-peek-btn`（字段名 +「空 · 点开编辑」），点它走 `?peek=<字段 key>` 深链；
-  不再铺一段「还没有内容…载入示例」的说明文案。判定在 `fields/doc.ts` 的 `docEmptyChipOf`，
+  `.doc-peek-btn`（字段名 +「空 · 点开编辑」）；点它就**就地展开控件本体**（空态里的
+  「载入示例 / 打开…」入口照旧可用）。不跳 `?peek=`：这些字段的 Peek 是控件自己的 open 状态，
+  实测跳 hash 后什么也不会打开（面板探针验证）。判定在 `fields/doc.ts` 的 `docEmptyChipOf`，
   只对「section + 有 Peek + 不是 md/textarea + 不是 quick + 不是 table」生效。
 - **`table` 是唯一的例外**：它是多维表格（要就地改单元格、加列、筛选），在文档视图里保留
   自己的表格控件，不退化成一个按钮；`table` 的 Peek 只用于「记录详情」，与文档模式无关。

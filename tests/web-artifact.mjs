@@ -54,6 +54,8 @@ test('web artifact：字段化回答在主页只留摘要，详情全在 Peek', 
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
+    // 任务 #216：空态重字段在文档正文里先是一个按钮，点开才是控件本体（含「载入示例」）。
+    await page.locator('.doc-peek-btn').filter({ hasText: 'artifact' }).click();
     await page.locator('.art-empty').waitFor({ timeout: 15_000 });
 
     // 空态：1 次点击载入示例（写入 draft 并打开 Peek）

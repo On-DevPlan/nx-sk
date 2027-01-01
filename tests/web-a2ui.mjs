@@ -55,6 +55,8 @@ test('web a2ui：官方组件在 Peek 里真渲染，Button 产 action 回执，
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
+    // 任务 #216：空态重字段先是一个按钮，点开才是控件本体。
+    await page.locator('.doc-peek-btn').filter({ hasText: '确认单' }).click();
     await page.locator('.a2ui-empty').waitFor({ timeout: 15_000 });
 
     // 空态：1 次点击载入示例并打开 Peek

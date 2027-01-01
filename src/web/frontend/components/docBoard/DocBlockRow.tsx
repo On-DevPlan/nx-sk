@@ -5,7 +5,7 @@
 //   · code  —— 代码块按钮（DocCodeBlock，点开 Peek）
 //   · divider —— 分割线
 //   · field —— 普通字段：继续用该类型的 doc 适配控件（两边通用、双向可编辑）
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Dropdown } from 'antd';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
@@ -20,7 +20,6 @@ import { MoreMenu } from '../menu/index.tsx';
 import { displayTitle, fieldMenuItems } from '../blockShell/BlockShell.tsx';
 import type { FieldActions } from '../blockShell/types.ts';
 import { DocFieldControl, docEmptyChipOf, docRoleOf } from '../fields/doc.ts';
-import { peekHash } from '../../util/entryRef.ts';
 import DocTextBlock from './DocTextBlock.tsx';
 import DocMediaBlock from './DocMediaBlock.tsx';
 import DocCodeBlock from './DocCodeBlock.tsx';
@@ -85,6 +84,9 @@ export default function DocBlockRow({
   onPasteBlocks, onShortcut, onMoveBlock, onImageFiles, onIndent, indent, onToggleCheck, onRemoveBlock, onDropOn, accept,
 }: DocBlockRowProps) {
   const { kind, style } = useMemo(() => kindOf(def), [def]);
+  // 空态重字段点按钮后就地展开控件本体（不跳路由：这些字段的 Peek 是控件自己的 open 状态，
+  // 不走 `?peek=` 深链；实测跳 hash 后什么也不会打开）。
+  const [hideEmptyChip, setHideEmptyChip] = useState(false);
   const { payload } = useDragState();
   const dragging = payload?.key === node.key;
   const { handleProps } = useDraggable({
@@ -135,17 +137,16 @@ export default function DocBlockRow({
     body = <DocCodeBlock def={def} value={value} onChange={(v) => onPatch(node.key, v)} ctx={ctx} />;
   } else if (kind === 'divider') {
     body = <hr className="doc-divider" aria-label="分割线" />;
-  } else if (blank && docEmptyChipOf(String(def.type))) {
+  } else if (blank && !hideEmptyChip && docEmptyChipOf(String(def.type))) {
     // 空态的重字段（artifact / html-hub / mindmap …）：正文里只留一个按钮，点开走该字段的 Peek。
     // 不这样收的话，空值在文档里是一大段说明文案，而 owner 的口径是「有 Peek 页的字段就是按钮」。
-    const ownerId = String(ctx.entryId || '');
     body = (
       <div className="doc-field-row">
         <button
           type="button"
           className="doc-peek-btn doc-peek-btn--empty"
-          title={`打开「${label}」：还没有内容`}
-          onClick={() => { if (ownerId) window.location.hash = peekHash(ownerId, String(def.key)); }}
+          title={`展开「${label}」：还没有内容`}
+          onClick={() => setHideEmptyChip(true)}
         >
           <span className="doc-peek-title">{label}</span>
           <span className="doc-peek-summary">空</span>

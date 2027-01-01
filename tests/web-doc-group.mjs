@@ -168,7 +168,7 @@ test('卡片视图：嵌套有序列表渲染成真嵌套；容器内多行粘�
   }
 });
 
-test('文档视图：空态重字段收成一个按钮（点开走 Peek），正文里不再是一段说明文案', { skip, timeout: 180_000 }, async () => {
+test('文档视图：空态重字段收成一个按钮（点开就地展开控件），正文里不再是一段说明文案', { skip, timeout: 180_000 }, async () => {
   const { chromium } = await import('playwright-core');
   const home = await mkdtemp(join(tmpdir(), 'nx-sk-doc-empty-'));
   const port = 8220 + Math.floor(Math.random() * 19);
@@ -212,17 +212,10 @@ test('文档视图：空态重字段收成一个按钮（点开走 Peek），正
     // 正文文字块不受影响（还是单行输入）
     assert.equal(await page.locator(`.doc-blk[data-block="${kTxt}"] .doc-line-input`).inputValue(), '一句正文');
 
-    // 点按钮 = 走该字段的 Peek 深链
+    // 点按钮 = 就地展开控件本体（空态里仍有「载入示例」等入口，不是死链接）
     await page.locator(`.doc-blk[data-block="${kArt}"] .doc-peek-btn`).click();
-    for (let i = 0; i < 100; i += 1) {
-      if (page.url().includes(`peek=${kArt}`)) break;
-      await page.waitForTimeout(100);
-    }
-    assert.ok(page.url().includes(`peek=${kArt}`), `点空态按钮应打开该字段的 Peek（地址栏 ${page.url()}）`);
-
-    // 关掉 Peek 回到文档视图（重新进条目页，不依赖 Peek 的关闭键位）
-    await page.goto(`${base}/#/entries?entry=${entry.id}`, { waitUntil: 'networkidle' });
-    await page.locator('.board-doc.doc-board').waitFor({ timeout: 15_000 });
+    await page.locator('.doc-blk .art-empty').waitFor({ timeout: 10_000 });
+    assert.equal(await page.locator('.doc-blk .doc-peek-btn').count(), 2, '只展开被点的那一个，其它空态仍是按钮');
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {
     throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);
