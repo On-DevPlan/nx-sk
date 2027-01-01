@@ -7,7 +7,9 @@
 //   · 空块输入 `/`：打开块类型菜单（Notion 斜杠指令）。
 // 值的兜底：onChange / 展示时都把意外混入的 \n 折成空格，单块内永远不会有换行符。
 import { useRef } from 'react';
-import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type {
+  ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { AutoTextarea } from '../ui/autoTextarea.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
 import { isHttpUrl } from '../../../../shared/fields/md/inline.ts';
@@ -54,11 +56,15 @@ export interface DocTextBlockProps {
   onShortcut: (style: DocStyle, text: string) => void;
   /** 多行粘贴：当前块改成 nextCurrent，后续行拆成新块（按行首 markdown 前缀识别样式）。 */
   onPasteBlocks: (nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null) => void;
+  /** Alt+上下键 = 整块上移 / 下移（与卡片视图同一组键位）。 */
+  onMoveSelf?: (dir: 'up' | 'down') => void;
+  /** 粘贴 / 拖入图片：上传后在本块下方插入图片块（Notion 手感：截图直接进正文）。 */
+  onImageFiles?: (files: File[]) => void;
 }
 
 export default function DocTextBlock({
   style, value, checked = false, number = 1, first = false, placeholder, onToggleCheck, onChange,
-  onSplit, onBackspaceStart, onMoveFocus, onSlash, onPasteBlocks, onShortcut,
+  onSplit, onBackspaceStart, onMoveFocus, onSlash, onPasteBlocks, onShortcut, onMoveSelf, onImageFiles,
 }: DocTextBlockProps) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const text = String(value ?? '').replace(/\r?\n+/g, ' ');
@@ -76,6 +82,12 @@ export default function DocTextBlock({
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.nativeEvent as KeyboardEvent).isComposing || e.keyCode === 229) return;
+    // Alt+↑↓ = 整块上移 / 下移：不依赖光标位置，与卡片视图的键位一致。
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      onMoveSelf?.(e.key === 'ArrowUp' ? 'up' : 'down');
+      return;
+    }
     const el = e.currentTarget;
     const start = el.selectionStart ?? 0;
     const end = el.selectionEnd ?? 0;
@@ -105,7 +117,17 @@ export default function DocTextBlock({
     }
   };
 
+  const imageFilesOf = (list: FileList | null | undefined): File[] =>
+    [...(list || [])].filter((f) => String(f.type || '').startsWith('image/'));
+
   const onPaste = (e: ReactClipboardEvent<HTMLTextAreaElement>) => {
+    // 截图粘贴优先：有图片就按图片处理，不再把它当文本拆块。
+    const images = imageFilesOf(e.clipboardData?.files);
+    if (images.length) {
+      e.preventDefault();
+      onImageFiles?.(images);
+      return;
+    }
     const raw = e.clipboardData?.getData('text/plain') || '';
     if (!/\r?\n/.test(raw)) return;
     e.preventDefault();
@@ -164,6 +186,15 @@ export default function DocTextBlock({
         placeholder={ph}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
+        onDragOver={(e: ReactDragEvent<HTMLTextAreaElement>) => {
+          if (imageFilesOf(e.dataTransfer?.files).length) e.preventDefault();
+        }}
+        onDrop={(e: ReactDragEvent<HTMLTextAreaElement>) => {
+          const images = imageFilesOf(e.dataTransfer?.files);
+          if (!images.length) return;
+          e.preventDefault();
+          onImageFiles?.(images);
+        }}
         spellCheck={false}
       />
       {showOpen ? (

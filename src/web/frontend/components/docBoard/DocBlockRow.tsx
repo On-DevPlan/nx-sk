@@ -47,6 +47,10 @@ export interface DocBlockRowProps {
   onPasteBlocks: (key: string, nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null) => void;
   /** Markdown 输入语法（`# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / 围栏）就地转块样式。 */
   onShortcut: (key: string, style: DocStyle, text: string) => void;
+  /** Alt+↑↓ = 整块上移 / 下移。 */
+  onMoveBlock: (key: string, dir: 'up' | 'down') => void;
+  /** 粘贴 / 拖入图片 → 上传并插入图片块。 */
+  onImageFiles: (key: string, files: File[]) => void;
   onToggleCheck: (key: string, checked: boolean) => void;
   onRemoveBlock: (key: string) => void;
   onDropOn: (payload: DragPayload, node: BlockView, edge: DropEdge) => void;
@@ -71,7 +75,7 @@ function kindOf(def: FieldDef): { kind: Kind; style: DocStyle | null } {
 export default function DocBlockRow({
   node, def, value, number, first = false, fieldActions, ctx, menuOpen, menuMode, menuItems,
   onOpenMenu, onCloseMenu, onPickMenu, onPatch, onSplit, onBackspaceStart, onMoveFocus, onSlash,
-  onPasteBlocks, onShortcut, onToggleCheck, onRemoveBlock, onDropOn, accept,
+  onPasteBlocks, onShortcut, onMoveBlock, onImageFiles, onToggleCheck, onRemoveBlock, onDropOn, accept,
 }: DocBlockRowProps) {
   const { kind, style } = useMemo(() => kindOf(def), [def]);
   const { payload } = useDragState();
@@ -111,6 +115,8 @@ export default function DocBlockRow({
         onSlash={() => onSlash(node.key)}
         onPasteBlocks={(cur, blocks, firstStyle) => onPasteBlocks(node.key, cur, blocks, firstStyle)}
         onShortcut={(next, txt) => onShortcut(node.key, next, txt)}
+        onMoveSelf={(dir) => onMoveBlock(node.key, dir)}
+        onImageFiles={(files) => onImageFiles(node.key, files)}
         onToggleCheck={() => onToggleCheck(node.key, docCheckedOf(def))}
       />
     );
@@ -158,7 +164,7 @@ export default function DocBlockRow({
           aria-label="在下方添加块"
           onClick={(e) => { e.stopPropagation(); onOpenMenu(node.key, 'add'); }}
         >+</button>
-        <span className="doc-grip" title="拖动排序（拖到块的上 / 下缘插入）" {...handleProps}>
+        <span className="doc-grip" title="拖动排序（拖到块的上 / 下缘插入）；也可用 Alt+↑↓ 移动" {...handleProps}>
           <Icon name="grip" size="sm" />
         </span>
         {(blank || kind === 'text' || kind === 'media') ? (

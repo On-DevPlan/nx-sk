@@ -14,6 +14,8 @@ import {
   DOC_MEDIA_STYLES, DOC_STYLE_LABELS, DOC_TEXT_STYLES, docOrderedNumbers, docStyleFieldType,
   docStyleOf, type DocStyle,
 } from '../../../../shared/docBlocks.ts';
+import { api } from '../../api/client.ts';
+import { fileToDataUrl } from '../../api/files.ts';
 import { DragProvider } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
 import { docRoleOf } from '../fields/doc.ts';
@@ -278,6 +280,40 @@ function DocBoardInner({
     }
   }, [blocks, defOf, focusReq]);
 
+  /** 粘贴 / 拖入图片：逐张上传到附件库，再在本块下方插入图片块（值随 add 一起落盘）。 */
+  const uploadImages = useCallback(async (key: string, files: File[]) => {
+    let afterKey: string | null = key;
+    for (const file of files) {
+      const content = await fileToDataUrl(file);
+      const r = await api<{ id: string }>('/api/files', {
+        method: 'POST', body: { content, name: file.name || '粘贴图片.png' },
+      });
+      const added = await onAddAfter(afterKey, {
+        type: 'file', docStyle: 'image', value: r.id, label: uniqueDocLabel('image', fieldDefs),
+      });
+      if (typeof added === 'string' && added) afterKey = added;
+    }
+  }, [onAddAfter, fieldDefs]);
+
+  /** Alt+↑↓：与上一个 / 下一个同级块交换位置（只换顺序，不改归属）。 */
+  const moveSelf = useCallback((key: string, dir: 'up' | 'down') => {
+    const node = blocks.find((b) => b.key === key);
+    if (!node) return;
+    const parent = node.parent ?? null;
+    const siblings = blocks.filter((b) => (b.parent ?? null) === parent);
+    const at = siblings.findIndex((b) => b.key === key);
+    if (at < 0) return;
+    if (dir === 'up') {
+      if (at === 0) return;
+      onMove(key, { to: parent, before: siblings[at - 1].key });
+    } else {
+      if (at >= siblings.length - 1) return;
+      // 下移 = 插到「下一个兄弟的下一个」之前；没有下一个就接尾。
+      onMove(key, { to: parent, before: siblings[at + 2]?.key });
+    }
+    focusReq(key, 'end');
+  }, [blocks, onMove, focusReq]);
+
   /** Markdown 输入语法（`# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / 围栏）就地换样式。 */
   const mdShortcut = useCallback((key: string, style: DocStyle, text: string) => {
     const node = blocks.find((b) => b.key === key);
@@ -358,6 +394,8 @@ function DocBoardInner({
               onSlash={(key) => setMenu({ key, mode: 'convert' })}
               onPasteBlocks={(key, cur, next, firstStyle) => { void pasteBlocks(key, cur, next, firstStyle); }}
               onShortcut={mdShortcut}
+              onMoveBlock={moveSelf}
+              onImageFiles={(key, files) => { void uploadImages(key, files); }}
               onToggleCheck={toggleCheck}
               onRemoveBlock={(key) => { void onRemoveBlock(key); }}
               onDropOn={dropOn}
