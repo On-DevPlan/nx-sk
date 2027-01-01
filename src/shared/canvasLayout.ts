@@ -27,6 +27,8 @@ export interface CanvasBlockInput {
 
 export const NODE_WIDTH = 200;
 export const NODE_HEIGHT = 52;
+/** 节点圆角（世界单位）：绘制节点与画创建闪光都用它，别写第二份。 */
+export const NODE_RADIUS = 6;
 export const COL_GAP = 84;
 export const ROW_GAP = 28;
 /** 坐标系原点留白，给平移时的负方向留余量。 */

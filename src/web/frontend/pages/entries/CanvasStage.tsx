@@ -29,8 +29,9 @@ import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import {
   borderPoint, distanceToSegment, drawFrame, hitNode, LINK_PICK_PX,
   viewToWorld,
-  type CameraState, type DragState,
+  type CameraState, type DragState, type FlashEffect,
 } from './canvasRender.ts';
+import { useCanvasCreate } from './useCanvasCreate.ts';
 
 export interface CanvasStageProps {
   structure: BlockView[];
@@ -48,6 +49,14 @@ export interface CanvasStageProps {
   /** 删除一条链接。 */
   onRemoveLink: (id: string) => void;
   /**
+   * 任务 #89：在画布上新建一个块。
+   * 位置是世界坐标的**左上角**（调用方已经算好：双击 = 以点击点为中心；
+   * 方向键 = 照 NX-PG 的对齐规则）。返回新块的 key（服务端生成）。
+   */
+  onCreateNode: (pos: { x: number; y: number }) => Promise<string | undefined>;
+  /** 任务 #89：就地改名提交——把标题写回块（画布节点与块标题同源，#87 的一一对应不破）。 */
+  onRenameNode: (key: string, name: string) => void;
+  /**
    * 任务 #88：工具条右侧的额外槽位（画布态下的「呈现方式」分段控件）。
    * 画布态右栏是收起来的——切走画布的入口必须在这里，不能只留一条死路。
    */
@@ -55,7 +64,8 @@ export interface CanvasStageProps {
 }
 
 export default function CanvasStage({
-  structure, layout, selectedKey, onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink, toolbarExtra,
+  structure, layout, selectedKey, onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink,
+  onCreateNode, onRenameNode, toolbarExtra,
 }: CanvasStageProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -86,8 +96,18 @@ export default function CanvasStage({
   const rafRef = useRef(-1);
   /** 摄像机是否已经定过位（决定首次进入要不要 fit）。 */
   const camInitRef = useRef(false);
-  const callbacksRef = useRef({ onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink });
-  callbacksRef.current = { onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink };
+  /**
+   * 任务 #89：正在就地改名的节点 key（画布上不画它的标题，避免与浮层叠字）
+   * 与正在跑的创建闪光。两个 ref 放在这里，因为绘制热路径要直接读它们。
+   */
+  const editingRef = useRef('');
+  const flashesRef = useRef<FlashEffect[]>([]);
+  const callbacksRef = useRef({
+    onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink, onCreateNode, onRenameNode,
+  });
+  callbacksRef.current = {
+    onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink, onCreateNode, onRenameNode,
+  };
 
   // 块 → 画布节点的输入（与块视图共用同一份 structure，key 与标题同源）。
   const blocks = useMemo(() => structure.map((n) => ({
@@ -162,9 +182,44 @@ export default function CanvasStage({
         mode: modeRef.current,
         drag: dragRef.current,
         pointer: pointerRef.current,
+        editingKey: editingRef.current,
+        flashes: flashesRef.current,
       });
     });
   }, []);
+
+  /** 找离指针最近的连线（世界坐标阈值随缩放换算）。 */
+  const pickLink = useCallback((wx: number, wy: number): string => {
+    const threshold = LINK_PICK_PX / camRef.current.scale;
+    const byKey = new Map(nodesRef.current.map((n) => [n.key, n]));
+    let best = '';
+    let bestD = threshold;
+    for (const l of layoutRef.current.links) {
+      const a = byKey.get(l.from);
+      const b = byKey.get(l.to);
+      if (!a || !b) continue;
+      const s = borderPoint(a, b);
+      const t = borderPoint(b, a);
+      const d = distanceToSegment(wx, wy, s.x, s.y, t.x, t.y);
+      if (d < bestD) { bestD = d; best = l.id; }
+    }
+    return best;
+  }, []);
+
+  /**
+   * 任务 #89：画布上新建节点这一族手势（双击空白 / Alt+方向键 / 就地改名 / 闪光）。
+   * 编排都在 useCanvasCreate 里，这里只把 ref 与回调递进去。
+   */
+  const { onDoubleClick, locked, syncRect } = useCanvasCreate(
+    { nodesRef, camRef, sizeRef, canvasRef, selectedRef, modeRef, editingRef, flashesRef },
+    {
+      onSelect,
+      onCreateNode,
+      onRenameNode,
+      pickLink,
+      schedule,
+    },
+  );
 
   // ResizeObserver 同步 canvas 物理像素（devicePixelRatio）。
   // 量的是 **canvas 自己**而不是外层容器：容器里还夹着工具条与状态条，
@@ -182,13 +237,15 @@ export default function CanvasStage({
       canvas.height = Math.floor(h * dpr);
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
+      // 编辑器开着时把它挪到节点现在的位置（窗口/画布变了都跟）。
+      syncRect();
       schedule();
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [schedule]);
+  }, [schedule, syncRect]);
 
   // NX-PG 风格的单 RAF 主循环：只在 dirty 时绘制一帧，静止不空转。
   //
@@ -226,25 +283,9 @@ export default function CanvasStage({
     });
   }, []);
 
-  /** 找离指针最近的连线（世界坐标阈值随缩放换算）。 */
-  const pickLink = useCallback((wx: number, wy: number): string => {
-    const threshold = LINK_PICK_PX / camRef.current.scale;
-    const byKey = new Map(nodesRef.current.map((n) => [n.key, n]));
-    let best = '';
-    let bestD = threshold;
-    for (const l of layoutRef.current.links) {
-      const a = byKey.get(l.from);
-      const b = byKey.get(l.to);
-      if (!a || !b) continue;
-      const s = borderPoint(a, b);
-      const t = borderPoint(b, a);
-      const d = distanceToSegment(wx, wy, s.x, s.y, t.x, t.y);
-      if (d < bestD) { bestD = d; best = l.id; }
-    }
-    return best;
-  }, []);
-
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // 编辑期间锁相机（NX-PG 的 isCameraLocked）：不让拖节点 / 平移 / 连线抢手势。
+    if (locked()) return;
     const p = localPoint(e);
     const world = viewToWorld(camRef.current, sizeRef.current.w, sizeRef.current.h, p.x, p.y);
     const hit = hitNode(nodesRef.current, world.x, world.y);
@@ -350,6 +391,8 @@ export default function CanvasStage({
     if (!canvas) return undefined;
     const onWheelNative = (e: WheelEvent) => {
       e.preventDefault();
+      // 编辑期间锁相机：滚轮只用来结束编辑（编辑器那边监听 body 的 wheel 并提交）。
+      if (locked()) return;
       const r = canvas.getBoundingClientRect();
       const p = { x: e.clientX - r.left, y: e.clientY - r.top };
       const cam = camRef.current;
@@ -367,9 +410,11 @@ export default function CanvasStage({
     };
     canvas.addEventListener('wheel', onWheelNative, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheelNative);
-  }, [schedule, commit]);
+  }, [schedule, commit, locked]);
 
   const zoomBy = (factor: number) => {
+    // 编辑期间锁相机：工具条上的缩放按钮也要被挡住（NX-PG 的 isCameraLocked）。
+    if (locked()) return;
     camRef.current = { ...camRef.current, scale: clampScale(camRef.current.scale * factor) };
     setZoom(Math.round(camRef.current.scale * 100));
     schedule();
@@ -395,7 +440,7 @@ export default function CanvasStage({
         >连线</button>
         <span className="grow" />
         {toolbarExtra}
-        <span className="canvas-tip">拖动节点 · 空白处平移 · 滚轮缩放 · 点节点回到块视图</span>
+        <span className="canvas-tip">拖动节点 · 空白处平移 · 滚轮缩放 · 双击空白新建 · 点节点回到块视图</span>
         <button type="button" className="btn small ghost icon-btn" onClick={() => zoomBy(1 / 1.15)} title="缩小" aria-label="缩小">−</button>
         <span className="canvas-zoom">{zoom}%</span>
         <button type="button" className="btn small ghost icon-btn" onClick={() => zoomBy(1.15)} title="放大" aria-label="放大">＋</button>
@@ -415,6 +460,7 @@ export default function CanvasStage({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onDoubleClick={onDoubleClick}
         onContextMenu={(e) => e.preventDefault()}
       />
       <div className="canvas-status">

@@ -7,7 +7,7 @@
 // 坐标约定：世界坐标（单位是画布布局单位）↔ 视野坐标（设备像素）。
 // 摄像机（camera）是世界 → 视野的仿射变换：x' = (x - cam.x) * scale + w/2。
 import type { CanvasLink } from '../../../../shared/model.ts';
-import { NODE_HEIGHT, NODE_WIDTH, type CanvasNode } from '../../../../shared/canvasLayout.ts';
+import { NODE_HEIGHT, NODE_RADIUS, NODE_WIDTH, type CanvasNode } from '../../../../shared/canvasLayout.ts';
 
 export interface CameraState { x: number; y: number; scale: number }
 
@@ -40,12 +40,40 @@ export const COLORS = {
   /** 点阵背景的点：比普通分隔线略重一点，才看得见（nx-sk 浅底）。 */
   dot: 'rgba(55, 53, 47, .18)',
   danger: '#b3261e',
+  /**
+   * 创建闪光的颜色（任务 #89）。
+   * NX-PG 用「白闪 + 绿扩散」（flash=White / successShadow=Green）；
+   * nx-sk 是浅色主题，白闪看不见，就统一改成 accent 蓝的两档：
+   * 主闪光实一点，扩散层淡一点。形状、时序、半径、模糊曲线照 NX-PG。
+   */
+  flash: '#4b6b8a',
+  flashGlow: 'rgba(75, 107, 138, .55)',
 };
 
 export const DOT_STEP = 28;
 export const PORT_RADIUS = 5;
 /** 命中连线的世界坐标半径（随缩放换算，见 CanvasStage 的 pickLink）。 */
 export const LINK_PICK_PX = 10;
+
+/**
+ * 任务 #89：创建闪光（NX-PG `EntityCreateFlashEffect` 的等价物）。
+ *
+ * NX-PG 的特效进度单位是「帧」：主特效 ProgressNumber(0, 15)，
+ * 两层 successShadow 扩散是 (0, 30) 与 (0, 45)，但整个特效活 15 帧就结束
+ * （父特效一满就不再 render，子特效也就跟着停在半路）。
+ * 这里照抄这套时序：t 是帧数，1..14 会被画出来。
+ */
+export const FLASH_FRAMES = 15;
+
+export interface FlashEffect {
+  /** 节点的世界矩形（左上角）。 */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** 已经过的帧数。 */
+  t: number;
+}
 
 /** 视野对应的世界矩形（视锥裁剪用）。 */
 export function rectOf(cam: CameraState, w: number, h: number) {
@@ -163,6 +191,10 @@ export interface FrameInput {
   drag: DragState | null;
   /** 指针的世界坐标（拖连线时用）。 */
   pointer: { x: number; y: number };
+  /** 正在就地改名的节点：它的标题交给浮层编辑器画，画布上不再叠字。 */
+  editingKey?: string;
+  /** 正在跑的创建闪光（任务 #89）。 */
+  flashes?: readonly FlashEffect[];
 }
 
 export function drawFrame(input: FrameInput): void {
@@ -255,7 +287,7 @@ export function drawFrame(input: FrameInput): void {
     ctx.strokeStyle = isSel ? COLORS.accent : COLORS.lineStrong;
     ctx.lineWidth = isSel ? 1.5 : 1;
     ctx.beginPath();
-    ctx.roundRect(0, 0, NODE_WIDTH, NODE_HEIGHT, 6);
+    ctx.roundRect(0, 0, NODE_WIDTH, NODE_HEIGHT, NODE_RADIUS);
     ctx.fill();
     ctx.stroke();
     // 块类型小标签（nx-sk 既有 muted 语气，不做侧边高亮条）。
@@ -264,9 +296,21 @@ export function drawFrame(input: FrameInput): void {
     ctx.textBaseline = 'top';
     ctx.fillText(n.kind === 'container' ? '分组' : n.type, 12, 8);
     // 块标题（一一对应 data-block / displayTitle）。
-    ctx.fillStyle = COLORS.ink;
-    ctx.font = '13px system-ui, sans-serif';
-    ctx.fillText(trimText(ctx, n.label, NODE_WIDTH - 24), 12, 25);
+    // 正在就地改名时**不画标题**：那行字由 body 上的浮层编辑器接管，
+    // 两边都画就是叠字（任务 #89）。
+    if (input.editingKey !== n.key) {
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.fillText(trimText(ctx, n.label, NODE_WIDTH - 24), 12, 25);
+    } else {
+      // 正在编辑：画一条下划线当「这行正在被改」的提示。
+      ctx.strokeStyle = COLORS.accent;
+      ctx.lineWidth = 1 / scale;
+      ctx.beginPath();
+      ctx.moveTo(12, 44);
+      ctx.lineTo(NODE_WIDTH - 12, 44);
+      ctx.stroke();
+    }
     // 左右连接点（link 模式显眼，select 模式淡显）。
     ctx.fillStyle = input.mode === 'link' ? COLORS.accent : COLORS.lineStrong;
     for (const cx of [0, NODE_WIDTH]) {
@@ -274,6 +318,35 @@ export function drawFrame(input: FrameInput): void {
       ctx.arc(cx, NODE_HEIGHT / 2, PORT_RADIUS, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  // 创建闪光（任务 #89）：画在节点之上，纯视觉。
+  // NX-PG 的 renderRectangleFlash 是「圆角矩形 + 同色描边 + 同色投影」，
+  // 投影模糊 = startBlurSize * scale * (1 - 进度)，进度满了就不画。
+  for (const f of input.flashes || []) {
+    if (f.t < 1 || f.t >= FLASH_FRAMES) continue;
+    const p = worldToView(cam, w, h, f.x, f.y);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(cam.scale, cam.scale);
+    ctx.lineWidth = 1 / cam.scale;
+    const ring = (color: string, blur: number, fill: string) => {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = blur;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, f.width, f.height, NODE_RADIUS);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    };
+    // 主闪光：0→15 帧。
+    ring(COLORS.flash, 100 * cam.scale * (1 - f.t / FLASH_FRAMES), 'rgba(75, 107, 138, .08)');
+    // 两层 successShadow 扩散：0→30 与 0→45（跟着主特效的 15 帧走，实际到一半/三分之一）。
+    ring(COLORS.flashGlow, 50 * cam.scale * (1 - f.t / 30), 'rgba(75, 107, 138, .05)');
+    ring(COLORS.flashGlow, 25 * cam.scale * (1 - f.t / 45), 'rgba(75, 107, 138, .04)');
     ctx.restore();
   }
 }

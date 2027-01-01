@@ -676,6 +676,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
             onSetViewMode={(mode) => { void setViewMode(mode); }}
             onLayoutSaved={(canvas: CanvasLayout) => setDetail((d) => (d ? { ...d, canvas } : d))}
             onOpenBlock={(key) => { setCanvasSelected(key); void setViewMode('card'); setTimeout(() => { void jumpToBlock(key); }, 120); }}
+            onReloadEntry={() => { void load(entryIdOf()); }}
           />
         ) : (
         <EntryDetailColumn

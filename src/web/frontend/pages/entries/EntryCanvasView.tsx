@@ -10,6 +10,8 @@ import type { BlockView } from '../../../../shared/structureTree.ts';
 import {
   addCanvasLink, parseCanvasLayout, removeCanvasLink,
 } from '../../../../shared/canvasLayout.ts';
+import { NEW_NODE_PLACEHOLDER } from '../../../../shared/canvasCreate.ts';
+import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import CanvasStage from './CanvasStage.tsx';
 import ViewModeSegment from './ViewModeSegment.tsx';
 import type { EntryViewMode } from './useEntryViewMode.ts';
@@ -30,12 +32,22 @@ export interface CanvasViewProps {
   onLayoutSaved: (canvas: CanvasLayout) => void;
   /** 双击节点回到块视图并定位到该块。 */
   onOpenBlock: (key: string) => void;
+  /**
+   * 任务 #89：重读当前条目（结构树要带上刚建的块、刚改的标题）。
+   * 只读动作，不改条目，所以不进 guard。
+   */
+  onReloadEntry: () => void;
 }
 
 export default function EntryCanvasView({
   detail, draft, structure, viewMode, onSetViewMode, selectedKey, onSelect, onLayoutSaved, onOpenBlock,
+  onReloadEntry,
 }: CanvasViewProps) {
-  const { toast } = useStore();
+  const { toast, guard } = useStore();
+  // 重读条目的回调由父组件内联给出（身份每次渲染都变），这里存一份 ref：
+  // 下游的 useCallback 才不会跟着它一起变。
+  const reloadRef = useRef(onReloadEntry);
+  reloadRef.current = onReloadEntry;
   const entryId = detail?.id || draft?.id || '';
   const [layout, setLayout] = useState<CanvasLayout>(() => parseCanvasLayout(detail?.canvas));
   // 拖动期间只改本地 ref 与 canvas，松手后节流写一次后端；未落盘前切条目/切视图先 flush。
@@ -106,6 +118,59 @@ export default function EntryCanvasView({
     toast('已删除链接');
   }, [entryId, saveLayout, toast]);
 
+  /**
+   * 任务 #89：画布上新建块。
+   * 改条目的动作一律走 store 的 guard（跟面板里的 addBlockAfter / setBlock 同一条纪律）；
+   * 字段 key 由服务端生成（哈希），面板不自己造。
+   */
+  const createBlock = useCallback(async (name: string) => guard(async () => {
+    if (!entryId) return undefined;
+    const res = await api<{ added?: { key?: string } }>(`/api/entries/${encodeURIComponent(entryId)}/blocks`, {
+      method: 'POST', body: { name, type: DEFAULT_FIELD_TYPE },
+    });
+    const key = String(res?.added?.key || '');
+    return key || undefined;
+  })(), [entryId, guard]);
+
+  /** 任务 #89：就地改名提交——标题写回块（字段名用 name，服务端映射成 label）。 */
+  const renameBlock = useCallback(async (key: string, name: string) => guard(async () => {
+    if (!entryId) return;
+    await api(`/api/entries/${encodeURIComponent(entryId)}/blocks/${encodeURIComponent(key)}`, {
+      method: 'PATCH', body: { name },
+    });
+  })(), [entryId, guard]);
+
+  /**
+   * 任务 #89：画布上新建一个块。
+   *
+   * 顺序要紧（踩过的坑）：
+   *   1. 先拿到服务端生成的 key（不许自己造 hash）；
+   *   2. **先把位置写进 layout**（saveLayout 会置 pendingRef，落盘走既有那条节流路）；
+   *   3. 再让服务端那份 canvas 回来。
+   * 反了就=new 节点会先落在自动排版的位置上，再跳到点击点。
+   *
+   * 第 3 步放后台：结构树晚一点回来没关系，编辑器一个 RTT 就能打字
+   * （NX-PG 是 0 延迟，这里多等的是本机的一个回程）。
+   */
+  const createNode = useCallback(async (pos: { x: number; y: number }) => {
+    const key = await createBlock(NEW_NODE_PLACEHOLDER);
+    if (!key) return undefined;
+    saveLayout({
+      ...layoutRef.current,
+      positions: { ...layoutRef.current.positions, [key]: { x: pos.x, y: pos.y } },
+    });
+    reloadRef.current();
+    return key;
+  }, [createBlock, saveLayout]);
+
+  /** 就地改名提交：标题写回块，画布节点与块标题同源（#87 的一一对应不破）。 */
+  const renameNode = useCallback((key: string, name: string) => {
+    void (async () => {
+      await renameBlock(key, name);
+      reloadRef.current();
+    })();
+  }, [renameBlock]);
+
   if (!detail && !draft) {
     return <div className="pad muted">选中一条条目后显示画布</div>;
   }
@@ -122,6 +187,8 @@ export default function EntryCanvasView({
         onOpenBlock={onOpenBlock}
         onAddLink={addLink}
         onRemoveLink={removeLink}
+        onCreateNode={createNode}
+        onRenameNode={renameNode}
         toolbarExtra={(
           <ViewModeSegment
             value={viewMode}
