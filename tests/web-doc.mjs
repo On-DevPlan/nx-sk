@@ -262,9 +262,22 @@ test('web 文档模式 v3：一句一块 / Enter 拆块 / Backspace 合并删除
     await waitUntil(async () => (await fieldKeys()).length === 4, 10_000, '并块后少一行');
     await waitUntil(async () => (await api(`/api/entries/${id}`)).values[k2] === '甲乙丙丁', 10_000, '合并后的值落盘');
 
-    // ④ Shift+Enter 同样是拆块（不产生块内换行）
+    // ④ Shift+Enter 同样是拆块（不产生块内换行）——真按一次，不只靠注释
+    const k2Input = page.locator(`.doc-blk[data-block="${k2}"] .doc-line-input`);
+    await k2Input.click();
+    await k2Input.press('End');
+    await page.keyboard.press('Shift+Enter');
+    await waitUntil(async () => (await fieldKeys()).length === 5, 10_000, 'Shift+Enter 拆出新块');
     const valBefore = await page.locator('.board-doc .doc-line-input').evaluateAll((els) => els.map((e) => e.value));
-    assert.ok(valBefore.every((v) => !String(v).includes('\n')), '任何文字块都不应出现换行符');
+    assert.ok(valBefore.every((v) => !String(v).includes('\n')), 'Shift+Enter 也不应产生块内换行');
+    // 拆出的空块：等焦点真的落进去（拆块后的聚焦走 rAF）再按 Backspace，否则按键还在旧块里
+    await page.waitForFunction((key) => {
+      const el = document.activeElement;
+      const blk = el && el.closest ? el.closest('.doc-blk') : null;
+      return !!blk && blk.getAttribute('data-block') !== key && el.value === '';
+    }, k2, { timeout: 10_000 });
+    await page.keyboard.press('Backspace');
+    await waitUntil(async () => (await fieldKeys()).length === 4, 10_000, '空块 Backspace 删除');
 
     // ⑤ 斜杠菜单：空块 `/` 打开分组菜单，过滤后选「标题 1」→ 当前块变 h1（不是新增块）
     await page.locator('.doc-add-tail').click();

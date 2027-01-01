@@ -4,6 +4,7 @@
 // 文档视图（DocBoard）与卡片视图（BlockBoard）共用这一套：block-add 支持文档块样式
 // （doc-style）与初值（拆块 / 多行粘贴时把后半句带过去），block-set 支持 docStyle /
 // docChecked / name。
+import { useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { api } from '../../api/client.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
@@ -38,6 +39,10 @@ export interface BlockConvertPatch {
 export function useEntryBlockOps({
   entryIdOf, load, guard, boot, structure, setDraft, patchUi, toast,
 }: EntryBlockOpsOptions) {
+  // 本轮（页面重读回来之前）新建的块：key → 父级。多行粘贴是循环里连发 block-add，
+  // 闭包里的 structure 是旧快照，没有上一轮刚建的块 —— 认不出锚点就会把 parent 兜底成 null，
+  // 块掉到根上（评审实测：容器里粘 3 行，第 3 行 parent=root）。
+  const created = useRef(new Map<string, { parent: string | null; before?: string }>());
   const moveBlock = guard(async (key: string, target: BlockMove) => {
     const id = entryIdOf();
     if (!id) return;
@@ -119,11 +124,15 @@ export function useEntryBlockOps({
     const id = entryIdOf();
     if (!id) return '';
     const type = opts.type || DEFAULT_FIELD_TYPE;
-    const node = key ? structure.find((n) => n.key === key) : null;
-    const parent = node?.parent ?? null;
-    const siblings = structure.filter((n) => n.parent === parent).sort((a, b) => a.sort - b.sort);
-    const at = key ? siblings.findIndex((n) => n.key === key) : -1;
-    const before = at >= 0 ? siblings[at + 1]?.key : undefined;
+    const known = key ? structure.find((n) => n.key === key) ?? null : null;
+    if (known) created.current.delete(known.key);
+    const memo = key ? created.current.get(key) : undefined;
+    const parent = known ? (known.parent ?? null) : (memo?.parent ?? null);
+    // 锚点是本轮刚建的块时（旧快照里没有它），沿用建它时的 before：它插在哪，后续块就接在哪，
+    // 容器中间粘贴也不会跑到容器末尾。
+    const siblings = known ? structure.filter((n) => n.parent === parent).sort((a, b) => a.sort - b.sort) : [];
+    const at = known ? siblings.findIndex((n) => n.key === known.key) : -1;
+    const before = at >= 0 ? siblings[at + 1]?.key : memo?.before;
     const label = opts.label
       || (capsOf(type).plain ? '文本' : (boot?.fieldTypeLabels?.[type] || type));
     const body: Record<string, unknown> = { name: label, type, parent: parent ?? undefined, before };
@@ -140,6 +149,7 @@ export function useEntryBlockOps({
       method: 'POST', body,
     });
     const addedKey = String(res?.added?.key || '');
+    if (addedKey) created.current.set(addedKey, { parent: parent ?? null, before });
     await load(id);
     if (addedKey && opts.value !== undefined) {
       setDraft((prev) => (prev && prev.id === id

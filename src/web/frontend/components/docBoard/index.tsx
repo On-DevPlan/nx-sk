@@ -40,9 +40,12 @@ function namePatchFor(def: FieldDef | null | undefined, style: DocStyle): { name
  * 新文档块的默认名：`文本` / `文本 2` / …（同一条目内唯一）。
  * 全叫「文本」会让右侧大纲变成一排同名行，CLI 的 `entry block-set --key 文本` 也直接二义。
  */
-function uniqueDocLabel(style: DocStyle, defs: readonly FieldDef[]): string {
+function uniqueDocLabel(style: DocStyle, defs: readonly FieldDef[], taken?: ReadonlySet<string>): string {
   const base = DOC_STYLE_LABELS[style];
   const used = new Set(defs.map((f) => String(f.label || '')));
+  // 多行粘贴是**循环里连发**：fieldDefs 是本次渲染的旧快照，前几轮刚建的名字不在里面，
+  // 会让整轮算出一模一样的默认名（评审实测：两个「无序列表」）。调用方把已用名带进来。
+  if (taken) for (const t of taken) used.add(t);
   if (!used.has(base)) return base;
   let i = 2;
   while (used.has(`${base} ${i}`)) i += 1;
@@ -239,11 +242,16 @@ function DocBoardInner({
     }
     let afterKey: string | null = key;
     let setPatch: Record<string, unknown> | undefined = { [key]: nextCurrent };
+    // 循环里的 onAddAfter / fieldDefs / blocks 都是**同一次渲染的闭包**，上一轮刚建的块不在里面：
+    // 名字自己攒已用集合；父级由服务端按 before 锚点继承（addEntryBlock），块才留在同一容器里。
+    const usedNames = new Set(fieldDefs.map((f) => String(f.label || '')));
     for (const blk of nextBlocks) {
       const type = docStyleFieldType(blk.style);
       const value = blk.style === 'divider' ? undefined : (blk.text || undefined);
+      const label = uniqueDocLabel(blk.style, fieldDefs, usedNames);
+      usedNames.add(label);
       const added = await onAddAfter(afterKey || key, {
-        type, docStyle: blk.style, value, label: uniqueDocLabel(blk.style, fieldDefs),
+        type, docStyle: blk.style, value, label, docIndent: blk.indent,
         docChecked: blk.checked, set: setPatch,
       });
       setPatch = undefined;

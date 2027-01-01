@@ -167,14 +167,23 @@ export async function addEntryBlock(ref: unknown, ctx: {
     if (!DOC_MEDIA_STYLES.has(docStyle) && type !== 'text') throw badInput(`样式「${docStyle}」只适用于 text 字段（当前 ${type}）`);
   }
   const parentRaw = parentOfArg(ctx.parent);
+  const beforeKey = ctx.before === undefined || ctx.before === null ? null : resolveBlockKey(tree, String(ctx.before));
+  let parentKey = parentRaw === null ? null : resolveBlockKey(tree, parentRaw);
+  // 面板的多行粘贴是「循环里连发 block-add」：循环持有的结构快照是旧的，上一轮刚建的锚点
+  // 它还不知道，于是没给 parent，块就掉到根上（评审实测：容器里粘 3 行，第 3 行 parent=root）。
+  // 锚点在库里存在且没归档时按它继承父级——一处收口，CLI 的 `--before` 也顺带受益。
+  if (parentKey === null && beforeKey) {
+    const anchor = tree.find((r) => r.key === beforeKey && !r.archived);
+    if (anchor) parentKey = anchor.parent ?? null;
+  }
   // 容器的 type 恒为 group（--type 只对字段有意义，容器给了也忽略）。
   const res = addBlock(tree, {
     key,
     kind,
     type,
     label,
-    parent: parentRaw === null ? null : resolveBlockKey(tree, parentRaw),
-    before: ctx.before === undefined || ctx.before === null ? null : resolveBlockKey(tree, String(ctx.before)),
+    parent: parentKey,
+    before: beforeKey,
     layout: parseLayout(ctx.layout),
     title: ctx.title === undefined ? undefined : String(ctx.title),
   });

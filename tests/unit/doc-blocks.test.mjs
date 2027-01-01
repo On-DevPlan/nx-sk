@@ -125,6 +125,11 @@ test('多行粘贴按行首 markdown 前缀拆成不同样式的文档块（围�
   assert.equal(out[8].text, 'const a = 1;\nconst b = 2;');
   assert.equal(out[10].text, '   空行跳过');
   assert.deepEqual(parsePastedBlocks('a\nb', 'ul').map((b) => [b.style, b.text]), [['ul', 'a'], ['ul', 'b']]);
+  // 缩进列表：行首 2 空格 = 进一级，不再落到 fallback 变成字面段落
+  const nested = parsePastedBlocks('- 一级\n  - 二级\n    - 三级\n  - [ ] 二级待办');
+  assert.deepEqual(nested.map((b) => [b.style, b.text, b.indent || 0]), [
+    ['ul', '一级', 0], ['ul', '二级', 1], ['ul', '三级', 2], ['todo', '二级待办', 1],
+  ]);
 });
 
 test('Markdown 输入快捷语法：段落里敲 # / - / 1. / [] / > / --- / 围栏 → 目标块样式', () => {
@@ -151,6 +156,7 @@ test('字面文本转义：合并成 md 时不把 # / - / * / [ ] 当成语法',
   assert.equal(escapeMdText('- 备注'), '\\- 备注');
   assert.equal(escapeMdText('*重点*'), '\\*重点\\*');
   assert.equal(escapeMdText('a[b]'), 'a\\[b\\]');
+  assert.equal(escapeMdText('1. 项'), '1\\. 项', '有序列表转义点号（\\1 不是合法转义，反斜杠会显示出来）');
   assert.equal(escapeMdText('普通一句'), '普通一句');
   // 段落块必须真的走转义：只测 escapeMdText 会漏掉「docBlockMd 的 p 落到 default 返回原文」
   // 这条路径（评审第二轮实测：卡片合并块里 `# 注意` 被当成标题渲染，h1 计数 1）。
@@ -191,7 +197,9 @@ test('列表缩进：docIndentOf 收口 0~3，嵌套 md 每级两空格、有序
     def('o5', '有序列表', 'text', { docStyle: 'ol' }),
   ];
   const olMd = docBlocksToMarkdown(olDefs.map((d, i) => ({ def: d, value: ['甲', '乙', '子一', '子二', '丙'][i] })));
-  assert.equal(olMd, '1. 甲\n2. 乙\n  1. 子一\n  2. 子二\n3. 丙', '每级缩进各自编号');
+  // 有序列表的子项要缩进到父项内容列（`1. ` 宽 3）才算嵌套；2 空格会被 CommonMark
+  // 当成同层懒续行，卡片里渲染成一张平表、序号 3/4 串行（评审实测）。
+  assert.equal(olMd, '1. 甲\n2. 乙\n   1. 子一\n   2. 子二\n3. 丙', '每级缩进各自编号');
   // 文档视图里的序号：同一份口径
   const structure = olDefs.map((d, i) => node(d.key, 'text', null, i));
   const nums = docOrderedNumbers(structure, olDefs, { o1: '甲', o2: '乙', o3: '子一', o4: '子二', o5: '丙' });
