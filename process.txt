@@ -45,6 +45,15 @@
 容器里放甲/乙/丙 → 用块菜单「从本条目移除」先删乙再删丙 → **先点乙的撤回**再点丙的 →
 断言结构顺序仍是 甲/乙/丙、两块值原样、都还在容器里。1/1 通过。
 
+### CLI 侧复核（服务端修法不只服务面板）
+
+`block-add` 只给 `--before`（不给 `--parent`）时应继承锚点父级（P1-2 的服务端修法）：
+
+```
+容器 sec → 块 x 移入 sec → block-add y --before x（不给 parent）
+锚点 parent = sec | 新块 parent = sec  → CLI BEFORE-INHERIT OK
+```
+
 ### 门禁（收口后重跑）
 
 - `npx tsc -b` 无输出；`npx eslint .` **0 error**（18 条存量 warning）；
