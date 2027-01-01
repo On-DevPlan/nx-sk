@@ -404,8 +404,14 @@ export function docOrderedNumbers(
     if (node.kind !== 'field') { resetFrom(0); continue; }
     const def = defByKey.get(node.key);
     const style = docStyleOf(def);
-    // 空块不占号、也不打断列表（与 docBlocksToMarkdown 跳过空块同口径）。
-    if (!docLineText(values[node.key])) continue;
+    // 非文档字段（quick / table / md …）：卡片投影在这里切开 run，是**硬边界**——不看空不空。
+    // 之前用 docLineText 判空、先 continue，空 quick / 空 table 就漏掉了这个断点，
+    // 卡片把乙渲染成 1、文档视图标 2（评审第三轮复审实测）。
+    if (!style) { resetFrom(0); continue; }
+    // 判空必须与 docBlocksToMarkdown 用**同一个函数**：docBlockMd 产物为空才算空块。
+    // 只看 docLineText(value) 会把分割线误判成空块（它 value 为空、但 md 是 `---`），
+    // md 侧照常产出 chunk 并 reset，两边编号就分叉。
+    if (!docBlockMd(def, values[node.key])) continue;
     if (style === 'ol') {
       const level = docIndentOf(def);
       ordByIndent[level] = (ordByIndent[level] || 0) + 1;

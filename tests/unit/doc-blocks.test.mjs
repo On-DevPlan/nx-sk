@@ -255,4 +255,37 @@ test('有序列表编号：缩进子列表与空块都不打断父级 ol（文�
     defs, { o1: '甲', p1: '', o2: '丙' },
   );
   assert.deepEqual([...numsEmpty.entries()], [['o1', 1], ['o2', 2]], '空块不打断编号：丙 = 2');
+
+  // 分割线：value 为空、但 md 产物是 `---`，md 侧照常产出 chunk 并 reset。
+  // 判空若只看 docLineText(value)，文档视图会跳过它、标成 2，而卡片渲染回 1（评审第三轮分叉）。
+  const divDefs = [
+    def('o1', '有序', 'text', { docStyle: 'ol' }),
+    def('dv', '分割线', 'text', { docStyle: 'divider' }),
+    def('o2', '有序', 'text', { docStyle: 'ol' }),
+  ];
+  const divMd = docBlocksToMarkdown([{ def: divDefs[0], value: '甲' }, { def: divDefs[1], value: '' }, { def: divDefs[2], value: '乙' }]);
+  assert.equal(divMd, '1. 甲\n\n---\n\n1. 乙', '分割线把列表切开，乙重新从 1 开始');
+  const divNums = docOrderedNumbers(
+    [node('o1', 'text', null, 0), node('dv', 'text', null, 1), node('o2', 'text', null, 2)],
+    divDefs, { o1: '甲', o2: '乙' },
+  );
+  assert.deepEqual([...divNums.entries()], [['o1', 1], ['o2', 1]], '分割线两侧各自编号（与卡片一致）');
+
+  // 非文档字段（quick）是卡片投影的 run 边界：空值也算断点，不能因为「空」就跳过 reset。
+  const qDefs = [
+    def('o1', '有序', 'text', { docStyle: 'ol' }),
+    def('qk', 'quickask', 'quick'),
+    def('o2', '有序', 'text', { docStyle: 'ol' }),
+  ];
+  const qNums = docOrderedNumbers(
+    [node('o1', 'text', null, 0), node('qk', 'quick', null, 1), node('o2', 'text', null, 2)],
+    qDefs, { o1: '甲', o2: '乙' },
+  );
+  assert.deepEqual([...qNums.entries()], [['o1', 1], ['o2', 1]], '空 quick 也是边界：乙从 1 起');
+  // 有值时同样是边界（口径不随空 / 非空变化）
+  const qNums2 = docOrderedNumbers(
+    [node('o1', 'text', null, 0), node('qk', 'quick', null, 1), node('o2', 'text', null, 2)],
+    qDefs, { o1: '甲', qk: '有内容', o2: '乙' },
+  );
+  assert.deepEqual([...qNums2.entries()], [['o1', 1], ['o2', 1]], '有值 quick 也是边界');
 });
