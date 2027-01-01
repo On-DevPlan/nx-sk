@@ -91,6 +91,13 @@
   共 16 块；卡片合并块渲染 h1 1 / ul li 5 / ol li 3 / ol ol li 1 / 勾选框 2 / blockquote 2 / pre 1 /
   链接 1 / 图片加载 —— **RICH OK**（截图 `shots-216/21-rich-doc.png`、`22-rich-card.png`）。
 
+### 事故与恢复：process.txt 被误截断
+
+补记脚本用了 `io.open(..., newline='\\n')`（非法参数，Win 上抛 ValueError），而文件已先被打开为写模式：
+`process.txt` 被截成 0 字节并随 `acd5f43` 一起提交。发现后从 `9dee633` 恢复全文并用 `ad2aa20` 修正。
+教训：**改这个文件的脚本必须先读全文、字符串替换成功后再一次性写回**（已经这么写了，这次是 newline 参数写错）。
+恢复后核对：12 轮记录齐全、第 13 轮在最上、第 13 轮 11 个小节都在。
+
 ### 门禁（收口后重跑）
 
 - `npx tsc -b` 无输出；`npx eslint .` **0 error**（18 条存量 warning）；
