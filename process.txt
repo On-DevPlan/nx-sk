@@ -37,7 +37,12 @@
 - **P2-5（后半）半死元数据**：空态按钮已做（上表），`doc.kind` 因此有了真消费方；
   剩下的 `doc.enter / doc.convertExcluded` 仍在 25 个 manifest 里声明但无人读。逐个删要改 25 个文件，
   本轮不动避免临近交付的机械 diff 风险，已写进 `docs/doc-mode.md` 已知边界，下一轮连声明一起删。
-- **P3-2 双份焦点机制 / P3-3 重复样板与 782 行测试文件**：技术债，记在这里与文档边界，下一轮拆。
+- **P2-5 后半（半死元数据）→ 已修**：`doc.enter / doc.convertExcluded` 在 25 个 manifest 里全量声明、
+  无人读；连同 `FieldDocManifest` 的两个字段一起删掉（tsc 证实零引用），manifest 只剩
+  `Component / kind / role`。
+- **P3-2 双份焦点机制 → 已修**：`DocAddOptions` 加 `focus`（默认 true），文档编辑器四处建块与
+  粘贴图片都传 `focus:false` —— 页面层不再 160ms 后再聚焦一次把光标从拆分点抢回块首。
+- **P3-3 重复样板与 782 行测试文件**：技术债，记在这里与文档边界，下一轮拆（不影响功能与验收）。
 
 > 踩坑记录：空态按钮最初写成「跳 `?peek=<key>` 深链」，面板探针（`.tool/present/216/probe-empty-peek.mjs`）
 > 证明这些字段的 Peek 是控件自己的 open 状态、不走路由：hash 变了但 `.art-peek` 数量是 0（死链接）。

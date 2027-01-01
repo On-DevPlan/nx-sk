@@ -76,6 +76,8 @@
   svg-hub / rive / visualize / dbdesign / a2ui / blender 空着时收成 `.doc-peek-btn`，点它就**就地**
   展开控件本体（空态里的「载入示例 / 打开…」入口照旧可用）；md / textarea / quick 保持自带按钮，
   table 仍就地编辑。
+- **字段 manifest 半死元数据**：删掉无人读的 `doc.enter / doc.convertExcluded`（25 个类型）；
+  文档视图建块的聚焦只由编辑器自己的 `pendingFocus` 负责（不再被页面层二次聚焦抢光标）。
 - **乱序撤回块位置错**：归档前把左右活兄弟 key 记进 `meta`（`detachedPrev / detachedNext`），
   恢复优先按锚点插回——「删 B 删 C、先撤 B 再撤 C」也回到 A B C D（旧实现会变成 A C B D）。
 - **Markdown 快捷语法转样式后会残留前缀字符**：敲 `-` 的第一次按键已把 `-` 写进块值，`- ` 触发
