@@ -30,10 +30,17 @@
 块变成列表后显示成 `-`，继续输入成了 `-快捷列表`。
 修法：命中快捷语法时把 `hit.text`（吃掉前缀后的正文，通常空串）推上草稿，样式与内容一起对齐。
 
-### 回归
+### 回归（全量门禁）
 
-- `node --test tests/web-doc.mjs` → 7/7（快捷语法修完后复跑）；
-- 单测 614/614、`tests/smoke.mjs` 53 项、`npx eslint .` 0 error（第 10 轮末跑过，本轮改动仅一行逻辑）。
+- `npx tsc -b` → 无输出；
+- `npx eslint .` → **0 error**（21 条存量 line-budget warning）；
+- 单测 `tests/unit/*` → **614/614**；
+- `node tests/smoke.mjs` → **53/53**；
+- `node --test tests/web-doc.mjs` → **7/7**（快捷语法修完后复跑）；
+- `node --test tests/web-doc-group.mjs` → 1/1（doc 视图不渲染容器）；
+- 全量 `node --test tests/web-*.mjs` → **56 条 55 过**，唯一失败是 `web canvas keyboard`
+  （Ctrl+Enter 预填标题用例）——已在基线 `4a3227a` 的干净 worktree 复现，属远端 #93 的存量失败，
+  与本任务改动无关（本任务没碰 canvas 键盘）。
 
 ### 状态
 
