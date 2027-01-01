@@ -165,8 +165,8 @@ function DocBoardInner({
         void Promise.resolve(onConvertBlock(key, { type: targetType, ...patch }))
           .then(() => focusReq(key, 'end'));
       } else {
-        // `+` / 末尾加块：永远新建，不动当前块。
-        const label = DOC_STYLE_LABELS[style];
+        // `+` / 末尾加块：永远新建，不动当前块；默认名取唯一名（文本 / 文本 2 …）。
+        const label = uniqueDocLabel(style, fieldDefs);
         void Promise.resolve(onAddAfter(key, { type: targetType, docStyle: style, label }))
           .then((added) => { if (typeof added === 'string' && added) focusReq(added, 'end'); });
       }
@@ -180,7 +180,7 @@ function DocBoardInner({
           .then((added) => { if (typeof added === 'string' && added) focusReq(added, 'end'); });
       }
     }
-  }, [blocks, defOf, onAddAfter, onSetBlock, onConvertBlock, focusReq]);
+  }, [blocks, defOf, fieldDefs, onAddAfter, onSetBlock, onConvertBlock, focusReq]);
 
   const splitText = useCallback(async (key: string, before: string, after: string, nextStyle: DocStyle) => {
     // 空列表项 / 空标题 / 空引用里按 Enter：先退出成普通段落（Notion 手感），而不是无限续空块。

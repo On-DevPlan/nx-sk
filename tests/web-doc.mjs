@@ -104,7 +104,7 @@ async function withPanel(prefix, fn) {
   }
 }
 
-test('web 文档模式 v3：文档块 → 块视图自动收拢成只读 md（owner 例子 5 块 → 3 块），重字段 = 按钮 + Peek', { skip, timeout: 240_000 }, async () => {
+test('web 文档模式 v3：连续文档块在卡片视图收拢成只读 md（遇 quick 切开），重字段 = 按钮 + Peek 深链', { skip, timeout: 240_000 }, async () => {
   await withPanel('nx-sk-doc-a-', async ({ page, api, base }) => {
     const created = await api('/api/entries', 'POST', { title: '文档合并用例', 'view-mode': 'doc' });
     const id = created.id;
@@ -167,7 +167,8 @@ test('web 文档模式 v3：文档块 → 块视图自动收拢成只读 md（ow
     await page.locator('.doc-md-peek').waitFor({ state: 'detached', timeout: 5_000 });
     assert.equal(page.url().includes(`peek=${kM}`), false, '关闭 Peek 后地址栏应清掉 peek 参数');
 
-    // ③ 切到卡片（块视图）：连续文档块合并成只读 md，遇 quick / md 切开 → 3 个合并 md + quick + md
+    // ③ 切到卡片（块视图）：连续文档块合并成只读 md，遇 quick / md 切开
+    //    → 本例：2 段只读 md（前两行 / 文本行+图片）+ quickask 字段块 + md 字段块（仍可编辑）
     await page.locator('.view-seg-item').filter({ hasText: '卡片' }).first().click();
     await page.waitForFunction(() => !document.querySelector('.board-doc') && !!document.querySelector('.board-tree'), null, { timeout: 10_000 });
     await waitUntil(async () => (await page.locator('.doc-merged').count()) === 2, 10_000, '出现 2 个只读合并块');
@@ -202,7 +203,7 @@ test('web 文档模式 v3：文档块 → 块视图自动收拢成只读 md（ow
   });
 });
 
-test('web 文档模式 v3：一句一块 / Enter 拆块 / Backspace 合并删除 / 斜杠菜单 / 待办 / 代码按钮 / 多行粘贴', { skip, timeout: 240_000 }, async () => {
+test('web 文档模式 v3：一句一块 / Enter 拆块 / Backspace 合并删除 / 斜杠菜单 / 待办勾选与取消 / 代码按钮 / 多行粘贴 / 沟槽 +', { skip, timeout: 240_000 }, async () => {
   await withPanel('nx-sk-doc-b-', async ({ page, api, base }) => {
     const created = await api('/api/entries', 'POST', { title: '文档交互用例', 'view-mode': 'doc' });
     const id = created.id;
@@ -404,5 +405,106 @@ test('web 文档模式 v3：一句一块 / Enter 拆块 / Backspace 合并删除
     assert.match(mergedText, /const a = 1;/);
     assert.match(mergedText, /粘贴标题/);
     assert.match(mergedText, /粘贴项一/);
+  });
+});
+
+test('web 文档模式 v3：沟槽 + 加块不改当前块 / 待办勾选与取消 / 图片与附件上传移除 / 拖拽换序', { skip, timeout: 240_000 }, async () => {
+  await withPanel('nx-sk-doc-c-', async ({ page, api, base }) => {
+    const created = await api('/api/entries', 'POST', { title: '文档沟槽用例', 'view-mode': 'doc' });
+    const id = created.id;
+    const add = (body) => api(`/api/entries/${id}/blocks`, 'POST', body).then((r) => r.added.key);
+    const k1 = await add({ name: '文本', type: 'text', 'doc-style': 'p', value: '甲块' });
+    const k2 = await add({ name: '文本 2', type: 'text', 'doc-style': 'p', value: '乙块' });
+    const kTodo = await add({ name: '待办', type: 'text', 'doc-style': 'todo', value: '买菜' });
+    const kImg = await add({ name: '图片', type: 'file', 'doc-style': 'image' });
+    const kAtt = await add({ name: '附件', type: 'file', 'doc-style': 'attachment' });
+
+    const fieldRows = async () => (await api(`/api/entries/${id}`)).structure
+      .filter((n) => n.kind === 'field').sort((a, b) => a.sort - b.sort).map((n) => n.key);
+
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc.doc-board').waitFor({ timeout: 15_000 });
+
+    // ① 沟槽「+」：在**当前块下方**加一个新块，且不改当前块内容（回归：曾误把当前块改样式）
+    const beforeRows = await fieldRows();
+    await page.locator(`.doc-blk[data-block="${k1}"]`).hover();
+    await page.locator(`.doc-blk[data-block="${k1}"] .doc-plus`).click();
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').waitFor({ timeout: 5_000 });
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-menu-item').filter({ hasText: '文本' }).first().click();
+    await waitUntil(async () => (await fieldRows()).length === beforeRows.length + 1, 10_000, '沟槽 + 新增一块');
+    const afterPlus = await api(`/api/entries/${id}`);
+    assert.equal(afterPlus.values[k1], '甲块', '沟槽 + 不应改动当前块的内容');
+    const rowsNow = await fieldRows();
+    const newKey = rowsNow.find((k) => !beforeRows.includes(k));
+    assert.ok(newKey, '应有一个新块 key');
+    assert.equal(rowsNow.indexOf(newKey), rowsNow.indexOf(k1) + 1, '新块插在当前块之后');
+    assert.equal(String(afterPlus.values[newKey] ?? ''), '', '新块应为空');
+    assert.equal(afterPlus.entryFields.find((f) => f.key === newKey)?.docStyle, 'p', '新块默认是段落');
+    const labels = afterPlus.entryFields.map((f) => String(f.label || ''));
+    assert.equal(new Set(labels).size, labels.length, `文档块默认名应唯一，实际 ${JSON.stringify(labels)}`);
+
+    // ② 待办：勾选 → 取消 → 再勾选，docChecked 跟着变（不是只在本地状态里翻）
+    const todoCheck = page.locator(`.doc-blk[data-block="${kTodo}"] .doc-check`);
+    await todoCheck.click();
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).entryFields.find((f) => f.key === kTodo)?.docChecked === true,
+      10_000, '待办勾选落盘');
+    await todoCheck.click();
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).entryFields.find((f) => f.key === kTodo)?.docChecked !== true,
+      10_000, '待办取消勾选落盘');
+    await todoCheck.click();
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).entryFields.find((f) => f.key === kTodo)?.docChecked === true,
+      10_000, '待办重新勾选落盘');
+
+    // ③ 图片块：UI 上传 → 保存 → 内联渲染；附件块：上传 → 胶囊 → 移除后值清空
+    await page.locator(`.doc-blk[data-block="${kImg}"] .doc-media-input`).setInputFiles({
+      name: '第二张.png', mimeType: 'image/png', buffer: Buffer.from(PNG.split(',')[1], 'base64'),
+    });
+    await page.waitForFunction((k) => !!document.querySelector(`.doc-blk[data-block="${k}"] .doc-image img`), kImg, { timeout: 10_000 });
+    await page.locator(`.doc-blk[data-block="${kAtt}"] .doc-media-input`).setInputFiles({
+      name: '说明.txt', mimeType: 'text/plain', buffer: Buffer.from('hello attachment'),
+    });
+    const attChip = page.locator(`.doc-blk[data-block="${kAtt}"] .doc-attachment-chip`);
+    await attChip.waitFor({ timeout: 10_000 });
+    assert.ok((await attChip.innerText()).includes('说明.txt'), '附件块应显示文件名');
+    const saveBtn = page.locator('.colhead').getByRole('button', { name: '保存', exact: true });
+    await saveBtn.first().waitFor({ timeout: 5_000 });
+    await saveBtn.first().click();
+    await waitUntil(async () => {
+      const e = await api(`/api/entries/${id}`);
+      return Array.isArray(e.values[kImg]) && e.values[kImg].length === 1
+        && Array.isArray(e.values[kAtt]) && e.values[kAtt].length === 1;
+    }, 10_000, '图片 / 附件上传值落盘');
+    await page.waitForFunction((k) => {
+      const img = document.querySelector(`.doc-blk[data-block="${k}"] .doc-image img`);
+      return img && img.complete && img.naturalWidth > 0;
+    }, kImg, { timeout: 10_000 });
+    await page.locator(`.doc-blk[data-block="${kAtt}"] .doc-attachment-chip .doc-media-remove`).click();
+    await saveBtn.first().click();
+    await waitUntil(async () => {
+      const v = (await api(`/api/entries/${id}`)).values[kAtt];
+      return !v || (Array.isArray(v) && v.length === 0);
+    }, 10_000, '移除附件后值清空');
+
+    // ④ 拖拽换序：把第二块拖到第一块上缘 → 服务端结构顺序真的交换（且仍留在正文）
+    const orderBefore = (await fieldRows()).filter((k) => k === k1 || k === k2);
+    assert.deepEqual(orderBefore, [k1, k2]);
+    const src = page.locator(`.doc-blk[data-block="${k2}"] .doc-grip`);
+    const dst = page.locator(`.doc-blk[data-block="${k1}"]`);
+    const srcBox = await src.boundingBox();
+    const dstBox = await dst.boundingBox();
+    await page.mouse.move(srcBox.x + srcBox.width / 2, srcBox.y + srcBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(srcBox.x + srcBox.width / 2, srcBox.y + srcBox.height / 2 + 8, { steps: 4 });
+    await page.mouse.move(dstBox.x + dstBox.width / 2, dstBox.y + 3, { steps: 12 });
+    await page.waitForTimeout(200);
+    await page.mouse.up();
+    await waitUntil(async () => {
+      const rows = (await fieldRows()).filter((k) => k === k1 || k === k2);
+      return rows[0] === k2 && rows[1] === k1;
+    }, 10_000, '拖拽换序落盘');
+    const dragged = await api(`/api/entries/${id}`);
+    for (const k of [k1, k2]) {
+      assert.equal(dragged.structure.find((n) => n.key === k)?.parent ?? null, null, '拖拽后仍留在正文（不该被摘进容器）');
+    }
   });
 });
