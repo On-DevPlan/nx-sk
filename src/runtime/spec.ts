@@ -3,10 +3,13 @@
 // 为什么 flag 要随 action 声明、而不是用全局白名单：
 // `entry update --mask x` 里 `--mask` 是布尔型（不取值），全局白名单猜不出来；
 // 只有 action 自己知道。同理 `type:'number'` 让两端都得到数字，不必各写一遍 parseInt。
-import { readFileSync } from 'node:fs';
+//
+// 校验机制：声明 → zod schema（见 action-schema.ts）→ 一处 safeParse。
+// 本文件只负责「形状 + 用法串 + 路由」，不再手写逐 type 的 if/else 解析。
 import { APP_NAME } from '../core/paths.ts';
 import { badInput } from '../core/errors.ts';
-import { BOOL_FALSE, BOOL_TRUE } from '../core/fields.ts';
+import { zodSchemaOf, argLabelOf, flagLabelOf, formatIssues } from './action-schema.ts';
+import type { ZodTypeAny, z } from 'zod';
 
 /**
  * action 运行期上下文：键由各 action 的 args/flags 声明，经 `applySpec` 强转后注入。
@@ -63,6 +66,13 @@ export interface Action {
   raw?: boolean;
   /** 只读聚合出口却走 POST（批量入参塞不进 query）：豁免「写命令必须声明 --dry-run」的一致性检查。 */
   readOnly?: boolean;
+  /**
+   * 可选的 zod 入参契约：在 args/flags 归一化之后 pipe 进来收口。
+   *
+   * 声明了就由它做业务级校验（跨字段约束、范围、正则）；不声明则由声明本身派生的
+   * zod schema（action-schema.ts）负责形状校验，两者走同一条 safeParse 通道。
+   */
+  schema?: ZodTypeAny;
   serveRaw?: (ctx: ActionContext, meta: { req: unknown; res: unknown; url: URL; transport: 'http' }) => unknown;
   run: (ctx: ActionContext, meta: { transport: 'cli' | 'http' }) => unknown;
   render?: (data: unknown, ctx: ActionContext) => unknown;
@@ -102,9 +112,11 @@ type ArgProps<A extends readonly (string | ArgDecl)[]> =
  *
  * 有了它，action 处理器不必再手写 `ctx: {...}`，也不会退化成 `Record<string, any>`。
  */
-export type CtxOf<S extends { args?: readonly (string | ArgDecl)[]; flags?: Record<string, FlagDecl> }> =
-  (S extends { args: infer A extends readonly (string | ArgDecl)[] } ? ArgProps<A> : {}) &
-  (S extends { flags: infer F extends Record<string, FlagDecl> } ? FlagProps<F> : {});
+export type CtxOf<S extends { args?: readonly (string | ArgDecl)[]; flags?: Record<string, FlagDecl>; schema?: ZodTypeAny }> =
+  S extends { schema: infer Sc extends ZodTypeAny }
+    ? z.output<Sc>
+    : (S extends { args: infer A extends readonly (string | ArgDecl)[] } ? ArgProps<A> : {}) &
+      (S extends { flags: infer F extends Record<string, FlagDecl> } ? FlagProps<F> : {});
 
 export interface RouteShape {
   method: string;
@@ -150,108 +162,47 @@ export function usageOf(action: Action) {
   return parts.join(' ');
 }
 
-function coerce(spec: ResolvedFlag, value: unknown): unknown {
-  const type = spec.type || 'string';
-  if (type === 'string') return String(value);
-  if (type === 'number') {
-    const n = typeof value === 'number' ? value : Number(String(value).trim());
-    if (!Number.isFinite(n)) throw badInput(`--${spec.name} 需要数字，收到 ${JSON.stringify(value)}`);
-    return n;
-  }
-  if (type === 'boolean') {
-    if (typeof value === 'boolean') return value;
-    if (typeof value === 'number') return value !== 0;
-    const s = String(value).trim().toLowerCase();
-    if (BOOL_TRUE.includes(s)) return true;
-    if (BOOL_FALSE.includes(s) || s === '') return false;
-    throw badInput(`--${spec.name} 需要是/否，收到 ${JSON.stringify(value)}`);
-  }
-  if (type === 'array') {
-    // **每个元素都要再按逗号切一次**：CLI 解析层会把 array 型 flag 收成数组
-    // （`--tags a --tags b` → ['a','b']），若这里只看「是不是数组」就跳过切分，
-    // `--tags a,b` 会变成**一个**叫 "a,b" 的元素 —— 文档写的「逗号分隔」形同虚设，
-    // `--unset a,b` 更是直接报「没有字段: a,b」。
-    const raw = Array.isArray(value) ? value : [value];
-    const out = [];
-    for (const v of raw) {
-      for (const piece of String(v ?? '').split(',')) {
-        const s = piece.trim();
-        if (s !== '') out.push(s);
-      }
-    }
-    return out;
-  }
-  if (type === 'json') {
-    if (typeof value === 'object' && value !== null) return value;
-    const s = String(value).trim();
-    if (s.startsWith('@')) {
-      // 命令行塞不下大 JSON 时用 `--data @file.json`——agent 的常用姿势
-      return readFileTextSync(s.slice(1), spec.name);
-    }
-    try { return JSON.parse(s); } catch (e) { throw badInput(`--${spec.name} 不是合法 JSON: ${(e as Error).message}`); }
-  }
-  if (type === 'kv') {
-    // CLI: `--set name=值`（可重复）；HTTP: `{set: {name: '值'}}` 或 `{set: ['name=值']}`
-    if (value && typeof value === 'object' && !Array.isArray(value)) return { ...value };
-    const list = Array.isArray(value) ? value : [value];
-    const out: Record<string, string> = {};
-    for (const item of list) {
-      const s = String(item);
-      const eq = s.indexOf('=');
-      if (eq <= 0) throw badInput(`--${spec.name} 需要 key=value 形式，收到 ${JSON.stringify(item)}`);
-      out[s.slice(0, eq).trim()] = s.slice(eq + 1);
-    }
-    return out;
-  }
-  return value;
-}
-
-// 同步读文件（`@file` 展开）。用 readFileSync 是因为 applySpec 在两端都是同步契约的一部分。
-function readFileTextSync(p: string, flagName: string): unknown {
-  try {
-    return JSON.parse(readFileSync(p, 'utf8'));
-  } catch (e) {
-    throw badInput(`--${flagName} 读取文件失败: ${p}（${(e as Error).message}）`);
-  }
-}
-
 /**
- * 把「两端拼出来的扁平对象」变成 ctx：只保留声明的键，做 required 校验与强转。
- * 严格过滤是有意的——HTTP body 里的多余字段不该悄悄流进 service。
+ * 把「两端拼出来的扁平对象」交给 zod 契约：声明派生 schema（先归一化）→ 可选的 action.schema 收口。
+ *
+ * 两条口径保持不变：
+ *   1. 缺必填项聚合点名（`缺少必填参数: <ref> --summary`）并带 details.missing；
+ *   2. 未声明的键被 strip——严格过滤是有意的，HTTP body 里的多余字段不该悄悄流进 service。
  */
 export function applySpec(action: Action, raw: Record<string, unknown> = {}): ActionContext {
   const usage = usageOf(action);
-  const ctx: ActionContext = {};
-  for (const a of argSpecsOf(action)) {
-    const v = raw[a.name];
-    const empty = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
-    if (empty) {
-      if (a.required) {
-        const label = a.rest ? `<${a.name}...>` : `<${a.name}>`;
-        throw badInput(`用法: ${usage} —— 缺少必填参数: ${label}`, { action: action.id, missing: [label] });
-      }
-      continue;
-    }
-    ctx[a.name] = Array.isArray(v) ? v.map(String) : String(v);
+
+  // 缺必填项先聚合（与 zod 的类型错误同一出口）：一次说清缺什么，而不是让调用方挨个补。
+  const missing = [
+    ...argSpecsOf(action).filter((a) => a.required && isEmptyValue(raw[a.name])).map(argLabelOf),
+    ...flagSpecsOf(action)
+      .filter((s) => s.required && s.default === undefined && isEmptyValue(raw[s.name]))
+      .map((s) => flagLabelOf(s.name)),
+  ];
+  if (missing.length) {
+    throw badInput(`用法: ${usage} —— 缺少必填参数: ${missing.join(' ')}`, {
+      action: action.id,
+      missing,
+    });
   }
-  for (const s of flagSpecsOf(action)) {
-    const v = raw[s.name];
-    if (v === undefined || v === null || v === '') {
-      // ⚠️ 读命令的过滤 flag **不要声明 default**——参数层无条件注入默认值会让
-      // 「不传 = 全部」的分支永远走不到（不报错、不崩，只是永远返回半个结果）
-      if (s.default !== undefined) { ctx[s.name] = s.default; continue; }
-      if (s.required) {
-        throw badInput(`用法: ${usage} —— 缺少必填参数: --${s.name}`, { action: action.id, missing: [`--${s.name}`] });
-      }
-      continue;
-    }
-    const coerced = coerce(s, v);
-    if (s.enum && !s.enum.includes(coerced)) {
-      throw badInput(`--${s.name} 只能是 ${s.enum.join(' / ')}，收到 ${JSON.stringify(coerced)}`);
-    }
-    ctx[s.name] = coerced;
+
+  const parsed = zodSchemaOf(action).safeParse(raw);
+  if (!parsed.success) {
+    throw badInput(`用法: ${usage} —— ${formatIssues(parsed.error.issues)}`, {
+      action: action.id,
+      issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+    });
   }
+
+  // 归一化后为 undefined 的键不落进 ctx（与旧 applySpec 一致：可选 flag 没给 = 没有这个键）
+  const ctx = { ...(parsed.data as ActionContext) };
+  for (const k of Object.keys(ctx)) if (ctx[k] === undefined) delete ctx[k];
   return ctx;
+}
+
+/** 「没给」的统一口径：undefined / null / 空串 / 空数组。 */
+function isEmptyValue(v: unknown): boolean {
+  return v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
 }
 
 export function compileRoute(http: string[]): RouteShape {

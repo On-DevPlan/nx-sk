@@ -2,6 +2,27 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2027-01-01 action 层：flags 手工解析改为 zod 声明式校验
+
+### Changed
+
+- **新增 `src/runtime/action-schema.ts`**：把 `args` / `flags` 声明编译成 zod schema——
+  归一化（number / boolean 真值词 / array 逗号切分 / kv 的 `k=v` / json 的 `@文件`）走 `transform`，
+  必填、enum、optional、default 全由 zod 表达；`applySpec` 只做一次 `safeParse`。
+  于是「缺参数」与「类型/枚举错」走同一条上报通道，CLI 与 HTTP 两个入口共用同一份校验。
+- **可选 `schema` 契约**：`actionSpec({ …, schema: z.object({...}) })` 会在归一化之后 pipe 进来
+  做业务级校验（跨字段 refine、范围），`CtxOf<typeof spec>` 随之取 `z.output`——155 条既有 action
+  的声明面与 handler 一行未改，新 action 可以直接写 zod。
+- **对外文案与退出码零退化**：`缺少必填参数: <ref> --summary`（聚合点名 + `details.missing`）、
+  `--depth 需要数字，收到 …`、`--side 只能是 ours / theirs，收到 …`、`--set 需要 key=value 形式 …`
+  逐条保持原样（`tests/unit/action-schema.test.mjs` 13 条钉住）；未声明的键仍被 strip
+  （HTTP body 的多余字段不漏进 service）。
+- 删掉 `spec.ts` 里重复的 `coerce` / `readFileTextSync`（归一化搬进 schema 层，逐 type 的 if/else 不再分家）；
+  `action-base.ts` / `argsafe.ts` 里「没有引入 zod」的过时说明同步改写。
+- 测试：`tests/unit/action-schema.test.mjs` 新增 13 条（缺必填聚合、各 type 归一化与报错、enum、
+  default、strip、rest 数组、schema pipe、缓存、issue 格式化）；`pnpm run test:unit` 597 条全通过，
+  `test:smoke` 53 项通过。
+
 ## [Unreleased] - 2027-01-01 CLI action 层：三级 help 与没带参数不直接拒绝
 
 ### Changed

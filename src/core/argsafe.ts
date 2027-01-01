@@ -1,6 +1,6 @@
 // CLI 参数安全：把「命令行传不了的东西」换成可传的形式。
 //
-// 为什么不放 runtime/spec.js：那里的 coerce() 是 CLI 与 HTTP **共用**的纯净解码器，
+// 为什么不放 runtime/spec.js：那里的归一化（action-schema.ts 的 transform）是 CLI 与 HTTP **共用**的纯净解码器，
 // 而 HTTP 没有「命令行通道」这回事。CLI 专属的通道问题集中在 CLI 适配层解决。
 //
 // 背景（真实事故，见 A04（密钥））：Windows 上值经命令行参数传递时，启动器 shim

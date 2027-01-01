@@ -1,14 +1,18 @@
 // action 的抽象基类：声明与实现写在一起，依赖经容器拿（IoC）。
 //
-// 形态对齐 nx-kv / server-cli-web 模板，但**契约仍是 nx-sk 的 flags 表**：
+// 形态对齐 nx-kv / server-cli-web 模板，声明仍是 nx-sk 的 flags 表（CLI 表面 / help 派生），
+// **校验与归一化走 zod**（action-schema.ts）：声明 → zod schema → 一处 safeParse。
 //   - `@action({ id, cli, http, args, flags, summary, render })` 标注 `run`；
 //   - 元数据挂到方法函数上（WeakMap），不碰 `context.metadata`——tsx（esbuild）与
 //     tsc 编译后交给 Node 的两条路径都不会丢；
 //   - 收集结果直接是 `runtime/spec.ts` 的 `Action` 形状，Registry / CliApp / ApiRouter
 //     对「装饰式 / 手写对象」两种通道无感，不需要改动任何一条现有链路。
 //
-// 与模板的差异（刻意的）：nx-sk 的入参契约是 flags 表（含 kv / json / array 的
-// 逗号切分与 @file 展开），没有引入 zod——换契约是一次大迁移，不该混在「加一层」里。
+// 与模板的差异（刻意的）：nx-sk 的声明面仍是 flags 表（usage/help 由它派生，155 条
+// action 不必逐条重写），但校验面已统一成 zod：action-schema.ts 把 args/flags 编译成
+// zod schema（含 kv 的 k=v、array 的逗号切分、@file 展开等归一化 transform），
+// applySpec 只做一次 safeParse——缺参与类型错因此走同一套上报。
+// 新 action 可以直接声明 `schema: z.object({...})`，它会在归一化之后 pipe 进来收口。
 import type { Action, ActionContext } from './spec.ts';
 import type { Container } from './container.ts';
 
