@@ -4,7 +4,7 @@ import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 export const ui: FieldUiManifest = {
   type: 'secret',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.SecretControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.SecretDoc)), kind: 'inline', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.SecretDoc)), kind: 'inline' },
   caps: {},
   glyph: (
     <>

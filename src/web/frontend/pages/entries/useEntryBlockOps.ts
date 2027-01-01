@@ -156,7 +156,9 @@ export function useEntryBlockOps({
         ? { ...prev, values: { ...prev.values, [addedKey]: opts.value } }
         : prev));
     }
-    if (addedKey) patchUi({ focus: addedKey });
+    // 文档编辑器自己用 pendingFocus 聚焦（带 caret、不滚页）：它传 focus:false，
+    // 避免页面层 160ms 后再聚焦一次、把光标从拆分点抢回块首。
+    if (addedKey && opts.focus !== false) patchUi({ focus: addedKey });
     return addedKey;
   });
 

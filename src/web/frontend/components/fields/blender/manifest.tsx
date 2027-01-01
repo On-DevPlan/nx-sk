@@ -4,7 +4,7 @@ import { parseBinaryAsset } from '../../../../../shared/binary-asset.ts';
 export const ui: FieldUiManifest = {
   type: 'blender',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.BlenderControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.BlenderDoc)), kind: 'section', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.BlenderDoc)), kind: 'section' },
   caps: { convertible: false, peek: true, listCount: true },
   glyph: (
     <>

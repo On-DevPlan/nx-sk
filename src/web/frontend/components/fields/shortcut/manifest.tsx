@@ -5,7 +5,7 @@ import { shortcutCount } from './count.ts';
 export const ui: FieldUiManifest = {
   type: 'shortcut',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.ShortcutControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.ShortcutDoc)), kind: 'inline', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.ShortcutDoc)), kind: 'inline' },
   caps: { convertible: false, listCount: true, peek: true },
   glyph: (
     <>

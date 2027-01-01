@@ -5,7 +5,7 @@ import { fileFieldMenuExtras } from './menu.ts';
 export const ui: FieldUiManifest = {
   type: 'file',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.FileControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.FileDoc)), kind: 'section', role: 'media', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.FileDoc)), kind: 'section', role: 'media' },
   caps: { convertible: false },
   glyph: (
     <>

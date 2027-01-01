@@ -190,7 +190,7 @@ function DocBoardInner({
       } else {
         // `+` / 末尾加块：永远新建，不动当前块；默认名取唯一名（文本 / 文本 2 …）。
         const label = uniqueDocLabel(style, fieldDefs);
-        void Promise.resolve(onAddAfter(key, { type: targetType, docStyle: style, label }))
+        void Promise.resolve(onAddAfter(key, { type: targetType, docStyle: style, label, focus: false }))
           .then((added) => { if (typeof added === 'string' && added) focusReq(added, 'end'); });
       }
       return;
@@ -199,7 +199,7 @@ function DocBoardInner({
       if (mode === 'convert' && node) {
         void Promise.resolve(onConvertBlock(key, { type: item.type })).then(() => focusReq(key, 'end'));
       } else {
-        void Promise.resolve(onAddAfter(key, { type: item.type, label: item.label }))
+        void Promise.resolve(onAddAfter(key, { type: item.type, label: item.label, focus: false }))
           .then((added) => { if (typeof added === 'string' && added) focusReq(added, 'end'); });
       }
     }
@@ -220,7 +220,7 @@ function DocBoardInner({
     // 否则不保存就刷新会看到「原块还是整句 + 新块已有右半句」的重复。
     const added = await onAddAfter(key, {
       type: 'text', docStyle: nextStyle, value: after || undefined,
-      label: uniqueDocLabel(nextStyle, fieldDefs), set: { [key]: before },
+      label: uniqueDocLabel(nextStyle, fieldDefs), set: { [key]: before }, focus: false,
     });
     if (typeof added === 'string' && added) focusReq(added, 'start');
   }, [blocks, defOf, fieldDefs, onPatch, onAddAfter, onSetBlock, focusReq]);
@@ -252,7 +252,7 @@ function DocBoardInner({
       usedNames.add(label);
       const added = await onAddAfter(afterKey || key, {
         type, docStyle: blk.style, value, label, docIndent: blk.indent,
-        docChecked: blk.checked, set: setPatch,
+        docChecked: blk.checked, set: setPatch, focus: false,
       });
       setPatch = undefined;
       if (typeof added === 'string' && added) afterKey = added;
@@ -315,7 +315,7 @@ function DocBoardInner({
         method: 'POST', body: { content, name: file.name || '粘贴图片.png' },
       });
       const added = await onAddAfter(afterKey, {
-        type: 'file', docStyle: 'image', value: r.id, label: uniqueDocLabel('image', fieldDefs),
+        type: 'file', docStyle: 'image', value: r.id, label: uniqueDocLabel('image', fieldDefs), focus: false,
       });
       if (typeof added === 'string' && added) afterKey = added;
     }
@@ -398,7 +398,7 @@ function DocBoardInner({
   }, [blocks, onMove]);
 
   const addTail = useCallback(async () => {
-    const key = await onAddAfter(null, { type: DEFAULT_FIELD_TYPE, docStyle: 'p', label: uniqueDocLabel('p', fieldDefs) });
+    const key = await onAddAfter(null, { type: DEFAULT_FIELD_TYPE, docStyle: 'p', label: uniqueDocLabel('p', fieldDefs), focus: false });
     if (typeof key === 'string' && key) focusReq(key, 'end');
   }, [onAddAfter, fieldDefs, focusReq]);
 

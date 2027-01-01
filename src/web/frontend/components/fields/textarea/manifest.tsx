@@ -4,7 +4,7 @@ import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 export const ui: FieldUiManifest = {
   type: 'textarea',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.TextareaControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.TextareaDoc)), kind: 'section', role: 'peek', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.TextareaDoc)), kind: 'section', role: 'peek' },
   caps: { plain: true, peek: true },
   glyph: (
     <path d="M2.6 4h10.8M2.6 8h10.8M2.6 12h6.6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />

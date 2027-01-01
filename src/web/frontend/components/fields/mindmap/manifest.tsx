@@ -6,7 +6,7 @@ import './mindmap.css';
 export const ui: FieldUiManifest = {
   type: 'mindmap',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.MindMapFieldControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.MindMapDoc)), kind: 'section', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.MindMapDoc)), kind: 'section' },
   caps: { convertible: false, peek: true },
   glyph: (
     <>

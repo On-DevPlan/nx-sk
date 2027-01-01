@@ -5,7 +5,7 @@ import './a2ui.css';
 export const ui: FieldUiManifest = {
   type: 'a2ui',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.A2uiControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.A2uiDoc)), kind: 'section', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.A2uiDoc)), kind: 'section' },
   caps: { convertible: false, peek: true },
   glyph: (
     <>

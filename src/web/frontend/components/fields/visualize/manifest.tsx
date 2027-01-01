@@ -5,7 +5,7 @@ import './visualize.css';
 export const ui: FieldUiManifest = {
   type: 'visualize',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.VisualizeControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.VisualizeDoc)), kind: 'section', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.VisualizeDoc)), kind: 'section' },
   caps: { convertible: false, peek: true },
   glyph: (
     <>

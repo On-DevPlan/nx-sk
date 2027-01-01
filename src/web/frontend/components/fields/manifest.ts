@@ -87,10 +87,6 @@ export interface FieldDocManifest {
   kind: FieldDocKind;
   /** 文档视图里的角色（缺省 inline；见 FieldDocRole）。 */
   role?: FieldDocRole;
-  /** 文档里 Enter 续块（纯文本类）。 */
-  enter: boolean;
-  /** 不允许「空块转类型」（内置 source 袋）。 */
-  convertExcluded: boolean;
 }
 
 /** 一个字段类型的面板 manifest（每类型一份，声明在各自目录的 manifest.tsx）。 */

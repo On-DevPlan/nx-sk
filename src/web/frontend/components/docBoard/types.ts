@@ -16,6 +16,11 @@ export interface DocAddOptions {
   docIndent?: number;
   /** 随本次结构操作一起落盘的既有字段值（拆块/粘贴时把当前块的新值带过去，保持原子）。 */
   set?: Record<string, unknown>;
+  /**
+   * 建完是否让页面层把焦点放到新块（默认 true）。
+   * 文档编辑器自己有 pendingFocus（带 caret 位置、不滚页），传 false 避开两份焦点机制打架。
+   */
+  focus?: boolean;
 }
 
 export interface DocBoardProps {
