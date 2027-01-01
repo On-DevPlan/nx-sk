@@ -179,7 +179,6 @@ export default function EntryDetailColumn({
               fieldDefs={fieldDefs}
               draft={draft.values}
               onPatch={onPatchField}
-              variant="card"
               entryTitle={current?.title || draft.title}
               entryId={draft.id}
               onCommitField={onCommitField}

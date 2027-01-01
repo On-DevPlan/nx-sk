@@ -1,39 +1,15 @@
 // 文档模式的字段适配**聚合入口**（字段架构评审 N01）。
 //
-// 每个字段类型的 doc 组件住在 `components/fields/<type>/doc.ts`，文档排版形态 /
-// 是否 Enter 续块 / 是否禁止空块转类型，都声明在该类型的 UI manifest（manifest.tsx）。
-// 本文件只从 FIELD_UI 机械聚合；不再手写 24 行 import / DOC_CONTROLS / DOC_* 名单。
+// 每个字段类型的 doc 组件住在 `components/fields/<type>/doc.ts`，文档角色（text/media/peek/inline）
+// 与控件本体都声明在该类型的 UI manifest（manifest.tsx）。
+// 本文件只从 FIELD_UI 机械聚合；不再手写 24 行 import 清单。
+// 任务 #216：旧的 DOC_* 名单（Enter 续块 / 可否转换 / body-inline-section）随 BlockBoard 的
+// 文档分支一起删除——文档视图已由 components/docBoard 接管，这里只剩 `doc.role` 与控件分发。
 import { createElement } from 'react';
 import type { FieldType } from '../../../../shared/fields/types.ts';
 import { canonicalFieldType } from '../../../../shared/fields/types.ts';
 import type { Control, ControlProps } from './types.ts';
 import { FIELD_UI_TYPES as FIELD_TYPES, FIELD_UI } from './uiManifest.ts';
-
-/** 文档里 Enter 续块的字段类型（纯文本类）。 */
-export const DOC_ENTER_TYPES: ReadonlySet<string> = new Set(
-  FIELD_TYPES.filter((type) => FIELD_UI[type].doc.enter),
-);
-
-/** 不允许「空块转类型」的字段（内置 source 袋）。 */
-export const DOC_CONVERT_EXCLUDED: ReadonlySet<string> = new Set(
-  FIELD_TYPES.filter((type) => FIELD_UI[type].doc.convertExcluded),
-);
-
-/** 文档里按正文段落排版的字段：不显示属性名，直接占满内容列。 */
-export const DOC_BODY_TYPES: ReadonlySet<string> = new Set(
-  FIELD_TYPES.filter((type) => FIELD_UI[type].doc.kind === 'body'),
-);
-
-/** 文档里按「属性名 + 行内值」排版的字段：名字在左，值在右（Notion 页面属性）。 */
-export const DOC_INLINE_TYPES: ReadonlySet<string> = new Set(
-  FIELD_TYPES.filter((type) => FIELD_UI[type].doc.kind === 'inline'),
-);
-
-/** 文档里按「小节标题 + 整宽控件」排版的字段（表格/清单/附件等重控件）。 */
-export function docKindFor(type: string): 'body' | 'inline' | 'section' {
-  const key = canonicalFieldType(type);
-  return (FIELD_UI as Record<string, typeof FIELD_UI[FieldType]>)[key]?.doc.kind ?? 'section';
-}
 
 /** 文档视图里的字段角色（文档块编辑器只读这份声明，不写字段类型名）。 */
 export function docRoleOf(type: string): 'text' | 'media' | 'peek' | 'inline' {
