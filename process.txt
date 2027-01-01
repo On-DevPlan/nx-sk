@@ -32,11 +32,20 @@
 - **P3-4 空态 chip 展开不持久**：`hideEmptyChip` 是行内 state，`load(id)` 后缩回按钮；空字段点开又没
   输入时略跳，可接受（评审也标了可接受）。
 
+### 复审提的 P3 也做掉了（`e7da151`）
+
+`1. 甲 / 子(ul 缩进 1) / 1. 丙`：文档视图标 1、1，卡片合并块渲染成 1、2 —— 两个纯函数各有一套编号规则。
+用面板探针 `.tool/present/216/probe-numbering-panel.mjs` 复现后对齐（两边同一口径）：
+空块整块跳过（不占号、不打断）；缩进更深的子列表只重置自己这一层，父级 ol 连续编号不受影响。
+复测文档视图 1/1/2/3 与卡片 `丙/丁/己` = 1/2/3 一致；单测补两条（子列表 / 空块）。
+
 ### 门禁（收口后重跑）
 
 - `npx tsc -b` 无输出；`npx eslint .` **0 error**（18 条存量 warning）；
-- 单测 **616/616**；`node tests/smoke.mjs` **53/53**；
-- `node --test tests/web-doc.mjs` **7/7**；`tests/web-doc-group.mjs` **3/3**（含新增 todo 嵌套 DOM 断言）。
+- 单测 **617/617**；`node tests/smoke.mjs` **53/53**；
+- `node --test tests/web-doc.mjs` **7/7**；`tests/web-doc-group.mjs` **3/3**（含 todo 嵌套 DOM 断言）；
+- 全量 web 建议口径 **56~57/58**：`web canvas keyboard` 是基线 `4a3227a` 已复现的远端 #93 存量失败；
+  `web-ide-shell` / `web-doc` 第 3 条在并行下偶发超时、单跑必过（测试基建的资源竞争，与文档模式无关）。
 
 ## 2027-01-02 第 12 轮 · 第二轮独立评审 8.4/10 → 逐条收口
 
