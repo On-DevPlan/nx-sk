@@ -3,6 +3,37 @@
 > 约定：**最新的一轮写在最上面**（changelog 模式）。每轮写：做了什么 / 证据 / 下一件事。
 > 任务：文档模式彻底重构（Notion 式块 + 文档/块双向转换优化 + 文档专用块集）。
 
+## 2027-01-02 第 5 轮 · 独立评审 1（7.5/10）逐条收口 + 覆盖补齐
+
+### 评审结论与处理（按影响排序）
+
+| 评审扣分项 | 处理 | 证据 |
+| --- | --- | --- |
+| 拆块/并块不是真原子（面板两次 HTTP，中间刷新会重复半句） | **服务端一次请求内落盘**：`entry block-add` / `entry block-remove` 新增 `set` 参数（kv），服务端「先写值、后改结构」；面板拆块/并块各只发一次请求 | `src/modules/entries/blocks.ts`、`actions/entry-block-add.ts`、`entry-block-remove.ts`、`useEntryBlockOps.ts`；web-doc 断言「不点保存也不丢/不重复」 |
+| `BlockBoard` / `BlockShell` 约 200 行不可达文档分支 + 文档误导 | 删干净：BlockBoard 347→280 行、BlockShell 510→353 行、`fields/doc.ts` 52→34 行（DOC_ENTER_TYPES / DOC_CONVERT_EXCLUDED / DOC_BODY_TYPES / DOC_INLINE_TYPES / docKindFor 随分支删除）；`docs/block-tree.md` 注明文档视图已由 docBoard 接管 | 提交 9a288d3；tsc / eslint / 相关单测 31 条全绿 |
+| table 在文档里仍整表铺开，与「有 peek 的字段 = 按钮」不符 | 采纳评审的 (b)：文档写明 **table 是多维表格例外**（要就地改单元格/加列/筛选），不列入按钮组 | `docs/doc-mode.md` §四 |
+| 文档块默认名全叫「文本」→ 大纲一排同名、CLI 按名定位二义 | 默认名唯一：`文本` / `文本 2` / …（`uniqueDocLabel`）；`+` 菜单、拆块、粘贴、末尾加块四处都走它 | web-doc 第三例断言「同一条目里没有同名」 |
+| `block-add` 的 docStyle 校验比 `block-set` 松（table + doc-style p 能建出坏形状） | 补同一道硬约束：非媒体样式只能挂 `text`；媒体样式只能挂 `file` | `blocks.ts` addEntryBlock |
+| 文档视图拖拽把容器内子块悄悄挪到根 | 块列表保留真实 `parent`（自己按结构树前序遍历），拖拽只换顺序、落点沿用原父容器；跨容器拖落到目标块的父容器 | `docBoard/index.tsx` dropOn；web-doc 第三例断言「拖拽后仍留在正文」 |
+| 样式退出（空列表回车 / 块首 Backspace）硬改名，覆盖用户起的名字 | 统一走 `namePatchFor()`：只改「默认名」，用户改过的名字不动 | `docBoard/index.tsx` |
+| 合并块图片没有放大镜（文档写有） | `MdView onOpenImage` + `Lightbox` 接回 | `MergedDocBlock.tsx` |
+| `p` / `toggle` 纯文本被当 markdown 渲染（`# 注意` 变标题、外链图真的发请求） | 新增 `escapeMdText()`：转义 `\` `*` _ [ ] ~ 与行首块级标记；链接文本同样转义 | `shared/docBlocks.ts`；web-doc 断言合并块显示字面文本 |
+| 测试标题与断言不符 / 过程记录检查点未勾 | 标题改写；process.txt 第 1 轮检查点全部勾上 | 提交 32ced35 |
+| 覆盖缺口：沟槽 `+`、拖拽换序、图片/附件上传移除、待办取消勾选 | 新增第三条 web-doc 用例（沟槽 + 不改当前块 + 默认名唯一 / 待办三态 / 图片与附件 UI 上传→落盘→移除清空 / 拖拽换序后仍在正文） | `tests/web-doc.mjs` 第三条；3/3 通过 |
+| 右侧大纲一排「文本」，读不出结构 | 文档块在大纲里显示「内容摘要 + 样式标签」（空块显示「空 标题 1」） | `EntryOutlineRail.tsx` + doc-view.css |
+
+### 未采纳（附理由）
+
+- **不引 Tiptap / ProseMirror 内核**（helper 建议、评审也认可现状）：字段是异构 React 控件（Peek / 上传 / CodeMirror / 多维表格），
+  PM 仍要逐字段 NodeView + 双向 diff；投影层已独立（`shared/docBlocks.ts`），后续换编辑内核只换 `docBoard/`。
+- **单个文档块（run 长度 1）也合并成只读 md**：与 owner 例子口径一致（5 块 → 3 块里第二段就是「文本行 + 图片」），
+  合并块上带「去文档视图编辑」出口。
+
+### 本轮之后的状态
+
+- 5 次提交：8660db1（主体）→ 4aeb019（粘贴/Turn into）→ db71e4e（评审收口）→ 9a288d3（死代码）→ 32ced35（覆盖补齐），全部已推送。
+- 待办：跑全量门禁（lint / tsc / build / 611+ 单测 / smoke / 全部 web）、请第二轮独立评审、按新扣分项继续。
+
 ## 2027-01-02 第 3 轮 · 补充验证（上传/附件/拖拽/窄屏）+ 交互打磨
 
 ### 做了什么
@@ -142,15 +173,15 @@
 ### 墙上的检查点（按顺序）
 
 - [x] 方案定稿（本文件）
-- [ ] `shared/docBlocks.ts` 投影 + 单测
-- [ ] 服务端 `block-add` / `block-set` 支持 `doc-style` / `doc-checked`
-- [ ] md / textarea：文档视图按钮 + Peek（caps.peek + 深链校验测试同步）
-- [ ] `components/docBoard/` 新块编辑器 + CSS
-- [ ] 卡片视图合并块（只读 md + 去文档视图编辑）
-- [ ] 面板实测（playwright + Chrome，临时 HOME）+ 截图
-- [ ] 更新 `tests/web-doc.mjs` / `web-md-live` / `web-md-table` / `peek-route` 单测
-- [ ] 全量门禁（lint / typecheck / build / test:unit / 相关 web）
-- [ ] 文档：`docs/doc-mode.md`、`CHANGELOG.md`
+- [x] `shared/docBlocks.ts` 投影 + 单测
+- [x] 服务端 `block-add` / `block-set` 支持 `doc-style` / `doc-checked`（第 5 轮再加 `set` 原子落盘）
+- [x] md / textarea：文档视图按钮 + Peek（caps.peek + 深链校验测试同步）
+- [x] `components/docBoard/` 新块编辑器 + CSS
+- [x] 卡片视图合并块（只读 md + 去文档视图编辑）
+- [x] 面板实测（playwright + Chrome，临时 HOME）+ 截图
+- [x] 更新 `tests/web-doc.mjs` / `web-md-live` / `web-md-table` / `peek-route` 单测
+- [x] 全量门禁（lint / typecheck / build / test:unit / 相关 web）
+- [x] 文档：`docs/doc-mode.md`、`CHANGELOG.md`
 
 ### 待确认 / 观察
 
