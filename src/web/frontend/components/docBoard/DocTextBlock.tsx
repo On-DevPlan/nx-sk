@@ -154,8 +154,11 @@ export default function DocTextBlock({
     }
     // 斜杠指令：空块里敲 `/` 打开块类型菜单。在 keydown 拦（而不是等 input 事件），
     // 缓冲就不会把 `/` 吞成本地文字——那是实测过的回归（菜单永远不弹）。
-    if (e.key === '/' && text === '') {
+    // 判空用画面值 shown：用户清空后缓冲里可能还是空串，而草稿仍压着旧文字；
+    // 先把空值推上去，菜单才会按「空块」列出可换的字段类型。
+    if (e.key === '/' && shown === '') {
       e.preventDefault();
+      if (buf !== null) flush(buf);
       onSlash();
       return;
     }
@@ -184,10 +187,6 @@ export default function DocTextBlock({
     if (e.key === 'ArrowDown') {
       if (start === el.value.length && end === el.value.length) { e.preventDefault(); onMoveFocus('down'); }
       return;
-    }
-    if (e.key === '/' && text === '' && start === 0) {
-      e.preventDefault();
-      onSlash();
     }
   };
 
