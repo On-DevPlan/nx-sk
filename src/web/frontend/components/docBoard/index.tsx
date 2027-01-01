@@ -220,7 +220,7 @@ function DocBoardInner({
       label: uniqueDocLabel(nextStyle, fieldDefs), set: { [key]: before },
     });
     if (typeof added === 'string' && added) focusReq(added, 'start');
-  }, [blocks, defOf, onPatch, onAddAfter, onSetBlock, focusReq]);
+  }, [blocks, defOf, fieldDefs, onPatch, onAddAfter, onSetBlock, focusReq]);
 
   const pasteBlocks = useCallback(async (
     key: string, nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null,
@@ -250,7 +250,7 @@ function DocBoardInner({
       if (typeof added === 'string' && added) afterKey = added;
     }
     if (afterKey) focusReq(afterKey, 'end');
-  }, [blocks, defOf, draft, onPatch, onAddAfter, onSetBlock, focusReq]);
+  }, [blocks, defOf, draft, fieldDefs, onPatch, onAddAfter, onSetBlock, focusReq]);
 
   const backspaceStart = useCallback((key: string, value: string, style: DocStyle) => {
     const idx = blocks.findIndex((b) => b.key === key);
@@ -392,7 +392,7 @@ function DocBoardInner({
   const addTail = useCallback(async () => {
     const key = await onAddAfter(null, { type: DEFAULT_FIELD_TYPE, docStyle: 'p', label: uniqueDocLabel('p', fieldDefs) });
     if (typeof key === 'string' && key) focusReq(key, 'end');
-  }, [onAddAfter, focusReq]);
+  }, [onAddAfter, fieldDefs, focusReq]);
 
   return (
     <div className="board board-doc doc-board">
