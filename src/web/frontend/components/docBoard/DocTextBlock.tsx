@@ -119,8 +119,10 @@ export default function DocTextBlock({
     // 只对段落生效——列表 / 标题里再敲前缀不该继续降级（这类要立即落 draft，走换样式链）。
     if (style === 'p') {
       const hit = mdShortcutOf(clean);
-      // 前缀是「指令」不是内容：只换样式，别把 `# ` / `- ` 写进值里。
-      if (hit) { setBuf(null); onShortcut(hit.style, hit.text); return; }
+      // 前缀是「指令」不是内容：把块值清空，只换样式。
+      // 注意：首字符（`-` / `#`）在上一次按键就已经落过草稿，只 setBuf(null) 不够——
+      // 块里会留下那个前缀（实测变成 `-快捷列表`）。这里必须把空串推上去。
+      if (hit) { setBuf(null); flush(hit.text); onShortcut(hit.style, hit.text); return; }
     }
     // 首字符立即落盘（「打字即脏」的旧手感），其余停手 300ms 一起落。
     if (buf === null) flush(clean);
