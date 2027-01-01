@@ -103,7 +103,7 @@
 - `npx tsc -b` 无输出；`npx eslint .` **0 error**（18 条存量 warning）；
 - 单测 **617/617**；`node tests/smoke.mjs` **53/53**；
 - `node --test tests/web-doc.mjs` **7/7**；`tests/web-doc-group.mjs` **3/3**（含 todo 嵌套 DOM 断言）；
-- **全量 web 串行实跑（HEAD `308790a`，`--test-concurrency=1`，含新增 `web-doc-undo` / `web-doc-numbering`）：60 条 59 过**，
+- **全量 web 串行实跑（HEAD `74eb0a3`，`--test-concurrency=1`，含新增 `web-doc-undo` / `web-doc-numbering` / `web-doc-table`）：61 条 60 过**，
   唯一失败 `web canvas keyboard`（Ctrl+Enter 预填标题用例）——基线 `4a3227a` 已复现，属远端 #93 存量失败，
   本任务未碰画布键盘。并行跑时 `web-ide-shell` 偶发超时、单跑 2/2 过（测试基建的资源竞争）；
 - 若按并行口径引用，写 **56~57/58**：`web canvas keyboard` 是基线 `4a3227a` 已复现的远端 #93 存量失败；
