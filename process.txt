@@ -54,6 +54,14 @@
 锚点 parent = sec | 新块 parent = sec  → CLI BEFORE-INHERIT OK
 ```
 
+### 最终产物上复跑的两条老证据
+
+- 面板自测 `selftest-final.mjs`（①打字 ②Enter 拆块 ③Backspace 并块 ④Tab/Shift+Tab ⑤斜杠菜单
+  ⑥md Peek ⑦Alt+↑↓ ⑧删除撤回 ⑨多行粘贴 ⑩md 快捷语法）：**10/10 全过**、页面无 console error；
+- 富文档走查 `walkthrough-rich.mjs`：文档视图 h1/p/嵌套 ul+ol/待办/引用/提示/分割线/代码/链接/图片/md
+  共 16 块；卡片合并块渲染 h1 1 / ul li 5 / ol li 3 / ol ol li 1 / 勾选框 2 / blockquote 2 / pre 1 /
+  链接 1 / 图片加载 —— **RICH OK**（截图 `shots-216/21-rich-doc.png`、`22-rich-card.png`）。
+
 ### 门禁（收口后重跑）
 
 - `npx tsc -b` 无输出；`npx eslint .` **0 error**（18 条存量 warning）；
