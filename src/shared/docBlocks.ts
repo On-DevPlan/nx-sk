@@ -288,13 +288,18 @@ export interface ParsedPasteBlock {
  */
 export function parsePastedBlocks(text: string, fallbackStyle: DocStyle = 'p'): ParsedPasteBlock[] {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  // 缩进单位 = 这段文本里**最小的正缩进**：手写 md 常见 2 空格、从渲染后的网页复制常见 4 空格，
+  // 写死 2 会让 4 空格的文本一次跳两级（评审第三轮 P2-4）。一行都不缩进时退回 2（没有可比对象）。
+  const leadOf = (line: string): number => (/^[ \t]*/.exec(line)?.[0].length) || 0;
+  const positive = lines.map(leadOf).filter((n) => n > 0);
+  const unit = positive.length ? Math.min(...positive) : 2;
   const out: ParsedPasteBlock[] = [];
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
-    // 行首缩进 → 列表层级（2 空格一级，收口 0~3）：缩进的行不再落到 fallback 变成字面段落。
-    const lead = (/^\s*/.exec(line)?.[0].length) || 0;
-    const indent = Math.min(DOC_MAX_INDENT, Math.floor(lead / 2));
+    // 行首缩进 → 列表层级（按 unit 折算，收口 0~3）：缩进的行不再落到 fallback 变成字面段落。
+    const lead = leadOf(line);
+    const indent = Math.min(DOC_MAX_INDENT, Math.floor(lead / unit));
     const bare = line.slice(lead);
     const withIndent = (blk: ParsedPasteBlock): ParsedPasteBlock => (indent > 0 ? { ...blk, indent } : blk);
     if (/^```[\w-]*\s*$/.test(line.trim())) {

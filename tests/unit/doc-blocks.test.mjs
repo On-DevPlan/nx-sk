@@ -126,6 +126,14 @@ test('多行粘贴按行首 markdown 前缀拆成不同样式的文档块（围�
   assert.equal(out[10].text, '   空行跳过');
   assert.deepEqual(parsePastedBlocks('a\nb', 'ul').map((b) => [b.style, b.text]), [['ul', 'a'], ['ul', 'b']]);
   // 缩进列表：行首 2 空格 = 进一级，不再落到 fallback 变成字面段落
+  // 缩进单位是**这段文本里最小的正缩进**：手写 md 2 空格 / 网页复制 4 空格 / Tab 都只进一级；
+  // 写死 2 会让 4 空格的文本一次跳两级（评审第三轮 P2-4）。
+  const four = parsePastedBlocks('- A\n    - A1\n        - A2');
+  assert.deepEqual(four.map((b) => b.indent || 0), [0, 1, 2], '4 空格缩进只进一级');
+  const tabbed = parsePastedBlocks('- B\n\t- B1');
+  assert.deepEqual(tabbed.map((b) => b.indent || 0), [0, 1], 'Tab 缩进按一级算');
+  const flat2 = parsePastedBlocks('- C\n- D');
+  assert.deepEqual(flat2.map((b) => b.indent || 0), [0, 0], '都不缩进时同层');
   const nested = parsePastedBlocks('- 一级\n  - 二级\n    - 三级\n  - [ ] 二级待办');
   assert.deepEqual(nested.map((b) => [b.style, b.text, b.indent || 0]), [
     ['ul', '一级', 0], ['ul', '二级', 1], ['ul', '三级', 2], ['todo', '二级待办', 1],
