@@ -22,7 +22,8 @@ export interface EntryBlockOpsOptions {
   structure: BlockView[];
   setDraft: Dispatch<SetStateAction<Draft | null>>;
   patchUi: (patch: Record<string, unknown>) => void;
-  toast: (message: string, kind?: string) => void;
+  /** 与 store 的 toast 同一签名：第三参是可撤销入口（删除块的「撤回」用）。 */
+  toast: (message: string, kind?: string, undo?: { label?: string; run: () => void | Promise<void> }) => void;
 }
 
 export interface BlockPatch {
@@ -61,6 +62,7 @@ export function useEntryBlockOps({
   const removeBlock = guard(async (key: string, opts: { set?: Record<string, unknown> } = {}) => {
     const id = entryIdOf();
     if (!id) return;
+    const label = String(structure.find((n) => n.key === key)?.label || key);
     // 并块：合并后的值随 DELETE 一起交给服务端（一次请求内「先写值、后归档」），
     // 面板不再发第二个 PATCH——两次请求之间刷新会把两段文字重复成一遍。
     const hasSet = !!opts.set && Object.keys(opts.set).length > 0;
@@ -69,6 +71,29 @@ export function useEntryBlockOps({
       body: hasSet ? { set: opts.set } : undefined,
     });
     await load(id);
+    // 纯删除给「撤回」：block-remove 是**归档**（行与值都留着），block-restore 能原样找回。
+    // 并块（hasSet）不给撤回——只恢复块会把合并后的文字重复成两段，这里交给「放弃改动」。
+    if (!hasSet) {
+      toast(`已删除「${label}」`, 'ok', {
+        label: '撤回',
+        run: async () => {
+          const res = await api<{ values?: Record<string, unknown> }>(
+            `/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}/restore`,
+            { method: 'POST' },
+          );
+          await load(id);
+          // 草稿里这一格可能停在「删之前那一眼」（比如先清空再删）：撤回要把服务端归档的
+          // 值写回草稿，否则块回来了、内容却是空的（用户看到「撤回没生效」）。
+          const restored = res?.values?.[key];
+          if (restored !== undefined) {
+            setDraft((prev) => (prev && prev.id === id
+              ? { ...prev, values: { ...prev.values, [key]: restored } }
+              : prev));
+          }
+          toast(`已恢复「${label}」`);
+        },
+      });
+    }
   });
 
   /** 把空块转成另一种字段类型 / 文档块样式（只换 type/spec，不动 key 与值）。 */

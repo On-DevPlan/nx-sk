@@ -647,7 +647,14 @@ export function removeBlock(rows: readonly TreeRow[] | null | undefined, key: st
   return { rows: after, changed: true, touched: kids.map((k) => k.key), dissolved: [key] };
 }
 
-/** 恢复一个归档的块（落点沿用归档时的 parent/sort；父没了就回根）。 */
+/**
+ * 恢复一个归档的块（落点沿用归档时的 parent/sort；父没了就回根）。
+ *
+ * 归位细节：归档时 live 行会被 `renumber` 重新压成连续整数，原 sort 那一格已经被后一个
+ * 兄弟占住（删中间那块 → 它原来的 sort=1 被下一个兄弟拿去）。直接把 sort 恢复成 1 会并列，
+ * 再按 key 兜底就跑到别处（实测「撤回后跑到末尾」）。所以先退半格插回原来那一格之前，
+ * 交给 renumber 收敛成整数——删除时后面的兄弟整体前移，退半格正好回到原位。
+ */
 export function restoreBlock(rows: readonly TreeRow[] | null | undefined, key: string): TreeResult {
   const next = (Array.isArray(rows) ? rows : []).map((r) => ({ ...r }));
   const row = next.find((r) => r.key === key);
@@ -658,6 +665,7 @@ export function restoreBlock(rows: readonly TreeRow[] | null | undefined, key: s
     const p = next.find((r) => r.key === row.parent && !r.archived);
     if (!p || !isContainerRow(p)) row.parent = null;
   }
+  row.sort = (Number(row.sort) || 0) - 0.5;
   return { rows: renumber(next), changed: true, touched: [key] };
 }
 

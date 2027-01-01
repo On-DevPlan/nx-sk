@@ -3,6 +3,37 @@
 > 约定：**最新的一轮写在最上面**（changelog 模式）。每轮写：做了什么 / 证据 / 下一件事。
 > 任务：文档模式彻底重构（Notion 式块 + 文档/块双向转换优化 + 文档专用块集）。
 
+## 2027-01-02 第 9 轮 · 删除块可撤回（接上 block-restore）+ 修撤回不回原位
+
+### 做了什么
+
+1. **删除块给「撤回」**：`useEntryBlockOps.removeBlock` 在纯删除后弹带撤回的 toast，
+   点撤回调 `POST /api/entries/<id>/blocks/<key>/restore`。并块（带 `set`）**不给**撤回——
+   只恢复块会把合并后的文字重复成两段，那是「放弃改动」的职责。
+2. **撤回把归档值写回草稿**：草稿里那一格可能停在「删之前那一眼」（比如先清空再删），
+   回调里把服务端返回的 `values[key]` 写回 `setDraft`，否则块回来了内容却是空的。
+3. **修 `restoreBlock` 不回原位**（`shared/structureTree.ts`）：归档时 live 行被 `renumber` 压成连续整数，
+   原 sort 那一格已被后一个兄弟占住，直接恢复 sort 会并列、再按 key 兜底就跑到末尾。
+   改成先退半格（`sort - 0.5`）再 `renumber` 收敛，删除时后面的兄弟整体前移，退半格正好回到原位。
+4. **测试**：`tests/web-doc.mjs` 第 7 条——分割线块 Backspace 删除 → 出现在 `detachedFields`（归档而非硬删）
+   → toast 撤回 → 样式与位置都回来；再走块菜单「从本条目移除」文字块 → 撤回 → 值与画面都恢复。
+
+### 证据
+
+- `node --test tests/web-doc.mjs` → 7/7；
+- `node --import tsx --test tests/unit/structure-tree.test.mjs tests/unit/doc-blocks.test.mjs` → 23/23；
+- `npx tsc -b` 无输出。
+
+### 事故与恢复
+
+补丁脚本一次 `io.open(..., newline='\\n')` 参数写错，把 `tests/web-doc.mjs` 截成 0 字节；
+`git checkout --` 恢复到已提交的 6 条用例，再用「先写片段文件、`cat >>` 追加、`node --check`」重加第 7 条。
+教训：改大测试文件一律先落片段文件再追加，不要在一次 python 里重写整个文件。
+
+### 下一步
+
+- 第二轮独立评审 + 全量门禁；评审意见逐条收口。
+
 ## 2027-01-02 第 8 轮 · 列表缩进（Tab / Shift+Tab → 嵌套 md）
 
 ### 做了什么

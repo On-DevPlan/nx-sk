@@ -724,3 +724,59 @@ test('web 文档模式 v3：列表缩进（Tab / Shift+Tab）落盘并在卡片�
     assert.ok(merged.nested >= 1, `卡片合并块的列表应是嵌套结构（ul ul），实际 ${merged.nested}`);
   });
 });
+
+test('web 文档模式 v3：删除块后可用「撤回」恢复（block-remove 是归档，值/位置原样回来）', { skip, timeout: 240_000 }, async () => {
+  await withPanel('nx-sk-doc-g-', async ({ page, api, base }) => {
+    const created = await api('/api/entries', 'POST', { title: '撤回用例', 'view-mode': 'doc' });
+    const id = created.id;
+    const add = (body) => api(`/api/entries/${id}/blocks`, 'POST', body).then((r) => r.added.key);
+    const k1 = await add({ name: '文本', type: 'text', 'doc-style': 'p', value: '甲句' });
+    const k2 = await add({ name: '文本 2', type: 'text', 'doc-style': 'p', value: '乙句' });
+    // 分割线块插在两段之间：它是「没有值的独立块」，删除走纯归档（有撤回），
+    // 也正好验证撤回是回到原位置而不是追加到末尾。
+    const kd = await add({ name: '分割线', type: 'text', 'doc-style': 'divider', before: '文本 2' });
+    const keys = async () => (await api(`/api/entries/${id}`)).structure
+      .filter((n) => n.kind === 'field').sort((a, b) => a.sort - b.sort).map((n) => n.key);
+
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc.doc-board').waitFor({ timeout: 15_000 });
+    assert.deepEqual((await keys()).filter((k) => [k1, k2, kd].includes(k)), [k1, kd, k2], '初始顺序：甲 / 分割线 / 乙');
+
+    // ① 选中分割线按 Backspace：纯删除（block-remove = 归档，行与值都留着）
+    await page.locator(`.doc-blk[data-block="${kd}"]`).focus();
+    await page.keyboard.press('Backspace');
+    await waitUntil(async () => !(await keys()).includes(kd), 10_000, '删除分割线块');
+    const gone = await api(`/api/entries/${id}`);
+    assert.equal(gone.entryFields.some((f) => f.key === kd), false, '删除后字段不再出现在 entryFields');
+    assert.ok((gone.detachedFields || []).some((f) => f.key === kd), '删除是归档：块进入已脱离字段，撤回才能原样回来');
+
+    // ② toast 上的「撤回」把块原样找回，并回到原来的位置（不是追加到末尾）
+    const undoBtn = page.locator('.toasts .toast.undoable .toast-undo').last();
+    await undoBtn.waitFor({ timeout: 10_000 });
+    assert.ok((await page.locator('.toasts').innerText()).includes('已删除'), '删除后应给一条带撤回的提示');
+    await undoBtn.click();
+    await waitUntil(async () => (await keys()).includes(kd), 10_000, '撤回后字段行回到结构');
+    const back = await api(`/api/entries/${id}`);
+    assert.equal(back.entryFields.find((f) => f.key === kd)?.docStyle, 'divider', '撤回后文档块样式也回来');
+    const order = (await keys()).filter((k) => [k1, k2, kd].includes(k));
+    assert.deepEqual(order, [k1, kd, k2], '撤回回到原位置，而不是被追加到末尾');
+    await page.waitForFunction((key) => !!document.querySelector(`.doc-blk[data-block="${key}"]`), kd, { timeout: 10_000 });
+
+    // ③ 带值的文字块走块菜单「从本条目移除」：同样可撤回，值原样回来
+    await page.locator(`.doc-blk[data-block="${k2}"]`).hover();
+    await page.locator(`.doc-blk[data-block="${k2}"] .doc-menu-btn`).click();
+    await page.getByRole('menuitem', { name: '从本条目移除' }).click();
+    await page.getByRole('button', { name: '移除', exact: true }).click();
+    await waitUntil(async () => !(await keys()).includes(k2), 10_000, '菜单移除文字块');
+    const removed = await api(`/api/entries/${id}`);
+    assert.ok((removed.detachedFields || []).some((f) => f.key === k2), '移除也是归档');
+    // 上一步的撤回 toast 可能还挂着：认最新一条。
+    await waitUntil(async () => (await page.locator('.toasts').innerText()).includes('已移除'), 10_000, '移除后出现提示');
+    await page.locator('.toasts .toast.undoable .toast-undo').last().click();
+    await waitUntil(async () => (await keys()).includes(k2), 10_000, '撤回菜单移除');
+    const restored = await api(`/api/entries/${id}`);
+    assert.equal(restored.values[k2], '乙句', '撤回后值原样回来');
+    await waitUntil(async () => (await page.locator(`.doc-blk[data-block="${k2}"] .doc-line-input`).inputValue()) === '乙句',
+      10_000, '撤回后画面显示原值');
+  });
+});
