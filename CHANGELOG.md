@@ -2,6 +2,21 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2027-01-01 CLI action 层：三级 help 与没带参数不直接拒绝
+
+### Changed
+
+- **`--help` / `-h` 修真**：此前把 `--help` 当 `help` 词塞进 token，导致 `nx-sk entry --help` /
+  `nx-sk entry add --help` 报「未知命令 / 多余的位置参数」。现任意位置（`--` 之前）生效：
+  顶层概览 / 命令组列表 / 单条命令详情（用法 + 参数/选项表，标必填/可选/默认）。
+- **`help <主题…>` 支持多段**：`args` 新增 `rest` 尾部收参，`nx-sk help entry add` 与
+  `nx-sk entry add --help` 同义；`entry get help` 里的 help 仍是条目名。
+- **命令组不带子命令**（`nx-sk entry`）：给出该组 help + 「缺少子命令: entry」，
+  退出码 1，`--json` 返回 `INVALID_INPUT` + `details.subcommands`。
+- **缺必填参数**（`nx-sk entry get`）：错误点名 `缺少必填参数: <ref>` 并补打该命令详情；
+  `details.missing` 列出缺失项。`runCli(argv, io)` 支持注入输出通道（测试用）。
+- 测试：新增 `tests/unit/help.test.mjs` 9 条。
+
 ## [Unreleased] - 2026-12-31 全 UX 对照表 + 飞书实时版像素复刻（任务 #214）
 
 ### Changed

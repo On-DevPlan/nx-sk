@@ -123,10 +123,10 @@ const BUILTINS: (Action & { module: string })[] = [
     module: 'system',
     cli: ['help'],
     http: null,
-    summary: '命令表；可带主题（模块 id / 命令组 / action id）',
-    args: [{ name: 'topic', required: false }],
+    summary: '命令表；可带主题（模块 id / 命令组 / 命令路径 / action id）',
+    args: [{ name: 'topic', required: false, rest: true }],
     run: (ctx) => helpEntries(ctx.topic),
-    render: (d, ctx) => renderHelp(d as CommandEntry[], ctx.topic),
+    render: (_d, ctx) => renderTopicView(helpTopicTokens(ctx.topic)),
   },
   {
     id: 'version',
@@ -145,16 +145,93 @@ export const ALL_COMMANDS = [...BUILTINS, ...ACTIONS];
 // 不转这一行，system 就得去静态 import registry —— 那正是分层规则要禁止的环。
 export { commandEntry };
 
+/** 帮助主题归一成 token 列表：`'entry add'` / `['entry','add']` / `undefined` 同一口径。 */
+export function helpTopicTokens(topic?: unknown): string[] {
+  if (topic === undefined || topic === null) return [];
+  if (Array.isArray(topic)) return topic.map(String).map((s) => s.trim()).filter(Boolean);
+  const s = String(topic).trim();
+  return s ? s.split(/\s+/) : [];
+}
+
 export function helpEntries(topic?: unknown): CommandEntry[] {
   const all = ALL_COMMANDS.map(commandEntry);
-  if (!topic) return all;
-  const t = String(topic);
-  if (MODULES.some((m) => m.id === t)) return all.filter((e) => e.module === t);
+  const tokens = helpTopicTokens(topic);
+  if (!tokens.length) return all;
+  const t = tokens.join(' ');
+  if (tokens.length === 1 && MODULES.some((m) => m.id === t)) return all.filter((e) => e.module === t);
+  // 完整命令路径优先于组名：`help entry add` 指的是那一条，不是整个 entry
+  const exact = all.filter((e) => e.command === `${APP_NAME} ${t}`);
+  if (exact.length) return exact;
   const byRoot = all.filter((e) => e.command.split(' ')[1] === t);
   if (byRoot.length) return byRoot;
+  const byAlias = all.filter((e) => e.aliases.includes(`${APP_NAME} ${t}`));
+  if (byAlias.length) return byAlias;
   const byId = all.filter((e) => e.id === t);
   if (byId.length) return byId;
-  throw badInput(`未知帮助主题: ${t}（可用模块: ${MODULES.map((m) => m.id).join(' / ')}；或命令组如 template / entry）`);
+  throw badInput(`未知帮助主题: ${t}（可用模块: ${MODULES.map((m) => m.id).join(' / ')}；或命令组如 entry / fields）`);
+}
+
+export interface HelpTarget {
+  kind: 'overview' | 'command' | 'group';
+  action?: Action;
+  entries?: CommandEntry[];
+  label?: string;
+}
+
+/** 主题 → 该渲染什么：空 = 概览；命令路径/别名/id = 单条；模块/命令组 = 分组表。 */
+export function findHelpTarget(tokens: readonly string[]): HelpTarget {
+  if (!tokens.length) return { kind: 'overview' };
+  const hit = resolveCommand([...tokens]);
+  if (hit.action && hit.rest.length === 0) return { kind: 'command', action: hit.action };
+  const label = tokens.join(' ');
+  const entries = helpEntries(label);
+  if (entries.length === 1) {
+    const action = ALL_COMMANDS.find((a) => a.id === entries[0].id);
+    if (action) return { kind: 'command', action };
+  }
+  return { kind: 'group', entries, label };
+}
+
+/** 单条命令详情：用法 + 参数表（必填/可选）+ 选项表（必填/可选/默认）+ 别名 + 路由。 */
+export function renderCommandDetail(action: Action & { module?: string }): string {
+  const paths = cliPathsOf(action);
+  const lines = [`用法: ${usageOf(action)}`];
+  if (action.summary) lines.push('', action.summary);
+  const args = argSpecsOf(action);
+  if (args.length) {
+    lines.push('', '参数:');
+    for (const a of args) {
+      const label = a.rest ? `${a.name}...` : a.name;
+      const note = a.rest
+        ? a.required ? '必填，可多个' : '可选，可多个'
+        : a.required ? '必填' : '可选';
+      lines.push(`  ${a.required ? `<${label}>` : `[${label}]`}  ${note}`);
+    }
+  }
+  const flags = flagSpecsOf(action);
+  if (flags.length) {
+    lines.push('', '选项:');
+    for (const f of flags) {
+      const value = f.enum ? f.enum.join('|') : '值';
+      const sig = f.type === 'boolean' ? `--${f.name}` : `--${f.name} <${value}>`;
+      const notes = [f.hint, f.required ? '必填' : '可选'];
+      if (f.default !== undefined) notes.push(`默认: ${String(f.default)}`);
+      lines.push(`  ${sig}  ${notes.filter(Boolean).join(' · ')}`);
+    }
+  }
+  const aliases = paths.slice(1).map((p) => `${APP_NAME} ${p.join(' ')}`);
+  if (aliases.length) lines.push('', '别名: ' + aliases.join('  ·  '));
+  if (Array.isArray(action.http)) lines.push('对应路由: ' + action.http.join(' '));
+  lines.push('所属模块: ' + (action.module || 'platform'));
+  return lines.join('\n');
+}
+
+/** 按主题 token 渲染帮助：概览 / 单条详情 / 分组表三选一。 */
+export function renderTopicView(tokens: readonly string[]): string {
+  const target = findHelpTarget(tokens);
+  if (target.kind === 'overview') return renderHelp(helpEntries());
+  if (target.kind === 'command') return renderCommandDetail(target.action!);
+  return renderHelp(target.entries!, target.label);
 }
 
 export function renderHelp(entries: CommandEntry[], topic?: unknown): string {
@@ -245,11 +322,21 @@ export function parseArgs(action: Action, tokens: string[]): Record<string, unkn
     positional.push(t);
   }
 
-  if (positional.length > argSpecs.length) {
+  const restIdx = argSpecs.findIndex((a) => a.rest === true);
+  if (restIdx < 0 && positional.length > argSpecs.length) {
     throw badInput(`用法: ${usageOf(action)} —— 多余的位置参数: ${positional.slice(argSpecs.length).join(' ')}`);
   }
   const raw: Record<string, unknown> = {};
-  for (let i = 0; i < positional.length; i++) raw[argSpecs[i].name] = positional[i];
+  for (let i = 0; i < positional.length; i++) {
+    const spec = restIdx >= 0 && i >= restIdx ? argSpecs[restIdx] : argSpecs[i];
+    if (spec.rest) {
+      // 尾部收参：剩余全部位置参数收成数组（`help entry add` 两段都要收）
+      if (raw[spec.name] === undefined) raw[spec.name] = [];
+      (raw[spec.name] as string[]).push(positional[i]);
+    } else {
+      raw[spec.name] = positional[i];
+    }
+  }
   // 显式 flag 覆盖位置参数：`key set K --value=<值>` 与 `key set K <值>` 必须等价，
   // 而后者在值以 `-` 开头时会被当成 flag（那时只能走前者）。
   // 位置参数与 flag 一起交给展开函数：`key set K -` 的 `-` 是位置参数，
@@ -348,9 +435,9 @@ const STATUS_NOTE = {
   blocked: '（被业务规则挡住：先去满足前置条件）',
 };
 
-async function emit(action: { render?: (data: unknown, ctx: ActionContext) => unknown }, data: unknown, ctx: ActionContext) {
+async function emit(action: { render?: (data: unknown, ctx: ActionContext) => unknown }, data: unknown, ctx: ActionContext, out: (s: string) => void = (s) => { process.stdout.write(s); }) {
   if (OUTPUT_JSON) {
-    process.stdout.write(JSON.stringify(data === undefined ? null : data) + '\n');
+    out(JSON.stringify(data === undefined ? null : data) + '\n');
     return;
   }
   let text: unknown;
@@ -359,20 +446,30 @@ async function emit(action: { render?: (data: unknown, ctx: ActionContext) => un
   if (text === undefined || text === null || text === '') return;
   const status = data && typeof data === 'object' ? (data as Record<string, unknown>).status : undefined;
   if (status && status !== 'ok') text = `${text}\n状态: ${status} ${STATUS_NOTE[status as keyof typeof STATUS_NOTE] || ''}`.trimEnd();
-  process.stdout.write(`${text}\n`);
+  out(`${text}\n`);
 }
 
-export async function runCli(argv: string[]) {
+export interface CliIO {
+  out: (s: string) => void;
+  err: (s: string) => void;
+}
+
+export async function runCli(argv: string[], io: Partial<CliIO> = {}) {
+  const out: (s: string) => void = io.out ?? ((s) => { process.stdout.write(s); });
+  const err: (s: string) => void = io.err ?? ((s) => { process.stderr.write(s); });
   const opts: { json: boolean; store: string | null; direct: boolean } = { json: false, store: null, direct: false };
   const tokens: string[] = [];
+  let wantHelp = false;
+  // `--help` 只认 `--` 分隔符**之前**的：之后是位置参数（正文里写 --help 很常见）。
+  const sepAt = argv.indexOf('--');
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
     if (t === '--json') { opts.json = true; continue; }
-    if (t === '--help' || t === '-h') { tokens.push('help'); continue; }
+    if ((t === '--help' || t === '-h') && (sepAt < 0 || i < sepAt)) { wantHelp = true; continue; }
     if (t === '--direct') { opts.direct = true; continue; } // #22 逃生口：跳过面板代理，本进程直跑
     if (t === '--store') {
       const v = argv[++i];
-      if (v === undefined) { process.stderr.write('nx-sk: --store 缺少取值\n'); process.exitCode = 1; return; }
+      if (v === undefined) { err('nx-sk: --store 缺少取值\n'); process.exitCode = 1; return; }
       opts.store = v;
       continue;
     }
@@ -384,14 +481,87 @@ export async function runCli(argv: string[]) {
   if (opts.store) process.env[ENV_STORE_DB] = resolvePath(opts.store);
   OUTPUT_JSON = opts.json;
 
+  // `nx-sk entry help` / `nx-sk entry add help` 与 `entry --help` 同义：
+  // 末尾的 help 只有在前面解析不出完整命令（或命中的命令不收位置参数）时才是求助词，
+  // 否则 `entry get help` 里的 help 是条目名。
+  if (!wantHelp && tokens.length > 1 && tokens[tokens.length - 1] === 'help') {
+    const hit = resolveCommand(tokens.slice(0, -1));
+    const takesPositional = hit.action ? argSpecsOf(hit.action).length > 0 : false;
+    if (!hit.action || !takesPositional) {
+      wantHelp = true;
+      tokens.pop();
+    }
+  }
+
+  // 三级帮助同一份渲染：`nx-sk help [主题…]` / `nx-sk <组> --help` / `nx-sk <命令> --help`。
+  if (wantHelp) {
+    const topic = tokens[0] === 'help' ? tokens.slice(1) : tokens;
+    try {
+      out(renderTopicView(topic) + '\n');
+    } catch (caught) {
+      const e = toErrorShape(caught);
+      if (opts.json) out(JSON.stringify({ ok: false, error: e.message, code: e.code }) + '\n');
+      else err(`${APP_NAME}: ${e.message}\n`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   let lastAction: Action | null = null;
   try {
     if (!tokens.length) {
-      await emit({ render: (d, c) => renderHelp(d as CommandEntry[], c) }, helpEntries(), {});
+      out(renderHelp(helpEntries()) + '\n');
       return;
     }
     const { action, rest, tried } = resolveCommand(tokens);
-    if (!action) throw badInput(`未知命令: ${tried.join(' ')} —— 用 nx-sk help 看全部命令`);
+    if (!action) {
+      // 已知命令组 / 模块 / 单条命令但没带齐参数（如 `nx-sk entry`）：
+      // 不当作「未知命令」直接拒绝，直接给出该命令（组）的 --help 结果，
+      // 并说清缺什么：命令组缺子命令；单条缺哪些必填、哪些可选。退出码仍为 1。
+      const label = tokens.join(' ');
+      let entries: CommandEntry[] | null = null;
+      try { entries = helpEntries(tokens); } catch { /* 未知主题 → 下面的「未知命令」 */ }
+      if (entries && entries.length) {
+        const entry = entries.length === 1 ? entries[0] : undefined;
+        const asCommand = !!entry && (
+          entry.command === `${APP_NAME} ${label}` || entry.id === label || entry.aliases.includes(`${APP_NAME} ${label}`)
+        );
+        if (asCommand) {
+          const target = ALL_COMMANDS.find((a) => a.id === entry.id)!;
+          const required = [
+            ...argSpecsOf(target).filter((a) => a.required).map((a) => (a.rest ? `<${a.name}...>` : `<${a.name}>`)),
+            ...flagSpecsOf(target).filter((f) => f.required).map((f) => `--${f.name}`),
+          ];
+          const optional = [
+            ...argSpecsOf(target).filter((a) => !a.required).map((a) => (a.rest ? `[${a.name}...]` : `[${a.name}]`)),
+            ...flagSpecsOf(target).filter((f) => !f.required).map((f) => `[--${f.name}]`),
+          ];
+          const optText = optional.length ? optional.join(' ') : '无';
+          const message = required.length
+            ? `缺少必填参数: ${required.join(' ')}（必填: ${required.join(' ')}；可选: ${optText}）`
+            : `需要子命令或参数: ${label}（必填: 无；可选: ${optText}）`;
+          if (opts.json) {
+            out(JSON.stringify({ ok: false, error: message, code: 'INVALID_INPUT', details: { topic: label, required, optional } }) + '\n');
+          } else {
+            out(message + '\n\n' + renderCommandDetail(target) + '\n');
+          }
+          process.exitCode = 1;
+          return;
+        }
+        const message = `缺少子命令: ${label} —— ${label} 下必须选择一个子命令（共 ${entries.length} 条）；<参数> 为必填，[参数] 为可选，[选项] 为可选开关。`;
+        if (opts.json) {
+          out(JSON.stringify({
+            ok: false, error: message, code: 'INVALID_INPUT',
+            details: { topic: label, subcommands: entries.map((e) => ({ id: e.id, command: e.command })) },
+          }) + '\n');
+        } else {
+          out(message + '\n\n' + renderHelp(entries, label) + '\n');
+        }
+        process.exitCode = 1;
+        return;
+      }
+      throw badInput(`未知命令: ${tried.join(' ')} —— 用 nx-sk help 看全部命令`);
+    }
     lastAction = action;
     const ctx = applySpec(action, parseArgs(action, rest));
     // #22：面板（serve）活着且认的是**同一个库**时，凡有 http 声明的 action 改走 HTTP 代理执行——
@@ -403,26 +573,32 @@ export async function runCli(argv: string[]) {
     const port = proxyable ? await discoverPanelPort() : null;
     if (port !== null) {
       if (isEnvTruthy(process.env[PROXY_DEBUG_ENV])) {
-        process.stderr.write(`${APP_NAME}: 经面板代理 :${port} ${action.id}\n`);
+        err(`${APP_NAME}: 经面板代理 :${port} ${action.id}\n`);
       }
       data = await proxyRun(action, ctx, port);
     } else {
       data = await action.run(ctx, { transport: 'cli' });
     }
-    await emit(action, data, ctx);
-  } catch (err) {
-    const e = toErrorShape(err);
+    await emit(action, data, ctx, out);
+  } catch (caught) {
+    const e = toErrorShape(caught);
     // 参数/用法类错误必须带完整用法串——agent 靠「用法:」这个锚点判断「该改参数而不是重试」。
     // 放在运行器里统一补，比要求每个 service 自己记得写更可靠。
     if (e.code === 'INVALID_INPUT' && !e.message.includes('用法:') && lastAction) {
       e.message += `\n用法: ${usageOf(lastAction)}`;
     }
-    if (opts.json) process.stdout.write(JSON.stringify({ ok: false, error: e.message, code: e.code }) + '\n');
-    else process.stderr.write(`${APP_NAME}: ${e.message}\n`);
+    if (opts.json) {
+      const payload: Record<string, unknown> = { ok: false, error: e.message, code: e.code };
+      if (e.details !== undefined) payload.details = e.details;
+      out(JSON.stringify(payload) + '\n');
+    } else {
+      err(`${APP_NAME}: ${e.message}\n`);
+      // 缺必填参数时把该命令的详情（参数/选项表：必填 · 可选 · 默认）补打到 stderr。
+      const missing = (e.details as { missing?: unknown } | undefined)?.missing;
+      if (Array.isArray(missing) && lastAction) {
+        err('\n' + renderCommandDetail(lastAction) + '\n');
+      }
+    }
     process.exitCode = 1;
   }
 }
-
-
-
-

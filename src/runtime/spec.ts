@@ -46,6 +46,8 @@ export interface ResolvedFlag {
 export interface ArgDecl {
   name: string;
   required?: boolean;
+  /** 尾部收参：剩余全部位置参数收进这个字段（数组，zod 通道的 restArg 同义） */
+  rest?: boolean;
 }
 
 export interface Action {
@@ -122,7 +124,7 @@ export function cliPathsOf(action: Action): string[][] {
 export function argSpecsOf(action: Action): ArgDecl[] {
   return (action.args || []).map((a) => (typeof a === 'string'
     ? { name: a, required: true }
-    : { name: a.name, required: a.required !== false }));
+    : { ...a, name: a.name, required: a.required !== false }));
 }
 
 export function flagSpecsOf(action: Action): ResolvedFlag[] {
@@ -133,7 +135,10 @@ export function flagSpecsOf(action: Action): ResolvedFlag[] {
 export function usageOf(action: Action) {
   const paths = cliPathsOf(action);
   const parts = [APP_NAME, ...(paths[0] || [action.id])];
-  for (const a of argSpecsOf(action)) parts.push(a.required ? `<${a.name}>` : `[${a.name}]`);
+  for (const a of argSpecsOf(action)) {
+    const label = a.rest ? `${a.name}...` : a.name;
+    parts.push(a.required ? `<${label}>` : `[${label}]`);
+  }
   for (const f of flagSpecsOf(action)) {
     if (f.type === 'boolean') { parts.push(f.required ? `--${f.name}` : `[--${f.name}]`); continue; }
     // 值的占位符优先用 enum 展开，其次显式 hint，最后才退回 flag 名——
@@ -219,11 +224,15 @@ export function applySpec(action: Action, raw: Record<string, unknown> = {}): Ac
   const ctx: ActionContext = {};
   for (const a of argSpecsOf(action)) {
     const v = raw[a.name];
-    if (v === undefined || v === null || v === '') {
-      if (a.required) throw badInput(`用法: ${usage} —— 缺少参数 <${a.name}>`);
+    const empty = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+    if (empty) {
+      if (a.required) {
+        const label = a.rest ? `<${a.name}...>` : `<${a.name}>`;
+        throw badInput(`用法: ${usage} —— 缺少必填参数: ${label}`, { action: action.id, missing: [label] });
+      }
       continue;
     }
-    ctx[a.name] = String(v);
+    ctx[a.name] = Array.isArray(v) ? v.map(String) : String(v);
   }
   for (const s of flagSpecsOf(action)) {
     const v = raw[s.name];
@@ -231,7 +240,9 @@ export function applySpec(action: Action, raw: Record<string, unknown> = {}): Ac
       // ⚠️ 读命令的过滤 flag **不要声明 default**——参数层无条件注入默认值会让
       // 「不传 = 全部」的分支永远走不到（不报错、不崩，只是永远返回半个结果）
       if (s.default !== undefined) { ctx[s.name] = s.default; continue; }
-      if (s.required) throw badInput(`用法: ${usage} —— 缺少参数 --${s.name}`);
+      if (s.required) {
+        throw badInput(`用法: ${usage} —— 缺少必填参数: --${s.name}`, { action: action.id, missing: [`--${s.name}`] });
+      }
       continue;
     }
     const coerced = coerce(s, v);
