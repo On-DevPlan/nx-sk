@@ -1,87 +1,120 @@
 # 条目的文档模式（doc）
 
-> 状态：v1（2026-12-06，任务 #86，schema v14）。
-> 一句话：**一个条目 = 一篇文档**。卡片模式把字段渲染成「带标题的块」，文档模式
-> 只保留内容本身——不显示字段名 / key / 填写提示，块之间没有常驻边框。
+> 状态：v3（2027-01-02，任务 #216）。替代 v1（#86，扁平字段）与 v2（Notion 排版外壳）。
+> 一句话：**一个条目 = 一篇 Notion 式文档**；一个句子就是一个块，块内没有换行符；
+> 重字段（md / 代码块 / textarea）是一个按钮，点开 Peek 编辑；切到卡片（块视图）时
+> 连续的文档块自动收拢成**只读 md 块**，遇特殊字段切开。
 
-## 一、数据模型
+## 一、数据模型（字段仍是唯一真相）
 
-- `entries.view_mode`（v14）：`card`（默认）或 `doc`。
-- 两种模式**共用同一份数据**：`entry_fields` 结构树（`kind / parent / sort`）+
-  `field_data` 值。切换模式不改结构、不改值、不迁移数据。
-- 新建条目读设置 `defaultViewMode`（默认 card）直接建草稿；页面工具栏右上角条目「更多」里可随时切换（PATCH `view-mode`）。
-- **结构容器（group）只在 card 视图显示**；doc 是线性阅读，渲染时把容器子块提到正文，不出现分组标题/面板。容器信息仍留在 structure（ext/结构行）里，切回 card 立即恢复。
-- 每种字段的真实场景与 Notion 对照见 [`field-notion-ux.md`](./field-notion-ux.md)。
+- 两种模式**共用同一份数据**：`entry_fields` 结构树（`kind / parent / sort` + 字段 `spec`）
+  + `field_data` 值。切模式不改结构、不迁移数据。
+- **文档块 = 带 `docStyle` 的字段行**（不另造存储）：
+  - `text` 字段承载文字类样式：`p / h1 / h2 / h3 / ul / ol / todo / toggle / quote / callout / divider / code / link`；
+  - `file` 字段承载媒体类样式：`image / attachment`（值仍是附件 id 数组）；
+  - `docChecked`（boolean）：待办块是否勾选（`docStyle: 'todo'`）。
+  - 样式与勾选态住在行的 `spec` 里，经 `entryFields` 原样下发到前端 `FieldDef`，
+    CLI / HTTP 用 `entry block-add --doc-style <样式> [--doc-checked]`、
+    `entry block-set --doc-style <样式> / --doc-checked=false` 读写。
+- **不新增字段类型**：样式是同一份值的排版；加类型要三套目录 + 启动自检 + 长手册，
+  而 docStyle 天然获得既有 CLI / 历史 / 搜索 / 加密能力。
+- `entries.view_mode` 仍是 `card` / `doc` / `canvas`；新建条目默认读设置 `defaultViewMode`。
+- **`table` 字段仍是多维表格**（`docs/table-multidim-acceptance.md`），不当 md 表格、
+  不参与文档块合并——在文档视图里是它自己的字段块，在卡片视图里仍可编辑。
+- 没有 `docStyle` 的普通字段（历史 text/file、number/date/select/tags/secret/quick/table/md…）
+  是「两边通用字段」：两种视图都能编辑，不参与合并。
 
-## 二、渲染规则（doc）
+## 二、块样式（`src/shared/docBlocks.ts`）
 
-| 元素 | 卡片模式 | 文档模式 |
-| --- | --- | --- |
-| 字段块 | `.blk` + `.blk-head`（字段名 / key / 提示 / 菜单） | 同一份结构树；标题区退到左侧 hover 沟槽 |
-| 容器 | 带标题的 `.panel`，可折叠 | 不画标题、不画边框；子块直接铺开 |
-| 字段控件 | 保留控件自己的外观 | 文本类控件去边框；checkbox / 日期 / 文件 / 表格保留各自识别形态 |
-| 原文 | 无工具条（仅服务端告警时 `.board-bar` 一条提示） | 不渲染工具条；底部只有一行极弱的「+ 添加块」 |
-| 条目头 | 标题 + 说明 + 完整度 / tags | 标题放大、说明去框、完整度 / tags / id 退场 |
+| docStyle | 字段类型 | 文档视图呈现 | 合并到卡片 md 时 |
+| --- | --- | --- | --- |
+| `p` 段落 | text | 单行自增高输入，占位 `输入文本，按 '/' 调用指令…` | 原文（块间空行） |
+| `h1` / `h2` / `h3` | text | 阅读级标题字号 | `# ` / `## ` / `### ` |
+| `ul` 无序列表 | text | 左侧圆点 + 单行输入 | `- item`（相邻项单换行） |
+| `ol` 有序列表 | text | 左侧 `1.` 序号（连续 ol 块递增，空项不占号） | `1. item` 连续编号 |
+| `todo` 待办 | text | 复选框 + 单行输入（勾选 = `docChecked`） | `- [ ] item` / `- [x] item` |
+| `toggle` 折叠列表 | text | 三角标记 + 单行输入 | 原文 |
+| `quote` 引用 | text | 左侧竖线 + 斜体 | `> item` |
+| `callout` 提示 | text | 软底 + `!` 标记 | `> item` |
+| `divider` 分割线 | text | `<hr>`（选中后 Backspace/Delete 删除） | `---` |
+| `code` 代码块 | text | **按钮**（报行数）→ Peek 等宽多行编辑 | 围栏代码块（内容含 ``` 自动加长围栏） |
+| `link` 链接 | text | 单行输入 + 匹配 http(s) 时出现「打开」 | `[文本](url)` |
+| `image` 图片 | file | 内联图片（点击放大、可拖入/选择上传/移除） | `![文件名](f_id)` |
+| `attachment` 附件 | file | 附件胶囊（点开、可拖入/选择上传/移除） | `[文件名](f_id)` |
 
-页面阅读栏为 780px 居中；标题与正文共用同一条栏。
-
-## 三、交互
+## 三、文档视图交互（`components/docBoard/`）
 
 | 动作 | 行为 |
 | --- | --- |
-| Enter | 光标在块末尾 → 在下方续一个文本块；光标在块中间 → 交还控件（textarea 换行） |
-| Shift+Enter | 软换行（不产生新块） |
-| `/` | 空块内打开类型菜单；选一个类型 = **就地转换当前空块**（不新增块） |
-| 左侧 `+` | 在块下方插入一个新块（类型菜单） |
-| 左侧 `⇄` | 仅空块出现；把当前块转成另一个字段类型 |
-| 左侧 `⋮⋮` | 块菜单（查看 / 历史 / 编辑字段属性 / 移除） |
-| 底部「添加块」 | 在文档末尾续一个文本块 |
-| Backspace | 空块开头按 Backspace = 删除该块（有内容时交还控件） |
-| 容器 | doc 模式显示可双击改名的小节标题；标题不会作为字段名常驻 |
-| 原始资料 | 空 source 只在 hover / focus 时出现，避免首屏出现表单条 |
-| 拖拽 | 复用卡片模式的引擎：上/下缘换序、左右缘并排、拖进容器；doc 模式有插入线反馈 |
-| 键盘 | Alt+↑↓ 换序、Tab 缩进、Shift+Tab 提升（与卡片模式一致） |
+| Enter / Shift+Enter | 在光标处把当前块拆成两块（左半句留当前块、右半句新建块）；**不产生块内换行** |
+| 空列表 / 空标题 / 空引用里 Enter | 退出成普通段落（不无限续空块） |
+| 块首 Backspace | 非空 → 并进上一文字块；空列表/标题 → 回退段落；空段落 → 删块（只剩一块时不删） |
+| ↑ / ↓ | 在块首 / 块尾跨到上 / 下一个文字块 |
+| 多行粘贴 | 一行拆成一个块（后续行逐个新建），当前块收第一行 |
+| 空块 `/` | 打开块类型菜单：分组（基础块 / 媒体与链接 / 字段）+ 右侧快捷键提示 + 过滤 + ↑↓/Enter/Esc |
+| hover 沟槽 | `+` 在下方加块、拖柄换序、空块「转换」、块菜单 `⋯`（查看 / 定位复制 / 业务场景 / 历史 / 编辑字段属性 / 移除） |
+| 拖拽 | 复用 `dnd/engine`：上/下缘插入，蓝线落点反馈 |
+| 底部「+ 添加块」 | 在文档末尾加一个段落块，焦点自动落进去 |
+| 空文档 | 「开始写…（点击这里，或按 / 选择块）」 |
 
-### 类型转换约束（安全）
+- 拆块 / 并块是「文字改动 + 结构改动」：`block-add`、`block-remove` 请求携带 `set` 把当前块的
+  新值随本次结构操作一起落盘（不点保存就刷新也不会丢字 / 重复）；其余输入仍进草稿，按既有保存链落盘。
+- **严禁块内出现换行符**：展示与写入都把意外混入的 `\n` 折成空格；多行内容只存在于
+  Peek（md / textarea / 代码块）与卡片视图的 md 字段里。
+- IME：合成期间（`isComposing` / `keyCode 229`）不触发拆块与菜单导航。
 
-- **只允许空块转换**。服务端 `entry block-set --type` 会检查该字段当前值；非空直接拒绝，
-  避免「text → secret 后明文仍以明文落盘却被 UI 当密文」这类错配。
-- 转换只改 `entry_fields.type` 与 `spec.type`，不动 key、位置、历史。
-- 容器不能转换成字段；内置 `source` 字段不能转类型。
+## 四、重字段 = 按钮 + Peek（块视图 → 文档视图的优化模式）
 
-## 四、字段类型的 doc 适配
+- `md` 与 `textarea`：`caps.peek = true`，文档视图里收成一个按钮（标题 + 摘要 + 行数/字数），
+  点开进入 Peek（side / center / fullpage），Peek 里是各自的完整编辑面
+  （md 仍是 CodeMirror 实时编辑；textarea 仍是自适应高度多行）。
+  深链 `#/entries?entry=<id>&peek=<字段 key>` 可直达，关闭清参。
+- 有 Peek 页的字段（quick / grill / artifact / shortcut / source / a2ui / dbdesign / mindmap /
+  html-hub / svg-hub / rive / blender / visualize / table）沿用各自的「按钮 + Peek」控件。
+- 代码块（docStyle=`code`）同理：主层按钮（报行数）→ Peek 里等宽多行编辑，深链同样生效。
+- 其他普通字段在文档视图里走各自的 `components/fields/<type>/doc.ts`（日期/数字/选择/标签/勾选
+  行内控件；表格/清单/文件保留自己的结构），两边都可编辑。
 
-| 字段类型 | doc 下的呈现 |
-| --- | --- |
-| `text` | 自动增高 textarea（单行字段也当段落）；Enter 续块、Shift+Enter 软换行 |
-| `textarea` / `md` | 正文直接铺开；md 为单面实时编辑（边写边排版、当前行露源码，表格在表外渲染成真 `<table>`），工具条/图片库隐藏，图片最大 380px |
-| `number` / `date` / `month` / `bool` / `select` / `tags` | 原生控件去边框，字号/行高继承正文 |
-| `secret` | 去边框输入框；hover 块头仍保留「密文」标记 |
-| `file` | 引用行去边框、去掉灰底；上传/附件中心入口保留 |
-| `table` / `entrylist` | 外层卡片去边框；表格内部的行列线保留（数据要可读） |
-| `shortcut` | 折叠条去边框；详细面板仍走 peek |
-| `source` | 空袋子默认隐藏，hover/focus 才出现；有内容时仍可打开抽屉；点箭头就地展开只读清单 |
-| `grill` / `debug` | 保留各自面板（peek 语义不变） |
-| 容器行 | 显示为可双击改名的小节标题；不画边框 |
+## 五、卡片（块视图）的只读合并块（文档视图 → 块视图的优化模式）
 
-## 五、已知边界（v1）
+投影是**读侧计算、不落盘**（`shared/docBlocks.ts` 的 `projectCardNodes`）：
 
-- Enter 只做「末尾续块」，**没有**做 Notion 的光标处拆分；光标在中间时保留控件自己的行为。
-- 斜杠菜单支持输入过滤与 Enter 选第一个；不支持上下键导航。
-- 拖拽手柄固定在块左侧沟槽，窄屏（<720px）可能贴近侧栏；需要再补响应式规则。
-- 复杂控件（表格 / 清单 / 文件）仍带自己的内部边框；文档模式只去掉「块与块之间」的边框。
-- 空块 Backspace 删除已支持；**合并内容、块复制、多选拖拽未做**。
-- 单行 text 在 doc 下渲染成自动增高 textarea（Shift+Enter 软换行）；md 同理。
-- 「空块」的判定是值本身为空；富文本里只有空白字符目前仍算有值。
+1. 同一父节点下连续的一串「带 `docStyle` 的字段」→ 合并成一个虚拟节点
+   （key `__docmerge__:<首块 key>`，`props = { docMerge: true, markdown, sourceKeys }`）；
+2. 遇到任何非文档块（quick / table / md / 普通字段 / 容器）就切开；
+3. 合并 md 按第二节的映射生成；全空的 run 不产出合并块；容器内部递归同样处理；
+4. 卡片视图把虚拟节点渲染成**只读 md 块**（`MdView`，图片按附件表解析成缩略图 + 放大镜）：
+   标注「只读 · 由文档视图的 N 个块合并为 md」，带「去文档视图编辑」按钮切回文档视图；
+   不可编辑、不可拖（`noDrag/noDrop`）。
 
-## 六、代码位置
+例（owner 给的验收例子）：`文本行 a`、`文本行 b`、`quickask`、`文本行`、`图片`
+→ 文档视图 5 个块 → 卡片视图 3 个块：`md(文本行 a + 文本行 b)`、`quickask 字段块`、
+`md(文本行 + ![图片](f_id))`，前两段 md 只读，quickask 两边可编辑。
 
-- 模式开关：`pages/entries/index.tsx` 页面工具栏的条目「更多」菜单（`pages/entries/entryMenu.ts`）+ `entries.view_mode`。
-- 文档渲染：`components/blockBoard/index.tsx`（`variant="doc"`）+ `components/blockShell/BlockShell.tsx`（`doc`）。
-- 字段 doc 适配：`components/fields/<type>/doc.ts`（18 个类型各自一个组件）+
-  `components/fields/doc.ts`（`Record<FieldType, Control>` 分发 + text 回退）。
-  依赖单向：`fields/<type>/doc.ts → fields/index.ts → 控件目录`；新增类型漏适配由
-  `tsc` 与 `tests/unit/doc-adapters.test.mjs` 同时报红。
-- 样式：`src/web/frontend/styles.css` 的「v14 文档模式」段。
-- 结构操作：`modules/entries/blocks.ts`（block-add / block-set / block-move / block-remove）。
-- 回归：`tests/web-doc.mjs`（无字段名 / 无边框 / Enter 续块且值不丢 / 斜杠就地转换 / 切回卡片）。
+## 六、已知边界（v3）
+
+- 单块文档（run 长度 1）在卡片视图里也合并为只读 md（与 owner 例子口径一致）——
+  编辑回到文档视图，合并块上有出口。
+- 没有跨块选区 / 多选删除 / 块复制 / 撤销栈（块结构操作直接落服务端；未做本地 undo 栈）。
+- 嵌套列表（缩进层级）与折叠列表的子块暂未支持（toggle 目前是单行样式）。
+- 多行粘贴统一按当前块样式续块；按行首前缀（`# ` / `- ` / `1. ` 等）猜测样式未做。
+- 被合并的只读 md 块不支持从卡片侧改单个源字段；历史 text 字段里已有的换行在文档视图里按
+  空格展示（首次编辑后即单行）。
+- 容器（group）只在卡片视图显示；文档视图把子块拍平进正文（与 v1 一致）。
+- 代码块没有语言选择/高亮（等宽文本编辑；围栏不写语言）。
+
+## 七、代码位置
+
+- 共享词汇与投影：`src/shared/docBlocks.ts`；单测 `tests/unit/doc-blocks.test.mjs`。
+- 文档块编辑器：`src/web/frontend/components/docBoard/`
+  （`index.tsx` / `DocBlockRow.tsx` / `DocTextBlock.tsx` / `DocMediaBlock.tsx` /
+  `DocCodeBlock.tsx` / `DocTypeMenu.tsx` / `menu.ts` / `MergedDocBlock.tsx` / `focus.ts`）。
+- 卡片投影接入：`pages/entries/EntryDetailColumn.tsx` + `components/blockBoard/index.tsx`（`docMerge` 分支）。
+- 重字段 Peek：`components/fields/md/index.tsx`、`components/fields/textarea/index.tsx`。
+- 字段角色/UI manifest：`components/fields/{manifest.ts,doc.ts}` 的 `doc.role`。
+- 服务端：`src/modules/entries/blocks.ts`（`--doc-style` / `--doc-checked`）+
+  `actions/entry-block-add.ts` / `entry-block-set.ts`。
+- 样式：`src/web/frontend/styles/doc-view.css`（「文档视图 v3」段）。
+- 回归：`tests/web-doc.mjs`（owner 合并例子 + 编辑手感全链路）、`tests/web-md-live.mjs` /
+  `tests/web-md-table.mjs`（文档里 md 按钮 → Peek 编辑面）、`tests/unit/peek-route.test.mjs`（16 类 Peek）。
+- 过程记录：仓库根 `process.txt`；验证脚本与截图：`.tool/present/216/`。

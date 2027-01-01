@@ -1,0 +1,42 @@
+// 文档块编辑器的 props 契约（任务 #216）。
+import type { FieldDef } from '../../../../shared/fields/types.ts';
+import type { BlockView } from '../../../../shared/structureTree.ts';
+import type { DocStyle } from '../../../../shared/docBlocks.ts';
+import type { BlockMove, FieldActions } from '../blockBoard/index.tsx';
+
+/** 在某个块后面加一个块：可指定字段类型 / 文档块样式 / 初值 / 名称。 */
+export interface DocAddOptions {
+  type?: string;
+  docStyle?: DocStyle;
+  value?: string;
+  label?: string;
+  /** 随本次结构操作一起落盘的既有字段值（拆块/粘贴时把当前块的新值带过去，保持原子）。 */
+  set?: Record<string, unknown>;
+}
+
+export interface DocBoardProps {
+  /** 拍平后的结构（renderStructure：容器已展开）。 */
+  structure: BlockView[];
+  fieldDefs: FieldDef[];
+  draft: Record<string, unknown>;
+  onPatch: (key: string, value: unknown) => void;
+  /** 在 key 后面（null = 文档末尾）加一块；返回新块 key（失败返回空）。 */
+  onAddAfter: (key: string | null, opts?: DocAddOptions) => Promise<string | void> | void;
+  /** 改块属性：文档块样式 / 待办勾选 / 名称 / 容器属性。 */
+  onSetBlock: (key: string, patch: {
+    docStyle?: DocStyle; docChecked?: boolean; name?: string;
+    title?: string; collapsed?: boolean; ratios?: number[];
+  }) => Promise<void> | void;
+  onRemoveBlock: (key: string, opts?: { set?: Record<string, unknown> }) => Promise<void> | void;
+  onMove: (key: string, target: BlockMove) => Promise<void> | void;
+  /** 空块换字段类型（可同时给文档块样式与名称，一次 PATCH 落盘）。 */
+  onConvertBlock: (key: string, patch: { type?: string; docStyle?: DocStyle; name?: string }) => Promise<void> | void;
+  addTypes: Array<{ type: string; label: string }>;
+  convertTypes: Array<{ type: string; label: string }>;
+  fieldActions?: FieldActions;
+  entryTitle?: string;
+  entryId?: string;
+  onCommitField?: (key: string, value: unknown) => Promise<boolean | undefined>;
+  onlyEmpty?: boolean;
+  notice?: string;
+}

@@ -62,7 +62,7 @@ test('syncPeekHash：打开写入 / 关闭清除，保留其它查询参数，�
   }
 });
 
-test('Peek 子页登记：FIELD_CAPS.peek 恰有 14 个类型为 true，且控件用条目上下文接入 useFieldPeek', () => {
+test('Peek 子页登记：FIELD_CAPS.peek 恰有 16 个类型为 true（#216 起含 md / textarea），且控件用条目上下文接入 useFieldPeek', () => {
   // 字段能力（是否 peek）声明在各类型的 UI manifest（components/fields/<type>/manifest.tsx 的 caps）；
   // 中央 FIELD_CAPS 从 FIELD_UI 机械聚合，不再有 CAP(...) 表。
   const declared = FIELD_TYPES.filter((type) => {
@@ -70,7 +70,7 @@ test('Peek 子页登记：FIELD_CAPS.peek 恰有 14 个类型为 true，且控�
     const caps = (manifest.match(/^\s{2}caps:\s*\{([^}]*)\}/m) || [])[1] || '';
     return /\bpeek:\s*true\b/.test(caps);
   }).sort();
-  assert.deepEqual(declared, ['a2ui', 'artifact', 'blender', 'dbdesign', 'grill', 'html-hub', 'mindmap', 'quick', 'rive', 'shortcut', 'source', 'svg-hub', 'table', 'visualize']);
+  assert.deepEqual(declared, ['a2ui', 'artifact', 'blender', 'dbdesign', 'grill', 'html-hub', 'md', 'mindmap', 'quick', 'rive', 'shortcut', 'source', 'svg-hub', 'table', 'textarea', 'visualize']);
 
   // hook 的第二参必须是具名的条目上下文契约，而不是任意 Record / def。
   const route = src('src/web/frontend/components/peek/route.ts');

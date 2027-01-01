@@ -35,6 +35,12 @@ export function docKindFor(type: string): 'body' | 'inline' | 'section' {
   return (FIELD_UI as Record<string, typeof FIELD_UI[FieldType]>)[key]?.doc.kind ?? 'section';
 }
 
+/** 文档视图里的字段角色（文档块编辑器只读这份声明，不写字段类型名）。 */
+export function docRoleOf(type: string): 'text' | 'media' | 'peek' | 'inline' {
+  const key = canonicalFieldType(type);
+  return (FIELD_UI as Record<string, typeof FIELD_UI[FieldType]>)[key]?.doc.role ?? 'inline';
+}
+
 /** 类型 → 文档适配组件（从每类型 UI manifest 机械聚合）。 */
 export const DOC_CONTROLS: Record<FieldType, Control> = Object.fromEntries(
   FIELD_TYPES.map((type) => [type, FIELD_UI[type].doc.Component]),

@@ -8,6 +8,7 @@ import { newFieldKey } from '../../core/db/identity.ts';
 import { badInput, notFound } from '../../core/errors.ts';
 import { SOURCE_FIELD, FIELD_TYPES } from '../../core/fields.ts';
 import { canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
+import { DOC_MEDIA_STYLES, DOC_STYLES, isDocStyle, type DocStyle } from '../../shared/docBlocks.ts';
 import {
   addBlock, buildTreeFromDefs, dissolveContainers, moveBlock, newContainerKey, removeBlock,
   restoreBlock, rowsToTree, setBlock, type ContainerLayout, type TreeRow,
@@ -128,6 +129,7 @@ export async function addEntryBlock(ref: unknown, ctx: {
   key?: unknown; name?: unknown; kind?: unknown; type?: unknown; label?: unknown;
   parent?: unknown; before?: unknown; layout?: unknown; title?: unknown; value?: unknown;
   options?: unknown; columns?: unknown; fields?: unknown; maxRows?: unknown;
+  'doc-style'?: unknown; 'doc-checked'?: unknown;
   template?: string; 'dry-run'?: boolean;
 } = {}) {
   const { tree, ...rest } = await loadEntryTree(ref);
@@ -149,6 +151,16 @@ export async function addEntryBlock(ref: unknown, ctx: {
     if (key === SOURCE_FIELD.key) throw badInput(`「${SOURCE_FIELD.label}」是每个条目自带的内置字段，不给重复添加。`);
   }
   const label = name || key;
+  // 任务 #216：文档块样式（文档视图里的 Notion 式块）。媒体类样式（图片/附件）必须挂在 file 字段上。
+  const rawDocStyle = ctx['doc-style'];
+  let docStyle: DocStyle | undefined;
+  if (rawDocStyle !== undefined && rawDocStyle !== null && rawDocStyle !== '') {
+    if (!isDocStyle(rawDocStyle)) throw badInput(`未知文档块样式 "${String(rawDocStyle)}"（可用: ${DOC_STYLES.join(', ')}）`);
+    docStyle = rawDocStyle;
+    if (kind !== 'field') throw badInput('容器不能设置文档块样式');
+    if (DOC_MEDIA_STYLES.has(docStyle) && type !== 'file') throw badInput(`「${docStyle}」块要用 file 字段（--type file）`);
+    if (!DOC_MEDIA_STYLES.has(docStyle) && type === 'file') throw badInput(`file 字段只承载 image / attachment 块，收到样式 "${docStyle}"`);
+  }
   const parentRaw = parentOfArg(ctx.parent);
   // 容器的 type 恒为 group（--type 只对字段有意义，容器给了也忽略）。
   const res = addBlock(tree, {
@@ -169,6 +181,8 @@ export async function addEntryBlock(ref: unknown, ctx: {
   for (const k of ['options', 'columns', 'fields', 'maxRows'] as const) {
     if (ctx[k] !== undefined && ctx[k] !== null && ctx[k] !== '') extra[k] = ctx[k];
   }
+  if (docStyle) extra.docStyle = docStyle;
+  if (ctx['doc-checked'] === true) extra.docChecked = true;
   if (Object.keys(extra).length) row.spec = { ...(row.spec || {}), key, label, type, ...extra };
   if (ctx['dry-run']) {
     return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldAdd: { key, kind, label } };
@@ -186,7 +200,9 @@ export async function addEntryBlock(ref: unknown, ctx: {
 /** `entry block-set`：改容器属性（title / collapsed / layout / ratios）或字段的名称。 */
 export async function setEntryBlock(ref: unknown, ctx: {
   key?: unknown; title?: unknown; collapsed?: unknown; layout?: unknown; ratios?: unknown;
-  name?: unknown; label?: unknown; type?: unknown; 'dry-run'?: boolean;
+  name?: unknown; label?: unknown; type?: unknown;
+  'doc-style'?: unknown; 'doc-checked'?: unknown;
+  'dry-run'?: boolean;
 } = {}) {
   const rawKey = String(ctx.key ?? '').trim();
   if (!rawKey) throw badInput('缺少 --key <块 key>');
@@ -199,7 +215,7 @@ export async function setEntryBlock(ref: unknown, ctx: {
     }
     // 只允许「不需要额外列/子字段配置」的纯标量转换：table/entrylist/file/shortcut
     // 直接转会得到缺 columns/fields 的空壳。UI 过滤是第一道，服务端这道是硬约束。
-    const convertible = new Set(['text', 'textarea', 'md', 'number', 'date', 'month', 'bool', 'select', 'tags']);
+    const convertible = new Set(['text', 'textarea', 'md', 'number', 'date', 'month', 'bool', 'select', 'tags', 'file']);
     if (!convertible.has(nextType)) {
       throw badInput(`暂不支持把空块转成 ${nextType}（缺少列/子字段配置；请用 block-add 新加）`);
     }
@@ -222,15 +238,43 @@ export async function setEntryBlock(ref: unknown, ctx: {
   });
   if (res.error) throw badInput(res.error);
   // 空块「转成别的类型」：只换 type/spec，不动 key、不动值、不动结构位置。
+  const row = res.rows.find((r) => r.key === key)!;
   if (nextType !== undefined) {
-    const row = res.rows.find((r) => r.key === key)!;
+    if (row.kind === 'container') throw badInput('容器不能转换成字段。');
     row.type = nextType;
-    row.spec = { ...(row.spec || {}), key, label: row.label, type: nextType };
+    // 换类型后旧的文档块样式不再成立（text ↔ file 的值形状不同），由本次 doc-style 重新给。
+    const { docStyle: _dropStyle, docChecked: _dropChecked, ...kept } = (row.spec || {}) as Record<string, unknown>;
+    row.spec = { ...kept, key, label: row.label, type: nextType };
   }
-  const changed = res.changed || nextType !== undefined;
+  // 任务 #216：文档块样式 / 待办勾选态。样式只能在同值形状的字段类型之间切：
+  // 媒体类（image / attachment）挂 file，其余挂 text。
+  const rawDocStyle = ctx['doc-style'];
+  let styleChanged = false;
+  if (rawDocStyle !== undefined && rawDocStyle !== null && rawDocStyle !== '') {
+    if (!isDocStyle(rawDocStyle)) throw badInput(`未知文档块样式 "${String(rawDocStyle)}"（可用: ${DOC_STYLES.join(', ')}）`);
+    if (row.kind === 'container') throw badInput('容器不能设置文档块样式');
+    const wantMedia = DOC_MEDIA_STYLES.has(rawDocStyle);
+    if (wantMedia && row.type !== 'file') throw badInput(`「${rawDocStyle}」块要用 file 字段`);
+    if (!wantMedia && row.type !== 'text') throw badInput(`样式「${rawDocStyle}」只适用于 text 字段（当前 ${row.type}）`);
+    if ((row.spec || {}).docStyle !== rawDocStyle) styleChanged = true;
+    row.spec = { ...(row.spec || {}), docStyle: rawDocStyle };
+  }
+  let checkedChanged = false;
+  if (ctx['doc-checked'] !== undefined) {
+    const nextChecked = ctx['doc-checked'] === true;
+    if (((row.spec || {}).docChecked === true) !== nextChecked) checkedChanged = true;
+    const spec = { ...(row.spec || {}) };
+    if (nextChecked) spec.docChecked = true; else delete spec.docChecked;
+    row.spec = spec;
+  }
+  const changed = res.changed || nextType !== undefined || styleChanged || checkedChanged;
   if (!changed) return { status: 'skipped', reason: 'unchanged', entry: rest.entryId, block: key };
   if (ctx['dry-run']) return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldSet: { key, ...ctx } };
-  return persist({ ...rest, tree: res.rows, values }, res.rows, { updated: true, block: key, ...(nextType ? { type: nextType } : {}) }, []);
+  return persist({ ...rest, tree: res.rows, values }, res.rows, {
+    updated: true, block: key,
+    ...(nextType ? { type: nextType } : {}),
+    ...(rawDocStyle ? { docStyle: rawDocStyle } : {}),
+  }, []);
 }
 
 /** `entry block-remove`：容器 → 子块提升一层；字段 → 归档（值保留）。 */

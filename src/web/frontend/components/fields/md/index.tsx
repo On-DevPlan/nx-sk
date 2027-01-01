@@ -26,6 +26,9 @@ import { taskStats } from '../../../../../shared/fields/md/source.ts';
 import { useStore } from '../../../store.tsx';
 import { MdLiveEditor } from '../../mdLive/index.tsx';
 import type { MdLiveApi } from '../../mdLive/index.tsx';
+import { Peek, peekDefault } from '../../peek/index.tsx';
+import type { PeekMode } from '../../peek/index.tsx';
+import { peekHash, useFieldPeek } from '../../peek/route.ts';
 import type { ControlProps } from '../types.ts';
 
 /** 粘贴来的截图往往没有可用文件名。这个名字会进正文说明文字，也进附件库。 */
@@ -40,7 +43,62 @@ function pastedName(file: any, index = 0) {
   return `粘贴截图-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}${index ? `-${index + 1}` : ''}${ext}`;
 }
 
-export function MdControl({ value, onChange }: ControlProps) {
+/** 文档视图里的 md：先给一个按钮，点开 Peek 才是完整编辑面（任务 #216：重字段 = 按钮）。 */
+export function MdControl(props: ControlProps) {
+  const { def, value, ctx } = props;
+  const doc = ctx?.doc === true;
+  // Peek 子页开关走地址栏路由（`?entry=<id>&peek=<字段 key>`）：刷新后直达同一字段的 Peek 子页。
+  const [open, setOpen] = useFieldPeek(String(def?.key || ''), ctx);
+  const [mode, setMode] = useState<PeekMode>(() => peekDefault('md', 'fullpage'));
+  if (!doc) return <MdEditor {...props} />;
+  const text = String(value ?? '');
+  const firstLine = text.split(/\r?\n/).map((s) => s.trim()).find(Boolean) || '';
+  const label = def?.label && def.label !== def.key ? String(def.label) : '图文';
+  const entryId = typeof ctx?.entryId === 'string' ? ctx.entryId : '';
+  const entryTitle = typeof ctx?.entryTitle === 'string' ? ctx.entryTitle : undefined;
+  const summary = firstLine ? `${firstLine.slice(0, 48)}${firstLine.length > 48 ? '…' : ''}` : '空';
+  const meta = text.trim() ? `${text.split(/\r?\n/).length} 行 · ${text.length} 字` : '还没有内容';
+  return (
+    <div className="doc-peek-field doc-md-chip-wrap">
+      <button
+        type="button"
+        className="doc-peek-btn"
+        onClick={() => setOpen(true)}
+        aria-expanded={open}
+        title={`打开「${label}」：${firstLine || '还没有内容'}`}
+      >
+        <span className="doc-peek-title">{label}</span>
+        <span className="doc-peek-summary">{summary}</span>
+        <span className="doc-peek-meta">{meta}</span>
+        <span className="doc-peek-go" aria-hidden>{'→'}</span>
+      </button>
+      {open ? (
+        <Peek
+          ariaLabel={label}
+          title={label}
+          entryTitle={entryTitle}
+          subtitle="图文"
+          fieldCopy={entryId ? { def, entryId, entryTitle, value } : undefined}
+          mode={mode}
+          onMode={setMode}
+          onClose={() => setOpen(false)}
+          className="doc-md-peek"
+          persistKey="md"
+          defaultMode="fullpage"
+          sideWeight={62}
+          newTabHref={entryId ? peekHash(entryId, String(def?.key || '')) : undefined}
+        >
+          <div className="doc-md-peek-body">
+            <MdEditor {...props} ctx={{ ...(ctx || {}), doc: false, inPeek: true }} />
+          </div>
+        </Peek>
+      ) : null}
+    </div>
+  );
+}
+
+/** md 的完整编辑面（卡片模式直接铺开；文档模式装进 Peek 里）。 */
+function MdEditor({ value, onChange }: ControlProps) {
   // store 目前还是 JSX（P5 才迁 TS），`createContext(null)` 让 TS 把它推成 never。
   const { toast, guard } = useStore() as any;
   const [lib, setLib] = useState<any[]>([]);

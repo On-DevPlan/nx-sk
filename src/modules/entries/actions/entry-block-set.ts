@@ -19,6 +19,8 @@ const spec = actionSpec({
           ratios: { type: 'string', hint: '并列各列的比例，逗号分隔（如 0.3,0.7）' },
           name: { type: 'string', hint: '字段名称' },
           type: { type: 'string', hint: '把空字段转成另一种字段类型（text / md / table / …）' },
+          'doc-style': { type: 'string', hint: '文档块样式（p/h1/h2/h3/ul/ol/todo/toggle/quote/callout/divider/code/link/image/attachment）' },
+          'doc-checked': { type: 'boolean', hint: '待办文档块是否已勾选（--doc-checked=false 取消）' },
           'dry-run': { type: 'boolean' },
         },
   render: (d: Parameters<typeof service.renderBlockSet>[0]) => service.renderBlockSet(d)

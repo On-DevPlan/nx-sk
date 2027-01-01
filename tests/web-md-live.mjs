@@ -199,27 +199,38 @@ test('web md 实时编辑：单面编辑 / 边写边排版 / 待办写回 / 图�
     await page.keyboard.press('Control+Home');
     await page.waitForFunction(() => document.querySelectorAll('.md-live img.md-live-img').length === 4, null, { timeout: 5_000 });
 
-    // 文档模式：同一份内容仍是单编辑面，工具条/图库隐藏，标题按阅读级放大
+    // 文档模式（任务 #216）：md 是重字段 → 主层只显示一个按钮，点开 Peek 才是完整编辑面。
     await api(`/api/entries/${id}`, 'PATCH', { 'view-mode': 'doc' });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.locator('.board-doc .md-live .cm-content').waitFor({ timeout: 15_000 });
+    const mdBtn = page.locator('.board-doc .doc-peek-btn').filter({ hasText: '正文' }).first();
+    await mdBtn.waitFor({ timeout: 15_000 });
+    const beforeOpen = await page.evaluate(() => ({
+      inlineEditors: document.querySelectorAll('.board-doc .md-live .cm-content').length,
+      summary: document.querySelector('.board-doc .doc-peek-btn .doc-peek-summary')?.textContent || '',
+    }));
+    assert.equal(beforeOpen.inlineEditors, 0, '文档主层不再铺开 md 编辑器（重字段 = 按钮）');
+    assert.ok(beforeOpen.summary.length > 0, 'md 按钮应带内容摘要');
+    await mdBtn.click();
+    await page.locator('.doc-md-peek .md-live .cm-content').waitFor({ timeout: 15_000 });
     const docInfo = await page.evaluate(() => {
-      const h2 = document.querySelector('.board-doc .md-live .cm-md-h2');
-      const gallery = document.querySelector('.board-doc .md-gallery');
-      const tools = document.querySelector('.board-doc .md-tools');
+      const h2 = document.querySelector('.doc-md-peek .md-live .cm-md-h2');
+      const gallery = document.querySelector('.doc-md-peek .md-gallery');
+      const tools = document.querySelector('.doc-md-peek .md-tools');
       return {
-        editors: document.querySelectorAll('.board-doc .md-live .cm-content').length,
-        previews: document.querySelectorAll('.board-doc .md-field .md-preview').length,
+        editors: document.querySelectorAll('.doc-md-peek .md-live .cm-content').length,
+        previews: document.querySelectorAll('.doc-md-peek .md-field .md-preview').length,
         h2Size: h2 ? parseFloat(getComputedStyle(h2).fontSize) : 0,
         galleryDisplay: gallery ? getComputedStyle(gallery).display : 'none',
         toolsDisplay: tools ? getComputedStyle(tools).display : 'none',
       };
     });
-    assert.equal(docInfo.editors, 1, '文档模式应仍是单编辑面');
-    assert.equal(docInfo.previews, 0, '文档模式不该有独立预览面板');
-    assert.ok(docInfo.h2Size >= 22, `文档模式标题应按阅读级放大：${docInfo.h2Size}`);
-    assert.equal(docInfo.galleryDisplay, 'none', '文档模式不显示图库');
-    assert.equal(docInfo.toolsDisplay, 'none', '文档模式不显示 md 工具条');
+    assert.equal(docInfo.editors, 1, 'Peek 里应是单编辑面');
+    assert.equal(docInfo.previews, 0, '不该有独立预览面板');
+    assert.ok(docInfo.h2Size >= 22, `Peek 里的标题应按阅读级放大：${docInfo.h2Size}`);
+    assert.notEqual(docInfo.galleryDisplay, 'none', 'Peek 里保留图片图库');
+    assert.notEqual(docInfo.toolsDisplay, 'none', 'Peek 里保留 md 工具条');
+    await page.keyboard.press('Escape');
+    await page.locator('.doc-md-peek').waitFor({ state: 'detached', timeout: 5_000 });
 
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {

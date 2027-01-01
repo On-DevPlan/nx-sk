@@ -1,0 +1,198 @@
+// 文档视图的一个块行（任务 #216）：hover 沟槽（+ / 拖柄 / 转换 / 菜单）+ 块体 + 落点反馈。
+// 块体按「文档块样式 / 字段角色」分派（见 DocBoard 的 kind 判定）：
+//   · text  —— 单行文字块（DocTextBlock）
+//   · media —— 图片 / 附件块（DocMediaBlock）
+//   · code  —— 代码块按钮（DocCodeBlock，点开 Peek）
+//   · divider —— 分割线
+//   · field —— 普通字段：继续用该类型的 doc 适配控件（两边通用、双向可编辑）
+import { useMemo } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import { Dropdown } from 'antd';
+import type { FieldDef } from '../../../../shared/fields/types.ts';
+import type { BlockView } from '../../../../shared/structureTree.ts';
+import { DOC_STYLE_LABELS, DOC_TEXT_STYLES, docCheckedOf, docStyleOf, type DocStyle } from '../../../../shared/docBlocks.ts';
+import { useDraggable, useDroppable, type DropEdge } from '../../dnd/engine.tsx';
+import type { DragPayload } from '../../dnd/payload.ts';
+import { Icon } from '../../asset/icon/index.tsx';
+import { MoreMenu } from '../menu/index.tsx';
+import { displayTitle, fieldMenuItems } from '../blockShell/BlockShell.tsx';
+import type { FieldActions } from '../blockShell/types.ts';
+import { DocFieldControl, docRoleOf } from '../fields/doc.ts';
+import DocTextBlock from './DocTextBlock.tsx';
+import DocMediaBlock from './DocMediaBlock.tsx';
+import DocCodeBlock from './DocCodeBlock.tsx';
+import DocTypeMenu from './DocTypeMenu.tsx';
+import type { DocMenuItem } from './menu.ts';
+
+export interface DocBlockRowProps {
+  node: BlockView;
+  def: FieldDef;
+  value: unknown;
+  number?: number;
+  first?: boolean;
+  fieldActions?: FieldActions;
+  ctx: Record<string, unknown>;
+  menuOpen: boolean;
+  menuMode: 'add' | 'convert';
+  menuItems: DocMenuItem[];
+  onOpenMenu: (key: string, mode: 'add' | 'convert') => void;
+  onCloseMenu: () => void;
+  onPickMenu: (key: string, item: DocMenuItem, mode: 'add' | 'convert') => void;
+  onPatch: (key: string, value: unknown) => void;
+  onSplit: (key: string, before: string, after: string, nextStyle: DocStyle) => void;
+  onBackspaceStart: (key: string, value: string, style: DocStyle) => void;
+  onMoveFocus: (key: string, dir: 'up' | 'down') => void;
+  onSlash: (key: string) => void;
+  onPasteSplit: (key: string, nextCurrent: string, nextBlocks: string[], nextStyle: DocStyle) => void;
+  onToggleCheck: (key: string, checked: boolean) => void;
+  onRemoveBlock: (key: string) => void;
+  onDropOn: (payload: DragPayload, node: BlockView, edge: DropEdge) => void;
+  accept: (payload: DragPayload) => boolean;
+}
+
+type Kind = 'text' | 'media' | 'code' | 'divider' | 'field';
+
+function kindOf(def: FieldDef): { kind: Kind; style: DocStyle | null } {
+  const style = docStyleOf(def);
+  if (style) {
+    if (style === 'image' || style === 'attachment') return { kind: 'media', style };
+    if (style === 'divider') return { kind: 'divider', style };
+    if (style === 'code') return { kind: 'code', style };
+    if (DOC_TEXT_STYLES.has(style)) return { kind: 'text', style };
+  }
+  // 没有 docStyle 的历史 text 字段：文档视图里同样按「单行文字块」编辑（不参与块视图合并）。
+  if (docRoleOf(String(def.type)) === 'text') return { kind: 'text', style: 'p' };
+  return { kind: 'field', style: null };
+}
+
+export default function DocBlockRow({
+  node, def, value, number, first = false, fieldActions, ctx, menuOpen, menuMode, menuItems,
+  onOpenMenu, onCloseMenu, onPickMenu, onPatch, onSplit, onBackspaceStart, onMoveFocus, onSlash,
+  onPasteSplit, onToggleCheck, onRemoveBlock, onDropOn, accept,
+}: DocBlockRowProps) {
+  const { kind, style } = useMemo(() => kindOf(def), [def]);
+  const dragging = false;
+  const { handleProps } = useDraggable({
+    payload: { kind: 'block', key: node.key, container: false, from: node.parent ?? null },
+    preview: { title: displayTitle(node), sub: DOC_STYLE_LABELS[style as DocStyle] || def.type },
+  });
+  const side = useDroppable({
+    id: `docblk:${node.key}`,
+    axis: 'y',
+    accept: (p) => p.key !== node.key && accept(p),
+    onDrop: (p, c) => onDropOn(p, node, c.edge),
+  });
+  const edge = side.isInnermost ? side.edge : null;
+  const dropCls = edge === 'before' ? ' drop-before' : edge === 'after' ? ' drop-after' : '';
+
+  const blank = value === undefined || value === null || value === ''
+    || (Array.isArray(value) && value.length === 0) || kind === 'divider';
+  const styleCls = style ? ` doc-blk--${style}` : '';
+  const label = String(def.label || node.label || '');
+
+  let body: ReactNode;
+  if (kind === 'text') {
+    body = (
+      <DocTextBlock
+        blockKey={node.key}
+        style={style as DocStyle}
+        value={String(value ?? '')}
+        checked={docCheckedOf(def)}
+        number={number}
+        first={first}
+        onChange={(v) => onPatch(node.key, v)}
+        onSplit={(before, after, next) => onSplit(node.key, before, after, next)}
+        onBackspaceStart={(v, s) => onBackspaceStart(node.key, v, s)}
+        onMoveFocus={(dir) => onMoveFocus(node.key, dir)}
+        onSlash={() => onSlash(node.key)}
+        onPasteSplit={(cur, blocks, next) => onPasteSplit(node.key, cur, blocks, next)}
+        onToggleCheck={() => onToggleCheck(node.key, docCheckedOf(def))}
+      />
+    );
+  } else if (kind === 'media') {
+    body = <DocMediaBlock def={def} value={value} onChange={(v) => onPatch(node.key, v)} ctx={ctx} />;
+  } else if (kind === 'code') {
+    body = <DocCodeBlock def={def} value={value} onChange={(v) => onPatch(node.key, v)} ctx={ctx} />;
+  } else if (kind === 'divider') {
+    body = <hr className="doc-divider" aria-label="分割线" />;
+  } else {
+    const docKindCls = 'doc-field-row';
+    body = (
+      <div className={docKindCls}>
+        <div className="doc-prop-value">
+          <DocFieldControl def={def} value={value} onChange={(v) => onPatch(node.key, v)} ctx={ctx} />
+        </div>
+      </div>
+    );
+  }
+
+  const onWrapperKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (kind === 'divider' && (e.key === 'Backspace' || e.key === 'Delete')) {
+      e.preventDefault();
+      onRemoveBlock(node.key);
+    }
+  };
+
+  return (
+    <div
+      className={`blk doc-blk doc-blk--${kind}${styleCls}${dropCls}${side.isOver ? ' is-drop-over' : ''}${dragging ? ' dragging' : ''}`}
+      data-block={node.key}
+      data-name={label}
+      data-doc-style={style || ''}
+      data-doc-num={style === 'ol' ? String(number || 1) : undefined}
+      tabIndex={kind === 'divider' ? 0 : undefined}
+      onKeyDown={onWrapperKeyDown}
+      {...side.targetProps}
+    >
+      <div className="doc-gutter" aria-hidden={false}>
+        <button
+          type="button"
+          className="doc-plus"
+          title="在下方添加块（输入 / 也能打开）"
+          aria-label="在下方添加块"
+          onClick={(e) => { e.stopPropagation(); onOpenMenu(node.key, 'add'); }}
+        >+</button>
+        <span className="doc-grip" title="拖动排序；Alt+方向键移动" {...handleProps}>
+          <Icon name="grip" size="sm" />
+        </span>
+        {blank ? (
+          <button
+            type="button"
+            className="doc-convert"
+            title="转换块类型"
+            aria-label="转换块类型"
+            onClick={(e) => { e.stopPropagation(); onOpenMenu(node.key, 'convert'); }}
+          ><Icon name="swap" size="sm" /></button>
+        ) : null}
+        {fieldActions ? (
+          <MoreMenu
+            label={`块操作 ${label}`}
+            buttonClass="doc-menu-btn"
+            items={fieldMenuItems(fieldActions, def)}
+          />
+        ) : null}
+      </div>
+      <div className="doc-block-body">{body}</div>
+      {menuOpen ? (
+        <Dropdown
+          open
+          onOpenChange={(open) => { if (!open) onCloseMenu(); }}
+          trigger={['click']}
+          placement="bottomLeft"
+          destroyPopupOnHide
+          menu={{ items: menuItems.map((it) => ({ key: it.key, label: it.label })) }}
+          popupRender={() => (
+            <DocTypeMenu
+              items={menuItems}
+              onPick={(it) => onPickMenu(node.key, it, menuMode)}
+              onClose={onCloseMenu}
+            />
+          )}
+        >
+          <span className="doc-menu-anchor" aria-hidden />
+        </Dropdown>
+      ) : null}
+    </div>
+  );
+}

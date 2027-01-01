@@ -196,6 +196,11 @@ export interface FieldDefBase {
   prompt?: string;
   dialect?: DbDesignDialect;
   direction?: 0 | 1 | 2 | 3;
+  /** 任务 #216：文档块样式（p/h1/h2/h3/ul/ol/todo/quote/callout/toggle/divider/code/link/image/attachment）。
+   *  带这个键的字段 = 文档视图里的一个 Notion 式块；在卡片视图里连续的一串会收拢成一个只读 md 块。 */
+  docStyle?: string;
+  /** 任务 #216：待办块（docStyle='todo'）是否已勾选。 */
+  docChecked?: boolean;
 }
 
 /**

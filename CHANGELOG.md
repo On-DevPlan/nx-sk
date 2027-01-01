@@ -2,6 +2,47 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2027-01-02 文档模式 v3：Notion 式块编辑器 + 文档/块视图双向优化 + 重字段按钮 Peek（任务 #216）
+
+### Added
+
+- **文档块模型（`docStyle`）**：文档视图里新建的每个块仍是字段行 + 值，在字段 `spec` 上标
+  `docStyle`（`p / h1 / h2 / h3 / ul / ol / todo / toggle / quote / callout / divider / code / link /
+  image / attachment`）与 `docChecked`（待办勾选）；`text` 承载文字类块、`file` 承载 image/attachment。
+  CLI / HTTP：`entry block-add --doc-style <样式> [--doc-checked]`、
+  `entry block-set --doc-style <样式> / --doc-checked=false`（校验样式合法性与 text/file 值形状匹配）。
+- **共享投影 `src/shared/docBlocks.ts`**（零依赖，前后端共用）：`projectCardNodes` 把同父连续的文档块
+  收拢成一个虚拟只读 md 块（`props.docMerge = { markdown, sourceKeys }`），遇特殊/普通字段切开；
+  列表 / 待办 / 引用 / 标题 / 分割线 / 代码围栏（自动加长）/ 链接 / 图片 / 附件都有显式 md 映射；
+  `docOrderedNumbers` 与合并口径一致（空 ol 不占号）；全空 run 不产出合并块。
+- **文档视图重写为 `components/docBoard/`（Notion 式块编辑器）**：根仍是 `.board-doc`；
+  单行自增高文字块（**一个句子就是一个块，块内严禁换行符**）：Enter / Shift+Enter 在光标处拆块、
+  块首 Backspace 并进上一块 / 空列表回退段落 / 空段落删块、↑↓ 跨文字块、多行粘贴自动拆块、
+  空块 `/` 打开分组块菜单（基础块 / 媒体与链接 / 字段 + 快捷键提示 + 过滤 + 键盘 + IME 守卫）；
+  hover 左侧沟槽（`+` 加块 / 拖柄换序 / 空块转换 / 块菜单）；待办块点选写回 `docChecked`；
+  图片 / 附件块内联预览 + 上传 + 移除；代码块主层是按钮（报行数）→ Peek 等宽多行编辑（支持 `?peek=` 深链）。
+- **重字段 = 按钮 + Peek（块视图 → 文档视图的优化模式）**：`md` 与 `textarea` 登记 `caps.peek = true`，
+  文档视图里收成「标题 + 摘要 + 行数/字数」按钮，点开 Peek 才是完整编辑面（md 仍是 CodeMirror 实时编辑），
+  支持 `?peek=<字段 key>` 深链；其余 Peek 字段（quick / grill / artifact / table …）沿用各自按钮。
+- **卡片只读合并块（文档视图 → 块视图的优化模式）**：`EntryDetailColumn` 用 `projectCardNodes` 投影，
+  `BlockBoard` 把虚拟块渲染成只读 `MdView`（图片按附件表解析）+「只读 · 由文档视图的 N 个块合并为 md」
+  +「去文档视图编辑」按钮切回文档视图；不可编辑不可拖。两边通用的普通字段（quick / md / number …）仍可编辑。
+- **条目页结构块操作**拆到 `pages/entries/useEntryBlockOps.ts`（`index.tsx` 798 → 758 行）：
+  `addBlockAfter` 支持文档块样式 / 初值 / `set`（拆块与多行粘贴时把当前块新值随本次 POST 原子落盘），
+  `removeBlock` 支持 `set`（并块先写合并值再删行，不保存刷新也不丢字 / 不重复）。
+- 字段 UI manifest 新增 `doc.role`（`text / media / peek / inline`）：文档块编辑器按角色分派，不按字段类型名写分支；
+  各类型 `doc.ts` 继续接管普通字段的文档呈现。
+- 测试：`tests/unit/doc-blocks.test.mjs`（投影：owner 例子 5 块 → 3 块、列表/代码/待办/链接、空 run、围栏加长）；
+  `tests/web-doc.mjs` 重写为 v3 两条（只读合并 + 重字段 Peek / 编辑手感全链路：拆块并块、斜杠、待办、代码、粘贴）；
+  `tests/web-md-live.mjs` / `tests/web-md-table.mjs` 文档段改为「md 按钮 → Peek 编辑面」；
+  `tests/unit/peek-route.test.mjs` 同步为 16 类 Peek（含 md / textarea）。
+
+### Changed
+
+- 文档视图不再把 md / textarea 铺在正文里，也不再允许单块内软换行（旧 v1/v2 的 `Shift+Enter` 软换行行为已取消）。
+- `docs/doc-mode.md` 重写为 v3；`docs/field-notion-ux.md` 的 `textarea` / `md` 小节同步。
+- `table` 字段保持「多维表格」语义：不参与文档块合并、不当作 md 表格（在两种视图里都是它自己的字段块）。
+
 ## [Unreleased] - 2027-01-01 dsh 全局任务台：目录结构 / 环境与设置交给一个 DSH 会话（任务 #215）
 
 ### Added

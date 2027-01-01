@@ -110,7 +110,7 @@ export function displayTitle(node: { key: string; kind: string; label?: string; 
  * 两个动作对**所有字段类型**都成立——命令与场景按类型在 shared/ 里选，壳不认识类型。
  * 删除隔着一条分隔线。
  */
-function fieldMenuItems(actions: FieldActions, def: FieldDef): MoreMenuEntry[] {
+export function fieldMenuItems(actions: FieldActions, def: FieldDef): MoreMenuEntry[] {
   return [
     { key: 'view', icon: 'eye', label: '查看字段', onClick: () => actions.view(def.key, def) },
     {

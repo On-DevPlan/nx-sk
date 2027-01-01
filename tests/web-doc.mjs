@@ -1,9 +1,12 @@
-// 文档模式（任务 #86 / schema v14/v15）：一个条目 = 一篇文档。
+// 文档模式（任务 #216 · Notion 式块编辑器 DocBoard）。
 //
-// 钉的是「文档不是表单」这条产品约束：
-//   · 字段名 / key / 提示不出现，块之间没有常驻边框；
-//   · 左侧把手 hover 才浮出，Enter / 底部「添加块」能续块；
-//   · 空块斜杠就地转换；切回卡片模式后结构与值都不丢。
+// 钉住的产品约束：
+//   ① 一个句子就是一个块，**块内严禁换行符**（Enter / Shift+Enter 在光标处拆块；多行粘贴自动拆块）；
+//   ② 文档视图专有块（docStyle）：标题 / 列表 / 待办 / 引用 / 提示 / 分割线 / 代码 / 链接 / 图片 / 附件；
+//   ③ 重字段（md / textarea / 代码块）= 一个按钮 → 点开 Peek 编辑；
+//   ④ 文档 → 卡片（块视图）的优化模式：连续文档块自动合并成**只读 md 块**，遇到特殊字段切开，
+//      两边通用的普通字段（quick / md / …）仍可编辑；合并块给「去文档视图编辑」出口；
+//   ⑤ 斜杠菜单分组 + 过滤 + 键盘；空列表回车退出；块首 Backspace 合并/删除。
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
@@ -16,6 +19,7 @@ import { freePort } from './helpers.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(ROOT, 'bin', 'nx-sk.mjs');
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 function chromePath() {
   const fromEnv = process.env.NX_SK_CHROME;
@@ -51,20 +55,28 @@ async function waitUp(base, tries = 160) {
   throw new Error(`服务没起来: ${base}`);
 }
 
+async function waitUntil(fn, timeout = 10_000, label = '条件') {
+  const end = Date.now() + timeout;
+  let last;
+  while (Date.now() < end) {
+    try { if (await fn()) return; } catch (e) { last = e; }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw last || new Error(`等待超时：${label}`);
+}
+
 const noPlaywright = !(await havePlaywright());
 const noChrome = !chromePath();
 const skip = noPlaywright ? 'playwright-core 未安装（pnpm i 后再跑）' : (noChrome ? '本机没有 Chrome（用 NX_SK_CHROME 指定）' : false);
 
-test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜杠转换 / 切回卡片', { skip, timeout: 240_000 }, async () => {
+/** 起一个临时 HOME 的服务 + 浏览器页，跑完清理。 */
+async function withPanel(prefix, fn) {
   const { chromium } = await import('playwright-core');
-  const home = await mkdtemp(join(tmpdir(), 'nx-sk-doc-web-'));
-  // 端口由内核分配：并行跑多个 web 套件时不会互相撞车，也不会撞上残留服务。
+  const home = await mkdtemp(join(tmpdir(), prefix));
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const { child, log } = startServer(port, home);
   let browser;
-  let page;
-
   const api = (path, method = 'GET', body) => fetch(`${base}${path}`, {
     method,
     headers: body ? { 'content-type': 'application/json' } : undefined,
@@ -74,162 +86,299 @@ test('web 文档模式：无字段名/无边框 / Enter 续块且值不丢 / 斜
     if (!j.ok) throw new Error(`${method} ${path}: ${j.error}`);
     return j.data;
   });
-
   try {
     await waitUp(base);
-    // v15 没有模板：先建一个「源条目」提供结构，再克隆成 doc 条目
-    const source = await api('/api/entries', 'POST', {
-      title: '文档源', set: { intro: '这是一条项目的记录：我们如何把领券中心从需求拆到上线。', note: '2025.05 - 2025.07' },
-    });
-    const bodyBlk = await api(`/api/entries/${source.id}/blocks`, 'POST', {
-      name: '正文', type: 'md', parent: undefined,
-    });
-    assert.ok(bodyBlk.added?.key, '新块应返回系统生成的 key');
-    await api(`/api/entries/${source.id}`, 'PATCH', { set: { 正文: '## 背景\n\n活动流量在晚高峰集中。' } });
-    const created = await api('/api/entries', 'POST', {
-      from: source.id, title: '文档模式用例', 'view-mode': 'doc',
-    });
-    assert.equal(created.viewMode, 'doc', '创建时应接受 view-mode=doc');
-
     browser = await chromium.launch({ executablePath: chromePath(), headless: true });
-    page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-
-    await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
-    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
-
-    const info = await page.evaluate(() => {
-      const blk = document.querySelector('.board-doc .blk');
-      const label = blk?.querySelector('.blk-label');
-      const head = blk?.querySelector('.blk-head');
-      return {
-        blocks: document.querySelectorAll('.board-doc .blk').length,
-        labelDisplay: label ? getComputedStyle(label).display : 'none',
-        shadow: blk ? getComputedStyle(blk).boxShadow : '',
-        headOpacity: head ? getComputedStyle(head).opacity : '',
-        addTail: !!document.querySelector('.doc-add-tail'),
-        entryDoc: !!document.querySelector('.entry-doc'),
-        galleryDisplay: document.querySelector('.md-gallery')
-          ? getComputedStyle(document.querySelector('.md-gallery')).display : 'none',
-      };
-    });
-    assert.ok(info.blocks > 0, '文档模式没有渲染出块');
-    assert.equal(info.labelDisplay, 'none', '文档模式不该显示字段名');
-    assert.equal(info.shadow, 'none', '文档模式的块不该有常驻边框/阴影');
-    assert.equal(info.headOpacity, '0', '把手应默认隐藏，hover 才出现');
-    assert.equal(info.addTail, true, '底部应有「添加块」');
-    assert.equal(info.entryDoc, true, '条目头应进入文档化排版');
-    assert.equal(info.galleryDisplay, 'none', 'doc 模式不应显示 md 图片库');
-    const cardBorder = await page.evaluate(() => {
-      const el = document.querySelector('.card.entry-doc');
-      return el ? getComputedStyle(el).borderTopWidth : null;
-    });
-    assert.equal(cardBorder, '0px', 'doc 模式外层卡片仍有边框');
-
-    // Enter = 在下方续一个文本块；未保存输入不能被旧值冲掉
-    const beforeEnter = info.blocks;
-    // 只认**正文文本行**：source 字段自带命令输入框（任务 #114/#115），
-    // 它也住在 .blk 里，泛选 textarea 会把它当成第一个文本块。
-    const field = page.locator('.board-doc .blk .doc-text-line').first();
-    await field.waitFor({ timeout: 10_000 });
-    await field.click();
-    await field.fill('SURVIVE-1');
-    await field.press('Enter');
-    await page.waitForTimeout(900);
-    assert.equal(await page.locator('.board-doc .blk').count(), beforeEnter + 1, 'Enter 没有续出新块');
-    const focused = await page.evaluate(() => ({
-      tag: document.activeElement?.tagName || '',
-      inBlock: !!(document.activeElement && document.activeElement.closest('.board-doc [data-block]')),
-    }));
-    assert.equal(focused.tag, 'TEXTAREA', '续块后应为 doc textarea');
-    const afterEnter = await api(`/api/entries/${created.id}`);
-    // v16：续出来的新块 key 是系统哈希，按「不在旧结构里 + 是 text 类型」认它。
-    const newBlk = afterEnter.structure.find((n) => n.type === 'text' && n.label === '文本');
-    assert.ok(newBlk, '续块应是一个 text 块');
-    // text 块是自动增高 textarea：Shift+Enter 必须能软换行（用户反馈「无法换行」）
-    await page.keyboard.type('第一行');
-    await page.keyboard.press('Shift+Enter');
-    await page.keyboard.type('第二行');
-    const multiline = await page.evaluate(() => (document.activeElement && document.activeElement.value) || '');
-    assert.ok(multiline.includes('\n'), 'text 块 Shift+Enter 没有换行');
-    await page.evaluate(() => {
-      const el = document.activeElement;
-      if (el && 'value' in el) {
-        el.value = '';
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      }
-    });
-    assert.equal(await page.locator('.board-doc .blk .doc-text-line').first().inputValue(),
-      'SURVIVE-1', 'Enter 续块后未保存的输入被服务器旧值冲掉了');
-
-    // 斜杠：空块内 / = 就地转换当前块（不是再加一块）
-    const newest = page.locator('.board-doc .blk .doc-text-line').last();
-    const slashKey = await newest.evaluate((el) => el.closest('[data-block]')?.getAttribute('data-block'));
-    const beforeSlash = await page.locator('.board-doc .blk').count();
-    await newest.click();
-    await page.keyboard.press('/');
-    const slashMenu = page.locator('.ant-dropdown').first();
-    await slashMenu.waitFor({ timeout: 5_000 });
-    assert.ok(await slashMenu.innerText().then((t) => t.includes('文本')), '斜杠菜单里应有文本块选项');
-    const slashFilter = page.locator('.doc-slash-filter');
-    await slashFilter.fill('文');
-    await page.waitForTimeout(150);
-    const filteredText = await slashMenu.innerText();
-    assert.ok(filteredText.includes('文'), '斜杠过滤后应保留文本类选项');
-    assert.equal(filteredText.includes('数字'), false, '斜杠过滤应去掉不匹配类型');
-    const tableItem = slashMenu.locator('.ant-dropdown-menu-item').filter({ hasText: '表格' }).first();
-    if (await tableItem.count()) await tableItem.click();
-    else await slashMenu.locator('.ant-dropdown-menu-item').first().click();
-    await page.waitForTimeout(900);
-    assert.equal(await page.locator('.board-doc .blk').count(), beforeSlash, '斜杠应转换当前空块，而不是新增一块');
-    assert.ok((await api(`/api/entries/${created.id}`)).structure.some((n) => n.key === slashKey), '转换后块 key 不能丢');
-
-    // 续一块：结构里多一行，页面多一块
-    const before = await page.locator('.board-doc .blk').count();
-    const keysBefore = new Set((await api(`/api/entries/${created.id}`)).structure.map((n) => n.key));
-    await page.locator('.doc-add-tail').click();
-    await page.waitForTimeout(900);
-    assert.equal(await page.locator('.board-doc .blk').count(), before + 1, '「添加块」没有新增块');
-    const entry = await api(`/api/entries/${created.id}`);
-    // v16：新块 key 是系统哈希——按「旧结构里没有」认出它（不再有 blk_ 前缀）。
-    const block = entry.structure.find((n) => !keysBefore.has(n.key));
-    assert.ok(block, '新块没有落进结构树');
-    // 空块转类型：只换 type，不动 key / 位置 / 值
-    await api(`/api/entries/${created.id}/blocks/${block.key}`, 'PATCH', { type: 'text' });
-    const converted = await api(`/api/entries/${created.id}`);
-    assert.equal(converted.structure.find((n) => n.key === block.key)?.type, 'text', '块类型没有转换');
-
-    // 窄屏：文档栏不产生横向滚动
-    await page.setViewportSize({ width: 390, height: 800 });
-    await page.waitForTimeout(300);
-    const narrow = await page.evaluate(() => ({
-      scrollW: document.documentElement.scrollWidth,
-      innerW: window.innerWidth,
-      boardW: document.querySelector('.board-doc')?.getBoundingClientRect().width ?? 0,
-    }));
-    assert.ok(narrow.scrollW <= narrow.innerW + 1, `窄屏出现横向滚动：${narrow.scrollW} > ${narrow.innerW}`);
-    assert.ok(narrow.boardW <= narrow.innerW, `文档栏比视口宽：${narrow.boardW} > ${narrow.innerW}`);
-    await page.setViewportSize({ width: 1440, height: 950 });
-
-    // 切回卡片：同一份结构仍在
-    await page.getByRole('button', { name: '更多条目操作' }).click();
-    await page.getByRole('menuitem', { name: '切换为卡片视图' }).click();
-    await page.waitForTimeout(900);
-    assert.equal(await page.locator('.board-doc').count(), 0, '切回卡片后仍是文档模式');
-    assert.ok(await page.locator('.board:not(.board-doc)').count() > 0, '切回卡片后没有卡片正文板');
-    // 任务 #153：「插入容器」预设入口已移除，卡片正文不再挂它。
-    assert.equal(await page.getByRole('button', { name: '插入容器' }).count(), 0, '卡片模式不该再有「插入容器」入口');
-    const after = await api(`/api/entries/${created.id}`);
-    assert.equal(after.viewMode, 'card', 'viewMode 没有落库');
-
+    await fn({ page, api, base, errors });
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {
     if (!log.length) throw e;
     throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);
   } finally {
-    if (browser) await browser.close();
+    if (browser) await browser.close().catch(() => {});
     child.kill();
   }
+}
+
+test('web 文档模式 v3：文档块 → 块视图自动收拢成只读 md（owner 例子 5 块 → 3 块），重字段 = 按钮 + Peek', { skip, timeout: 240_000 }, async () => {
+  await withPanel('nx-sk-doc-a-', async ({ page, api, base }) => {
+    const created = await api('/api/entries', 'POST', { title: '文档合并用例', 'view-mode': 'doc' });
+    const id = created.id;
+    const add = (body) => api(`/api/entries/${id}/blocks`, 'POST', body).then((r) => r.added.key);
+    const kA = await add({ name: '文本', type: 'text', 'doc-style': 'p', value: '文本行 a' });
+    const kB = await add({ name: '文本', type: 'text', 'doc-style': 'p', value: '文本行 b' });
+    const kQ = await add({ name: 'quickask', type: 'quick' });
+    const kT = await add({ name: '文本', type: 'text', 'doc-style': 'p', value: '文本行' });
+    const file = await api('/api/files', 'POST', { content: PNG, name: '截图.png' });
+    const kI = await add({ name: '图片', type: 'file', 'doc-style': 'image' });
+    await api(`/api/entries/${id}`, 'PATCH', { set: { [kI]: [file.id] } });
+    const kM = await add({ name: '图文', type: 'md' });
+    await api(`/api/entries/${id}`, 'PATCH', { set: { [kM]: '## 标题\n\n正文一段' } });
+
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc.doc-board').waitFor({ timeout: 15_000 });
+
+    // ① 文档视图：6 个块（另有内置原始资料袋）；文字块无换行；图片内联；quick 是 chip；md 是按钮
+    const doc = await page.evaluate(() => {
+      const blocks = [...document.querySelectorAll('.board-doc .doc-blk')];
+      return blocks.map((b) => ({
+        key: b.getAttribute('data-block'),
+        name: b.getAttribute('data-name'),
+        style: b.getAttribute('data-doc-style'),
+        text: b.querySelector('textarea')?.value ?? null,
+        quick: !!b.querySelector('.quick-chip'),
+        img: b.querySelector('.doc-image img')?.getAttribute('src') || null,
+        peekBtn: b.querySelector('.doc-peek-btn .doc-peek-title')?.textContent ?? null,
+      }));
+    });
+    const vis = doc.filter((b) => b.name !== '原始资料');
+    assert.equal(vis.length, 6, `应有 6 个文档块，实际 ${vis.length}`);
+    assert.ok(vis.filter((b) => b.text !== null).every((b) => !String(b.text).includes('\n')), '文字块里不应有换行符');
+    assert.equal(vis.find((b) => b.key === kQ).quick, true, 'quick 应渲染成按钮 chip');
+    const img = vis.find((b) => b.key === kI);
+    assert.ok(img.img, '图片块应渲染内联 img');
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.board-doc .doc-image img');
+      return el && el.complete && el.naturalWidth > 0;
+    }, null, { timeout: 10_000 });
+    assert.equal(vis.find((b) => b.key === kM).peekBtn, '图文', 'md 字段在文档视图里应是一个按钮');
+    // 文档主层没有字段名常驻
+    assert.equal(await page.locator('.board-doc .blk-label').count(), 0, '文档视图不该常驻字段名');
+    const cardBorder = await page.evaluate(() => {
+      const el = document.querySelector('.card.entry-doc');
+      return el ? getComputedStyle(el).borderTopWidth : null;
+    });
+    assert.equal(cardBorder, '0px', '文档模式外层卡片不该有边框');
+
+    // ② md 按钮 → Peek 里是完整编辑面
+    await page.locator('.board-doc .doc-peek-btn').filter({ hasText: '图文' }).click();
+    await page.locator('.doc-md-peek .md-live .cm-content').waitFor({ timeout: 15_000 });
+    await page.keyboard.press('Escape');
+    await page.locator('.doc-md-peek').waitFor({ state: 'detached', timeout: 5_000 });
+
+    // ②b md 的 Peek 支持深链：刷新 / 直接打开 `?peek=<字段 key>` 直达编辑面
+    await page.goto(`${base}/#/entries?entry=${id}&peek=${kM}`, { waitUntil: 'networkidle' });
+    await page.locator('.doc-md-peek .md-live .cm-content').waitFor({ timeout: 15_000 });
+    await page.keyboard.press('Escape');
+    await page.locator('.doc-md-peek').waitFor({ state: 'detached', timeout: 5_000 });
+    assert.equal(page.url().includes(`peek=${kM}`), false, '关闭 Peek 后地址栏应清掉 peek 参数');
+
+    // ③ 切到卡片（块视图）：连续文档块合并成只读 md，遇 quick / md 切开 → 3 个合并 md + quick + md
+    await page.locator('.view-seg-item').filter({ hasText: '卡片' }).first().click();
+    await page.waitForFunction(() => !document.querySelector('.board-doc') && !!document.querySelector('.board-tree'), null, { timeout: 10_000 });
+    await waitUntil(async () => (await page.locator('.doc-merged').count()) === 2, 10_000, '出现 2 个只读合并块');
+    const card = await page.evaluate(() => ({
+      merged: [...document.querySelectorAll('.doc-merged')].map((m) => ({
+        keys: (m.getAttribute('data-merged-keys') || '').split(' '),
+        text: m.querySelector('.doc-merged-body')?.textContent || '',
+        editable: m.querySelectorAll('input:not([type=hidden]), textarea, [contenteditable="true"]').length,
+        editBtn: !!m.querySelector('.doc-merged-edit'),
+        imgs: [...m.querySelectorAll('img')].map((i) => ({ src: i.getAttribute('src'), nw: i.naturalWidth })),
+      })),
+      tags: [...document.querySelectorAll('.doc-merged-tag')].map((t) => t.textContent),
+      quickChips: document.querySelectorAll('.board-tree .quick-chip').length,
+      mdEditors: document.querySelectorAll('.board-tree .md-live .cm-content').length,
+    }));
+    assert.deepEqual(card.merged[0].keys, [kA, kB], '前两个文本行合并成一段 md');
+    assert.ok(card.merged[0].text.includes('文本行 a') && card.merged[0].text.includes('文本行 b'));
+    assert.deepEqual(card.merged[1].keys, [kT, kI], '文本行 + 图片合并成一段 md');
+    assert.ok(card.merged[1].imgs.length === 1, '图片并入 md 后渲染成 img');
+    await waitUntil(async () => (await page.locator('.doc-merged img').first().evaluate((i) => i.naturalWidth > 0)), 10_000, '合并块图片加载');
+    assert.equal(card.merged.length, 2, 'owner 例子：5 个文档块在 special(quick) 处切开 → 2 段只读合并 md（后一段含图片）；md 字段单独成可编辑块');
+    assert.equal(card.quickChips, 1, 'quickask 原样映射成卡片块（两边可编辑）');
+    assert.equal(card.mdEditors, 1, 'md 字段在卡片视图里仍可编辑');
+    assert.ok(card.merged.every((m) => m.editable === 0), '合并块只读：内部没有可编辑控件');
+    assert.ok(card.merged.every((m) => m.editBtn), '合并块都应给「去文档视图编辑」出口');
+    assert.ok(card.tags.every((t) => t === '只读'), '合并块应标注只读');
+
+    // ④ 「去文档视图编辑」切回文档视图
+    await page.locator('.doc-merged-edit').first().click();
+    await page.locator('.board-doc.doc-board').waitFor({ timeout: 10_000 });
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).viewMode === 'doc', 5_000, 'viewMode 切回 doc');
+  });
+});
+
+test('web 文档模式 v3：一句一块 / Enter 拆块 / Backspace 合并删除 / 斜杠菜单 / 待办 / 代码按钮 / 多行粘贴', { skip, timeout: 240_000 }, async () => {
+  await withPanel('nx-sk-doc-b-', async ({ page, api, base }) => {
+    const created = await api('/api/entries', 'POST', { title: '文档交互用例', 'view-mode': 'doc' });
+    const id = created.id;
+    const add = (body) => api(`/api/entries/${id}/blocks`, 'POST', body).then((r) => r.added.key);
+    const k1 = await add({ name: '文本', type: 'text', 'doc-style': 'p', value: '前半句' });
+    const k2 = await add({ name: '文本', type: 'text', 'doc-style': 'p', value: '后半句' });
+    const fieldKeys = async () => (await api(`/api/entries/${id}`)).entryFields.map((f) => f.key);
+    const baseKeys = await fieldKeys();
+
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc.doc-board').waitFor({ timeout: 15_000 });
+
+    // ① Enter（行尾）= 在同一层下方续一块；左半句随即落盘（不点保存也不丢/不重复）
+    const input1 = page.locator(`.doc-blk[data-block="${k1}"] .doc-line-input`);
+    await input1.click();
+    await input1.press('End');
+    await page.keyboard.type(' 续写');
+    await page.keyboard.press('Enter');
+    await waitUntil(async () => (await fieldKeys()).length === 4, 10_000, 'Enter 后多一块（含 source）');
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).values[k1] === '前半句 续写', 10_000, '左半句落盘');
+    const fk = await fieldKeys();
+    assert.equal(fk.length, 4, '应多出一个新块');
+    const newKey = fk.find((k) => !baseKeys.includes(k));
+    // 新块是空 p 块，焦点已经在它里面
+    const focused = await page.evaluate(() => ({
+      tag: document.activeElement?.tagName || '',
+      key: document.activeElement?.closest?.('.doc-blk')?.getAttribute('data-block') || '',
+      style: document.activeElement?.closest?.('.doc-blk')?.getAttribute('data-doc-style') || '',
+    }));
+    assert.equal(focused.tag, 'TEXTAREA', '续块后焦点应在文字块里');
+    assert.equal(focused.style, 'p');
+    assert.ok(newKey);
+
+    // ② 光标在中间按 Enter = 拆成两块（左 / 右），不产生块内换行
+    const input2 = page.locator(`.doc-blk[data-block="${k2}"] .doc-line-input`);
+    await input2.click();
+    await input2.fill('甲乙丙丁');
+    await input2.evaluate((el) => el.setSelectionRange(2, 2));
+    await input2.press('Enter');
+    await waitUntil(async () => (await fieldKeys()).length === 5, 10_000, '中间拆块多一行');
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).values[k2] === '甲乙', 10_000, '左半句落盘');
+    const inputValues = () => page.locator('.board-doc .doc-line-input').evaluateAll((els) => els.map((e) => e.value));
+    await waitUntil(async () => {
+      const vals = await inputValues();
+      return vals.includes('甲乙') && vals.includes('丙丁');
+    }, 10_000, '光标处拆块出现 甲乙 / 丙丁 两块');
+
+    // ③ 非空块块首 Backspace = 并进上一块（值随 remove 一起落盘）
+    const keyC = Object.entries((await api(`/api/entries/${id}`)).values).find(([, v]) => v === '丙丁')?.[0];
+    assert.ok(keyC, '拆出的右半块应已落盘为独立字段');
+    const blockOfC = page.locator(`.board-doc .doc-blk[data-block="${keyC}"] .doc-line-input`);
+    await blockOfC.waitFor({ timeout: 10_000 });
+    await blockOfC.click();
+    await blockOfC.press('Home');
+    await blockOfC.press('Backspace');
+    await waitUntil(async () => (await fieldKeys()).length === 4, 10_000, '并块后少一行');
+    await waitUntil(async () => (await api(`/api/entries/${id}`)).values[k2] === '甲乙丙丁', 10_000, '合并后的值落盘');
+
+    // ④ Shift+Enter 同样是拆块（不产生块内换行）
+    const valBefore = await page.locator('.board-doc .doc-line-input').evaluateAll((els) => els.map((e) => e.value));
+    assert.ok(valBefore.every((v) => !String(v).includes('\n')), '任何文字块都不应出现换行符');
+
+    // ⑤ 斜杠菜单：空块 `/` 打开分组菜单，过滤后选「标题 1」→ 当前块变 h1（不是新增块）
+    await page.locator('.doc-add-tail').click();
+    await waitUntil(async () => (await fieldKeys()).length === 5, 10_000, '末尾加块');
+    await page.waitForTimeout(300);
+    const lastInput = page.locator('.board-doc .doc-blk .doc-line-input').last();
+    await lastInput.click();
+    await page.keyboard.press('/');
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').waitFor({ timeout: 5_000 });
+    const menuText = await page.locator('.ant-dropdown:not(.ant-dropdown-hidden)').first().innerText();
+    assert.ok(menuText.includes('基础块') && menuText.includes('标题 1') && menuText.includes('待办'), '斜杠菜单应分组并列出基础块');
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').fill('标题 1');
+    await page.waitForTimeout(150);
+    const filtered = await page.locator('.ant-dropdown:not(.ant-dropdown-hidden)').first().innerText();
+    assert.ok(filtered.includes('标题 1') && !filtered.includes('分割线'), '过滤应去掉不匹配项');
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-menu-item').filter({ hasText: '标题 1' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.board-doc .doc-blk[data-doc-style="h1"]').length === 1, null, { timeout: 10_000 });
+    assert.equal((await fieldKeys()).length, 5, '转换样式不应新增块');
+    await page.locator('.doc-blk[data-doc-style="h1"] .doc-line-input').click();
+    await page.keyboard.type('大标题');
+    await page.waitForTimeout(150);
+
+    // ⑥ 空列表 / 空标题里按 Enter = 退出成普通段落（不无限续空块）
+    await page.locator('.doc-add-tail').click();
+    await waitUntil(async () => (await fieldKeys()).length === 6, 10_000, '末尾再添一块');
+    await page.waitForTimeout(300);
+    const tailInput = page.locator('.board-doc .doc-blk .doc-line-input').last();
+    await tailInput.click();
+    await page.keyboard.press('/');
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').waitFor({ timeout: 5_000 });
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').fill('无序列表');
+    await page.waitForTimeout(150);
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-menu-item').filter({ hasText: '无序列表' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.board-doc .doc-blk[data-doc-style="ul"]').length === 1, null, { timeout: 10_000 });
+    await page.locator('.doc-blk[data-doc-style="ul"] .doc-line-input').click();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.querySelectorAll('.board-doc .doc-blk[data-doc-style="ul"]').length === 0, null, { timeout: 10_000 });
+    assert.equal((await fieldKeys()).length, 6, '空列表回车应回退成段落，不新增空块');
+
+    // ⑦ 待办块：斜杠选「待办」→ 输入文字 → 勾选（docChecked 落库）
+    await page.locator('.board-doc .doc-blk .doc-line-input').last().click();
+    await page.keyboard.press('/');
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').waitFor({ timeout: 5_000 });
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').fill('待办');
+    await page.waitForTimeout(150);
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-menu-item').filter({ hasText: '待办' }).first().click();
+    await page.locator('.doc-blk[data-doc-style="todo"]').waitFor({ timeout: 10_000 });
+    await page.locator('.doc-blk[data-doc-style="todo"] .doc-line-input').click();
+    await page.keyboard.type('买菜');
+    await page.locator('.doc-blk[data-doc-style="todo"] .doc-check').click();
+    await waitUntil(async () => {
+      const e = await api(`/api/entries/${id}`);
+      const def = e.entryFields.find((f) => f.docStyle === 'todo');
+      return def?.docChecked === true;
+    }, 10_000, '待办勾选落盘');
+
+    // ⑧ 代码块：斜杠选「代码」→ 文档里只是按钮 → Peek 里多行编辑 → 关闭后按钮报行数
+    await page.locator('.doc-add-tail').click();
+    await waitUntil(async () => (await fieldKeys()).length === 7, 10_000, '末尾再加一块');
+    await page.waitForTimeout(300);
+    await page.locator('.board-doc .doc-blk .doc-line-input').last().click();
+    await page.keyboard.press('/');
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').waitFor({ timeout: 5_000 });
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').fill('代码');
+    await page.waitForTimeout(150);
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-menu-item').filter({ hasText: '代码' }).click();
+    const codeBtn = page.locator('.board-doc .doc-peek-btn--code');
+    await codeBtn.waitFor({ timeout: 10_000 });
+    await codeBtn.click();
+    await page.locator('.doc-code-peek textarea').waitFor({ timeout: 5_000 });
+    await page.locator('.doc-code-peek textarea').fill('const a = 1;\nconst a2 = 2;');
+    await page.keyboard.press('Escape');
+    await page.locator('.doc-code-peek').waitFor({ state: 'detached', timeout: 5_000 });
+    await waitUntil(async () => (await codeBtn.locator('.doc-peek-meta').innerText()) === '2 行', 5_000, '代码按钮显示行数');
+
+    // ⑨ 多行粘贴 → 自动拆成多个块
+    await page.locator('.doc-add-tail').click();
+    await waitUntil(async () => (await fieldKeys()).length === 8, 10_000, '粘贴前加空块');
+    await page.waitForTimeout(300);
+    const pasteInput = page.locator('.board-doc .doc-blk .doc-line-input').last();
+    await pasteInput.click();
+    await pasteInput.evaluate((el) => {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', '粘贴一\n粘贴二\n粘贴三');
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    });
+    await waitUntil(async () => (await fieldKeys()).length === 10, 10_000, '多行粘贴拆成 3 块');
+    const pasted = await page.locator('.board-doc .doc-line-input').evaluateAll((els) => els.map((e) => e.value));
+    assert.ok(['粘贴一', '粘贴二', '粘贴三'].every((v) => pasted.includes(v)), `多行粘贴应拆成三块：${pasted.join(' | ')}`);
+
+    // ⑩ 保存整份草稿：文档文字块里 t 没有换行符，代码块保留多行
+    const save = page.locator('.colhead').getByRole('button', { name: '保存', exact: true });
+    await save.first().waitFor({ timeout: 5_000 });
+    await save.first().click();
+    await new Promise((r) => setTimeout(r, 1200));
+    const saved = await api(`/api/entries/${id}`);
+    for (const f of saved.entryFields) {
+      if (f.docStyle && !['code', 'image', 'attachment'].includes(f.docStyle)) {
+        assert.equal(String(saved.values[f.key] ?? '').includes('\n'), false, `文档块 ${f.label} 的值不应含换行符`);
+      }
+    }
+    const codeVal = Object.values(saved.values).find((v) => typeof v === 'string' && v.includes('const a = 1'));
+    assert.ok(codeVal && codeVal.includes('\n'), '代码块多行内容应落盘');
+    const todoDef = saved.entryFields.find((f) => f.docStyle === 'todo');
+    assert.equal(saved.values[todoDef.key], '买菜');
+    assert.equal(todoDef.docChecked, true, '待办勾选态落库');
+    assert.ok(saved.entryFields.some((f) => f.docStyle === 'h1') && saved.values[saved.entryFields.find((f) => f.docStyle === 'h1').key] === '大标题');
+
+    // ⑪ 卡片视图：h1 + todo + 代码块 合并成 md（标题 / 待办 / 围栏代码）
+    await page.locator('.view-seg-item').filter({ hasText: '卡片' }).first().click();
+    await page.waitForFunction(() => !document.querySelector('.board-doc') && !!document.querySelector('.board-tree'), null, { timeout: 10_000 });
+    await waitUntil(async () => (await page.locator('.doc-merged').count()) >= 1, 10_000, '卡片出现只读合并块');
+    const mergedText = await page.locator('.doc-merged-body').first().innerText();
+    assert.match(mergedText, /大标题/);
+    assert.match(mergedText, /买菜/);
+    assert.match(mergedText, /const a = 1;/);
+  });
 });

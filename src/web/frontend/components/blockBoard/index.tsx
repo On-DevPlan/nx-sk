@@ -17,6 +17,8 @@ import { FieldControl } from '../fieldEditor/index.tsx';
 import { DocFieldControl, DOC_CONVERT_EXCLUDED, DOC_ENTER_TYPES, docKindFor } from '../fields/doc.ts';
 import BlockShell from '../blockShell/BlockShell.tsx';
 import RowColumns from '../blockShell/RowColumns.tsx';
+import MergedDocBlock from '../docBoard/MergedDocBlock.tsx';
+import { isDocMergeNode } from '../../../../shared/docBlocks.ts';
 import type { FieldActions, KeyMove } from '../blockShell/types.ts';
 
 export type { FieldActions } from '../blockShell/types.ts';
@@ -81,6 +83,8 @@ export interface BlockBoardProps {
   convertTypes?: Array<{ type: string; label: string }>;
   /** 顶部提示（如：服务端是旧进程，没有下发结构树）。 */
   notice?: string;
+  /** 卡片视图的只读文档合并块上「去文档视图编辑」的出口（任务 #216）。 */
+  onEditDoc?: () => void;
 }
 
 export default function BlockBoard(props: BlockBoardProps) {
@@ -95,7 +99,7 @@ function BlockBoardInner({
   structure, fieldDefs, draft, onPatch, entryTitle, entryId, onCommitField, onlyEmpty,
   fieldActions, onMove, onSetBlock, onRemoveBlock, notice,
   variant = 'card', onAddAfter, addTypes, onConvertBlock, convertTypes, onCreateGroup,
-  onPickGroupFields,
+  onPickGroupFields, onEditDoc,
 }: BlockBoardProps) {
   const { payload } = useDragState();
   const ctx = useMemo<BoardContext>(
@@ -219,6 +223,26 @@ function BlockBoardInner({
         </BlockShell>
       );
     }
+    // 任务 #216：卡片视图的只读文档合并块（docMerge 投影节点，虚拟 key，不落盘）。
+    if (variant !== 'doc' && isDocMergeNode(node as unknown as { props?: Record<string, unknown> })) {
+      const props = node.props || {};
+      const rawKeys = props.sourceKeys;
+      const keys = Array.isArray(rawKeys) ? rawKeys.map(String) : [];
+      return (
+        <BlockShell
+          key={node.key}
+          node={node}
+          doc={false}
+          noDrag
+          noDrop
+          accept={() => false}
+          onDropOn={() => {}}
+          onKey={() => {}}
+        >
+          <MergedDocBlock markdown={String(props.markdown || '')} sourceKeys={keys} onEditDoc={onEditDoc} />
+        </BlockShell>
+      );
+    }
     const def = defByKey.get(node.key);
     return (
       <BlockShell
@@ -227,7 +251,7 @@ function BlockBoardInner({
         def={def}
         doc={variant === 'doc'}
         onCreateGroup={
-          variant === 'card' && node.parent === null && onCreateGroup
+          variant === 'card' && node.parent === null && onCreateGroup && !isDocMergeNode(node as unknown as { props?: Record<string, unknown> })
             ? () => onCreateGroup(node.key)
             : undefined
         }

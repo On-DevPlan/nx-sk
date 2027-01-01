@@ -1,0 +1,274 @@
+// 文档模式（Notion 式块）的**共享块词汇与投影**（任务 #216）。
+//
+// 文档视图里每一个块仍是一行结构树 + 一份值（不另造第二套存储）；文档块通过字段定义上的
+// `docStyle` 标记自己是什么块：段落 / 标题 / 列表 / 待办 / 引用 / 提示 / 折叠 / 分割线 /
+// 代码 / 链接 / 图片 / 附件。`file` 字段承载 image / attachment，`text` 字段承载其余样式。
+//
+// 本文件只放**零依赖纯函数**（后端与面板共用，不得 import node / react）：
+//   · 词汇：哪些 docStyle 合法、各自的人读名称、Enter 之后续什么样式；
+//   · 投影：文档块 → markdown 片段（块视图把连续的文档块收拢成一个只读 md 块）；
+//     `projectCardNodes` 返回卡片视图要渲染的「节点列表」（含虚拟只读合并块）。
+//
+// 合并块只读（owner 明确要求）：值始终是原来的字段行，投影只在读侧计算，不落盘。
+import type { FieldDef } from './fields/types.ts';
+import type { BlockView } from './structureTree.ts';
+
+/** 文档块的样式集合（顺序 = 类型菜单里的基础块顺序）。 */
+export const DOC_STYLES = [
+  'p', 'h1', 'h2', 'h3', 'ul', 'ol', 'todo', 'toggle', 'quote', 'callout',
+  'divider', 'code', 'link', 'image', 'attachment',
+] as const;
+
+export type DocStyle = (typeof DOC_STYLES)[number];
+
+/** 样式的人读名称（同时用作新建块时的默认字段名）。 */
+export const DOC_STYLE_LABELS: Record<DocStyle, string> = {
+  p: '文本',
+  h1: '标题 1',
+  h2: '标题 2',
+  h3: '标题 3',
+  ul: '无序列表',
+  ol: '有序列表',
+  todo: '待办',
+  toggle: '折叠列表',
+  quote: '引用',
+  callout: '提示',
+  divider: '分割线',
+  code: '代码',
+  link: '链接',
+  image: '图片',
+  attachment: '附件',
+};
+
+/** 媒体类样式：值由 `file` 字段承载（附件 id 数组）。 */
+export const DOC_MEDIA_STYLES: ReadonlySet<string> = new Set(['image', 'attachment']);
+
+/** 列表类样式：合并成 md 时相邻项用单换行、并连续编号。 */
+export const DOC_LIST_STYLES: ReadonlySet<string> = new Set(['ul', 'ol', 'todo']);
+
+/** 文字类样式：在文档视图里是「单行可编辑块」（一个句子一个块，块内无换行）。 */
+export const DOC_TEXT_STYLES: ReadonlySet<string> = new Set([
+  'p', 'h1', 'h2', 'h3', 'ul', 'ol', 'todo', 'toggle', 'quote', 'callout', 'link',
+]);
+
+const STYLE_SET: ReadonlySet<string> = new Set(DOC_STYLES);
+
+export function isDocStyle(value: unknown): value is DocStyle {
+  return typeof value === 'string' && STYLE_SET.has(value);
+}
+
+/** 字段定义上的文档块样式（没有 / 非法值 → null）。 */
+export function docStyleOf(def: unknown): DocStyle | null {
+  const raw = (def as { docStyle?: unknown } | null | undefined)?.docStyle;
+  return isDocStyle(raw) ? raw : null;
+}
+
+/** 待办块是否已勾选（存在字段 spec 的 docChecked）。 */
+export function docCheckedOf(def: unknown): boolean {
+  return (def as { docChecked?: unknown } | null | undefined)?.docChecked === true;
+}
+
+/** 这个字段是不是文档块（参与「文档 → 块视图」的自动合并 / 按块样式渲染）。 */
+export function isDocBlockDef(def: unknown): boolean {
+  return docStyleOf(def) !== null;
+}
+
+/** 样式对应的字段类型：媒体走 file，其余走 text。 */
+export function docStyleFieldType(style: DocStyle): 'text' | 'file' {
+  return DOC_MEDIA_STYLES.has(style) ? 'file' : 'text';
+}
+
+/** 在某个样式的块里按 Enter 续出的下一块样式：列表续同类，标题 / 引用等回到段落。 */
+export function docNextStyle(style: DocStyle): DocStyle {
+  if (style === 'ul' || style === 'ol' || style === 'todo') return style;
+  return 'p';
+}
+
+/** 值 → 单行文字（块内不允许换行：读时也把意外混入的换行折成空格）。 */
+export function docLineText(value: unknown): string {
+  return String(value ?? '').replace(/\r?\n+/g, ' ').trim();
+}
+
+/** 附件 id 列表归一化（数组 / 单值 / 逗号分隔都收）。 */
+export function toFileIds(value: unknown): string[] {
+  const raw = value === null || value === undefined ? [] : (Array.isArray(value) ? value : [value]);
+  const out: string[] = [];
+  for (const x of raw) {
+    for (const piece of String(x ?? '').split(/[,，、;；]+/)) {
+      const id = piece.trim();
+      if (id && !out.includes(id)) out.push(id);
+    }
+  }
+  return out;
+}
+
+export type DocFileResolver = (id: string) => { name?: string } | undefined;
+
+/**
+ * 单个文档块 → markdown 片段。空内容返回空串（合并时跳过）。
+ * 有序列表返回 `1. ` 占位，由 `docBlocksToMarkdown` 连续编号。
+ */
+export function docBlockMd(def: unknown, value: unknown, resolveFile?: DocFileResolver): string {
+  const style = docStyleOf(def);
+  if (!style) return '';
+  const label = String((def as { label?: unknown } | null | undefined)?.label ?? '');
+  if (style === 'divider') return '---';
+  if (style === 'image' || style === 'attachment') {
+    const ids = toFileIds(value);
+    if (!ids.length) return '';
+    return ids.map((id) => {
+      const name = resolveFile?.(id)?.name || '';
+      return style === 'image' ? `![${name}](${id})` : `[${name || id}](${id})`;
+    }).join('\n');
+  }
+  const text = docLineText(value);
+  if (!text) return '';
+  switch (style) {
+    case 'h1': return `# ${text}`;
+    case 'h2': return `## ${text}`;
+    case 'h3': return `### ${text}`;
+    case 'ul': return `- ${text}`;
+    case 'ol': return `1. ${text}`;
+    case 'todo': return `- [${docCheckedOf(def) ? 'x' : ' '}] ${text}`;
+    case 'quote':
+    case 'callout': return `> ${text}`;
+    case 'toggle': return text;
+    case 'code': {
+      const body = String(value ?? '').replace(/\r\n/g, '\n');
+      const runs = body.match(/`+/g) || [];
+      const longest = runs.reduce((n, r) => Math.max(n, r.length), 0);
+      const fence = '`'.repeat(Math.max(3, longest + 1));
+      return `${fence}\n${body}\n${fence}`;
+    }
+    case 'link': {
+      const title = label && label !== DOC_STYLE_LABELS.link ? label : text;
+      return `[${title}](${text})`;
+    }
+    default: return text;
+  }
+}
+
+export interface DocBlockLike {
+  def: unknown;
+  value: unknown;
+}
+
+/**
+ * 一串连续文档块 → 一段 markdown（块视图的只读合并块读这一份）。
+ * 列表类相邻用单换行并连续编号；其余块之间空一行。
+ */
+export function docBlocksToMarkdown(blocks: ReadonlyArray<DocBlockLike>, resolveFile?: DocFileResolver): string {
+  const chunks: Array<{ style: DocStyle; text: string }> = [];
+  let ord = 0;
+  for (const blk of blocks) {
+    const style = docStyleOf(blk.def);
+    if (!style) continue;
+    const text = docBlockMd(blk.def, blk.value, resolveFile);
+    if (!text) { if (style !== 'ol') ord = 0; continue; }
+    if (style === 'ol') {
+      ord += 1;
+      chunks.push({ style, text: text.replace(/^1\. /, `${ord}. `) });
+    } else {
+      ord = 0;
+      chunks.push({ style, text });
+    }
+  }
+  if (!chunks.length) return '';
+  let out = chunks[0].text;
+  for (let i = 1; i < chunks.length; i += 1) {
+    const prev = chunks[i - 1].style;
+    const cur = chunks[i].style;
+    const tight = DOC_LIST_STYLES.has(prev) && DOC_LIST_STYLES.has(cur);
+    out += (tight ? '\n' : '\n\n') + chunks[i].text;
+  }
+  return out;
+}
+
+/** 虚拟合并块的 key 前缀（不是真实字段 key，只在卡片视图的读投影里出现）。 */
+export const DOC_MERGE_PREFIX = '__docmerge__:';
+
+export function isDocMergeNode(node: { props?: Record<string, unknown> } | null | undefined): boolean {
+  return node?.props?.docMerge === true;
+}
+
+/**
+ * 卡片视图投影：把连续的同父文档块收拢成一个虚拟只读 md 块，遇到其他字段（特殊字段 /
+ * 普通字段 / 容器）就切开；容器内部递归做同样的事。
+ *
+ * 返回的仍是扁平的 BlockView[]（容器与它的孩子都在里面，沿用 BlockBoard 按 parent 编组的约定）。
+ * 虚拟块 key = `__docmerge__:<首块 key>`，props 带 `{ docMerge: true, markdown, sourceKeys }`。
+ */
+export function projectCardNodes(
+  structure: readonly BlockView[],
+  fieldDefs: readonly FieldDef[],
+  values: Record<string, unknown>,
+  resolveFile?: DocFileResolver,
+): BlockView[] {
+  const defByKey = new Map(fieldDefs.map((f) => [String(f.key), f]));
+  const kids = new Map<string | null, BlockView[]>();
+  for (const n of structure) {
+    const list = kids.get(n.parent ?? null) || [];
+    list.push(n);
+    kids.set(n.parent ?? null, list);
+  }
+  for (const list of kids.values()) list.sort((a, b) => a.sort - b.sort);
+  const out: BlockView[] = [];
+  const walk = (parent: string | null) => {
+    let run: BlockView[] = [];
+    const flush = () => {
+      if (!run.length) return;
+      const first = run[0];
+      const markdown = docBlocksToMarkdown(
+        run.map((n) => ({ def: defByKey.get(n.key), value: values[n.key] })),
+        resolveFile,
+      );
+      if (!markdown.trim()) { run = []; return; }
+      out.push({
+        ...first,
+        key: `${DOC_MERGE_PREFIX}${first.key}`,
+        label: '文档片段',
+        comments: [],
+        props: { docMerge: true, markdown, sourceKeys: run.map((n) => n.key) },
+      });
+      run = [];
+    };
+    for (const node of kids.get(parent) || []) {
+      if (node.kind === 'field' && isDocBlockDef(defByKey.get(node.key))) {
+        run.push(node);
+        continue;
+      }
+      flush();
+      out.push(node);
+      if (node.kind === 'container') walk(node.key);
+    }
+    flush();
+  };
+  walk(null);
+  return out;
+}
+
+/**
+ * 文档视图里有序列表的序号（按拍平顺序，连续 ol 块 1、2、3…，被别的块打断后重新从 1 开始）。
+ * 口径与 `docBlocksToMarkdown` 对齐：空 ol 块不占号（合并成 md 时它也不输出）。
+ */
+export function docOrderedNumbers(
+  structure: readonly BlockView[],
+  fieldDefs: readonly FieldDef[],
+  values: Record<string, unknown> = {},
+): Map<string, number> {
+  const defByKey = new Map(fieldDefs.map((f) => [String(f.key), f]));
+  const out = new Map<string, number>();
+  let ord = 0;
+  for (const node of structure) {
+    if (node.kind !== 'field') { ord = 0; continue; }
+    const style = docStyleOf(defByKey.get(node.key));
+    if (style === 'ol') {
+      if (!docLineText(values[node.key])) continue;
+      ord += 1;
+      out.set(node.key, ord);
+    } else {
+      ord = 0;
+    }
+  }
+  return out;
+}

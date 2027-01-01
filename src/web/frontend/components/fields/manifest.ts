@@ -72,10 +72,21 @@ export interface FieldMenuExtra {
 /** 文档模式里这个字段怎么排：正文段落 / 属性行内 / 小节整宽。 */
 export type FieldDocKind = 'body' | 'inline' | 'section';
 
+/**
+ * 任务 #216：文档视图的**字段角色**（文档块编辑器据此分派，不按字段类型名写分支）。
+ *   · text  —— 单行文本块（文档视图里按「一个句子一个块」渲染，无 docStyle 的旧字段也能直接编辑）；
+ *   · media —— 媒体块（图片 / 附件；无 docStyle 的旧 file 字段仍走自己的 doc 适配）；
+ *   · peek  —— 重字段：文档视图里收成一个按钮，点开 Peek 编辑/查看（md / textarea）；
+ *   · inline—— 其余字段（控件自己的 doc 适配负责呈现，行内可编辑）。
+ */
+export type FieldDocRole = 'text' | 'media' | 'peek' | 'inline';
+
 export interface FieldDocManifest {
   /** 该类型的文档适配组件（components/fields/<type>/doc.ts）。 */
   Component: Control;
   kind: FieldDocKind;
+  /** 文档视图里的角色（缺省 inline；见 FieldDocRole）。 */
+  role?: FieldDocRole;
   /** 文档里 Enter 续块（纯文本类）。 */
   enter: boolean;
   /** 不允许「空块转类型」（内置 source 袋）。 */

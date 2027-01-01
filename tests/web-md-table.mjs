@@ -180,22 +180,26 @@ test('web md 表格：实时预览渲染成真表格 + 点格改源码 + 移出�
     const saved = await waitValue((v) => v.includes('| 第二项 | 新值 | 尾注 ~~删~~ |'));
     assert.ok(saved.includes('| `GO_AI` | **粗体** | [文档](https://example.com/a) |'), '其它行不应被改坏');
 
-    // 文档模式：仍是真表格，字号按阅读级放大
+    // 文档模式（任务 #216）：md 字段是按钮 → 点开 Peek 里仍是真表格（阅读级字号）
     await api(`/api/entries/${id}`, 'PATCH', { 'view-mode': 'doc' });
     await page.reload({ waitUntil: 'networkidle' });
-    await page.locator('.board-doc .md-live .cm-content').waitFor({ timeout: 15_000 });
-    await page.locator('.board-doc .md-live .md-live-table table').waitFor({ timeout: 10_000 });
+    const mdBtn = page.locator('.board-doc .doc-peek-btn').first();
+    await mdBtn.waitFor({ timeout: 15_000 });
+    assert.equal(await page.locator('.board-doc .md-live .cm-content').count(), 0, '文档主层不铺 md 编辑器');
+    await mdBtn.click();
+    await page.locator('.doc-md-peek .md-live .cm-content').waitFor({ timeout: 15_000 });
+    await page.locator('.doc-md-peek .md-live .md-live-table table').waitFor({ timeout: 10_000 });
     const docInfo = await page.evaluate(() => {
-      const th = document.querySelector('.board-doc .md-live .md-live-table thead th');
+      const th = document.querySelector('.doc-md-peek .md-live .md-live-table thead th');
       return {
-        tables: document.querySelectorAll('.board-doc .md-live .md-live-table table').length,
+        tables: document.querySelectorAll('.doc-md-peek .md-live .md-live-table table').length,
         thSize: th ? parseFloat(getComputedStyle(th).fontSize) : 0,
-        cell: document.querySelector('.board-doc .md-live .md-live-table tbody tr:nth-child(2) td:nth-child(2)')?.textContent || '',
+        cell: document.querySelector('.doc-md-peek .md-live .md-live-table tbody tr:nth-child(2) td:nth-child(2)')?.textContent || '',
       };
     });
-    assert.equal(docInfo.tables, 1, '文档模式也应渲染表格');
-    assert.ok(docInfo.thSize >= 13.5, `文档模式表格应按阅读级字号：${docInfo.thSize}`);
-    assert.equal(docInfo.cell, '新值', '文档模式表格应显示改后的值');
+    assert.equal(docInfo.tables, 1, 'Peek 里应渲染表格');
+    assert.ok(docInfo.thSize >= 13.5, `表格应按阅读级字号：${docInfo.thSize}`);
+    assert.equal(docInfo.cell, '新值', '表格应显示改后的值');
 
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {

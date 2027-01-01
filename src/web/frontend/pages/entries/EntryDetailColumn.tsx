@@ -1,10 +1,14 @@
-import type { KeyboardEvent } from 'react';
+import { useMemo, type KeyboardEvent } from 'react';
 import { Empty } from '../../components/ui/index.tsx';
 import { AutoTextarea } from '../../components/ui/autoTextarea.tsx';
 import { capsOf } from '../../components/fields/index.ts';
 import BlockBoard from '../../components/blockBoard/index.tsx';
 import type { BlockMove, FieldActions } from '../../components/blockBoard/index.tsx';
+import DocBoard from '../../components/docBoard/index.tsx';
+import type { DocBoardProps } from '../../components/docBoard/types.ts';
+import type { DocStyle } from '../../../../shared/docBlocks.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
+import { projectCardNodes } from '../../../../shared/docBlocks.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
 import type { Draft } from './viewTypes.ts';
@@ -40,6 +44,8 @@ export default function EntryDetailColumn({
   onCommitField,
   onDiscard,
   onlyEmpty,
+  files,
+  onEditDoc,
 }: {
   draft: Draft | null;
   current: SerializedEntry | null;
@@ -57,10 +63,12 @@ export default function EntryDetailColumn({
   onAddField: () => void;
   onPatchField: (key: string, value: unknown) => void;
   /** 结构树的一次移动（换序 / 移入 / 并排 / 回根）——服务端唯一入口。 */
-  onMoveBlock: (key: string, target: BlockMove) => void;
-  /** 容器属性：折叠 / 标题 / 并列比例。 */
-  onSetBlock: (key: string, patch: { collapsed?: boolean; title?: string; ratios?: number[] }) => void;
-  onRemoveBlock: (key: string) => void;
+  onMoveBlock: (key: string, target: BlockMove) => Promise<void> | void;
+  /** 块属性：容器折叠 / 标题 / 并列比例；文档块样式 / 待办勾选 / 名称。 */
+  onSetBlock: (key: string, patch: {
+    collapsed?: boolean; title?: string; ratios?: number[]; docStyle?: DocStyle; docChecked?: boolean; name?: string;
+  }) => Promise<void> | void;
+  onRemoveBlock: (key: string, opts?: { set?: Record<string, unknown> }) => Promise<void> | void;
   /** card：点字段左侧虚线 = 在它前面新建空分组并弹「选字段」窗。 */
   onCreateGroup?: (beforeKey: string | null) => void;
   /** card：悬浮分组 → 点「+ 字段」= 打开「选字段」窗往这个分组里挪。 */
@@ -69,19 +77,31 @@ export default function EntryDetailColumn({
   boardNotice?: string;
   /** v14：呈现方式（card / doc）。 */
   viewMode: 'card' | 'doc';
-  /** doc：在某块下方加一个块（key = null 表示文档末尾）。 */
-  onAddBlockAfter: (key: string | null, type?: string) => void;
+  /** doc：在某块下方加一个块（key = null 表示文档末尾），可带文档块样式 / 初值。 */
+  onAddBlockAfter: DocBoardProps['onAddAfter'];
   /** doc：+ 菜单 / 斜杠指令可选的字段类型。 */
   addBlockTypes?: Array<{ type: string; label: string }>;
-  /** doc：把空块转成另一种字段类型。 */
-  onConvertBlock: (key: string, type: string) => void;
+  /** doc：把空块转成另一种字段类型 / 文档块样式。 */
+  onConvertBlock: (key: string, patch: { type?: string; docStyle?: DocStyle; name?: string }) => Promise<void> | void;
   convertBlockTypes?: Array<{ type: string; label: string }>;
   /** 字段级直接回写（grill 确认按钮用；保存整份草稿）。 */
   onCommitField: (key: string, value: unknown) => Promise<boolean | undefined>;
   onDiscard: () => void;
   /** 右侧大纲「只看空」开着：空字段展开成可写的形态（用户评审 N03）。 */
   onlyEmpty?: boolean;
+  /** 条目引用的附件表（卡片只读合并块把 f_xxx 解析成文件名）。 */
+  files?: Record<string, { name: string }>;
+  /** 卡片只读合并块「去文档视图编辑」的出口。 */
+  onEditDoc?: () => void;
 }) {
+  // 任务 #216：卡片视图的只读投影——连续的文档块收拢成一个只读 md 块，特殊字段处切开。
+  const cardStructure = useMemo(() => {
+    if (viewMode === 'doc' || !draft) return structure;
+    const resolveFile = files
+      ? (id: string) => (files[id] ? { name: files[id].name } : undefined)
+      : undefined;
+    return projectCardNodes(structure, fieldDefs, draft.values, resolveFile);
+  }, [viewMode, structure, fieldDefs, draft, files]);
   return (
     <div className="col">
       {!draft ? (
@@ -133,28 +153,47 @@ export default function EntryDetailColumn({
           </div>
 
           {/* 任务 #150：已移除字段不再在主页面常驻管理条——恢复入口收进「更多」菜单。 */}
-          <BlockBoard
-            structure={structure}
-            fieldDefs={fieldDefs}
-            draft={draft.values}
-            onPatch={onPatchField}
-            variant={viewMode}
-            onAddAfter={onAddBlockAfter}
-            addTypes={addBlockTypes}
-            onConvertBlock={onConvertBlock}
-            convertTypes={convertBlockTypes}
-            entryTitle={current?.title || draft.title}
-            entryId={draft.id}
-            onCommitField={onCommitField}
-            onlyEmpty={onlyEmpty}
-            fieldActions={fieldActions}
-            onMove={onMoveBlock}
-            onSetBlock={onSetBlock}
-            onRemoveBlock={onRemoveBlock}
-            onCreateGroup={onCreateGroup}
-            onPickGroupFields={onPickGroupFields}
-            notice={boardNotice}
-          />
+          {viewMode === 'doc' ? (
+            <DocBoard
+              structure={structure}
+              fieldDefs={fieldDefs}
+              draft={draft.values}
+              onPatch={onPatchField}
+              onAddAfter={onAddBlockAfter}
+              onSetBlock={onSetBlock}
+              onRemoveBlock={onRemoveBlock}
+              onMove={onMoveBlock}
+              onConvertBlock={onConvertBlock}
+              addTypes={addBlockTypes || []}
+              convertTypes={convertBlockTypes || []}
+              fieldActions={fieldActions}
+              entryTitle={current?.title || draft.title}
+              entryId={draft.id}
+              onCommitField={onCommitField}
+              onlyEmpty={onlyEmpty}
+              notice={boardNotice}
+            />
+          ) : (
+            <BlockBoard
+              structure={cardStructure}
+              fieldDefs={fieldDefs}
+              draft={draft.values}
+              onPatch={onPatchField}
+              variant="card"
+              entryTitle={current?.title || draft.title}
+              entryId={draft.id}
+              onCommitField={onCommitField}
+              onlyEmpty={onlyEmpty}
+              fieldActions={fieldActions}
+              onMove={onMoveBlock}
+              onSetBlock={onSetBlock}
+              onRemoveBlock={onRemoveBlock}
+              onCreateGroup={onCreateGroup}
+              onPickGroupFields={onPickGroupFields}
+              notice={boardNotice}
+              onEditDoc={onEditDoc}
+            />
+          )}
 
           {/* 任务 #126：底部提示条只在真有「没填 / 已标不填」可报时才渲染——
               完整条目（3/3 · 100%）挂一个空的 .pad 会在正文底下白占 20px。

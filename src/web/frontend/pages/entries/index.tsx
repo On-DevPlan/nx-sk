@@ -6,7 +6,6 @@ import type { SerializedEntry } from '../../../../shared/model.ts';
 import { copyText, entryRefText, ENTRY_VIEW_ID, entryHash, PEEK_ROUTE_EVENT, parseEntryRoute, syncPeekHash } from '../../util/entryRef.ts';
 import { NAVIGATE_REQUEST, requestNavigate } from '../../util/navigateGuard.ts';
 import type { NavigateRequestDetail } from '../../util/navigateGuard.ts';
-import type { BlockMove } from '../../components/blockBoard/index.tsx';
 import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import type { ViewProps } from '../../route/registry.ts';
 import { capsOf, fieldMenuExtrasOf } from '../../components/fields/index.ts';
@@ -23,6 +22,7 @@ import { entryMenuItems } from './entryMenu.ts';
 import { syncEntryHash } from './viewTypes.ts';
 import { useEntrySave } from './useEntrySave.ts';
 import { useEntryBoardDerived } from './useEntryBoardDerived.ts';
+import { useEntryBlockOps } from './useEntryBlockOps.ts';
 import { jumpToBlock as jumpToBlockImpl } from './blockJump.ts';
 import { useFileDragMask } from './useFileDragMask.ts';
 import { removeFieldWithUndo } from './removeField.ts';
@@ -226,7 +226,9 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
       const node = (cur.structure || []).find((n) => n.key === route.peek);
       const def = fieldDefs.find((f) => String(f.key) === route.peek);
       const type = String(def?.type ?? node?.type ?? '');
-      if (!node || !capsOf(type).peek) syncPeekHash(cur.id, null);
+      // 文档代码块（text 字段 + docStyle=code）在文档视图里也是按钮 → Peek，深链同样放行。
+      const docCode = (def as { docStyle?: string } | undefined)?.docStyle === 'code';
+      if (!node || !(capsOf(type).peek || docCode)) syncPeekHash(cur.id, null);
     };
     validate();
     window.addEventListener('hashchange', validate);
@@ -252,36 +254,9 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   }, [structure, current?.id, draft?.id, load]);
 
   const entryIdOf = () => current?.id || draft?.id || '';
-  const moveBlock = guard(async (key: string, target: BlockMove) => {
-    const id = entryIdOf();
-    if (!id) return;
-    await api(`/api/entries/${encodeURIComponent(id)}/blocks/move`, {
-      method: 'POST',
-      body: { key, to: target.to ?? 'root', before: target.before ?? '', side: target.side },
-    });
-    await load(id);
-  });
-  const setBlock = guard(async (key: string, patch: { collapsed?: boolean; title?: string; ratios?: number[] }) => {
-    const id = entryIdOf();
-    if (!id) return;
-    await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, { method: 'PATCH', body: patch });
-    await load(id);
-  });
-  const removeBlock = guard(async (key: string) => {
-    const id = entryIdOf();
-    if (!id) return;
-    await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, { method: 'DELETE' });
-    await load(id);
-  });
-  /** doc：把空块转成另一种字段类型（只换 type/spec，不动 key 与值）。 */
-  const convertBlock = guard(async (key: string, type: string) => {
-    const id = entryIdOf();
-    if (!id) return;
-    await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, {
-      method: 'PATCH', body: { type },
-    });
-    await load(id);
-    toast('已转换块类型');
+  // 结构块操作（加块 / 移动 / 改属性 / 转类型 / 删除）收在独立 hook：文档视图与卡片视图共用。
+  const { moveBlock, setBlock, removeBlock, convertBlock, addBlockAfter } = useEntryBlockOps({
+    entryIdOf, load, guard, boot, structure, setDraft, patchUi, toast,
   });
   const commitTitle = guard(async () => {
     const id = current?.id;
@@ -322,23 +297,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     cancelAutoSave();
     setDraft({ id: current.id, title: current.title, desc: current.desc || '', values: { ...current.values } });
   };
-  const addBlockAfter = guard(async (key: string | null, type: string = DEFAULT_FIELD_TYPE) => {
-    const id = entryIdOf();
-    if (!id) return;
-    const node = key ? structure.find((n) => n.key === key) : null;
-    const parent = node?.parent ?? null;
-    const siblings = structure.filter((n) => n.parent === parent).sort((a, b) => a.sort - b.sort);
-    const at = key ? siblings.findIndex((n) => n.key === key) : -1;
-    const before = at >= 0 ? siblings[at + 1]?.key : undefined;
-    const label = capsOf(type).plain ? '文本' : (boot?.fieldTypeLabels?.[type as keyof typeof boot.fieldTypeLabels] || type);
-    // v16：字段 key 由服务端生成（哈希），面板不自己造；focus 用响应里的 added.key。
-    const res = await api<{ added?: { key?: string } }>(`/api/entries/${encodeURIComponent(id)}/blocks`, {
-      method: 'POST', body: { name: label, type, parent: parent ?? undefined, before },
-    });
-    await load(id);
-    patchUi({ focus: String(res?.added?.key || '') });
-  });
-
   /**
    * 点某个字段左侧的虚线：在它**前面**新建一个空分组（标题「未命名」），然后弹「选字段」窗。
    * 不把剩下的字段整包收进去——勾几个挪几个，一个都不勾就是空分组。
@@ -708,6 +666,8 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           onCommitField={commitField}
           onDiscard={discardChanges}
           onlyEmpty={!railCollapsed && onlyEmpty}
+          files={current?.files}
+          onEditDoc={() => { void setViewMode('doc'); }}
         />
         )}
 

@@ -1,0 +1,126 @@
+# nx-sk #216 过程记录（process.txt）
+
+> 约定：**最新的一轮写在最上面**（changelog 模式）。每轮写：做了什么 / 证据 / 下一件事。
+> 任务：文档模式彻底重构（Notion 式块 + 文档/块双向转换优化 + 文档专用块集）。
+
+## 2027-01-02 第 2 轮 · 核心实现落地 + 真实面板验证通过
+
+### 做了什么（可验证）
+
+1. **共享投影 `src/shared/docBlocks.ts`**（零依赖）：
+   - 文档块词汇：`docStyle`（p/h1/h2/h3/ul/ol/todo/toggle/quote/callout/divider/code/link/image/attachment）、
+     `docChecked`、`docOrderedNumbers`（空 ol 不占号，与 md 合并口径一致）。
+   - `projectCardNodes`：同父连续的 docStyle 字段收拢成一个**虚拟只读 md 块**
+     （key=`__docmerge__:<首块>`，props `{docMerge, markdown, sourceKeys}`），遇特殊/普通字段切开；
+     空 run 不产出；容器内递归。
+   - 合并 md 规则：标题 `#`、无序 `- `、有序连续编号、待办 `- [ ]/- [x]`、引用/提示 `> `、分割线 `---`、
+     代码围栏（内容含 ``` 时自动加长）、链接 `[文本](url)`、图片 `![名](f_id)`、附件 `[名](f_id)`。
+   - 单测 `tests/unit/doc-blocks.test.mjs`（4 条，含 owner 例子：a+b / quickask / 文本+图片 → 3 块）。
+2. **服务端**：`entry block-add` / `entry block-set` 支持 `doc-style` / `doc-checked`（校验样式合法性与
+   text/file 值形状匹配；空块 text↔file 可带 type 一起转）；`FieldDefBase` 加 `docStyle/docChecked`。
+3. **文档视图重构 `components/docBoard/`**（Notion 式块编辑器，根仍是 `.board-doc.doc-board`）：
+   - `DocBoard`（分派 + 焦点队列 + 拆块/并块/粘贴/待办/拖放/末尾加块）、
+     `DocBlockRow`（hover 沟槽 +/拖柄/转换/块菜单 + 落点线）、
+     `DocTextBlock`（单行自增高输入；Enter 与 Shift+Enter 光标处拆块、块首 Backspace 合并/删除、
+     ↑↓ 跨文字块、多行粘贴拆块、空块 `/` 打开菜单、onChange 兜底剥换行）、
+     `DocMediaBlock`（图片内联 + 放大镜 + 上传/移除；附件胶囊）、
+     `DocCodeBlock`（按钮 + Peek 多行编辑 + `?peek=` 深链）、`DocTypeMenu`（分组/快捷键提示/过滤/键盘/IME 守卫）、
+     `MergedDocBlock`（卡片只读合并块 + 去文档视图编辑）。
+   - 拆块 / 并块是「文字改动 + 结构改动」：`addBlockAfter` 带 `set` 把当前块新值随本次 POST 一起落盘，
+     `removeBlock` 带 `set` 先写合并后的值再删行（不点保存刷新也不会丢字/重复）。
+4. **块视图 → 文档视图**：`md` / `textarea` 在文档视图里是「一个按钮 → Peek 完整编辑面」
+   （`caps.peek=true`，深链 `?peek=` 可直达；`peek-route` 单测同步为 16 类）；
+   quick/grill/artifact/table 等 Peek 字段沿用各自按钮；普通字段继续走各类型 doc 适配（两边可编辑）。
+5. **文档视图 → 块视图**：`EntryDetailColumn` 用 `projectCardNodes` 投影出卡片结构；`BlockBoard` 渲染
+   `docMerge` 虚拟块（`noDrag/noDrop`、无字段菜单、只读 MdView + 「去文档视图编辑」按钮切回文档）。
+6. **条目页**：结构块操作从 `index.tsx` 拆到 `pages/entries/useEntryBlockOps.ts`（index.tsx 798→758 行）。
+7. **测试**：重写 `tests/web-doc.mjs`（2 条：owner 合并例子 + 编辑手感全链路），更新 `web-md-live` /
+   `web-md-table` 文档段（md 按钮 → Peek 编辑面）、`peek-route` 单测；`doc-adapters` / `field-self-contained` /
+   `consistency` / `line-budget` 等 610 条单测全绿。
+
+### 实测证据
+
+- `.tool/present/216/verify.mjs`（临时 HOME + serve + Chrome/playwright）：**ALL OK / ERRORS: []**；
+  截图 `shots-216/01-doc-view.png`（文档视图）、`02-slash-menu.png`（斜杠菜单分组+快捷键提示）、
+  `03-code-peek.png`、`04-md-peek.png`、`05-doc-final.png`、`06-card-merged.png`（3 个只读合并块）。
+- 已跑相关 web 回归（全过）：`web-doc`(x3 稳定) / `web-md-live` / `web-md-table` / `web-field-picker` /
+  `web-all-fields` / `web-doc-group` / `web-view-switch` / `web-view-segment` / `web-a2ui` / `web-artifact` /
+  `web-visualize` / `web-entry-head` / `web-sop` / `web-peek-route`。
+- 采纳 helper（item 181）设计参考：
+  - v1：斜杠菜单分组 + 右侧快捷键提示、空块占位符、hover `+`/拖柄、4px 拖拽阈值（沿用 dnd 引擎）、
+    合并块只读 + 出口、Markdown 映射表（list/code/quote/todo/heading/divider/image/link）；
+  - v2：IME composition 守卫（DocTypeMenu + DocTextBlock）、空列表/空标题 Enter 退出成段落、
+    有序编号与 md 合并口径统一、空 run 不产合并块、代码围栏自动加长、CodeBlock 深链；
+  - v3：`+` 菜单永远新建（修掉误改当前块）、拆块/并块原子落盘（set 随 add/remove 落盘）、
+    focus 队列替代 setTimeout、焦点选择器跳过 file/checkbox、↑↓ 只在文字块间跳、
+    样式转换不覆盖用户起的名字（只改默认名）、backspace 合并前剥换行。
+  - **未采纳 Tiptap/PM 内核**：fields 是异构 React 控件，PM 仍要逐字段 NodeView + 双向 diff；
+    第 1 轮先自研 DocBoard 把数据模型与交互跑通（投影层独立，后续可替换编辑内核）。
+
+### 下一步
+
+- 文档：`docs/doc-mode.md` 重写为 v3、`CHANGELOG.md` 记 #216、`field-notion-ux.md` md/textarea 段同步。
+- 全量门禁：`npx eslint .` / `tsc -b` / `vite build` / 全部单测 / `tests/smoke.mjs` / `test:web` 全量。
+- 可能再补：拖拽换序面板实测、hover 沟槽截图、按行首前缀的智能粘贴（helper P3）。
+
+## 2027-01-02 第 1 轮 · 方案定稿与开工
+
+### 设计决定（先记下来，后面按这个做）
+
+1. **数据模型：文档块 = 带 `docStyle` 的字段行**（不新增 30 个字段类型）
+   - 文档视图里新建的每个块仍是一行结构树 + 一份值；在 `spec` 上加 `docStyle`
+     （`p/h1/h2/h3/ul/ol/todo/quote/callout/toggle/divider/code/link/image/attachment`）
+     与 `docChecked`（待办勾选态）。`spec` 经 `entryFields` 原样下发到前端 `FieldDef`。
+   - `text` 字段承载文字类块（段落 / 标题 / 列表 / 待办 / 引用 / 提示 / 折叠 / 分割线 / 代码 / 链接）；
+     `file` 字段承载媒体类块（`image` / `attachment`，值仍是附件 id 数组）。
+   - 不新造字段类型的原因：每加一个类型要三套目录（shared manifest+长手册 / core behavior+seal /
+     UI manifest+控件）+ 启动自检；而文档块本质是「同一份文本的排版样式」，样式放 spec 更贴现有模型，
+     也天然获得 CLI / 历史 / 搜索 / 加密等既有能力。
+   - `table` 字段仍按「多维表格」处理：不进 md 合并、不当 md 表格（owner 明确提醒）。
+
+2. **纯投影模块 `src/shared/docBlocks.ts`（零依赖，前后端共用）**
+   - `docStyleOf(def)` / `docBlockMd(block)` / `projectCardStructure(structure, defs, values, files)`：
+     把一段连续的「文档块」收拢成一个**虚拟只读 md 块**（`props.docMerge = { markdown, sourceKeys }`），
+     遇到特殊字段（quick / table / …）就切开。合并只读、不落盘（值仍是原样字段行）。
+   - 列表 / 待办 / 引用 / 代码块在文档视图里各自是独立块，合并成 md 时输出 `- ` / `1. ` /
+     `- [x] ` / `> ` / 围栏代码块（「小 field 模式」的兼容口径）。
+   - 卡片视图里合并块带「去文档视图编辑」入口（只读块不能是死路）。
+
+3. **文档视图重构为 `components/docBoard/`（Notion 式块编辑器）**
+   - 根节点保留 `.board-doc` 类名（既有测试/约定沿用）；每个块保留 `.blk[data-block][data-name]`。
+   - 文档块（有 `docStyle`）用专门的块组件渲染：标题 / 列表 / 待办 / 引用 / 提示 / 分割线 /
+     图片 / 附件 / 链接 / 代码按钮。
+   - **一个句子就是一个块，单块内严禁换行符**：文字块是单行自增高输入；Enter（含 Shift+Enter）
+     拆块、Backspace 块首合并/删除、上下方向键跨块、多行粘贴自动拆成多个块、onChange 兜底剥换行。
+   - 有 Peek 的子页字段（quick / grill / artifact / shortcut / source / a2ui / dbdesign / mindmap /
+     html-hub / svg-hub / rive / blender / visualize）沿用各自「按钮 + Peek」控件；`md` 与
+     `textarea` 改成「一个按钮 → Peek 里编辑」（`caps.peek = true`，深链 `?peek=` 可直达）。
+   - 非文档块（普通字段）继续走各类型的 `components/fields/<type>/doc.ts`（号码/日期/选择等
+     行内适配），保持「两边通用、双向可编辑」。
+
+4. **块视图 → 文档视图的优化模式**
+   - 带 Peek 的字段 = 一个按钮；`md` / `textarea` 是按钮 + Peek；文档块是 Notion 块。
+   - 普通字段（无 docStyle）在两边都可编辑，不做合并。
+
+5. **为什么第 1 轮不引 ProseMirror / TipTap**
+   - 每个块是异构的 React 字段控件（Peek / 文件上传 / CodeMirror / 多维表格），
+     引入 PM 内核仍要为每种字段写 NodeView/portal，且 PM 文档状态与「每块一行 + 服务端生成 key」
+     的持久化要双向 diff；收益小、风险大。先用自家块编辑器把模型和交互做对，
+     抽象出 `docBlocks` 投影层，后续若要换 PM 内核可以只换编辑面。
+
+### 墙上的检查点（按顺序）
+
+- [x] 方案定稿（本文件）
+- [ ] `shared/docBlocks.ts` 投影 + 单测
+- [ ] 服务端 `block-add` / `block-set` 支持 `doc-style` / `doc-checked`
+- [ ] md / textarea：文档视图按钮 + Peek（caps.peek + 深链校验测试同步）
+- [ ] `components/docBoard/` 新块编辑器 + CSS
+- [ ] 卡片视图合并块（只读 md + 去文档视图编辑）
+- [ ] 面板实测（playwright + Chrome，临时 HOME）+ 截图
+- [ ] 更新 `tests/web-doc.mjs` / `web-md-live` / `web-md-table` / `peek-route` 单测
+- [ ] 全量门禁（lint / typecheck / build / test:unit / 相关 web）
+- [ ] 文档：`docs/doc-mode.md`、`CHANGELOG.md`
+
+### 待确认 / 观察
+
+- helper worker（item 181）的 `design-refs.md` 尚未落地；开工不空等，落地后择优采纳。

@@ -4,7 +4,7 @@ import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 export const ui: FieldUiManifest = {
   type: 'text',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.TextControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.TextDoc)), kind: 'body', enter: true, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.TextDoc)), kind: 'body', role: 'text', enter: true, convertExcluded: false },
   caps: { plain: true },
   glyph: <path d="M3.6 3.6h8.8M8 3.6v8.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />,
 };

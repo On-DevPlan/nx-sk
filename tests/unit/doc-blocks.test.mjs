@@ -1,0 +1,109 @@
+// 文档块投影（任务 #216，src/shared/docBlocks.ts）：文档视图 → 卡片视图的合并规则。
+// 钉住 owner 给的例子与列表/代码/图片/链接的 md 输出。
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  DOC_STYLE_LABELS, docBlockMd, docBlocksToMarkdown, docCheckedOf, docNextStyle, docOrderedNumbers,
+  docStyleFieldType, docStyleOf, isDocBlockDef, projectCardNodes, DOC_MERGE_PREFIX,
+} from '../../src/shared/docBlocks.ts';
+
+const def = (key, label, type, extra = {}) => ({ key, label, type, ...extra });
+const node = (key, type, parent = null, sort = 0) => ({
+  key, kind: 'field', type, label: key, parent, sort, depth: 0,
+});
+
+test('owner 例子：a 文本 + b 文本 + quickask + 文本 + 图片 → 卡片视图 3 块（md / quick / md）', () => {
+  const defs = [
+    def('k1', '文本', 'text', { docStyle: 'p' }),
+    def('k2', '文本', 'text', { docStyle: 'p' }),
+    def('kq', '快速响应', 'quick'),
+    def('k4', '文本', 'text', { docStyle: 'p' }),
+    def('k5', '图片', 'file', { docStyle: 'image' }),
+  ];
+  const structure = [
+    node('k1', 'text', null, 0), node('k2', 'text', null, 1), node('kq', 'quick', null, 2),
+    node('k4', 'text', null, 3), node('k5', 'file', null, 4),
+  ];
+  const values = { k1: '文本行 a', k2: '文本行 b', k4: '文本行', k5: ['f_img1'] };
+  const out = projectCardNodes(structure, defs, values, (id) => (id === 'f_img1' ? { name: '截图.png' } : undefined));
+  assert.equal(out.length, 3, '应为 3 块：合并 md + quick + 合并 md');
+  assert.equal(out[0].key, `${DOC_MERGE_PREFIX}k1`);
+  assert.equal(out[0].props.docMerge, true);
+  assert.equal(out[0].props.markdown, '文本行 a\n\n文本行 b');
+  assert.deepEqual(out[0].props.sourceKeys, ['k1', 'k2']);
+  assert.equal(out[1].key, 'kq', '特殊字段单独映射成自己的块');
+  assert.equal(out[2].props.markdown, '文本行\n\n![截图.png](f_img1)');
+  assert.deepEqual(out[2].props.sourceKeys, ['k4', 'k5']);
+});
+
+test('列表 / 待办 / 代码 / 引用 / 标题 / 分割线 / 链接合并成 md', () => {
+  const defs = [
+    def('h', '标题 1', 'text', { docStyle: 'h1' }),
+    def('u1', '无序列表', 'text', { docStyle: 'ul' }),
+    def('u2', '无序列表', 'text', { docStyle: 'ul' }),
+    def('o1', '有序列表', 'text', { docStyle: 'ol' }),
+    def('o2', '有序列表', 'text', { docStyle: 'ol' }),
+    def('t1', '待办', 'text', { docStyle: 'todo' }),
+    def('t2', '待办', 'text', { docStyle: 'todo', docChecked: true }),
+    def('q', '引用', 'text', { docStyle: 'quote' }),
+    def('d', '分割线', 'text', { docStyle: 'divider' }),
+    def('c', '代码', 'text', { docStyle: 'code' }),
+    def('l', '链接', 'text', { docStyle: 'link' }),
+  ];
+  const keys = defs.map((d) => d.key);
+  const structure = keys.map((k, i) => node(k, d_type(defs[i]), null, i));
+  function d_type(d) { return d.type; }
+  const values = {
+    h: '总标题', u1: '甲', u2: '乙', o1: '一', o2: '二', t1: '未做', t2: '已做', q: '引一句',
+    d: '', c: 'const a = 1;\nconst b = 2;', l: 'https://example.com/x',
+  };
+  const out = projectCardNodes(structure, defs, values, undefined);
+  assert.equal(out.length, 1);
+  const md = out[0].props.markdown;
+  assert.match(md, /^# 总标题/);
+  assert.match(md, /- 甲\n- 乙/);
+  assert.match(md, /1\. 一\n2\. 二/);
+  assert.match(md, /- \[ \] 未做\n- \[x\] 已做/);
+  assert.match(md, /> 引一句/);
+  assert.match(md, /\n---\n/);
+  assert.match(md, /```\nconst a = 1;\nconst b = 2;\n```/);
+  assert.match(md, /\[https:\/\/example\.com\/x\]\(https:\/\/example\.com\/x\)/);
+});
+
+test('单个文档块也合并成只读 md；空文档块不产出空合并块；普通字段不合并', () => {
+  const defs = [
+    def('d1', '文本', 'text', { docStyle: 'p' }),
+    def('plain', '普通文本', 'text'),
+  ];
+  const structure = [node('d1', 'text', null, 0), node('plain', 'text', null, 1)];
+  const out = projectCardNodes(structure, defs, { d1: '独句', plain: '卡片字段' });
+  assert.equal(out.length, 2);
+  assert.equal(out[0].props.docMerge, true);
+  assert.equal(out[0].props.markdown, '独句');
+  assert.equal(out[1].key, 'plain');
+  assert.equal(out[1].props, undefined, '普通字段原样输出，不合并');
+  const empty = projectCardNodes([node('d1', 'text', null, 0)], [defs[0]], { d1: '' });
+  assert.equal(empty.length, 0, '全是空文档块时不产出合并块');
+});
+
+test('纯函数口径：样式表 / 续块 / 有序编号 / 代码围栏 / 媒体字段类型', () => {
+  assert.equal(docStyleOf(def('a', 'x', 'text', { docStyle: 'ul' })), 'ul');
+  assert.equal(docStyleOf(def('a', 'x', 'text', { docStyle: 'nope' })), null);
+  assert.equal(isDocBlockDef(def('a', 'x', 'text')), false);
+  assert.equal(docStyleFieldType('image'), 'file');
+  assert.equal(docStyleFieldType('attachment'), 'file');
+  assert.equal(docStyleFieldType('p'), 'text');
+  assert.equal(docNextStyle('ul'), 'ul');
+  assert.equal(docNextStyle('h1'), 'p');
+  assert.equal(docCheckedOf(def('t', '待办', 'text', { docStyle: 'todo', docChecked: true })), true);
+  assert.equal(docNextStyle('todo'), 'todo');
+  // 代码块内容里有 ``` 时围栏自动加长
+  const fence = docBlockMd(def('c', '代码', 'text', { docStyle: 'code' }), 'a\n```\nb');
+  assert.match(fence, /^````\na\n```\nb\n````$/);
+  // 有序编号跳过空块，与 md 合并口径一致
+  const defs = [def('o1', '有序', 'text', { docStyle: 'ol' }), def('o2', '有序', 'text', { docStyle: 'ol' })];
+  const structure = [node('o1', 'text', null, 0), node('o2', 'text', null, 1)];
+  assert.deepEqual([...docOrderedNumbers(structure, defs, { o1: 'x', o2: '' })].map(([k, n]) => [k, n]), [['o1', 1]]);
+  assert.equal(docBlocksToMarkdown([{ def: defs[0], value: 'x' }]), '1. x');
+  assert.ok(DOC_STYLE_LABELS.p);
+});
