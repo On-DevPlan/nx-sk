@@ -6,6 +6,7 @@ import type { MenuProps } from 'antd';
 import {
   FileTextOutlined, PaperClipOutlined, ProfileOutlined, SettingOutlined,
 } from '@ant-design/icons';
+import { DeepSeekLogo } from '../../asset/icon/index.tsx';
 
 export interface ResourceHit {
   locator: string;
@@ -16,8 +17,15 @@ export interface ResourceHit {
   key?: string;
 }
 
+/**
+ * 底部工具页的 dsh 图标：DeepSeek 鲸鱼标（品牌实心标，与「交给 DSH」按钮同一颗，任务 #199）。
+ * 侧栏其余工具图标是 12px 线稿，这颗用 md（14px）稍大一点才认得出来；颜色仍跟 currentColor。
+ */
+const DshToolIcon = () => <DeepSeekLogo size="md" className="sb-icon" />;
+
 export const TOOL_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   files: PaperClipOutlined,
+  dsh: DshToolIcon,
   settings: SettingOutlined,
 };
 

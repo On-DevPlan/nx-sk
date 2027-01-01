@@ -86,8 +86,9 @@ test('条目页没有重复列表：三态下无 .entry-list-col，导航只走�
 
     // #127：深链 #/entries 仍能解析，但侧栏底部工具导航里不再有「条目」入口；
     // 同一份 nav.tools 也喂给 collapsed 轨，轨上同样不该冒出「条目」。
+    // #215：工具导航新增「dsh」全局任务台（附件 / dsh / 设置）。
     const toolTexts = (await page.locator('.sb-tool').allTextContents()).map((s) => s.trim());
-    assert.deepEqual(toolTexts, ['附件', '设置'], `侧栏工具入口应只剩附件/设置，实际：${toolTexts.join(',')}`);
+    assert.deepEqual(toolTexts, ['附件', 'dsh', '设置'], `侧栏工具入口应为附件/dsh/设置，实际：${toolTexts.join(',')}`);
     const railLabels = await page.locator('.sb-rail-act').evaluateAll(
       (els) => els.map((el) => el.getAttribute('aria-label') || el.getAttribute('title') || ''),
     );

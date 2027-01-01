@@ -31,6 +31,9 @@ export const VIEWS: ViewDef[] = [
   // 左侧目录树——`tab: false` 让它不进侧栏底部工具导航，不再重复摆一个「条目」入口。
   { id: 'entries', title: '条目', order: 600, tab: false, component: lazy(() => import('../pages/entries/index.tsx')) },
   { id: 'files', title: '附件', order: 650, component: lazy(() => import('../pages/files/index.tsx')) },
+  // 任务 #215：左侧栏底部的 dsh 工具页——**全局**任务台（目录结构整理 / 环境与设置 / 自由任务），
+  // 任务正文 + 配置字段拼成提示词交给一个 DSH 会话（不在 DSH 面板里时只给复制）。
+  { id: 'dsh', title: 'dsh', order: 850, component: lazy(() => import('../pages/dsh/index.tsx')) },
   { id: 'settings', title: '设置', order: 900, component: lazy(() => import('../pages/settings/index.tsx')) },
   // 任务 #96：按需求定位条目的调试控制台。`tab: false` = 不进导航，但深链 #/route 可达。
   { id: 'route', title: '定位调试', order: 950, tab: false, component: lazy(() => import('../pages/route/index.tsx')) },

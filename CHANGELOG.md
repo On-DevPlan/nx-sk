@@ -2,6 +2,24 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2027-01-01 dsh 全局任务台：目录结构 / 环境与设置交给一个 DSH 会话（任务 #215）
+
+### Added
+
+- **左侧栏底部新增 `dsh` 工具页**（`pages/dsh/index.tsx`，`#/dsh`）：面向**全局**的 nx-sk 任务——
+  条目目录结构的整理（`entry move` / `entry move-many`）、全局设置与环境变量（`setting set` / `NX_SK_*`），
+  以及任何「带整库上下文交给 AI」的自由任务。形态与条目字段同一个心智：任务正文 + 可增删的键 / 值配置行，
+  发送时由 `shared/dshGlobalTask.ts` 拼成提示词（任务 → 配置字段 → 当前上下文 → 目录树 → CLI 口径 → 纪律）。
+- **全局会话复用**：全局任务用固定 key `nx-sk:dsh:global` 作为 `entryId` 交给宿主，同一面板多次发送
+  追加到同一条 DSH 会话（`packages/dsh-nx-sk` 的 entry-sessions 映射），与条目各自的会话互不串台。
+- **普通网页端不发死消息**：不在 DSH 面板（`?embed=dsh`）时不渲染发送按钮，只给「复制提示词」；
+  草稿（模式 / 正文 / 配置行）落 localStorage，刷新不丢。
+- **凭据边界**：提示词里的设置只读白名单（`DSH_SAFE_SETTING_KEYS`），`routeApiKey` / `llmApiKey`
+  的值一个字都不附（要看自己跑 `nx-sk setting get`）；目录树最多带 200 条，其余给读全量的命令。
+- 测试：`tests/unit/dsh-global-task.test.mjs`（段序 / 预填 / 目录树缩进与截断 / 凭据不外泄 / 脏值不产生
+  undefined），`tests/web-dsh-global.mjs`（侧栏入口、模式切换、配置行、复制提示词，以及 `?embed=dsh` iframe
+  里发送给宿主的 prompt 与 `entryId` 断言）；`tests/web-no-entry-list.mjs` 的导航清单同步为附件 / dsh / 设置。
+
 ## [Unreleased] - 2027-01-01 action 层：flags 手工解析改为 zod 声明式校验
 
 ### Changed

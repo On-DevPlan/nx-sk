@@ -101,11 +101,14 @@ dsh 0.4 里自带几个自己控制整页的插件，本包照抄它们的注入
 - `isDshEmbedded()`：`?embed=dsh` 且不在顶层窗口；
 - `buildFieldScenarioPrompt(...)`：提示词 = `shared/fieldScenario.ts` 的字段业务场景（与「业务场景复制」同一份，
   source 就是领取/执行/回写 SOP）+ 可选的「本次优先处理的任务」（资料 id + 原命令）；
-- 三个入口（**都只在 dsh 面板里出现，且所有有业务场景的非密文字段默认都自动有，不需要按类型单独注册**）：
+- 四个入口（**都只在 dsh 面板里出现，且所有有业务场景的非密文字段默认都自动有，不需要按类型单独注册**）：
   - 字段 Peek 头部「交给 DSH」（`[data-dsh-send="field"]`，`CopyFieldRefButton.tsx`）——整字段场景；
   - 块头「⋯」菜单「交给 DSH（业务场景）」（`BlockShell.tsx` 的公共字段菜单，由页面统一注入 `actions.dsh`；
     非 DSH 面板里不显示该菜单项）——所有字段类型共用；
-  - source 命令面板「交给 DSH 处理」（`[data-dsh-send="task"]` / `.cmd-panel-dsh`，`CommandPanel.tsx`）——带当前任务。
+  - source 命令面板「交给 DSH 处理」（`[data-dsh-send="task"]` / `.cmd-panel-dsh`，`CommandPanel.tsx`）——带当前任务；
+  - 左侧栏底部 `dsh` 工具页的全局任务台（`#/dsh`，任务 #215）——任务正文 + 配置字段拼成
+    `shared/dshGlobalTask.ts` 的全局提示词（目录结构 / 设置与环境变量 / 自由任务），`entryId` 固定为
+    `nx-sk:dsh:global`（同一面板复用同一条会话）；普通网页里没有宿主，退化成「复制提示词」。
 
 ## 发布与开发
 

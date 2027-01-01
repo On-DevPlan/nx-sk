@@ -3032,3 +3032,35 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .task-history-events { margin: 4px 0 0; padding: 0 0 0 4px; list-style: none; }
 .task-history-events li { color: var(--mid); font-size: 12px; line-height: 1.7; }
 .task-history-at { display: inline-block; min-width: 116px; margin-right: 6px; }
+
+/* ── dsh 全局任务台（任务 #215）──────────────────────────────────────────
+   左侧栏底部的 dsh 工具页：任务正文 + 像字段一样的配置行 + 提示词预览。
+   口径与设置页一致：白底、1px 弱线、无投影；立体感只给可交互元素（按钮 / 输入）。 ── */
+.dsh-page { display: flex; flex-direction: column; min-height: 100%; }
+.dsh-body { display: flex; flex-direction: column; gap: 12px; max-width: 900px; padding-bottom: 40px; }
+.dsh-modes { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.dsh-block { display: flex; flex-direction: column; gap: 6px; }
+.dsh-label { display: flex; align-items: center; gap: 8px; font-size: var(--fs-core); font-weight: 600; color: var(--ink); }
+.dsh-label .hint { font-weight: 400; }
+.dsh-task { width: 100%; min-height: 84px; }
+.dsh-config { display: flex; flex-direction: column; gap: 6px; }
+.dsh-config-row { display: flex; align-items: center; gap: 6px; }
+.dsh-config-key { width: 220px; flex: none; }
+.dsh-config-val { flex: 1; min-width: 0; }
+.dsh-config-del { color: var(--mid); }
+.dsh-context { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.dsh-preview {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--soft);
+  border: var(--border);
+  border-radius: var(--radius-box);
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 340px;
+  overflow: auto;
+}

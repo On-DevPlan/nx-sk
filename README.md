@@ -134,6 +134,15 @@ entry_fields + field_data     每条的字段结构与值（自包含）
 
 > 术语：v15 起没有「条目模板」；不要再用 `--template` / `template *` / `transfer *`。
 
+## 全局任务（dsh 工具页）
+
+左侧栏底部的 **dsh** 工具页（`#/dsh`）管**全局**的事：条目目录结构的整理（`entry move` /
+`entry move-many`）、nx-sk 全局设置与环境变量（`setting set` / `NX_SK_*`），以及任何「带整库上下文
+交给 AI」的自由任务。形态与条目字段同一个心智——任务正文 + 可增删的键 / 值配置行，发送时拼成提示词
+（任务 → 配置字段 → 当前上下文 → 目录树 → CLI 口径 → 纪律）；在 DSH 面板（`?embed=dsh`）里直接交给
+一个会话（同一面板复用同一条全局会话），普通网页里只给「复制提示词」。提示词里的设置只读白名单，
+`routeApiKey` / `llmApiKey` 的值不附带；目录树最多带 200 条，其余给读全量的命令。
+
 ## 三条核心不变量
 
 1. **一条 action 同时声明 CLI 与 HTTP。** 面板上能做的，CLI 都能做；参数名与错误码两端一致。
@@ -547,7 +556,7 @@ pnpm test        # = lint + build + 冒烟 + 单测
 | `src/web/frontend/` | `pages/<域>/index.tsx`（页面）+ `components/<组件>/index.tsx` + `route/`（视图登记与解析）+ `api/`（客户端）+ `util/`（纯函数工具） |
 | `assets/nx-sk/` | 随包分发的 skill（SKILL.md + references/） |
 | `tests/unit/` · `tests/smoke.mjs` | 一致性断言 + 端到端冒烟 |
-| `packages/dsh-nx-sk/` | DeepSeek Harness（dsh 0.4）Web 插件（npm 包名 `dsh-nx-sk`）：nx-sk 面板完整嵌入 dsh（iframe 壳，改前端一处两边生效）+ 所有有 scenario 的字段默认带「交给 DSH」槽位（source 命令面板 / Peek 头部 / 块头菜单）；统一默认完全权限、不限制工作区，同一 entryId 复用上次 DSH 会话；见该目录 README；一键启用 `pnpm run enable:dsh`（幂等自检 + 旧包名迁移，装完重启 `dsh web`）；build 链路末尾自动把 profile 与 skill 指回本仓库（`--auto`） |
+| `packages/dsh-nx-sk/` | DeepSeek Harness（dsh 0.4）Web 插件（npm 包名 `dsh-nx-sk`）：nx-sk 面板完整嵌入 dsh（iframe 壳，改前端一处两边生效）+ 所有有 scenario 的字段默认带「交给 DSH」槽位（source 命令面板 / Peek 头部 / 块头菜单）+ 左侧栏底部 `dsh` 工具页（`#/dsh` 全局任务台，`entryId` 固定 `nx-sk:dsh:global` 复用同一条会话）；统一默认完全权限、不限制工作区，同一 entryId 复用上次 DSH 会话；见该目录 README；一键启用 `pnpm run enable:dsh`（幂等自检 + 旧包名迁移，装完重启 `dsh web`）；build 链路末尾自动把 profile 与 skill 指回本仓库（`--auto`） |
 
 **加一个功能域要碰的 12 处**（其中 3 处没有任何断言会替你发现）属于**开发规范、不属于随包分发的
 agent 手册** —— 它写在创建本项目的脚手架 skill `server-cli-web-scaffold` 的
