@@ -91,6 +91,22 @@
   共 16 块；卡片合并块渲染 h1 1 / ul li 5 / ol li 3 / ol ol li 1 / 勾选框 2 / blockquote 2 / pre 1 /
   链接 1 / 图片加载 —— **RICH OK**（截图 `shots-216/21-rich-doc.png`、`22-rich-card.png`）。
 
+### 收尾状态（2027-01-02 05:22）
+
+- 三轮独立评审：第一轮 7.5（第 5 轮收口）、第二轮 8.4（第 12 轮收口）、第三轮 **8.6（已提交状态）/
+  9.2（含收口后工作区）**。第三轮列的 P1（待办嵌套）、P2（10+ 项 ol、容器内乱序撤回、粘贴首块缩进）、
+  P3（编号分叉）与它补记的两处判空口径分叉**全部修完并推送**；它模拟过的修法（非文档字段硬边界 +
+  判空改用 docBlockMd）就是 `a744bdf` 的实现。
+- 最终 HEAD `c5f7c27`，工作区干净，已全部推 origin/main。
+- 门禁（最终 HEAD 实跑）：`tsc` 无输出、`eslint .` **0 error**（18 条存量 warning）、单测 **617/617**、
+  `tests/smoke.mjs` **53/53**、`web-doc` 7/7、`web-doc-group` 3/3、`web-doc-undo` 1/1、
+  `web-doc-numbering` 1/1、`web-doc-table` 1/1、全量 web 串行 **61 条 60 过**（唯一失败
+  `web canvas keyboard`，远端 #93 存量，基线 `4a3227a` 已复现）。
+- 实测证据：面板自测 10/10（`shots-216/09…20`）、富文档走查（`21/22`）、打字 p50 8.9→0.9ms、
+  120 块滚动 p95 13.3ms、100 行粘贴 2.4s / 99 请求不丢行、CLI 侧 `--before` 继承父级。
+- 留给下一轮：`web-doc.mjs` 795 行按职责拆、`splitText / pasteBlocks / backspaceStart` 样板收敛、
+  卸载前 ≤300ms 的缓冲窗口（属保存链改造）、4 空格缩进的判据、空态 chip 展开不持久。
+
 ### 事故与恢复：process.txt 被误截断
 
 补记脚本用了 `io.open(..., newline='\\n')`（非法参数，Win 上抛 ValueError），而文件已先被打开为写模式：
