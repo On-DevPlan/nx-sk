@@ -102,9 +102,6 @@
 - **P2-4 打字后 ≤300ms 刷新丢尾巴**：`pagehide` 里 flush 只把值推进**内存草稿**，并不会落盘
   （保存要发 PATCH），同步 XHR 不可靠；真正解法属于保存链改造（打字期间周期落草稿 + 卸载时尽力保存）。
   已写进已知边界；Ctrl+S / 失焦 / 拆并块 / 缩进 / 移动 / 粘贴前都会先落盘。
-- **P2-5（后半）半死元数据**：空态按钮已做（上表），`doc.kind` 因此有了真消费方；
-  剩下的 `doc.enter / doc.convertExcluded` 仍在 25 个 manifest 里声明但无人读。逐个删要改 25 个文件，
-  本轮不动避免临近交付的机械 diff 风险，已写进 `docs/doc-mode.md` 已知边界，下一轮连声明一起删。
 - **P2-5 后半（半死元数据）→ 已修**：`doc.enter / doc.convertExcluded` 在 25 个 manifest 里全量声明、
   无人读；连同 `FieldDocManifest` 的两个字段一起删掉（tsc 证实零引用），manifest 只剩
   `Component / kind / role`。
