@@ -76,6 +76,11 @@
   svg-hub / rive / visualize / dbdesign / a2ui / blender 空着时收成 `.doc-peek-btn`，点它就**就地**
   展开控件本体（空态里的「载入示例 / 打开…」入口照旧可用）；md / textarea / quick 保持自带按钮，
   table 仍就地编辑。
+- **待办嵌套在卡片视图里变成字面 `- [ ] 子`**：缩进宽度按实际 marker 算（`ul` / `todo` 只算 `- `，
+  `ol` 按序号位数），修正上一轮把待办当 `- [ ] `（6 列）的同族回归。
+- **有序列表第 10 项起子项变平表**：`10. ` 宽 4，缩进宽度按序号位数算。
+- **容器内连删两块后乱序撤回反序**：归档锚点改在含归档行的兄弟里取，恢复沿归档链找最近活锚点。
+- **粘贴带缩进的列表时首块缩进丢失**：首块的 `indent` 随样式一起落 `spec.docIndent`。
 - **字段 manifest 半死元数据**：删掉无人读的 `doc.enter / doc.convertExcluded`（25 个类型）；
   文档视图建块的聚焦只由编辑器自己的 `pendingFocus` 负责（不再被页面层二次聚焦抢光标）。
 - **乱序撤回块位置错**：归档前把左右活兄弟 key 记进 `meta`（`detachedPrev / detachedNext`），
