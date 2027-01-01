@@ -22,7 +22,7 @@ import {
   type Point,
 } from '../../../../shared/canvasGestures.ts';
 import {
-  borderPoint, CUT_FLASH_FRAMES, hitNode, RECT_FADE_FRAMES, viewToWorld,
+  borderPoint, CUT_FLASH_FRAMES, hitNode, nodeIndex, RECT_FADE_FRAMES, viewToWorld,
   type CameraState, type CutFlash, type CutState, type DragState, type RectFade, type RectState,
 } from './canvasRender.ts';
 import {
@@ -31,6 +31,9 @@ import {
 } from './canvasSelection.ts';
 
 export type { CanvasSelection };
+
+/** 探针属性要同步哪一部分：all = 三块全写；gesture = 切线 + 框选；selection = 选中集合。 */
+export type ProbeKind = 'all' | 'gesture' | 'selection';
 
 /** 右键菜单要开在哪、对着什么。 */
 export interface ContextMenuRequest {
@@ -75,8 +78,8 @@ export interface CanvasPointerHandlers {
   /** 相机锁着（就地改名中 / 右键菜单开着）。 */
   isLocked: () => boolean;
   onContextMenu: (req: ContextMenuRequest) => void;
-  /** 手势结束：把摄像机 / 位置写回（节流落盘走既有那条路）。 */
-  commit: () => void;
+  /** 手势结束：把摄像机 / 位置写回（节流落盘走既有那条路）。kind='camera' 表示只动了摄像机。 */
+  commit: (kind?: 'all' | 'camera') => void;
   /** 左键连线手势结束：退出连线模式（工具条按钮高亮跟着回「选择」）。 */
   exitLinkMode: () => void;
 }
@@ -89,6 +92,8 @@ export interface CanvasPointerApi {
   onPointerCancel: () => void;
   /** 清空选中（Delete 之后 / 点空白之后）。 */
   clearSelection: () => void;
+  /** 手动同步交互态探针属性（挂载初值用；此后手势内部自己同步）。 */
+  syncProbe: (kind?: ProbeKind) => void;
 }
 
 export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointerHandlers): CanvasPointerApi {
@@ -118,32 +123,53 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
    *   data-canvas-cut         = JSON {active,x1,y1,x2,y2,nodes:[key],links:[id]}（世界坐标）
    *   data-canvas-select-rect = JSON {x,y,w,h}（世界坐标）或 null
    * 这些是逐帧变的状态，走 setAttribute 而不是 React state（不进重渲染）。
+   *
+   * 任务 #92：拆成三段并按「上次写过的字符串」缓存——切线/框选拖动的每次 move 只变
+   * gesture 两块，selection 原样跳过（不再每次 move 都白白 stringify 三份）。
+   * 字符串没变就不写 DOM（减少属性变更引发的观察者/样式检查成本）。
    */
-  const syncProbe = useCallback(() => {
+  const probeCache = useRef({ sel: '', cut: '', rect: '' });
+  const syncProbe = useCallback((kind: ProbeKind = 'all') => {
     const el = canvasRef.current;
     if (!el) return;
-    const cut = cutRef.current;
-    const rect = rectRef.current;
-    el.setAttribute('data-canvas-selection', JSON.stringify(selectionRef.current));
-    el.setAttribute('data-canvas-cut', JSON.stringify(cut
-      ? {
-        active: true,
-        x1: cut.startX, y1: cut.startY, x2: cut.curX, y2: cut.curY,
-        nodes: cut.nodeKeys, links: cut.linkIds,
+    if (kind !== 'gesture') {
+      const sel = JSON.stringify(selectionRef.current);
+      if (probeCache.current.sel !== sel) {
+        probeCache.current.sel = sel;
+        el.setAttribute('data-canvas-selection', sel);
       }
-      : { active: false, nodes: [], links: [] }));
-    el.setAttribute('data-canvas-select-rect', JSON.stringify(rect
-      ? (() => {
-        const r = rectBetween({ x: rect.startX, y: rect.startY }, { x: rect.curX, y: rect.curY });
-        return { x: r.x, y: r.y, w: r.width, h: r.height };
-      })()
-      : null));
+    }
+    if (kind !== 'selection') {
+      const cut = cutRef.current;
+      const cutJson = JSON.stringify(cut
+        ? {
+          active: true,
+          x1: cut.startX, y1: cut.startY, x2: cut.curX, y2: cut.curY,
+          nodes: cut.nodeKeys, links: cut.linkIds,
+        }
+        : { active: false, nodes: [], links: [] });
+      if (probeCache.current.cut !== cutJson) {
+        probeCache.current.cut = cutJson;
+        el.setAttribute('data-canvas-cut', cutJson);
+      }
+      const rect = rectRef.current;
+      const rectJson = JSON.stringify(rect
+        ? (() => {
+          const r = rectBetween({ x: rect.startX, y: rect.startY }, { x: rect.curX, y: rect.curY });
+          return { x: r.x, y: r.y, w: r.width, h: r.height };
+        })()
+        : null);
+      if (probeCache.current.rect !== rectJson) {
+        probeCache.current.rect = rectJson;
+        el.setAttribute('data-canvas-select-rect', rectJson);
+      }
+    }
   }, [canvasRef, cutRef, rectRef, selectionRef]);
 
   /** 改选中集合（并同步给块视图）。 */
   const setSelection = useCallback((next: CanvasSelection, primary?: string) => {
     selectionRef.current = next;
-    syncProbe();
+    syncProbe('selection');
     if (primary !== undefined) onSelect(primary);
     schedule();
   }, [onSelect, schedule, selectionRef, syncProbe]);
@@ -182,7 +208,8 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
       if (segmentHitsRect(cut.startX, cut.startY, cut.curX, cut.curY,
         { x: n.x, y: n.y, width: n.width, height: n.height })) nodeKeys.push(n.key);
     }
-    const byKey = new Map(nodesRef.current.map((n) => [n.key, n]));
+    // 任务 #92：按数组身份缓存的索引（此前每次 move 都重建整个 Map）。
+    const byKey = nodeIndex(nodesRef.current);
     const linkIds: string[] = [];
     for (const l of layoutRef.current.links) {
       const a = byKey.get(l.from);
@@ -256,7 +283,7 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
         updateCut(cutRef.current);
         dragRef.current = { mode: 'cut', startX: p.x, startY: p.y, moved: false, button };
         e.currentTarget.setPointerCapture(e.pointerId);
-        syncProbe();
+        syncProbe('gesture');
         schedule();
       }
       return;
@@ -287,7 +314,7 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
         updateCut(cutRef.current);
         dragRef.current = { mode: 'cut', startX: p.x, startY: p.y, moved: false, button };
         e.currentTarget.setPointerCapture(e.pointerId);
-        syncProbe();
+        syncProbe('gesture');
         schedule();
       }
       return;
@@ -300,14 +327,18 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
         ? [...selectionRef.current.nodes]
         : [hit.key];
       const moveOrigins: Record<string, { x: number; y: number }> = {};
+      // 任务 #92：起点解析走缓存索引（此前每个 key 一次 O(n) find）。
+      const byKey = nodeIndex(nodesRef.current);
       for (const key of moveKeys) {
-        const n = nodesRef.current.find((x) => x.key === key);
+        const n = byKey.get(key);
         if (n) moveOrigins[key] = { x: n.x, y: n.y };
       }
       dragRef.current = {
         mode: 'node', startX: p.x, startY: p.y, key: hit.key, moved: false, button,
         originX: hit.x, originY: hit.y, axisLock: '', accX: 0, accY: 0,
         moveKeys, moveOrigins,
+        // 任务 #92：positions 本手势只拷一份；拖动中原地更新（不再每事件整份拷贝）。
+        positions: { ...layoutRef.current.positions },
       };
       e.currentTarget.setPointerCapture(e.pointerId);
       schedule();
@@ -329,7 +360,7 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
     rectRef.current = { startX: world.x, startY: world.y, curX: world.x, curY: world.y };
     dragRef.current = { mode: 'rect', startX: p.x, startY: p.y, moved: false };
     e.currentTarget.setPointerCapture(e.pointerId);
-    syncProbe();
+    syncProbe('gesture');
     schedule();
   }, [applyClickSelection, camRef, cutRef, dragRef, isLocked, localPoint, modeRef, nodesRef, pickLink, rectRef, schedule, selectionRef, spaceRef, syncProbe, toWorld, updateCut]);
 
@@ -370,16 +401,26 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
       }
       const keys = drag.moveKeys?.length ? drag.moveKeys : (drag.key ? [drag.key] : []);
       const origins = drag.moveOrigins || {};
-      const positions: Record<string, { x: number; y: number }> = { ...layoutRef.current.positions };
+      // 任务 #92：positions 在手势开始时拷过一份（drag.positions），拖动中**原地**更新。
+      // 后台 reload 会把 layoutRef 整个换掉——positions 身份对不上时才重新取一份（罕见路径）；
+      // 正常路径这里只剩一次身份比较，不再每个 pointermove 都 `{...positions}` 整份拷贝。
+      if (drag.positions === undefined || layoutRef.current.positions !== drag.positions) {
+        drag.positions = { ...layoutRef.current.positions };
+      }
+      const positions = drag.positions;
+      // key → 节点走缓存索引：数组身份没变就是 O(1)（此前每个 key 一次 O(n) find，多选拖动 O(n²)）。
+      const byKey = nodeIndex(nodesRef.current);
       for (const key of keys) {
         const origin = origins[key];
         if (!origin) continue;
-        const n = nodesRef.current.find((x) => x.key === key);
+        const n = byKey.get(key);
         if (!n) continue;
         n.x = Math.round(origin.x + wdx);
         n.y = Math.round(origin.y + wdy);
         positions[key] = { x: n.x, y: n.y };
       }
+      // positions 是原地更新的同一份对象：layoutRef 只需浅替换一次（O(1)），
+      // commit / 切线 / 命中读到的一直是最新值。
       layoutRef.current = { ...layoutRef.current, positions };
       schedule();
       return;
@@ -399,7 +440,7 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
       cutRef.current.curX = world.x;
       cutRef.current.curY = world.y;
       updateCut(cutRef.current);
-      syncProbe();
+      syncProbe('gesture');
       schedule();
       return;
     }
@@ -407,7 +448,7 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
     if (drag.mode === 'rect' && rectRef.current) {
       rectRef.current.curX = world.x;
       rectRef.current.curY = world.y;
-      syncProbe();
+      syncProbe('gesture');
       schedule();
       return;
     }
@@ -441,7 +482,7 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
       if (drag.mode === 'cut' && cutRef.current) {
         const cut = cutRef.current;
         cutRef.current = null;
-        syncProbe();
+        syncProbe('gesture');
         finishCut(cut);
         schedule();
         return;
@@ -460,7 +501,7 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
     if (drag.mode === 'rect' && rectRef.current) {
       const rect = rectRef.current;
       rectRef.current = null;
-      syncProbe();
+      syncProbe('gesture');
       if (!drag.moved) {
         // 点空白 = 取消选中（NX-PG：点空白清选择）。
         clearSelection();
@@ -484,7 +525,7 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
     }
 
     if (drag.mode === 'pan' && drag.moved) {
-      commit();
+      commit('camera');
       schedule();
       return;
     }
@@ -505,7 +546,7 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
     dragRef.current = null;
     cutRef.current = null;
     rectRef.current = null;
-    syncProbe();
+    syncProbe('gesture');
     schedule();
   }, [cutRef, dragRef, rectRef, schedule, syncProbe]);
 
@@ -566,5 +607,5 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
     rectFadesRef.current = [];
   }, [cutFlashesRef, rectFadesRef]);
 
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, clearSelection };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, clearSelection, syncProbe };
 }

@@ -34,10 +34,9 @@ import {
   buildCanvasNodes, clampScale, fitCamera, wheelZoomFactor, wheelZoomSteps,
   type CanvasNode,
 } from '../../../../shared/canvasLayout.ts';
-import { rectBetween } from '../../../../shared/canvasGestures.ts';
 import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import {
-  borderPoint, distanceToSegment, drawFrame, hitNode, LINK_PICK_PX, viewToWorld,
+  borderPoint, distanceToSegment, drawFrame, hitNode, LINK_PICK_PX, nodeIndex, viewToWorld,
   type CameraState, type CutFlash, type CutState, type DragState, type FlashEffect, type RectFade, type RectState,
 } from './canvasRender.ts';
 import { useCanvasCreate } from './useCanvasCreate.ts';
@@ -87,14 +86,8 @@ export default function CanvasStage({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [mode, setMode] = useState<'select' | 'link'>('select');
   const [zoom, setZoom] = useState(() => Math.round((layout.camera?.scale || 1) * 100));
-  /**
-   * 摄像机的「已定位置」：只在一帧一帧的拖拽**结束**或缩放落定后写回 state。
-   * 拖拽过程里摄像机只在 ref 里变（不进 React，不触发重渲染），
-   * 这样 DOM 契约里的 data-canvas-camera 始终是「落定后的真实位置」。
-   */
-  const [cameraView, setCameraView] = useState<CameraState>(() => ({
-    x: layout.camera?.x || 0, y: layout.camera?.y || 0, scale: clampScale(layout.camera?.scale || 1),
-  }));
+  // 任务 #92：cameraView state 已删——data-canvas-camera 的 DOM 契约改由 syncContract()
+  // 命令式维护（见下）。滚轮/拖拽期间摄像机只在 camRef 里变，React 不再因它重渲染。
 
   // 所有交互态放 ref，逐帧只读 ref：杜绝拖拽时 React 重渲染（NX-PG 的核心流畅策略）。
   const nodesRef = useRef<CanvasNode[]>([]);
@@ -149,40 +142,106 @@ export default function CanvasStage({
   // 节点表：已保存坐标优先，其余自动排版。拖拽时直接改这些对象（不进 React state）。
   const nodes = useMemo(() => buildCanvasNodes(blocks, layout), [blocks, layout]);
 
-  // 连线的世界坐标端点（节点边界求交点），既用于绘制也用于「点线删除」的命中。
-  const linkSegments = useMemo(() => {
-    const byKey = new Map(nodes.map((n) => [n.key, n]));
-    return layout.links.flatMap((l) => {
-      const a = byKey.get(l.from);
-      const b = byKey.get(l.to);
-      if (!a || !b) return [];
-      const s = borderPoint(a, b);
-      const t = borderPoint(b, a);
-      return [{ id: l.id, from: l.from, to: l.to, x1: s.x, y1: s.y, x2: t.x, y2: t.y }];
+  /**
+   * 任务 #92：DOM 契约（data-canvas-nodes / -links / -camera）改为**命令式写入**。
+   * 此前这三份 JSON 在 JSX 里内联，React 每次重渲染（滚轮的每一次 setZoom /
+   * setCameraView、toast 引发的全页重渲染都要重算）都重新 stringify 全部节点与连线。
+   * 现在只在数据真正变过的时机写：挂载 / 结构或布局变化 / 手势收尾（commit），
+   * 且字符串没变就不写 DOM。滚轮连发时的每次 React 提交从 O(节点数) 降到 O(1)。
+   */
+  const contractRef = useRef({ nodes: '', links: '', camera: '' });
+  /**
+   * kind='all' 写三份（挂载 / 结构与布局变化 / 节点拖动收尾）；
+   * kind='camera' 只写摄像机（滚轮每事件都进 commit，节点与连线没变，
+   * 不该把 O(节点数) 的 stringify 白白重复一遍）。
+   */
+  const syncContract = useCallback((kind: 'all' | 'camera' = 'all') => {
+    const el = canvasRef.current;
+    if (!el) return;
+    if (kind === 'all') {
+      const nodesJson = JSON.stringify(nodesRef.current.map((n) => ({
+        key: n.key, x: n.x, y: n.y, w: n.width, h: n.height, label: n.label,
+      })));
+      if (contractRef.current.nodes !== nodesJson) {
+        contractRef.current.nodes = nodesJson;
+        el.setAttribute('data-canvas-nodes', nodesJson);
+      }
+      // 连线端点（节点边界求交点）：按数组身份缓存的索引，O(连线数)。
+      const byKey = nodeIndex(nodesRef.current);
+      const linksJson = JSON.stringify(layoutRef.current.links.flatMap((l) => {
+        const a = byKey.get(l.from);
+        const b = byKey.get(l.to);
+        if (!a || !b) return [];
+        const s = borderPoint(a, b);
+        const t = borderPoint(b, a);
+        return [{ id: l.id, from: l.from, to: l.to, x1: s.x, y1: s.y, x2: t.x, y2: t.y }];
+      }));
+      if (contractRef.current.links !== linksJson) {
+        contractRef.current.links = linksJson;
+        el.setAttribute('data-canvas-links', linksJson);
+      }
+    }
+    const cam = camRef.current;
+    const camJson = JSON.stringify({
+      x: Math.round(cam.x), y: Math.round(cam.y), scale: cam.scale,
     });
-  }, [nodes, layout.links]);
+    if (contractRef.current.camera !== camJson) {
+      contractRef.current.camera = camJson;
+      el.setAttribute('data-canvas-camera', camJson);
+    }
+  }, [canvasRef]);
+
+  /**
+   * 任务 #92：工具条的缩放百分比走 rAF 合帧。
+   * 滚轮是高频连续事件（触控板连发一帧好几条），此前每条都 setZoom → 整个
+   * CanvasStage 重渲染一遍；合帧后一帧最多一次 setState，同一帧内的事件共享。
+   */
+  const zoomRafRef = useRef(-1);
+  const syncZoom = useCallback(() => {
+    if (zoomRafRef.current !== -1) return;
+    zoomRafRef.current = requestAnimationFrame(() => {
+      zoomRafRef.current = -1;
+      setZoom(Math.round(camRef.current.scale * 100));
+    });
+  }, []);
+  useEffect(() => () => {
+    if (zoomRafRef.current !== -1) cancelAnimationFrame(zoomRafRef.current);
+  }, []);
 
   // 结构或持久化布局变化时重建节点（只此一处同步 ref，不进绘制热路径）。
   useEffect(() => {
     nodesRef.current = nodes;
     layoutRef.current = layout;
+    // 任务 #92：契约属性在这里跟着落笔（挂载初值、链接增删、结构增删都经过这里）。
+    syncContract();
     dirtyRef.current = true;
-  }, [nodes, layout]);
+  }, [nodes, layout, syncContract]);
 
   // 摄像机：服务端下了就用下发的；没下（第一次进这条条目）就把内容摆到视野正中。
   // 只在「还没定过位」时 fit 一次——否则新增链接这类不携带摄像机的改动会把画面拽回去。
+  //
+  // 任务 #92：PATCH 响应里的相机是**自己的回声**——落盘往返要几百毫秒，这期间滚轮
+  // 可能又把 camRef 往前推了几步；照单全收会把新画面拽回旧值（#91 回归测试在全量
+  // 套件下偶发 ×1.00000 的根因）。与 lastSentCamRef 相同的响应直接跳过，本地 camRef
+  // 永远 >= 回声的新鲜度；真正来自别处的相机（值不同）照常下发。
+  const lastSentCamRef = useRef('');
   useEffect(() => {
     if (layout.camera) {
-      camRef.current = { x: layout.camera.x, y: layout.camera.y, scale: clampScale(layout.camera.scale) };
-      setZoom(Math.round(camRef.current.scale * 100));
-      setCameraView(camRef.current);
+      const incoming = JSON.stringify({
+        x: layout.camera.x, y: layout.camera.y, scale: clampScale(layout.camera.scale),
+      });
+      if (incoming !== lastSentCamRef.current) {
+        camRef.current = { x: layout.camera.x, y: layout.camera.y, scale: clampScale(layout.camera.scale) };
+        setZoom(Math.round(camRef.current.scale * 100));
+        syncContract();
+      }
     } else if (!camInitRef.current) {
       camInitRef.current = true;
       camRef.current = fitCamera(nodes);
       setZoom(Math.round(camRef.current.scale * 100));
-      setCameraView(camRef.current);
+      syncContract();
     }
-  }, [nodes, layout]);
+  }, [nodes, layout, syncContract]);
   selectedRef.current = selectedKey;
   modeRef.current = mode;
 
@@ -225,7 +284,8 @@ export default function CanvasStage({
   /** 找离指针最近的连线（世界坐标阈值随缩放换算）。 */
   const pickLink = useCallback((wx: number, wy: number): string => {
     const threshold = LINK_PICK_PX / camRef.current.scale;
-    const byKey = new Map(nodesRef.current.map((n) => [n.key, n]));
+    // 任务 #92：按数组身份缓存的索引（此前每次调用重建整个 Map）。
+    const byKey = nodeIndex(nodesRef.current);
     let best = '';
     let bestD = threshold;
     for (const l of layoutRef.current.links) {
@@ -263,21 +323,26 @@ export default function CanvasStage({
     return { x: e.clientX - (r?.left || 0), y: e.clientY - (r?.top || 0) };
   };
 
-  const commit = useCallback(() => {
-    const cam = camRef.current;
-    setCameraView({ ...cam });
+  const commit = useCallback((kind: 'all' | 'camera' = 'all') => {
+    // 任务 #92：手势收尾把摄像机/位置写进 DOM 契约（命令式，不进 React state）；
+    // 缩放百分比走 rAF 合帧。滚轮/平移只动摄像机（kind='camera'），节点与连线
+    // 的 stringify 不再每事件重跑；节点拖动收尾走默认的 'all'。
+    syncContract(kind);
+    syncZoom();
     if (camCommitTimerRef.current !== null) clearTimeout(camCommitTimerRef.current);
     // 滚轮是高频连续事件：等手势停下再写回一次摄像机，避免每格都发 PATCH
     // （#89 的实测坑：落盘与后台 reload 竞态会把滚动中的画面拽回）。
     camCommitTimerRef.current = setTimeout(() => {
       camCommitTimerRef.current = null;
       const settled = camRef.current;
-      callbacksRef.current.onCommitLayout({
-        ...layoutRef.current,
-        camera: { x: Math.round(settled.x), y: Math.round(settled.y), scale: Math.round(settled.scale * 1000) / 1000 },
-      });
+      const outCam = {
+        x: Math.round(settled.x), y: Math.round(settled.y), scale: Math.round(settled.scale * 1000) / 1000,
+      };
+      // 记下这帧发出去的相机（与 camera-fit effect 的回声比较口径一致）。
+      lastSentCamRef.current = JSON.stringify(outCam);
+      callbacksRef.current.onCommitLayout({ ...layoutRef.current, camera: outCam });
     }, 180);
-  }, []);
+  }, [syncContract, syncZoom]);
   useEffect(() => () => {
     if (camCommitTimerRef.current !== null) clearTimeout(camCommitTimerRef.current);
   }, []);
@@ -315,7 +380,7 @@ export default function CanvasStage({
     setMenu(null);
   }, []);
 
-  // 任务 #90：指针手势状态机（切线 / 框选 / 多选 / 单轴锁 / 相机手势都在里面）。
+  // 任务 #92：指针手势状态机（切线 / 框选 / 多选 / 单轴锁 / 相机手势都在里面）。
   const pointer = useCanvasPointer(
     {
       nodesRef, layoutRef, camRef, sizeRef, canvasRef, modeRef, dragRef, cutRef, rectRef,
@@ -334,6 +399,14 @@ export default function CanvasStage({
       exitLinkMode: () => setMode('select'),
     },
   );
+
+  // 交互态探针属性（data-canvas-selection/-cut/-select-rect）的初值：
+  // 挂载后补写一次，此后全部由手势内部的 syncProbe 增量维护（React 渲染不再碰它们）。
+  const { syncProbe: pointerSyncProbe } = pointer;
+  useEffect(() => {
+    syncContract();
+    pointerSyncProbe();
+  }, [syncContract, pointerSyncProbe]);
 
   // ResizeObserver 同步 canvas 物理像素（devicePixelRatio）。
   // 量的是 **canvas 自己**而不是外层容器：容器里还夹着工具条与状态条，
@@ -378,10 +451,11 @@ export default function CanvasStage({
   }, [schedule]);
 
   // 状态变了就标脏并要一帧：这是「什么时候该重画」的入口，与主循环解耦。
+  // 任务 #92：cameraView state 已删（摄像机变化不进 React），依赖里不再有它。
   useEffect(() => {
     dirtyRef.current = true;
     schedule();
-  }, [structure, layout, selectedKey, mode, cameraView, schedule]);
+  }, [structure, layout, selectedKey, mode, schedule]);
 
   // 任务 #90：c 键切左键模式（NX-PG 的 LeftButtonModeSwitch：selectAndMove ↔ connectAndCut）。
   // nx-sk 的工具条按钮读的是同一个 mode 状态，所以两边天然同步。
@@ -421,9 +495,8 @@ export default function CanvasStage({
         x: cam.x + before.x - after.x,
         y: cam.y + before.y - after.y,
       };
-      setZoom(Math.round(nextScale * 100));
       schedule();
-      commit();
+      commit('camera');
     };
     canvas.addEventListener('wheel', onWheelNative, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheelNative);
@@ -433,9 +506,8 @@ export default function CanvasStage({
     // 编辑期间锁相机：工具条上的缩放按钮也要被挡住（NX-PG 的 isCameraLocked）。
     if (isLocked()) return;
     camRef.current = { ...camRef.current, scale: clampScale(camRef.current.scale * factor) };
-    setZoom(Math.round(camRef.current.scale * 100));
     schedule();
-    commit();
+    commit('camera');
   };
 
   /**
@@ -483,31 +555,6 @@ export default function CanvasStage({
         ref={canvasRef}
         className={`canvas-surface${mode === 'link' ? ' linking' : ''}`}
         data-testid="canvas-stage"
-        data-canvas-nodes={JSON.stringify(nodes.map((n) => ({
-          key: n.key, x: n.x, y: n.y, w: n.width, h: n.height, label: n.label,
-        })))}
-        data-canvas-camera={JSON.stringify({
-          x: Math.round(cameraView.x), y: Math.round(cameraView.y), scale: cameraView.scale,
-        })}
-        data-canvas-links={JSON.stringify(linkSegments)}
-        data-canvas-selection={JSON.stringify(selectionRef.current)}
-        data-canvas-cut={JSON.stringify(cutRef.current
-          ? {
-            active: true,
-            x1: cutRef.current.startX, y1: cutRef.current.startY,
-            x2: cutRef.current.curX, y2: cutRef.current.curY,
-            nodes: cutRef.current.nodeKeys, links: cutRef.current.linkIds,
-          }
-          : { active: false, nodes: [], links: [] })}
-        data-canvas-select-rect={JSON.stringify(rectRef.current
-          ? (() => {
-            const r = rectBetween(
-              { x: rectRef.current.startX, y: rectRef.current.startY },
-              { x: rectRef.current.curX, y: rectRef.current.curY },
-            );
-            return { x: r.x, y: r.y, w: r.width, h: r.height };
-          })()
-          : null)}
         onPointerDown={pointer.onPointerDown}
         onPointerMove={pointer.onPointerMove}
         onPointerUp={pointer.onPointerUp}

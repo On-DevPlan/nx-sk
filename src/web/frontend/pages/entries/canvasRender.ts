@@ -35,6 +35,12 @@ export interface DragState {
   /** 任务 #90：多选拖动——一起动的节点 key 与各自的起点。 */
   moveKeys?: string[];
   moveOrigins?: Record<string, { x: number; y: number }>;
+  /**
+   * 任务 #92：节点拖拽期间复用的 positions 工作副本。
+   * 此前每个 pointermove 都 `{...positions}` 整份拷贝（节点数 = 拷贝量）；
+   * 现在本手势开始时拷一份、拖动中原地更新，手势结束后随 commit 一次性写回。
+   */
+  positions?: Record<string, { x: number; y: number }>;
 }
 
 /**
@@ -168,6 +174,25 @@ export function hitNode(nodes: readonly CanvasNode[], x: number, y: number): Can
   return null;
 }
 
+/**
+ * 任务 #92：节点 key → 节点对象的索引，按**数组身份**缓存。
+ *
+ * 此前切线（updateCut）、连线拾取（pickLink）、绘制（drawFrame）都在自己的热路径里
+ * 每事件 / 每帧重建整个 Map，节点拖拽还用 `find` 逐 key 线性扫（多选拖动 = O(n²)）。
+ * 手势中途节点数组身份不变，按身份缓存一次建立、之后 O(1) 命中；
+ * 后台 reload 换了数组身份就自动重建（WeakMap 随旧数组回收）。
+ */
+const nodeIndexCache = new WeakMap<object, Map<string, CanvasNode>>();
+export function nodeIndex(nodes: readonly CanvasNode[]): Map<string, CanvasNode> {
+  let m = nodeIndexCache.get(nodes);
+  if (!m) {
+    m = new Map();
+    for (const n of nodes) m.set(n.key, n);
+    nodeIndexCache.set(nodes, m);
+  }
+  return m;
+}
+
 /** 射线与矩形边界的交点（NX-PG ConnectPoint 的最小等价：连线停在节点边界）。 */
 export function borderPoint(from: CanvasNode, to: CanvasNode): { x: number; y: number } {
   const cx1 = from.x + from.width / 2;
@@ -193,11 +218,23 @@ export function distanceToSegment(px: number, py: number, ax: number, ay: number
 }
 
 function trimText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
+  // 任务 #92：测宽结果按「宽度|文本」缓存——measureText 是逐帧热路径里最贵的调用之一，
+  // 而标签与宽度在拖拽/缩放期间根本不变；缓存命中直接返回，省掉每节点每帧的测宽。
+  const cacheKey = `${maxWidth}|${text}`;
+  const hit = trimCache.get(cacheKey);
+  if (hit !== undefined) return hit;
+  if (ctx.measureText(text).width <= maxWidth) {
+    trimCache.set(cacheKey, text);
+    return text;
+  }
   let out = text;
   while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) out = out.slice(0, -1);
-  return `${out}…`;
+  const trimmed = `${out}…`;
+  if (trimCache.size > 4096) trimCache.clear();
+  trimCache.set(cacheKey, trimmed);
+  return trimmed;
 }
+const trimCache = new Map<string, string>();
 
 /**
  * 点阵背景瓦片：一块 DOT_STEP × DOT_STEP 的小画布，左上角点一个小点。
@@ -276,7 +313,8 @@ export interface FrameInput {
 
 export function drawFrame(input: FrameInput): void {
   const { ctx, cam, w, h, dpr, nodes, links, drag } = input;
-  const byKey = new Map(nodes.map((n) => [n.key, n]));
+  // 任务 #92：按数组身份缓存的索引（此前每帧重建整个 Map）。
+  const byKey = nodeIndex(nodes);
   const view = rectOf(cam, w, h);
   const isOverView = (x: number, y: number, width: number, height: number) =>
     x + width < view.x || x > view.x + view.width || y + height < view.y || y > view.y + view.height;
