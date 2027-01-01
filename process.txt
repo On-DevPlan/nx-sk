@@ -97,6 +97,14 @@
 最小的正缩进**（手写 md 2 空格 / 网页复制 4 空格 / Tab 都只算一级），一行都不缩进时退回 2。
 单测补 4 空格、Tab、全不缩进三条；面板粘贴用例仍绿。
 
+### 最终 HEAD 门禁（`f177ed8`，全部实跑）
+
+- `npx tsc -b` 无输出；`npx eslint .` **0 error**（18 条存量 line-budget warning）；
+- 单测 **617 / 617**；`node tests/smoke.mjs` **53 / 53**；
+- 文档五套面板用例 **13 / 13**（web-doc 7 / web-doc-group 3 / web-doc-undo 1 / web-doc-numbering 1 / web-doc-table 1）；
+- 面板自测 **10 / 10**（`selftest-final.mjs`）、富文档走查 **RICH OK**（`walkthrough-rich.mjs`）；
+- dist 已按本 HEAD 重建（05:27:46 晚于源码 05:27:21）。
+
 ### 交付产物与源码对齐（重建后复跑）
 
 发现 `dist/web/public/index.html` 的 mtime（04:58）早于最后一次源码改动（`a744bdf`，04:59），
