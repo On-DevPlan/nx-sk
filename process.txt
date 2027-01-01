@@ -1,0 +1,586 @@
+# nx-sk #216 过程记录（process.txt）
+
+> 约定：**最新的一轮写在最上面**（changelog 模式）。每轮写：做了什么 / 证据 / 下一件事。
+> 任务：文档模式彻底重构（Notion 式块 + 文档/块双向转换优化 + 文档专用块集）。
+
+## 2027-01-02 第 13 轮 · 第三轮独立复审 8.6/10 → 同族回归收口
+
+### 评审
+
+- 报告：`.tool/present/216/review-3.md`（item 183，基线 `477bd7a`；它开工时撞上我未提交的 P2-3，已按最终 HEAD 重核）。
+- 总分 **8.6 / 10**：正确性 8.3 / 禁换行 9.2 / 交互 8.7 / 性能 9.0 / field 体系 8.7 / 测试 8.6 / 代码质量 8.6。
+- 不给 9 的唯一理由：上一轮 P1-1 的修法带了一条同族回归——**待办嵌套变平**。这正是「改宽度只测了 ol」的代价。
+
+### 采纳并已修（`35ca769`）
+
+| 问题 | 修法 | 证据 |
+| --- | --- | --- |
+| **P1-1** 待办嵌套在卡片里变成字面 `- [ ] 子` | 上一轮把 todo 的 marker 当成 `- [ ] `（6 列），实际只是 `- `（2 列）；改为按**实际压进那一行的 marker 宽度**算：ul/todo = 2，ol = 序号位数 + 2 | 单测：todo 三级嵌套每级 2 列；面板用例断言 `ul.contains-task-list` 套 `ul`、两个勾选框、无字面 `- [ ]` |
+| **P2-1** 有序列表第 10 项起（`10. ` 宽 4）子项又变平表 | 同上，宽度按 `String(num).length + 2` | 单测：12 项 ol，第 10 项的子项缩 4 列 |
+| **P2-2** 容器内连删两块后乱序撤回反序（PBC → PCB） | 归档时锚点改在**含归档行**的兄弟里取；恢复时沿 `detachedPrev/Next` 链找最近的活锚点（上限 32 跳防环） | 单测：容器 P 里删 B 删 D，先撤 B 再撤 D → P B D |
+| **P2-3** process 头部落后于 HEAD | 本轮补上（第 13 轮在最上），`477bd7a` / `af516cd` 的产出都写清了 | 本文件头部 |
+| **P2-4（前半）** 首块粘贴缩进丢失 | `onPasteBlocks` 多传 `firstIndent`，空块粘贴时与样式一起落 `spec.docIndent` | web-doc 多行粘贴用例仍绿 |
+| **P3-1** `created` 表不清理 | 加 64 上限，超出丢最早（Map 插入序） | tsc / lint |
+
+### 不采纳 / 只写边界
+
+- **P2-4（后半）4 空格缩进一次跳两级**：2 空格 / 4 空格 / 混用没有可靠判据（面向渲染后 HTML 的复
+  与手写 md 的惯例相反），强行猜会变成另一种错；已写进 `docs/doc-mode.md` 已知边界。
+- **P3-2 全量 web 并行 flake**：`web-ide-shell` 与 `web-doc` 第 3 条在 58 路并行下偶发超时，单跑必过（已复现两次）。
+  属测试基建的并行资源竞争，本轮不动，只在这里记明「全量数字要看单跑」。
+- **P3-3 测试文件 795 行 / splitText·pasteBlocks 样板**：技术债，下一轮拆。
+- **P3-4 空态 chip 展开不持久**：`hideEmptyChip` 是行内 state，`load(id)` 后缩回按钮；空字段点开又没
+  输入时略跳，可接受（评审也标了可接受）。
+
+### 复审提的 P3 也做掉了（`e7da151`）
+
+`1. 甲 / 子(ul 缩进 1) / 1. 丙`：文档视图标 1、1，卡片合并块渲染成 1、2 —— 两个纯函数各有一套编号规则。
+用面板探针 `.tool/present/216/probe-numbering-panel.mjs` 复现后对齐（两边同一口径）：
+空块整块跳过（不占号、不打断）；缩进更深的子列表只重置自己这一层，父级 ol 连续编号不受影响。
+复测文档视图 1/1/2/3 与卡片 `丙/丁/己` = 1/2/3 一致；单测补两条（子列表 / 空块）。
+
+### owner 要求 #7 的面板证据（`tests/web-doc-table.mjs`）
+
+`table` 是多维表格、不是 md 表格——补一条面板用例钉住三件事（避免以后有人把它「顺手」收成按钮）：
+文档视图里它保留自己的表格控件（`.tablefield`，且查不到 `.doc-peek-btn`）、能就地改单元格并保存回读；
+卡片视图里它是 run 的**硬边界**，不并入只读 md，两侧文字各自成一段合并 md。1/1 通过。
+
+### 复审追查到的两处新分叉（`a744bdf`）
+
+复审员指出 `e7da151` 虽然修好了它原来报的那一例，但把「空块跳过」提前到了所有样式分派之前，
+而两个函数判「空」用的不是同一个量，新引入两处分叉（都用它的探针复现过）：
+
+| 场景 | 卡片 | 文档视图 | 根因 |
+| --- | --- | --- | --- |
+| `ol 甲 / 分割线 / ol 乙` | 乙 = 1 | 乙 = 2 | 分割线 value 为空但 md 产物是 `---`：md 侧照常产出并 reset，文档侧按 `docLineText(value)` 判空先 continue，跳过了 reset |
+| `ol 甲 / 空 quick / ol 乙` | 乙 = 1 | 乙 = 2 | 非文档字段是卡片投影的 run 边界，空值同样是断点；文档侧同样被 continue 拦掉 |
+
+修法（只动 `docOrderedNumbers`）：`style` 为 null（非文档字段）一律 `resetFrom(0)`（不看空不空，
+对应卡片 run 边界）；判空换成 `docBlockMd(def, values[key])` 为空串，与 md 侧用同一函数。
+复核：评审的三个探针（divider / nondoc / olnum6）从 2 处不一致变为 0 处；单测补分割线与 quick
+（空 / 有值）两条。教训：**「空」的口径必须由同一个纯函数给**，两个函数各判一次就一定会漂。
+
+### 把「编号一致性」钉成面板回归（`tests/web-doc-numbering.mjs`）
+
+评审两次都在**浏览器渲染层**抓到分叉（纯函数对拍永远是「一致」）。所以新增一条面板用例，
+直接比「文档视图的 data-doc-num」与「卡片里 `<ol>` 的 start + 项序」：
+一篇含 `甲 / 分割线 / 乙 / 丙 / ul 子(缩进1) / 丁 / 戊 / 空 quick / 己` 的文档，
+两侧都必须是 `甲1 / 乙1 / 丙2 / 丁3 / 戊4 / 己1`（分割线与 quick 断开、缩进子列表不断开）。
+1/1 通过；这条以后能直接抓住「判空口径漂了」这类回归。
+
+### 补一条面板级复核（`tests/web-doc-undo.mjs`）
+
+容器内乱序撤回原先只有纯函数单测。新建独立面板用例（不往 795 行的 `web-doc.mjs` 里塞）：
+容器里放甲/乙/丙 → 用块菜单「从本条目移除」先删乙再删丙 → **先点乙的撤回**再点丙的 →
+断言结构顺序仍是 甲/乙/丙、两块值原样、都还在容器里。1/1 通过。
+
+### CLI 侧复核（服务端修法不只服务面板）
+
+`block-add` 只给 `--before`（不给 `--parent`）时应继承锚点父级（P1-2 的服务端修法）：
+
+```
+容器 sec → 块 x 移入 sec → block-add y --before x（不给 parent）
+锚点 parent = sec | 新块 parent = sec  → CLI BEFORE-INHERIT OK
+```
+
+### 最终产物上复跑的两条老证据
+
+- 面板自测 `selftest-final.mjs`（①打字 ②Enter 拆块 ③Backspace 并块 ④Tab/Shift+Tab ⑤斜杠菜单
+  ⑥md Peek ⑦Alt+↑↓ ⑧删除撤回 ⑨多行粘贴 ⑩md 快捷语法）：**10/10 全过**、页面无 console error；
+- 富文档走查 `walkthrough-rich.mjs`：文档视图 h1/p/嵌套 ul+ol/待办/引用/提示/分割线/代码/链接/图片/md
+  共 16 块；卡片合并块渲染 h1 1 / ul li 5 / ol li 3 / ol ol li 1 / 勾选框 2 / blockquote 2 / pre 1 /
+  链接 1 / 图片加载 —— **RICH OK**（截图 `shots-216/21-rich-doc.png`、`22-rich-card.png`）。
+
+### 门禁（收口后重跑）
+
+- `npx tsc -b` 无输出；`npx eslint .` **0 error**（18 条存量 warning）；
+- 单测 **617/617**；`node tests/smoke.mjs` **53/53**；
+- `node --test tests/web-doc.mjs` **7/7**；`tests/web-doc-group.mjs` **3/3**（含 todo 嵌套 DOM 断言）；
+- **全量 web 串行实跑（HEAD `308790a`，`--test-concurrency=1`，含新增 `web-doc-undo` / `web-doc-numbering`）：60 条 59 过**，
+  唯一失败 `web canvas keyboard`（Ctrl+Enter 预填标题用例）——基线 `4a3227a` 已复现，属远端 #93 存量失败，
+  本任务未碰画布键盘。并行跑时 `web-ide-shell` 偶发超时、单跑 2/2 过（测试基建的资源竞争）；
+- 若按并行口径引用，写 **56~57/58**：`web canvas keyboard` 是基线 `4a3227a` 已复现的远端 #93 存量失败；
+  `web-ide-shell` / `web-doc` 第 3 条在并行下偶发超时、单跑必过（测试基建的资源竞争，与文档模式无关）。
+
+## 2027-01-02 第 12 轮 · 第二轮独立评审 8.4/10 → 逐条收口
+
+### 评审
+
+- 报告：`.tool/present/216/review-2.md`（item 182 的只读独立 worker，基线 `771cf5a`）。
+- 总分 **8.4 / 10**：正确性 8.0 / 单块禁换行 9.0 / 交互手感 8.5 / 性能 9.0 / field 体系 8.0 /
+  测试与门禁 8.5 / 代码质量 8.5；**P0 无**（没有会把内容写丢或写重到不可恢复的路径）。
+- 它自己跑了门禁（tsc / 614 单测 / web-doc 7+1 / smoke 53 / eslint 0 error）并写了 4 个只读探针，
+  其中两条（Ctrl+S 丢字、p 块转义）在我收尾期间已经由 `04a5264` / `64c82e2` 修掉，按 HEAD 重核过。
+
+### 采纳并已修（`b27b0da`）
+
+| 问题 | 修法 | 证据 |
+| --- | --- | --- |
+| **P1-1** 嵌套有序列表在卡片视图变平表（一个 `<ol>` 5 项、序号 3/4 串行） | 缩进宽度按**父级 marker** 算（`- ` 2 / `1. ` 3 / `- [ ] ` 6），`docBlockMd` 不再自己缩进，统一由 `docBlocksToMarkdown` 的缩进栈算 | 单测按 3 空格断言；新增面板用例断言 `ol ol` 真嵌套（顶层 3 项、子层 2 项） |
+| **P1-2** 多行粘贴第 3 行起掉出容器 + 默认名重复 | ① 服务端 `addEntryBlock` 没给 parent 但给了 `before` 时继承锚点父级（CLI `--before` 一并受益）；② `useEntryBlockOps` 记住本轮新建块的 parent / before；③ 粘贴循环维护已用名集合，`uniqueDocLabel` 接受 `taken` | 新面板用例：容器里粘 3 行，三行 parent 都 = 容器，三个默认名互不相同 |
+| **P2-1** `1. ` 被转义成 `\1. `（无效转义，反斜杠会显示出来） | 改成转点号 `1\. `；单测补 `docBlockMd(p, '1. 项')` | doc-blocks 单测 |
+| **P2-2** 粘贴带缩进的 md 列表丢层级 | `parsePastedBlocks` 认行首缩进（2 空格一级、0~3），新增 `ParsedPasteBlock.indent`，经 `docIndent` 落到服务端 | 单测补嵌套粘贴（0/1/2 级 + 待办） |
+| **P3-1** `Shift+Enter` 只有注释没有测试 | web-doc 第 2 例真按一次 Shift+Enter（断言多一块 + 无换行），并验空块 Backspace 删除 | web-doc 7/7 |
+| **P2-5（前半）** 空态重字段是一段说明文案、不是按钮 | `fields/doc.ts` 新增 `docEmptyChipOf`（section + 有 Peek + 排除 md/textarea/quick/table），`DocBlockRow` 空态渲染 `.doc-peek-btn`；**点它就地展开控件本体**（不跳 `?peek=`） | 新面板用例：artifact / mindmap / html-hub 空态各一个按钮、无 `.art-empty` 文案；点开只展开被点那个（其它仍是按钮），空态里的「载入示例」照旧可用 |
+
+### 不采纳 / 只写边界（理由）
+
+- **P2-3 乱序撤回位置错 → 后来改了，已修**（`anchor-restore`）：评审报告允许「只写边界」，但这条
+  修起来是纯函数范围、又能补一条可验证的量，所以做了：`removeBlock` 归档前把左右活兄弟 key 记进
+  `meta.detachedPrev / detachedNext`，`restoreBlock` 优先按右侧锚点（插到它前）或左侧锚点（接它后）
+  归位，两个都没了才退回 sort 退半格；恢复时清掉这两个 meta 键。新增单测覆盖「删 B 删 C，先撤 B
+  再撤 C → A B C D」与 LIFO 顺序，共 16 条结构树单测。CLI 端到端也验了一遍（临时 HOME）：
+  建 甲/乙/丙/丁 → 删乙、删丙 → 先撤乙再撤丙 → `原始资料 甲 乙 丙 丁`（回原位）。
+- **P2-4 打字后 ≤300ms 刷新丢尾巴**：`pagehide` 里 flush 只把值推进**内存草稿**，并不会落盘
+  （保存要发 PATCH），同步 XHR 不可靠；真正解法属于保存链改造（打字期间周期落草稿 + 卸载时尽力保存）。
+  已写进已知边界；Ctrl+S / 失焦 / 拆并块 / 缩进 / 移动 / 粘贴前都会先落盘。
+- **P2-5 后半（半死元数据）→ 已修**：`doc.enter / doc.convertExcluded` 在 25 个 manifest 里全量声明、
+  无人读；连同 `FieldDocManifest` 的两个字段一起删掉（tsc 证实零引用），manifest 只剩
+  `Component / kind / role`。
+- **P3-2 双份焦点机制 → 已修**：`DocAddOptions` 加 `focus`（默认 true），文档编辑器四处建块与
+  粘贴图片都传 `focus:false` —— 页面层不再 160ms 后再聚焦一次把光标从拆分点抢回块首。
+- **P3-3 重复样板与 782 行测试文件**：技术债，记在这里与文档边界，下一轮拆（不影响功能与验收）。
+
+> 踩坑记录：空态按钮最初写成「跳 `?peek=<key>` 深链」，面板探针（`.tool/present/216/probe-empty-peek.mjs`）
+> 证明这些字段的 Peek 是控件自己的 open 状态、不走路由：hash 变了但 `.art-peek` 数量是 0（死链接）。
+> 改成 `DocBlockRow` 里的本地 `hideEmptyChip`：点一下就地展开控件本体，既符合「字段即按钮」也不丢
+> 空态里的「载入示例 / 打开…」入口。改完 artifact / a2ui / visualize 三个既有用例各补一步「点按钮」
+> （它们的空态断言在控件本体里，行为本身没变）。
+
+### 门禁（收口后重跑）
+
+- `npx tsc -b` 无输出；`npx eslint .` **0 error**（18 条存量 line-budget warning）；
+- 单测 **614/614**；`node tests/smoke.mjs` **53/53**；
+- `node --test tests/web-doc.mjs` **7/7**；`tests/web-doc-group.mjs` **2/2**（新增嵌套 ol + 容器粘贴用例）；
+- 全量 `node --test tests/web-*.mjs` **57 条 56 过**，唯一失败仍是 `web canvas keyboard`
+  （已在基线 `4a3227a` 复现，属远端 #93 存量失败，本任务未碰画布键盘）。
+
+### 补充验证（评审收口后再量两件事）
+
+1. **滚动探针修好了**：旧版 scroll 是一陀同步 while 循环（`scrollTop += 40` 连跑 1.2s），
+rAF 根本没机会跑，只量到 1 帧（数据无效）。改成每帧滚 30px、量 90 帧：
+   120 块文档（4703px 高、滚 3908px）**p50 7.0ms / p95 13.3ms / max 17.1ms**——滚动不是瓶颈，
+   不需要 `content-visibility` 之类的重手段。
+2. **100 行纯文本粘进文档**（逐行拆块 = 99 次 `block-add`）：**2.4s、请求 99 次、100 行全部落盘、
+   无丢行、无页面报错**。长粘贴是秒级、可接受；已在 `docs/doc-mode.md` 已知边界写清。
+
+### 收尾状态（2027-01-02 05:16）
+
+- 评审收口后又跑了一次面板自测（`selftest-final.mjs`）：**①–⑩ 全过**、页面无 console error；
+- 全量 `node --test tests/web-*.mjs` → **58 条 57 过**（唯一失败 `web canvas keyboard`，基线 `4a3227a` 已复现，
+  属远端 #93 存量失败）；单测 614/614、smoke 53/53、eslint 0 error、tsc 无输出；
+- 收尾链只剩 `localtask done` + `worker_done`。
+
+## 2027-01-02 第 11 轮 · 面板真实自测（10 条交互链）+ 修快捷语法前缀残留
+
+### 做了什么
+
+写 `.tool/present/216/selftest-final.mjs`：临时 HOME + 真起面板 + 真点，走完 owner 要的整条链，
+每一步都断言「服务端已认」（不只截图）。截图落在 `.tool/present/216/shots-216/09…20`：
+
+1. 文档视图打字（输入缓冲后仍逐字可见、停手落盘）；
+2. Enter 在行尾拆块 → 新块拿到焦点；
+3. 块首 Backspace 并块（文字接回上一块、行消失）；
+4. 列表 Tab ×2 → 缩进 2 级；Shift+Tab 退回 1 级（乐观值 + 落盘）；
+5. 末尾加块 → `/` 打开斜杠菜单（截图含分组面板）→ 过滤「待办」→ 当前块变 todo → 输入「买菜」；
+6. md 字段在文档视图是一个按钮 → 点开 Peek 完整编辑面（Escape 关闭）；
+7. Alt+↑ 把第二段整块上移（只换顺序）；
+8. 分割线 Backspace 删除 → toast「撤回」→ 样式与位置原样回来；
+9. 空块多行粘贴 `# 标题 / - 列表 / 正文` → 拆成 3 块且样式正确；
+10. 空段落敲 `- ` 就地变无序列表 → 继续输入落盘。
+
+结果：`SELFTEST OK`（①–⑩ 全过，页面无 console error）。
+
+### 自测抓到的真 bug（已修，`691eb52`）
+
+第 ⑩ 步失败暴露的不是脚本问题：输入缓冲「首字符立即落草稿」后，敲 `-` 的第一次按键就把 `-`
+写进了块值；`- ` 触发快捷语法时只换样式、`setBuf(null)` 只丢本地缓冲，草稿里的 `-` 还在——
+块变成列表后显示成 `-`，继续输入成了 `-快捷列表`。
+修法：命中快捷语法时把 `hit.text`（吃掉前缀后的正文，通常空串）推上草稿，样式与内容一起对齐。
+
+### 自测后又抓到的一个丢字窗口（已修，`04a5264`）
+
+缓冲把连续输入停在块内 state、停手 300ms 才落 draft；全局 Ctrl+S 监听在同一个 keydown 里读页面草稿。
+两者隔不到 300ms 时保存下去的是旧值，随后 `load()` 重读还会把刚打的字盖回去。
+探针 `.tool/present/216/ctrl-s-flush.mjs` 实测：输入框 `起始尾巴` → 服务端只存到 `起始尾`。
+修法：文本框 keydown 在事件冒泡到 window 之前 `flushSync` 把缓冲推进草稿；复测服务端为 `起始尾巴`。
+
+### 性能未退化（三处修复之后复测）
+
+快捷语法清前缀 / Ctrl+S flushSync / 斜杠判空改 shown 之后，用同一探针 `perf2.mjs` 复测：
+120 块右栏展开 p50 0.9 / p95 1.9ms、收起 p50 0.8 / p95 6.3ms（第 10 轮是 0.9 / 7.5），
+30 块 p50 0.7 / 0.8ms —— 与修复前同档，缓冲策略没有被后续改动破坏。
+
+### 回归（全量门禁）
+
+- `npx tsc -b` → 无输出；
+- `npx eslint .` → **0 error**（21 条存量 line-budget warning）；
+- 单测 `tests/unit/*` → **614/614**；
+- `node tests/smoke.mjs` → **53/53**；
+- `node --test tests/web-doc.mjs` → **7/7**（快捷语法修完后复跑）；
+- `node --test tests/web-doc-group.mjs` → 1/1（doc 视图不渲染容器）；
+- 全量 `node --test tests/web-*.mjs` → **56 条 55 过**，唯一失败是 `web canvas keyboard`
+  （Ctrl+Enter 预填标题用例）——已在基线 `4a3227a` 的干净 worktree 复现，属远端 #93 的存量失败，
+  与本任务改动无关（本任务没碰 canvas 键盘）。
+
+### 状态
+
+- 独立评审 worker（item 182）尚未产出 `.tool/present/216/review-2.md`；收到后逐条收口。
+- 收尾链剩余：评审收口 → 全量门禁 → `localtask done` + `worker_done`。
+
+## 2027-01-02 第 10 轮 · 打字性能：输入缓冲（逐字整页重渲染 → 块内缓冲 + 停手落盘）
+
+### 背景
+
+owner 最初的抱怨就是「md 和文本的换行太卡手」。前九轮都在改数据模型与交互，**性能一次没量过**。
+这轮先量、再修、再用同一探针复测，避免「看起来快」。
+
+### 探针（`.tool/present/216/`）
+
+- `perf.mjs`（第一版）：1 / 30 / 120 块，同一块连打 30 字，量 input → 下一帧。
+  量法有缺陷：没等首屏 121 行提交完就开始打字，数字混了初始化成本（120 块 p50 16.3 / p95 37.4）。
+- `perf2.mjs`（可信版）：先 `waitForFunction` 等 DOM 行数到齐，再分右栏展开 / 收起，排除页面层干扰。
+- `perf3.mjs`：CDP `Profiler` + `Emulation.setCPUThrottlingRate(4)`，直接看按键期间谁在烧主线程。
+
+### 定位
+
+- perf3（4x 节流、120 块、30 键）：wall 4336ms，self time 前列全是 React 渲染族（约 900ms）+ antd；
+  `AutoTextarea` 的自适应高度只有 107ms —— **主成本是「每敲一个字整页重渲染」**，不是强制重排。
+- 先试了组件级优化：`DocBlockRow` 上 `memo` + 自定义比较器、行级回调 trampoline、`ctx.entryValues`
+  改为 getter 读 ref、空菜单共享常量。同一探针 A/B（只切 memo）：**120 块无 memo p50 8.9 / p95 17.2，
+  有 memo p50 10.3 / p95 24.7** —— 收益落在噪声内，**该改动已整体回退**，不留无证据的复杂度。
+  原因：`draft` 一变 `blocks` / 有序编号本来就要重算，真正贵的是页面层整棵树，不是行组件本身。
+
+### 修法（`components/docBoard/DocTextBlock.tsx`）
+
+把「正在输入的这一段」停在块内本地 state，不再逐字回写页面草稿：
+
+1. **首字符立即落 draft** —— 「N 处改动未保存」条在打字开始时就出现，与旧手感一致；
+2. 同一段连续输入只更新本地缓冲，**停手 300ms** 才把尾巴落进 draft（一次页面渲染代替几十次）；
+3. 语义操作一律先落盘 / 丢缓冲：失焦、Enter 拆块、块首 Backspace 并块、多行粘贴、缩进、移动、md 快捷语法；
+4. md 快捷语法的前缀是「指令不是内容」：只换样式，不写进值。
+
+### 数据（同一台机器、headless Chrome、1440×950、连打 30 字）
+
+| 规模 | 改前（右栏展开） | 改后（右栏展开） | 改前（右栏收起） | 改后（右栏收起） |
+| --- | --- | --- | --- | --- |
+| 30 块 | p50 4.2 / p95 6.4 | p50 0.8 / p95 5.4 | p50 3.5 / p95 5.1 | p50 0.7 / p95 5.1 |
+| 120 块 | p50 8.9 / p95 17.2 / max 25.8 | **p50 0.9 / p95 7.5 / max 16.2** | p50 8.9 / p95 12.2 | p50 0.8 / p95 6.2 |
+
+- 120 块：p50 **8.9 → 0.9ms（约 10 倍）**，p95 **17.2 → 7.5ms**，已在 16.7ms 单帧预算内；
+- 原始探针 perf.mjs 同口径：120 块 p50 16.3 → 2.7ms、p95 37.4 → 5.7ms（旧数字含首屏未提交，倍数偏大，仅作参考）；
+- perf3（4x 节流）：30 键 wall 4336 → 1942ms，React 渲染族从 ~900ms 降到几十毫秒；
+  剩下最大单项是 `AutoTextarea` 自适应高度 ~85ms —— 已不是主成本，未继续动（动了块内就不再自增高）。
+
+### 顺手修掉的真回归
+
+缓冲最初是「失焦才落盘」，结果失焦提交让「未保存」条插进 31px，把 mousedown 与 mouseup 挤到不同元素上，
+**真实点击被吞**（面板实测「添加块」点不动、斜杠菜单不弹；合成 click 却能过）。这就是「首字符立即落盘」
+存在的原因：状态条回到打字开始时出现，落点不再动。这条差异是这轮最值钱的线索。
+
+### 回归
+
+- `node --test tests/web-doc.mjs` → 7/7；
+- `node --test tests/web-entry-head.mjs tests/web-save-shortcut.mjs tests/web-view-segment.mjs` → 3/3（未保存条 / 保存 / 视图切换）；
+- 单测 614/614；`node tests/smoke.mjs` 53 项全过；`npx eslint .` 0 error。
+
+### 下一步
+
+- 第二轮独立评审（本会话前台跑），拿评分后逐条收口（采纳 / 不采纳都写理由）。
+
+## 2027-01-02 第 9 轮 · 删除块可撤回（接上 block-restore）+ 修撤回不回原位
+
+### 做了什么
+
+1. **删除块给「撤回」**：`useEntryBlockOps.removeBlock` 在纯删除后弹带撤回的 toast，
+   点撤回调 `POST /api/entries/<id>/blocks/<key>/restore`。并块（带 `set`）**不给**撤回——
+   只恢复块会把合并后的文字重复成两段，那是「放弃改动」的职责。
+2. **撤回把归档值写回草稿**：草稿里那一格可能停在「删之前那一眼」（比如先清空再删），
+   回调里把服务端返回的 `values[key]` 写回 `setDraft`，否则块回来了内容却是空的。
+3. **修 `restoreBlock` 不回原位**（`shared/structureTree.ts`）：归档时 live 行被 `renumber` 压成连续整数，
+   原 sort 那一格已被后一个兄弟占住，直接恢复 sort 会并列、再按 key 兜底就跑到末尾。
+   改成先退半格（`sort - 0.5`）再 `renumber` 收敛，删除时后面的兄弟整体前移，退半格正好回到原位。
+4. **测试**：`tests/web-doc.mjs` 第 7 条——分割线块 Backspace 删除 → 出现在 `detachedFields`（归档而非硬删）
+   → toast 撤回 → 样式与位置都回来；再走块菜单「从本条目移除」文字块 → 撤回 → 值与画面都恢复。
+
+### 证据
+
+- `node --test tests/web-doc.mjs` → 7/7；
+- `node --import tsx --test tests/unit/structure-tree.test.mjs tests/unit/doc-blocks.test.mjs` → 23/23；
+- `npx tsc -b` 无输出。
+
+### 事故与恢复
+
+补丁脚本一次 `io.open(..., newline='\\n')` 参数写错，把 `tests/web-doc.mjs` 截成 0 字节；
+`git checkout --` 恢复到已提交的 6 条用例，再用「先写片段文件、`cat >>` 追加、`node --check`」重加第 7 条。
+教训：改大测试文件一律先落片段文件再追加，不要在一次 python 里重写整个文件。
+
+### 下一步
+
+- 第二轮独立评审 + 全量门禁；评审意见逐条收口。
+
+## 2027-01-02 第 8 轮 · 列表缩进（Tab / Shift+Tab → 嵌套 md）
+
+### 做了什么
+
+1. **共享层**（`shared/docBlocks.ts`）：`DOC_INDENT_STYLES`（只有 ul / ol / todo 可缩进）、`DOC_MAX_INDENT = 3`、
+   `docIndentOf()`（脏值收口成 0~3 整数）；`docBlockMd` 列表类按层级加两空格缩进；
+   `docBlocksToMarkdown` / `docOrderedNumbers` 改成**每级缩进独立编号**（缩进一级重新从 1 开始）。
+2. **服务端**：`FieldDefBase.docIndent`；`entry block-add` / `block-set` 新增 `--doc-indent <0~3>`
+   （校验范围 + 只有列表 / 待办能设；0 = 顶格时不落 spec）。
+3. **面板**：
+   - `DocTextBlock` Tab / Shift+Tab → `onIndent`；**只在列表类块上拦 Tab**，段落 / 标题按 Tab 仍是焦点导航；
+     视觉缩进 `padding-left: 18 + 级数*22`，带左侧极浅参考线（`data-doc-indent`）。
+   - `DocBoard.indentBlock` 用**乐观缩进**（`indentDraft`）：连按 Tab 时服务端重读还没回来也按用户看到的层级继续加减，
+     服务端追平后乐观值自动退场（修掉实测「连按两次还停在 1 级」）。
+   - `useEntryBlockOps` 把 camelCase `docIndent` 映射成 `doc-indent`；`DocAddOptions` / `BlockPatch` 同步。
+4. **测试**：
+   - 单测 `tests/unit/doc-blocks.test.mjs` 新增第 8 条：`docIndentOf` 收口（超上限 / 负数 / 脏值 / 小数）、
+     嵌套 md（`- 一级` / `  - 二级` / `    - 三级` / `  - [x] 二级待办`）、有序列表每级独立编号
+     （`1. 甲 / 2. 乙 /  1. 子一 /  2. 子二 / 3. 丙`）、段落不参与缩进 → 8/8；
+   - 面板 `tests/web-doc.mjs` 新增第 6 条：Tab 缩进落盘 + DOM `data-doc-indent`、连按到上限 3 不再增加、
+     Shift+Tab 退到 0（spec 不落 docIndent）、段落上 Tab 不缩进、卡片视图合并成**嵌套 `<ul><ul>`** → 6/6。
+5. **文档**：`docs/doc-mode.md` 交互表补 Tab / Shift+Tab 行、块样式表补 `docIndent` 说明、
+   已知边界里「嵌套列表暂未支持」改为「折叠列表子块暂未支持；列表缩进已支持」；`CHANGELOG.md` 同步。
+
+### 证据
+
+- `node --import tsx --test tests/unit/doc-blocks.test.mjs` → 8/8；
+- `node --test tests/web-doc.mjs` → 6/6（含前五条既有用例）；
+- `npx tsc -b` 无输出；`npx eslint .` 0 error（21 条既有 line-budget 提醒）。
+
+### 下一步
+
+- 第二轮独立评审 + 全量门禁（单测 / smoke / 全部 web）；
+- 候选：折叠列表子块、行内 markdown 标记、块多选与跨块删除。
+
+## 2027-01-02 第 7 轮 · Alt+↑↓ 移动块 / 粘贴图片进正文 / 结构树保真
+
+### 做了什么
+
+1. **Alt+↑↓ 整块移动**（`docBoard`）：与卡片视图同一组键位，不依赖光标位置；只与同级兄弟换序、
+   不改归属；移动后焦点跟回本块。拖柄 title 也补回「也可用 Alt+↑↓ 移动」（这次真实现了）。
+2. **粘贴 / 拖入图片进正文**：文字块里 `Ctrl+V` 或拖入图片 → 逐张上传附件库 → 在本块下方插入
+   图片块（值随 add 一起落盘）。截图不再只能先去图片块点上传。
+3. **修一条实质数据链 bug**：`EntryDetailColumn` 之前拿的是 `renderStructure`（doc 模式下已被拍平成
+   `parent=null`），所以第 5 轮「拖拽保留父容器」根本拿不到真实父级。改为传**原始结构树**，
+   `DocBoard` 自己按树前序遍历并保留真实 `parent`；`renderStructure` 仍只给右侧大纲用。
+
+### 证据
+
+- `node --test tests/web-doc.mjs` → 4/4（含新增第 4 条快捷语法用例）；
+- `npx tsc -b` 无输出；`tests/web-doc-group.mjs` 通过（doc 不渲染容器、card 仍显示分组）。
+
+### 下一步
+
+- 全量门禁 + 第二轮独立评审；Alt+↑↓ 与粘贴图片补面板用例；
+- 候选：折叠列表子块、行内 markdown 标记、块多选。
+
+## 2027-01-02 第 6 轮 · Markdown 输入快捷语法（Notion 手感）+ 单测/面板用例
+
+### 做了什么
+
+1. **Markdown 输入快捷语法**（`shared/docBlocks.ts` 的 `mdShortcutOf`）：段落块里敲 `# ` / `## ` / `### ` /
+   `- ` / `* ` / `+ ` / `1. ` / `[] ` / `[ ] ` / `> ` / `! ` / `---` / ``` ``` ``` 就地换成对应块样式
+   （标题 / 无序 / 有序 / 待办 / 引用 / 提示 / 分割线 / 代码），只作用于段落、只认行首，正文中间的 `a- ` 不误触发。
+   接线：`DocTextBlock.emit` → `onShortcut` → `DocBoard.mdShortcut`（同值形状走 block-set，跨形状走 block-convert）。
+2. **字面文本转义补单测**：`escapeMdText`（`# 注意` / `- 备注` / `*重点*` / `[x]` 在合并块里按字面显示）。
+3. **测试**：
+   - `tests/unit/doc-blocks.test.mjs` 新增 2 条（快捷语法表 / 转义表），共 7 条全绿；
+   - `tests/web-doc.mjs` 新增第 4 条面板用例：`# `→h1、`## `→h2、`### `→h3、`- `→ul、`1. `→ol、`[] `→todo、`> `→quote、
+     `---`→divider，且转样式不新增块；正文中间 `a- ` 与只打一个 `-` 都不触发。4 条 web-doc 全绿。
+
+### 证据
+
+- `node --import tsx --test tests/unit/doc-blocks.test.mjs` → 7/7；
+- `node --test tests/web-doc.mjs` → 4/4（含前三条既有用例）；
+- `npx tsc -b` 无输出；`npx eslint .` 0 error（20 条既有 line-budget 提醒）。
+
+### 下一步
+
+- 全量门禁（单测 611+ / smoke 53 / 全部 web）、请第二轮独立评审；
+- 候选补强：Alt+↑↓ 在文档视图里移动块（当前只有拖拽）、折叠列表子块、行内 markdown 标记。
+
+## 2027-01-02 第 5 轮 · 独立评审 1（7.5/10）逐条收口 + 覆盖补齐
+
+### 评审结论与处理（按影响排序）
+
+| 评审扣分项 | 处理 | 证据 |
+| --- | --- | --- |
+| 拆块/并块不是真原子（面板两次 HTTP，中间刷新会重复半句） | **服务端一次请求内落盘**：`entry block-add` / `entry block-remove` 新增 `set` 参数（kv），服务端「先写值、后改结构」；面板拆块/并块各只发一次请求 | `src/modules/entries/blocks.ts`、`actions/entry-block-add.ts`、`entry-block-remove.ts`、`useEntryBlockOps.ts`；web-doc 断言「不点保存也不丢/不重复」 |
+| `BlockBoard` / `BlockShell` 约 200 行不可达文档分支 + 文档误导 | 删干净：BlockBoard 347→280 行、BlockShell 510→353 行、`fields/doc.ts` 52→34 行（DOC_ENTER_TYPES / DOC_CONVERT_EXCLUDED / DOC_BODY_TYPES / DOC_INLINE_TYPES / docKindFor 随分支删除）；`docs/block-tree.md` 注明文档视图已由 docBoard 接管 | 提交 9a288d3；tsc / eslint / 相关单测 31 条全绿 |
+| table 在文档里仍整表铺开，与「有 peek 的字段 = 按钮」不符 | 采纳评审的 (b)：文档写明 **table 是多维表格例外**（要就地改单元格/加列/筛选），不列入按钮组 | `docs/doc-mode.md` §四 |
+| 文档块默认名全叫「文本」→ 大纲一排同名、CLI 按名定位二义 | 默认名唯一：`文本` / `文本 2` / …（`uniqueDocLabel`）；`+` 菜单、拆块、粘贴、末尾加块四处都走它 | web-doc 第三例断言「同一条目里没有同名」 |
+| `block-add` 的 docStyle 校验比 `block-set` 松（table + doc-style p 能建出坏形状） | 补同一道硬约束：非媒体样式只能挂 `text`；媒体样式只能挂 `file` | `blocks.ts` addEntryBlock |
+| 文档视图拖拽把容器内子块悄悄挪到根 | 块列表保留真实 `parent`（自己按结构树前序遍历），拖拽只换顺序、落点沿用原父容器；跨容器拖落到目标块的父容器 | `docBoard/index.tsx` dropOn；web-doc 第三例断言「拖拽后仍留在正文」 |
+| 样式退出（空列表回车 / 块首 Backspace）硬改名，覆盖用户起的名字 | 统一走 `namePatchFor()`：只改「默认名」，用户改过的名字不动 | `docBoard/index.tsx` |
+| 合并块图片没有放大镜（文档写有） | `MdView onOpenImage` + `Lightbox` 接回 | `MergedDocBlock.tsx` |
+| `p` / `toggle` 纯文本被当 markdown 渲染（`# 注意` 变标题、外链图真的发请求） | 新增 `escapeMdText()`：转义 `\` `*` _ [ ] ~ 与行首块级标记；链接文本同样转义 | `shared/docBlocks.ts`；web-doc 断言合并块显示字面文本 |
+| 测试标题与断言不符 / 过程记录检查点未勾 | 标题改写；process.txt 第 1 轮检查点全部勾上 | 提交 32ced35 |
+| 覆盖缺口：沟槽 `+`、拖拽换序、图片/附件上传移除、待办取消勾选 | 新增第三条 web-doc 用例（沟槽 + 不改当前块 + 默认名唯一 / 待办三态 / 图片与附件 UI 上传→落盘→移除清空 / 拖拽换序后仍在正文） | `tests/web-doc.mjs` 第三条；3/3 通过 |
+| 右侧大纲一排「文本」，读不出结构 | 文档块在大纲里显示「内容摘要 + 样式标签」（空块显示「空 标题 1」） | `EntryOutlineRail.tsx` + doc-view.css |
+
+### 未采纳（附理由）
+
+- **不引 Tiptap / ProseMirror 内核**（helper 建议、评审也认可现状）：字段是异构 React 控件（Peek / 上传 / CodeMirror / 多维表格），
+  PM 仍要逐字段 NodeView + 双向 diff；投影层已独立（`shared/docBlocks.ts`），后续换编辑内核只换 `docBoard/`。
+- **单个文档块（run 长度 1）也合并成只读 md**：与 owner 例子口径一致（5 块 → 3 块里第二段就是「文本行 + 图片」），
+  合并块上带「去文档视图编辑」出口。
+
+### 本轮之后的状态
+
+- 5 次提交：8660db1（主体）→ 4aeb019（粘贴/Turn into）→ db71e4e（评审收口）→ 9a288d3（死代码）→ 32ced35（覆盖补齐），全部已推送。
+- 待办：跑全量门禁（lint / tsc / build / 611+ 单测 / smoke / 全部 web）、请第二轮独立评审、按新扣分项继续。
+
+## 2027-01-02 第 3 轮 · 补充验证（上传/附件/拖拽/窄屏）+ 交互打磨
+
+### 做了什么
+
+1. **补充真实面版验证** `.tool/present/216/verify-extras.mjs`（EXTRAS OK / ERRORS: []）：
+   - 图片块 UI 上传（setInputFiles）→ 保存 → file 字段值落盘 → 图片渲染；
+   - 附件块渲染附件胶囊（文件名 + 移除）；
+   - 拖拽换序（按住拖柄把第二块拖到第一块上缘）→ 服务端结构顺序真的交换；
+   - 390px 窄屏无横向滚动；hover 沟槽截图 `shots-216/07-hover-gutter.png`、`08-narrow-doc.png`。
+2. **修布局**：hover 沟槽（+/拖柄/转换/菜单）原来 30px 左内边距放不下 3-4 个按钮、会压在文字上；
+   改为 86px 留白栏（窄屏 66px 且隐藏转换键），截图确认按钮排在正文左侧不重叠。
+3. **交互打磨**：
+   - 非空文字/媒体块也能「转换 / Turn into」（只换样式、保留内容；换字段类型仍只允许空块，菜单里也不列）；
+   - 多行粘贴按行首 markdown 前缀识别（`# ` 标题 / `- ` 无序 / `1. ` 有序 / `- [x] ` 待办 / `> ` 引用 /
+     `---` 分割线 / 围栏代码保留多行），空块粘贴第一行带前缀时当前块也切样式；
+     纯函数 `parsePastedBlocks` 进 `shared/docBlocks.ts`，单测覆盖；
+   - 空「原始资料」袋在文档视图收成 4px 细条（hover/聚焦展开），不再占首屏；
+   - 首块占位符取「第一块可编辑文字块」（原来看 blocks[0] 是原始资料袋，首个文字块拿不到占位）；
+   - 卡片合并块的附件表读取改用 1.5s 缓存（避免多合并块同时强制拉取）。
+4. **全量 web 回归**（`node --test tests/web-*.mjs`，日志 `.tool/present/216/web-all.log`）：
+   51 条中 50 过，1 条失败 = `web-canvas-keyboard`（画布 Ctrl+Enter 改名，来自远端 #93 的提交，
+   与本任务改动无关：单独重跑也稳定失败：期望预填「甲块」实际「乙块」）。其余含全部文档相关回归全过。
+   611 条单测全绿；`npx eslint .` 0 error；`tsc -b` 通过；`tests/smoke.mjs` 53 项通过。
+5. **CLI 实测**：临时 HOME 下 `entry block-add --doc-style h1/todo`、`entry block-set --doc-checked=true/false`、
+   非法样式 / text+image 错配报错文案都符合预期。
+
+### 待办
+
+- 等独立评审 subagent 的 10 分制评审结论；按扣分项继续收口（必要时进入第 4 轮）。
+- 合并前再看一眼 helper 是否又发来 review。
+
+## 2027-01-02 第 2 轮 · 核心实现落地 + 真实面板验证通过
+
+### 做了什么（可验证）
+
+1. **共享投影 `src/shared/docBlocks.ts`**（零依赖）：
+   - 文档块词汇：`docStyle`（p/h1/h2/h3/ul/ol/todo/toggle/quote/callout/divider/code/link/image/attachment）、
+     `docChecked`、`docOrderedNumbers`（空 ol 不占号，与 md 合并口径一致）。
+   - `projectCardNodes`：同父连续的 docStyle 字段收拢成一个**虚拟只读 md 块**
+     （key=`__docmerge__:<首块>`，props `{docMerge, markdown, sourceKeys}`），遇特殊/普通字段切开；
+     空 run 不产出；容器内递归。
+   - 合并 md 规则：标题 `#`、无序 `- `、有序连续编号、待办 `- [ ]/- [x]`、引用/提示 `> `、分割线 `---`、
+     代码围栏（内容含 ``` 时自动加长）、链接 `[文本](url)`、图片 `![名](f_id)`、附件 `[名](f_id)`。
+   - 单测 `tests/unit/doc-blocks.test.mjs`（4 条，含 owner 例子：a+b / quickask / 文本+图片 → 3 块）。
+2. **服务端**：`entry block-add` / `entry block-set` 支持 `doc-style` / `doc-checked`（校验样式合法性与
+   text/file 值形状匹配；空块 text↔file 可带 type 一起转）；`FieldDefBase` 加 `docStyle/docChecked`。
+3. **文档视图重构 `components/docBoard/`**（Notion 式块编辑器，根仍是 `.board-doc.doc-board`）：
+   - `DocBoard`（分派 + 焦点队列 + 拆块/并块/粘贴/待办/拖放/末尾加块）、
+     `DocBlockRow`（hover 沟槽 +/拖柄/转换/块菜单 + 落点线）、
+     `DocTextBlock`（单行自增高输入；Enter 与 Shift+Enter 光标处拆块、块首 Backspace 合并/删除、
+     ↑↓ 跨文字块、多行粘贴拆块、空块 `/` 打开菜单、onChange 兜底剥换行）、
+     `DocMediaBlock`（图片内联 + 放大镜 + 上传/移除；附件胶囊）、
+     `DocCodeBlock`（按钮 + Peek 多行编辑 + `?peek=` 深链）、`DocTypeMenu`（分组/快捷键提示/过滤/键盘/IME 守卫）、
+     `MergedDocBlock`（卡片只读合并块 + 去文档视图编辑）。
+   - 拆块 / 并块是「文字改动 + 结构改动」：`addBlockAfter` 带 `set` 把当前块新值随本次 POST 一起落盘，
+     `removeBlock` 带 `set` 先写合并后的值再删行（不点保存刷新也不会丢字/重复）。
+4. **块视图 → 文档视图**：`md` / `textarea` 在文档视图里是「一个按钮 → Peek 完整编辑面」
+   （`caps.peek=true`，深链 `?peek=` 可直达；`peek-route` 单测同步为 16 类）；
+   quick/grill/artifact/table 等 Peek 字段沿用各自按钮；普通字段继续走各类型 doc 适配（两边可编辑）。
+5. **文档视图 → 块视图**：`EntryDetailColumn` 用 `projectCardNodes` 投影出卡片结构；`BlockBoard` 渲染
+   `docMerge` 虚拟块（`noDrag/noDrop`、无字段菜单、只读 MdView + 「去文档视图编辑」按钮切回文档）。
+6. **条目页**：结构块操作从 `index.tsx` 拆到 `pages/entries/useEntryBlockOps.ts`（index.tsx 798→758 行）。
+7. **测试**：重写 `tests/web-doc.mjs`（2 条：owner 合并例子 + 编辑手感全链路），更新 `web-md-live` /
+   `web-md-table` 文档段（md 按钮 → Peek 编辑面）、`peek-route` 单测；`doc-adapters` / `field-self-contained` /
+   `consistency` / `line-budget` 等 610 条单测全绿。
+
+### 实测证据
+
+- `.tool/present/216/verify.mjs`（临时 HOME + serve + Chrome/playwright）：**ALL OK / ERRORS: []**；
+  截图 `shots-216/01-doc-view.png`（文档视图）、`02-slash-menu.png`（斜杠菜单分组+快捷键提示）、
+  `03-code-peek.png`、`04-md-peek.png`、`05-doc-final.png`、`06-card-merged.png`（3 个只读合并块）。
+- 已跑相关 web 回归（全过）：`web-doc`(x3 稳定) / `web-md-live` / `web-md-table` / `web-field-picker` /
+  `web-all-fields` / `web-doc-group` / `web-view-switch` / `web-view-segment` / `web-a2ui` / `web-artifact` /
+  `web-visualize` / `web-entry-head` / `web-sop` / `web-peek-route`。
+- 采纳 helper（item 181）设计参考：
+  - v1：斜杠菜单分组 + 右侧快捷键提示、空块占位符、hover `+`/拖柄、4px 拖拽阈值（沿用 dnd 引擎）、
+    合并块只读 + 出口、Markdown 映射表（list/code/quote/todo/heading/divider/image/link）；
+  - v2：IME composition 守卫（DocTypeMenu + DocTextBlock）、空列表/空标题 Enter 退出成段落、
+    有序编号与 md 合并口径统一、空 run 不产合并块、代码围栏自动加长、CodeBlock 深链；
+  - v3：`+` 菜单永远新建（修掉误改当前块）、拆块/并块原子落盘（set 随 add/remove 落盘）、
+    focus 队列替代 setTimeout、焦点选择器跳过 file/checkbox、↑↓ 只在文字块间跳、
+    样式转换不覆盖用户起的名字（只改默认名）、backspace 合并前剥换行。
+  - **未采纳 Tiptap/PM 内核**：fields 是异构 React 控件，PM 仍要逐字段 NodeView + 双向 diff；
+    第 1 轮先自研 DocBoard 把数据模型与交互跑通（投影层独立，后续可替换编辑内核）。
+
+### 下一步
+
+- 文档：`docs/doc-mode.md` 重写为 v3、`CHANGELOG.md` 记 #216、`field-notion-ux.md` md/textarea 段同步。
+- 全量门禁：`npx eslint .` / `tsc -b` / `vite build` / 全部单测 / `tests/smoke.mjs` / `test:web` 全量。
+- 可能再补：拖拽换序面板实测、hover 沟槽截图、按行首前缀的智能粘贴（helper P3）。
+
+## 2027-01-02 第 1 轮 · 方案定稿与开工
+
+### 设计决定（先记下来，后面按这个做）
+
+1. **数据模型：文档块 = 带 `docStyle` 的字段行**（不新增 30 个字段类型）
+   - 文档视图里新建的每个块仍是一行结构树 + 一份值；在 `spec` 上加 `docStyle`
+     （`p/h1/h2/h3/ul/ol/todo/quote/callout/toggle/divider/code/link/image/attachment`）
+     与 `docChecked`（待办勾选态）。`spec` 经 `entryFields` 原样下发到前端 `FieldDef`。
+   - `text` 字段承载文字类块（段落 / 标题 / 列表 / 待办 / 引用 / 提示 / 折叠 / 分割线 / 代码 / 链接）；
+     `file` 字段承载媒体类块（`image` / `attachment`，值仍是附件 id 数组）。
+   - 不新造字段类型的原因：每加一个类型要三套目录（shared manifest+长手册 / core behavior+seal /
+     UI manifest+控件）+ 启动自检；而文档块本质是「同一份文本的排版样式」，样式放 spec 更贴现有模型，
+     也天然获得 CLI / 历史 / 搜索 / 加密等既有能力。
+   - `table` 字段仍按「多维表格」处理：不进 md 合并、不当 md 表格（owner 明确提醒）。
+
+2. **纯投影模块 `src/shared/docBlocks.ts`（零依赖，前后端共用）**
+   - `docStyleOf(def)` / `docBlockMd(block)` / `projectCardStructure(structure, defs, values, files)`：
+     把一段连续的「文档块」收拢成一个**虚拟只读 md 块**（`props.docMerge = { markdown, sourceKeys }`），
+     遇到特殊字段（quick / table / …）就切开。合并只读、不落盘（值仍是原样字段行）。
+   - 列表 / 待办 / 引用 / 代码块在文档视图里各自是独立块，合并成 md 时输出 `- ` / `1. ` /
+     `- [x] ` / `> ` / 围栏代码块（「小 field 模式」的兼容口径）。
+   - 卡片视图里合并块带「去文档视图编辑」入口（只读块不能是死路）。
+
+3. **文档视图重构为 `components/docBoard/`（Notion 式块编辑器）**
+   - 根节点保留 `.board-doc` 类名（既有测试/约定沿用）；每个块保留 `.blk[data-block][data-name]`。
+   - 文档块（有 `docStyle`）用专门的块组件渲染：标题 / 列表 / 待办 / 引用 / 提示 / 分割线 /
+     图片 / 附件 / 链接 / 代码按钮。
+   - **一个句子就是一个块，单块内严禁换行符**：文字块是单行自增高输入；Enter（含 Shift+Enter）
+     拆块、Backspace 块首合并/删除、上下方向键跨块、多行粘贴自动拆成多个块、onChange 兜底剥换行。
+   - 有 Peek 的子页字段（quick / grill / artifact / shortcut / source / a2ui / dbdesign / mindmap /
+     html-hub / svg-hub / rive / blender / visualize）沿用各自「按钮 + Peek」控件；`md` 与
+     `textarea` 改成「一个按钮 → Peek 里编辑」（`caps.peek = true`，深链 `?peek=` 可直达）。
+   - 非文档块（普通字段）继续走各类型的 `components/fields/<type>/doc.ts`（号码/日期/选择等
+     行内适配），保持「两边通用、双向可编辑」。
+
+4. **块视图 → 文档视图的优化模式**
+   - 带 Peek 的字段 = 一个按钮；`md` / `textarea` 是按钮 + Peek；文档块是 Notion 块。
+   - 普通字段（无 docStyle）在两边都可编辑，不做合并。
+
+5. **为什么第 1 轮不引 ProseMirror / TipTap**
+   - 每个块是异构的 React 字段控件（Peek / 文件上传 / CodeMirror / 多维表格），
+     引入 PM 内核仍要为每种字段写 NodeView/portal，且 PM 文档状态与「每块一行 + 服务端生成 key」
+     的持久化要双向 diff；收益小、风险大。先用自家块编辑器把模型和交互做对，
+     抽象出 `docBlocks` 投影层，后续若要换 PM 内核可以只换编辑面。
+
+### 墙上的检查点（按顺序）
+
+- [x] 方案定稿（本文件）
+- [x] `shared/docBlocks.ts` 投影 + 单测
+- [x] 服务端 `block-add` / `block-set` 支持 `doc-style` / `doc-checked`（第 5 轮再加 `set` 原子落盘）
+- [x] md / textarea：文档视图按钮 + Peek（caps.peek + 深链校验测试同步）
+- [x] `components/docBoard/` 新块编辑器 + CSS
+- [x] 卡片视图合并块（只读 md + 去文档视图编辑）
+- [x] 面板实测（playwright + Chrome，临时 HOME）+ 截图
+- [x] 更新 `tests/web-doc.mjs` / `web-md-live` / `web-md-table` / `peek-route` 单测
+- [x] 全量门禁（lint / typecheck / build / test:unit / 相关 web）
+- [x] 文档：`docs/doc-mode.md`、`CHANGELOG.md`
+
+### 待确认 / 观察
+
+- helper worker（item 181）的 `design-refs.md` 尚未落地；开工不空等，落地后择优采纳。
