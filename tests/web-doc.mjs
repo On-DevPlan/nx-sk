@@ -573,3 +573,75 @@ test('web 文档模式 v3：Markdown 输入快捷语法（# / - / [] / > / ---�
     assert.equal(await styleOf(), 'p', '只打了个 - 不该立刻转列表');
   });
 });
+
+test('web 文档模式 v3：Alt+上下键整块移动 / 文字块里粘贴图片自动上传并插入图片块', { skip, timeout: 240_000 }, async () => {
+  await withPanel('nx-sk-doc-e-', async ({ page, api, base }) => {
+    const created = await api('/api/entries', 'POST', { title: '移动与粘贴用例', 'view-mode': 'doc' });
+    const id = created.id;
+    const add = (body) => api(`/api/entries/${id}/blocks`, 'POST', body).then((r) => r.added.key);
+    const k1 = await add({ name: '文本', type: 'text', 'doc-style': 'p', value: '第一块' });
+    const k2 = await add({ name: '文本 2', type: 'text', 'doc-style': 'p', value: '第二块' });
+    const rows = async () => (await api(`/api/entries/${id}`)).structure
+      .filter((n) => n.kind === 'field').sort((a, b) => a.sort - b.sort).map((n) => n.key);
+
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc.doc-board').waitFor({ timeout: 15_000 });
+    assert.deepEqual((await rows()).filter((k) => k === k1 || k === k2), [k1, k2]);
+
+    // ① Alt+上：第二块上移一块（只换序，值跟着块走）
+    await page.locator(`.doc-blk[data-block="${k2}"] .doc-line-input`).click();
+    await page.keyboard.press('Alt+ArrowUp');
+    await waitUntil(async () => {
+      const order = (await rows()).filter((k) => k === k1 || k === k2);
+      return order[0] === k2 && order[1] === k1;
+    }, 10_000, 'Alt+上 上移一块');
+    const afterUp = await api(`/api/entries/${id}`);
+    assert.equal(afterUp.values[k2], '第二块', '移动块不应改值');
+    assert.equal(afterUp.structure.find((n) => n.key === k2)?.parent ?? null, null, '移动后仍留在正文');
+
+    // ② Alt+下：再移回去
+    await page.locator(`.doc-blk[data-block="${k2}"] .doc-line-input`).click();
+    await page.keyboard.press('Alt+ArrowDown');
+    await waitUntil(async () => {
+      const order = (await rows()).filter((k) => k === k1 || k === k2);
+      return order[0] === k1 && order[1] === k2;
+    }, 10_000, 'Alt+下 下移一块');
+
+    // ③ 第一块再上移：已经是第一个，应无操作也不报错
+    await page.locator(`.doc-blk[data-block="${k1}"] .doc-line-input`).click();
+    await page.keyboard.press('Alt+ArrowUp');
+    await page.waitForTimeout(700);
+    assert.deepEqual((await rows()).filter((k) => k === k1 || k === k2), [k1, k2], '第一块再上移应无操作');
+
+    // ④ 文字块里粘贴图片：自动上传附件库，并在本块下方插入图片块
+    const filesBefore = (await api('/api/files')).files.length;
+    await page.locator(`.doc-blk[data-block="${k1}"] .doc-line-input`).click();
+    await page.evaluate((key) => {
+      const bin = atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], '粘贴截图.png', { type: 'image/png' });
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      const el = document.querySelector(`.doc-blk[data-block="${key}"] .doc-line-input`);
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, k1);
+    await waitUntil(async () => {
+      const e = await api(`/api/entries/${id}`);
+      const img = e.entryFields.find((f) => f.docStyle === 'image');
+      return !!img && Array.isArray(e.values[img.key]) && e.values[img.key].length === 1;
+    }, 20_000, '粘贴图片自动建图片块并落盘');
+    const pasted = await api(`/api/entries/${id}`);
+    const imgDef = pasted.entryFields.find((f) => f.docStyle === 'image');
+    const fileId = pasted.values[imgDef.key][0];
+    const filesAfter = (await api('/api/files')).files;
+    assert.equal(filesAfter.length, filesBefore + 1, '粘贴的图片应进入附件库');
+    assert.ok(filesAfter.some((f) => f.id === fileId && f.name === '粘贴截图.png'), '附件库应记录文件名');
+    await page.waitForFunction((key) => {
+      const img = document.querySelector(`.doc-blk[data-block="${key}"] .doc-image img`);
+      return img && img.complete && img.naturalWidth > 0;
+    }, imgDef.key, { timeout: 10_000 });
+    const order = await rows();
+    assert.equal(order.indexOf(imgDef.key), order.indexOf(k1) + 1, '图片块应插在粘贴它的块下方');
+  });
+});
