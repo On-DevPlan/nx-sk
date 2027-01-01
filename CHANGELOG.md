@@ -32,6 +32,10 @@
   顶层概览 / 命令组列表 / 单条命令详情（用法 + 参数/选项表，标必填/可选/默认）。
 - **`help <主题…>` 支持多段**：`args` 新增 `rest` 尾部收参，`nx-sk help entry add` 与
   `nx-sk entry add --help` 同义；`entry get help` 里的 help 仍是条目名。
+- **help 词可出现在中间**：`nx-sk entry help` ≡ `entry --help`、`nx-sk entry help add`
+  ≡ `entry add --help`（与 nx-nx / nx-kv / server-cli-web 模板同口径）。判据只有一条：
+  help 之前的 token 解析不出「收位置参数的命令」才当求助词——`entry get help` 查的仍是
+  名为 help 的条目，`entry add help` 里的 help 仍是标题值。
 - **命令组不带子命令**（`nx-sk entry`）：给出该组 help + 「缺少子命令: entry」，
   退出码 1，`--json` 返回 `INVALID_INPUT` + `details.subcommands`。
 - **缺必填参数**（`nx-sk entry get`）：错误点名 `缺少必填参数: <ref>` 并补打该命令详情；

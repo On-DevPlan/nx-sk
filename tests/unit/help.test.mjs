@@ -91,6 +91,23 @@ test('缺必填参数 + --json → details.missing 列出缺失项', async () =>
   assert.deepEqual(payload.details.missing, ['<ref>']);
 });
 
+// help 词（不带 --）可以出现在**中间**：`entry help add` ≡ `entry add --help`。
+// 判据只有一条：help 之前的 token 解析不出「收位置参数的命令」时才当求助词。
+test('help 词可出现在中间：entry help add 与 entry add --help 同源', async () => {
+  const mid = await run(['entry', 'help', 'add']);
+  const flag = await run(['entry', 'add', '--help']);
+  assert.equal(mid.code, 0, '求助不是失败，退出码 0');
+  assert.equal(mid.out, flag.out, '两处入口必须落到同一份单条详情');
+  assert.match(mid.out, /用法: nx-sk entry add/);
+});
+
+test('组级 help 词：entry help 与 entry --help 同为组表', async () => {
+  const mid = await run(['entry', 'help']);
+  const flag = await run(['entry', '--help']);
+  assert.equal(mid.out, flag.out);
+  assert.match(mid.out, /主题: entry/);
+});
+
 test('真未知命令仍报未知命令（不误判成组 help）', async () => {
   const r = await run(['nosuch']);
   assert.equal(r.code, 1);

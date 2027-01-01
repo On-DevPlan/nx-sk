@@ -481,21 +481,27 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}) {
   if (opts.store) process.env[ENV_STORE_DB] = resolvePath(opts.store);
   OUTPUT_JSON = opts.json;
 
-  // `nx-sk entry help` / `nx-sk entry add help` 与 `entry --help` 同义：
-  // 末尾的 help 只有在前面解析不出完整命令（或命中的命令不收位置参数）时才是求助词，
-  // 否则 `entry get help` 里的 help 是条目名。
-  if (!wantHelp && tokens.length > 1 && tokens[tokens.length - 1] === 'help') {
-    const hit = resolveCommand(tokens.slice(0, -1));
-    const takesPositional = hit.action ? argSpecsOf(hit.action).length > 0 : false;
-    if (!hit.action || !takesPositional) {
-      wantHelp = true;
-      tokens.pop();
+  // help 词（不带 --）也是求助，而且**可以出现在中间**：
+  //   `nx-sk entry help`         ≡ `entry --help`
+  //   `nx-sk entry help add`     ≡ `entry add --help`（多词主题）
+  // 判据只有一条：help **之前**的 token 解析不出「收位置参数的命令」时才当求助词——
+  // 否则 `entry get help` 里的 help 是条目名，`entry add help` 里的 help 是标题。
+  let helpWord: string[] | null = null;
+  if (!wantHelp) {
+    const at = tokens.indexOf('help');
+    if (at > 0) {
+      const prefixHit = resolveCommand(tokens.slice(0, at));
+      const takesPositional = prefixHit.action ? argSpecsOf(prefixHit.action).length > 0 : false;
+      if (!prefixHit.action || !takesPositional) {
+        helpWord = [...tokens.slice(0, at), ...tokens.slice(at + 1)];
+      }
     }
   }
 
   // 三级帮助同一份渲染：`nx-sk help [主题…]` / `nx-sk <组> --help` / `nx-sk <命令> --help`。
-  if (wantHelp) {
-    const topic = tokens[0] === 'help' ? tokens.slice(1) : tokens;
+  // 主题 = 去掉求助词之后的全部 token（开头的入口词 help 与中间的 help 词都摘掉）。
+  if (wantHelp || helpWord) {
+    const topic = helpWord ?? (tokens[0] === 'help' ? tokens.slice(1) : tokens);
     try {
       out(renderTopicView(topic) + '\n');
     } catch (caught) {
