@@ -22,6 +22,8 @@ import type { SerializedEntry } from '../../../../shared/model.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { isBlank } from '../../../../shared/values.ts';
 import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
+import ViewModeSegment from './ViewModeSegment.tsx';
+import type { EntryViewMode } from './useEntryViewMode.ts';
 
 const RAIL_W_KEY = 'nx-sk-rail-w';
 const RAIL_COLLAPSED_KEY = 'nx-sk-rail-collapsed';
@@ -74,7 +76,6 @@ export default function EntryOutlineRail({
   viewMode,
   onJump,
   onSetViewMode,
-  onSetCanvasMode,
   onDraftDesc,
   onEditTags,
   onOpenHistory,
@@ -91,9 +92,11 @@ export default function EntryOutlineRail({
   viewMode: 'card' | 'doc' | 'canvas';
   /** 滚到某个块并聚焦（key 就是结构树的 key）。 */
   onJump: (key: string) => void;
-  onSetViewMode: () => void;
-  /** 任务 #87：切到 / 切出画布视图（与块视图并列的第三种呈现）。 */
-  onSetCanvasMode?: () => void;
+  /**
+   * 任务 #88：切呈现方式（三段选择器：卡片 / 文档 / 画布）。
+   * 语义统一成「选中哪一段就切到哪一段」——不再有「切回块视图」那种反向 toggle。
+   */
+  onSetViewMode: (mode: EntryViewMode) => void;
   /** 任务 #74：条目 desc（一句话说明）从正文面板收进大纲属性区，随「保存」一起提交。 */
   onDraftDesc: (desc: string) => void;
   onEditTags: () => void;
@@ -285,17 +288,9 @@ export default function EntryOutlineRail({
                 <div className="rail-prop">
                   <span className="rail-prop-k">呈现</span>
                   <span className="rail-prop-v">
-                    <button type="button" className="rail-link" onClick={onSetViewMode}>
-                      {viewMode === 'doc' ? '文档视图' : '卡片视图'}
-                      <Icon name={viewMode === 'doc' ? 'pane-full' : 'pane-side'} size="sm" />
-                    </button>
-                    {/* 任务 #87：画布视图是并列的第三种呈现，单独一个钮，不挤进二态切换。 */}
-                    {onSetCanvasMode ? (
-                      <button type="button" className="rail-link" onClick={onSetCanvasMode}>
-                        {viewMode === 'canvas' ? '切回块视图' : '画布视图'}
-                        <Icon name="pane-full" size="sm" />
-                      </button>
-                    ) : null}
+                    {/* 任务 #88：一个胶囊分段控件统管三种呈现（卡片 / 文档 / 画布）。
+                        画布态下右栏整个收起（画布占满内容区），切换入口挪到画布工具条。 */}
+                    <ViewModeSegment value={viewMode} onChange={onSetViewMode} />
                   </span>
                 </div>
                 <div className="rail-prop">

@@ -114,7 +114,8 @@ test('web canvas：即时切换、节点与块一一对应、链接增删与持�
 
     step = '切到画布';
     // —— 2. 块视图 → 画布视图：即时切换 ——
-    const railCanvas = '.rail-prop:has(.rail-prop-k:text-is("呈现")) .rail-link:has-text("画布视图")';
+    // 任务 #88：呈现方式收成一个胶囊分段控件（卡片 / 文档 / 画布），右栏「呈现」属性行里。
+    const railCanvas = '.rail-prop:has(.rail-prop-k:text-is("呈现")) .view-seg-item:has-text("画布")';
     assert.equal(await page.locator(railCanvas).count(), 1, '「呈现」里应有画布视图入口');
     await page.locator(railCanvas).first().click();
     await page.locator('[data-testid="canvas-stage"]').waitFor({ timeout: 10_000 });
@@ -315,7 +316,8 @@ test('web canvas：即时切换、节点与块一一对应、链接增删与持�
 
     step = '切回块视图';
     // —— 6. 画布 → 块视图：即时切回，且点节点能定位到块 ——
-    const railBack = '.rail-prop:has(.rail-prop-k:text-is("呈现")) .rail-link:has-text("切回块视图")';
+    // 任务 #88：画布态下右栏整个收起（画布占满内容区），切走的入口在画布工具条的分段控件里。
+    const railBack = '.canvas-toolbar .view-seg-item:has-text("卡片")';
     assert.equal(await page.locator(railBack).count(), 1, '画布态下应有切回入口');
     await page.locator(railBack).first().click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="canvas-stage"]'), null, { timeout: 5_000 });

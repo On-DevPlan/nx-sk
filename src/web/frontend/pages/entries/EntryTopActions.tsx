@@ -25,6 +25,7 @@ export default function EntryTopActions({
   current,
   sidebarCollapsed,
   railCollapsed,
+  railHidden,
   mask,
   entryMenu,
   onJump,
@@ -36,6 +37,11 @@ export default function EntryTopActions({
   /** 侧栏收起/隐藏时留一颗「新建条目」兜底（列表列删掉后不能丢新建入口）。 */
   sidebarCollapsed: boolean;
   railCollapsed: boolean;
+  /**
+   * 任务 #88：画布态下右栏整个不渲染（画布要占满内容区），
+   * 这时那颗「大纲」开关点不动就是死控件——干脆不画。
+   */
+  railHidden?: boolean;
   mask: boolean;
   entryMenu: MoreMenuEntry[];
   onJump: (key: string) => void;
@@ -53,16 +59,18 @@ export default function EntryTopActions({
       {/* 任务 #79（第 7 轮，落地第 6 轮原型 C「全无框」）：完整度是**信息**、
           后面三颗是**动作**，中间用一根 1px 弱竖线分组（不是控件框）。 */}
       <span className="act-sep" aria-hidden="true" />
-      <button
-        type="button"
-        className={`btn small ghost icon-btn topbar-act rail-toggle-btn${railCollapsed ? '' : ' on'}`}
-        onClick={onToggleRail}
-        title={railCollapsed ? '显示右侧大纲' : '收起右侧大纲'}
-        aria-label={railCollapsed ? '显示右侧大纲' : '收起右侧大纲'}
-        aria-pressed={!railCollapsed}
-      >
-        <MenuOutlined />
-      </button>
+      {railHidden ? null : (
+        <button
+          type="button"
+          className={`btn small ghost icon-btn topbar-act rail-toggle-btn${railCollapsed ? '' : ' on'}`}
+          onClick={onToggleRail}
+          title={railCollapsed ? '显示右侧大纲' : '收起右侧大纲'}
+          aria-label={railCollapsed ? '显示右侧大纲' : '收起右侧大纲'}
+          aria-pressed={!railCollapsed}
+        >
+          <MenuOutlined />
+        </button>
+      )}
       <button
         type="button"
         className={`btn small ghost icon-btn topbar-act${mask ? ' on' : ''}`}

@@ -11,12 +11,18 @@ import {
   addCanvasLink, parseCanvasLayout, removeCanvasLink,
 } from '../../../../shared/canvasLayout.ts';
 import CanvasStage from './CanvasStage.tsx';
+import ViewModeSegment from './ViewModeSegment.tsx';
+import type { EntryViewMode } from './useEntryViewMode.ts';
 import type { Draft, EntryDetail } from './viewTypes.ts';
 
 export interface CanvasViewProps {
   detail: EntryDetail | null;
   draft: Draft | null;
   structure: BlockView[];
+  /** 当前呈现（画布态下工具条里那颗分段控件要显示当前段）。 */
+  viewMode: EntryViewMode;
+  /** 切呈现方式（画布态下也能切走）。 */
+  onSetViewMode: (mode: EntryViewMode) => void;
   /** 当前块视图选中/定位的块 key，双向同步。 */
   selectedKey: string;
   onSelect: (key: string) => void;
@@ -27,7 +33,7 @@ export interface CanvasViewProps {
 }
 
 export default function EntryCanvasView({
-  detail, draft, structure, selectedKey, onSelect, onLayoutSaved, onOpenBlock,
+  detail, draft, structure, viewMode, onSetViewMode, selectedKey, onSelect, onLayoutSaved, onOpenBlock,
 }: CanvasViewProps) {
   const { toast } = useStore();
   const entryId = detail?.id || draft?.id || '';
@@ -38,11 +44,21 @@ export default function EntryCanvasView({
   const pendingRef = useRef<CanvasLayout | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const entryRef = useRef(entryId);
+  /** flush 的最新引用：effect 里要用，但不想把它当依赖（它每渲染换一次身份）。 */
+  const flushRef = useRef<() => Promise<void>>(async () => {});
 
   // 切条目：从服务端下发的 canvas 还原（节点坐标、链接、摄像机）。
+  //
+  // 注意（任务 #88）：切换视图会在后台重读整条，重读回来的 detail.canvas 是**新的一份**
+  // （对象换了身份），这个 effect 就跟着再跑一次。此刻若用户正在拖节点（本地有一份
+  // 没落盘的布局），拿服务端那份覆盖会把这一拖吃掉——所以有 pending 就保留本地的，
+  // 并重新排一次落盘。
   useEffect(() => {
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
-    pendingRef.current = null;
+    if (pendingRef.current) {
+      timerRef.current = setTimeout(() => { void flushRef.current(); }, 320);
+      return;
+    }
     setLayout(parseCanvasLayout(detail?.canvas));
   }, [entryId, detail?.canvas]);
 
@@ -60,6 +76,7 @@ export default function EntryCanvasView({
     }
   }, [onLayoutSaved, toast]);
   entryRef.current = entryId;
+  flushRef.current = flush;
 
   useEffect(() => () => { void flush(); }, [flush]);
 
@@ -105,6 +122,13 @@ export default function EntryCanvasView({
         onOpenBlock={onOpenBlock}
         onAddLink={addLink}
         onRemoveLink={removeLink}
+        toolbarExtra={(
+          <ViewModeSegment
+            value={viewMode}
+            onChange={onSetViewMode}
+            label="呈现方式（画布）"
+          />
+        )}
       />
     </div>
   );

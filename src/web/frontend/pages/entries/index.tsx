@@ -128,6 +128,17 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   }, [ui.entry, draft?.id, loadEntry]);
 
   const current = detail;
+  // 任务 #88：视图模式（卡片 / 文档 / 画布）。
+  //   · 服务端真值 = 条目数据里的 view_mode；
+  //   · 画面上的呈现 = 乐观态优先（点一下先换画面，落盘在后台）。
+  // 这个 hook 必须排在 useEntryBoardDerived **之前**：结构树「按哪种呈现拍平」要跟着
+  // 画面上的呈现走，切视图的那一瞬就得画出对的树（不能等服务端回话）。
+  const serverViewMode = normalizeViewMode(current?.viewMode);
+  const { viewMode, setViewMode } = useEntryViewMode({
+    viewMode: serverViewMode,
+    entryId: current?.id || draft?.id || '',
+    guard,
+  });
   // 保存链（脏值 → 保存体 → 手动/自动保存 / 字段回写）单独一个模块：见 useEntrySave.ts。
   // 三条路径共用同一份算法与同一道闸门（任务 #110：刚存过的那份不再存第二遍）。
   const { dirty, save, commitField, cancelAutoSave } = useEntrySave({
@@ -201,7 +212,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
   const {
     structure, renderStructure, fieldDefs, groupOptions,
     addTypes, addableTypes, convertTypes, skippedExcluded,
-  } = useEntryBoardDerived(current, boot);
+  } = useEntryBoardDerived(current, boot, viewMode);
 
   // Peek 深链校验：只让「当前条目里存在、且登记了 Peek 子页」的字段保持 ?peek=；
   // 字段已被删 / 类型没有 Peek 子页时把陈旧参数清掉（不然刷新后地址一直挂着死参数）。
@@ -272,14 +283,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     await load(id);
     toast('已转换块类型');
   });
-  const viewMode = normalizeViewMode(current?.viewMode);
-  const { setViewMode, toggleDocMode, toggleCanvasMode } = useEntryViewMode({
-    viewMode,
-    entryId: entryIdOf(),
-    load,
-    reload,
-    guard,
-  });
   const commitTitle = guard(async () => {
     const id = current?.id;
     const title = String(draft?.title ?? '').trim();
@@ -293,7 +296,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     if (!id) return;
     const created = await api<{ id: string }>('/api/entries', {
       method: 'POST',
-      body: { from: id, title: `${draft?.title || current?.title || '未命名'} 副本`, 'view-mode': current?.viewMode || 'card' },
+      body: { from: id, title: `${draft?.title || current?.title || '未命名'} 副本`, 'view-mode': viewMode },
     });
     toast('已复制结构为新条目');
     patchUi({ view: ENTRY_VIEW_ID, entry: created.id, focus: '' });
@@ -612,8 +615,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     ? entryMenuItems({
         onCopyRef: () => { void copyEntryRef(current || draft); },
         onOpenHistory: () => setEntryHistoryOpen(true),
-        onSetViewMode: () => { void toggleDocMode(); },
-        onSetCanvasMode: () => { void toggleCanvasMode(); },
+        onSetViewMode: (mode) => { void setViewMode(mode); },
         onCloneEntry: cloneEntry,
         onRemoveEntry: () => { void removeEntry(); },
         onOpenDetached: () => setDetachedOpen(true),
@@ -641,8 +643,13 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     );
   }
 
+  const inCanvas = viewMode === 'canvas';
+
   return (
-    <div className="template-wrap" onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+    <div
+      className={`template-wrap${inCanvas ? ' is-canvas' : ''}`}
+      onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}
+    >
       {/* 任务 #71：原来的 48px sticky 条目头整行撤掉——它左边的「条目 · N 条」统计
           按主人批注删了，右边那组动作（完整度 / 大纲 / 打码 / 更多）整体上移一行到
           App 顶栏（见 EntryTopActions.tsx）。主区因此只剩顶栏一行头。 */}
@@ -651,6 +658,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           current={current}
           sidebarCollapsed={sidebarCollapsed}
           railCollapsed={railCollapsed}
+          railHidden={inCanvas}
           mask={mask}
           entryMenu={entryMenu}
           onJump={jumpToBlock}
@@ -661,19 +669,13 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
       ) : null}
 
       <div className="cols">
-        {viewMode === 'canvas' ? (
+        {inCanvas ? (
           <EntryCanvasView
-            detail={current}
-            draft={draft}
-            structure={structure}
-            selectedKey={canvasSelected}
-            onSelect={setCanvasSelected}
+            detail={current} draft={draft} structure={structure} viewMode={viewMode}
+            selectedKey={canvasSelected} onSelect={setCanvasSelected}
+            onSetViewMode={(mode) => { void setViewMode(mode); }}
             onLayoutSaved={(canvas: CanvasLayout) => setDetail((d) => (d ? { ...d, canvas } : d))}
-            onOpenBlock={(key) => {
-              setCanvasSelected(key);
-              void setViewMode('card');
-              setTimeout(() => { void jumpToBlock(key); }, 120);
-            }}
+            onOpenBlock={(key) => { setCanvasSelected(key); void setViewMode('card'); setTimeout(() => { void jumpToBlock(key); }, 120); }}
           />
         ) : (
         <EntryDetailColumn
@@ -697,7 +699,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           boardNotice={current && !(current.structure && current.structure.length)
             ? '服务端没有下发结构树：面板连的是旧进程（重启 nx-sk serve 后会恢复容器与编排）'
             : undefined}
-          viewMode={current?.viewMode === 'doc' ? 'doc' : 'card'}
+          viewMode={viewMode === 'doc' ? 'doc' : 'card'}
           onAddBlockAfter={addBlockAfter}
           addBlockTypes={addTypes}
           onConvertBlock={convertBlock}
@@ -709,8 +711,10 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
         )}
 
         {/* 大纲是「正文的索引」：用 renderStructure——doc 模式里容器已被拍平，
-            这样点每一行都能真的滚到块（列一个点不动的分组行就是死控件）。 */}
-        {railCollapsed ? null : (
+            这样点每一行都能真的滚到块（列一个点不动的分组行就是死控件）。
+            任务 #88：画布态下右栏整个不渲染——画布要占满内容区，右栏不许占画布面积；
+            画布态的切换入口挪到画布工具条里的分段控件（见 EntryCanvasView）。 */}
+        {railCollapsed || inCanvas ? null : (
           <EntryOutlineRail
             draft={draft}
             current={current}
@@ -718,8 +722,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
             fieldDefs={fieldDefs}
             viewMode={viewMode}
             onJump={jumpToBlock}
-            onSetViewMode={toggleDocMode}
-            onSetCanvasMode={toggleCanvasMode}
+            onSetViewMode={(mode) => { void setViewMode(mode); }}
             onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
             onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
             onOpenHistory={() => setEntryHistoryOpen(true)}

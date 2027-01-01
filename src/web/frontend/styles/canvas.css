@@ -1,5 +1,29 @@
 /* 任务 #87：画布视图（参照 NX-PG）——舞台、工具条、节点与链接。
  * 色彩全部走 nx-sk 既有 token，不做黑底或侧边高亮。 */
+
+/* 任务 #88：画布态下，**除左侧边栏外的所有区域都是画布**。
+ * 做法：画布态给页面外壳挂 .is-canvas——右栏整个不渲染（不占画布面积），
+ * 条目头早就是 App 顶栏的一行（不占正文面积），画布容器本身铺满内容区：
+ * .template-wrap 撑满滚动区（main.body），.cols 去掉自己的内边距与间隙，
+ * 画布容器去掉边框与圆角——它就是内容区本身。 */
+.template-wrap.is-canvas {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.template-wrap.is-canvas > .cols {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+}
+.template-wrap.is-canvas .canvas-view {
+  border: 0;
+  border-radius: 0;
+}
+
 .canvas-view {
   flex: 1 1 auto;
   min-width: 0;

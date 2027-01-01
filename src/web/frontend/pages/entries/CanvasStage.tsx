@@ -18,6 +18,7 @@
 //   data-canvas-links  = JSON [{id,from,to,x1,y1,x2,y2}]（世界坐标端点）
 // 这些属性在「布局状态变化」时刷新（拖拽过程中不刷新——那正是流畅性要保的地方）。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { CanvasLayout } from '../../../../shared/model.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import {
@@ -46,10 +47,15 @@ export interface CanvasStageProps {
   onAddLink: (from: string, to: string) => void;
   /** 删除一条链接。 */
   onRemoveLink: (id: string) => void;
+  /**
+   * 任务 #88：工具条右侧的额外槽位（画布态下的「呈现方式」分段控件）。
+   * 画布态右栏是收起来的——切走画布的入口必须在这里，不能只留一条死路。
+   */
+  toolbarExtra?: ReactNode;
 }
 
 export default function CanvasStage({
-  structure, layout, selectedKey, onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink,
+  structure, layout, selectedKey, onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink, toolbarExtra,
 }: CanvasStageProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -388,6 +394,7 @@ export default function CanvasStage({
           title="从一个节点拖到另一个节点建立链接；点已有连线可删除"
         >连线</button>
         <span className="grow" />
+        {toolbarExtra}
         <span className="canvas-tip">拖动节点 · 空白处平移 · 滚轮缩放 · 点节点回到块视图</span>
         <button type="button" className="btn small ghost icon-btn" onClick={() => zoomBy(1 / 1.15)} title="缩小" aria-label="缩小">−</button>
         <span className="canvas-zoom">{zoom}%</span>

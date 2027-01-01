@@ -3,46 +3,48 @@
 // 为什么抽出来：任务 #94 把「更多」也放进了右栏，若两处各写一份，加一个动作就会
 // 只加在一边（用户在不同位置看到的菜单不一样）。这里只描述**有哪些动作**，
 // 回调由调用方给——菜单不知道草稿、保存、导航怎么实现。
+//
+// 任务 #88：呈现方式的入口与右栏那颗**分段控件**对齐——三段各一条，
+// 语义统一成「切到哪一段」（不再是「切回块视图」那种反向 toggle），
+// 当前所在的那一段标成「（当前）」并禁用，避免留一条点了没反应的死路。
 import type { MoreMenuEntry } from '../../components/menu/index.tsx';
+import { VIEW_MODE_SEGMENTS } from './useEntryViewMode.ts';
+import type { EntryViewMode } from './useEntryViewMode.ts';
 
 export interface EntryMenuHandlers {
   onCopyRef: () => void;
   onOpenHistory: () => void;
-  /** 在卡片视图与文档视图之间切换（保持既有二态语义，不动它）。 */
-  onSetViewMode: () => void;
-  /** 切到 / 切出画布视图（任务 #87）：画布与块视图并列，是第三种呈现。 */
-  onSetCanvasMode?: () => void;
+  /** 切到指定呈现方式（卡片 / 文档 / 画布）。 */
+  onSetViewMode: (mode: EntryViewMode) => void;
   onCloneEntry: () => void;
   onRemoveEntry: () => void;
   /** 任务 #150：打开「已移除字段」恢复弹窗（主页面不再常驻管理条）。 */
   onOpenDetached?: () => void;
 }
 
+/** 三段各自的图标：卡片=网格、文档=正文、画布=布局（同一功能不出现第二颗图标）。 */
+const VIEW_ICONS: Record<EntryViewMode, 'grid' | 'type-text' | 'layout'> = {
+  card: 'grid',
+  doc: 'type-text',
+  canvas: 'layout',
+};
+
 export function entryMenuItems(
-  { onCopyRef, onOpenHistory, onSetViewMode, onSetCanvasMode, onCloneEntry, onRemoveEntry, onOpenDetached }: EntryMenuHandlers,
-  opts: { viewMode: 'card' | 'doc' | 'canvas'; detachedCount?: number },
+  { onCopyRef, onOpenHistory, onSetViewMode, onCloneEntry, onRemoveEntry, onOpenDetached }: EntryMenuHandlers,
+  opts: { viewMode: EntryViewMode; detachedCount?: number },
 ): MoreMenuEntry[] {
-  const inCanvas = opts.viewMode === 'canvas';
   return [
     { key: 'copy', icon: 'copy', label: '复制条目定位', keywords: 'copy locator cli', onClick: onCopyRef },
     { key: 'history', icon: 'history', label: '变化历史', keywords: 'history timeline', onClick: onOpenHistory },
-    {
-      key: 'mode',
-      icon: opts.viewMode === 'doc' ? 'pane-side' : 'pane-full',
-      label: opts.viewMode === 'doc' ? '切换为卡片视图' : '切换为文档视图',
-      keywords: 'card doc view mode',
-      onClick: onSetViewMode,
-    },
-    // 画布视图与块视图并列：单独一个动作，不挤进上面的二态切换。
-    ...(onSetCanvasMode
-      ? [{
-          key: 'canvas',
-          icon: 'pane-full' as const,
-          label: inCanvas ? '切回块视图' : '切换为画布视图',
-          keywords: 'canvas graph board view mode',
-          onClick: onSetCanvasMode,
-        }]
-      : []),
+    // 呈现方式：三段各一条，与右栏的分段控件同一份语义。
+    ...VIEW_MODE_SEGMENTS.map((s) => ({
+      key: `view-${s.mode}`,
+      icon: VIEW_ICONS[s.mode],
+      label: s.mode === opts.viewMode ? `${s.label}视图（当前）` : `切换为${s.label}视图`,
+      keywords: `${s.mode} view mode ${s.hint}`,
+      disabled: s.mode === opts.viewMode,
+      onClick: () => onSetViewMode(s.mode),
+    })),
     ...(opts.detachedCount && onOpenDetached
       ? [{
           key: 'detached',

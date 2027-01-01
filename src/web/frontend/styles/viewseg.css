@@ -1,0 +1,46 @@
+/* 任务 #88：三种呈现（卡片 / 文档 / 画布）的分段控件——**一个**胶囊开关。
+ *
+ * 形态按主人要求定死：
+ *   · 一个视觉整体（inline-flex + overflow:hidden 的胶囊），不是三个散按钮；
+ *   · 选中段白底（--paper），未选中段灰浅底（--soft-2）；
+ *   · 圆角：整条与每段都是胶囊圆角（999px）。
+ * 色彩只用既有 token（--paper / --soft-2 / --line / --ink / --mid / --accent），
+ * 不引入新色值、不做黑底、不做侧边高亮。 */
+.view-seg {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  max-width: 100%;
+  border: var(--border);
+  border-radius: 999px;
+  background: var(--soft-2);
+}
+.view-seg-item {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 1px 9px;
+  border: 0;
+  border-radius: 999px;
+  /* 未选中段：灰浅底（--soft-2）；hover 用 --hover 加深一档 */
+  background: var(--soft-2);
+  color: var(--mid);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .12s, color .12s;
+}
+.view-seg-item:hover { background: var(--hover); color: var(--ink); }
+/* 选中段：白底 */
+.view-seg-item.is-on {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.view-seg-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* 画布工具条里的那颗：与工具条同高（工具条是 34px） */
+.canvas-toolbar .view-seg { flex: none; }

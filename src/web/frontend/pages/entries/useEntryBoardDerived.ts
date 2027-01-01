@@ -35,7 +35,10 @@ export interface EntryBoardDerived {
 export function useEntryBoardDerived(
   current: SerializedEntry | null,
   boot: { fieldTypes?: string[]; fieldTypeLabels?: Record<string, string> } | null,
+  /** 画面上的呈现（任务 #88：乐观态优先——切视图的那一瞬就要画出对的树）。 */
+  viewMode?: 'card' | 'doc' | 'canvas',
 ): EntryBoardDerived {
+  const effective = viewMode || current?.viewMode || 'card';
   const structure = useMemo<BlockView[]>(() => {
     const fromServer = current?.structure as unknown as BlockView[] | undefined;
     if (fromServer?.length) return fromServer;
@@ -55,7 +58,7 @@ export function useEntryBoardDerived(
 
   /** 文档视图是线性阅读：容器（group）只在卡片视图里承担编排，文档里把子块提到正文。 */
   const renderStructure = useMemo<BlockView[]>(() => {
-    if (current?.viewMode !== 'doc') return structure;
+    if (effective !== 'doc') return structure;
     const out: BlockView[] = [];
     const visit = (parent: string | null) => {
       structure.filter((n) => (n.parent ?? null) === parent).sort((a, b) => a.sort - b.sort)
@@ -66,7 +69,7 @@ export function useEntryBoardDerived(
     };
     visit(null);
     return out;
-  }, [structure, current?.viewMode]);
+  }, [structure, effective]);
 
   const fieldDefs = useMemo<FieldDef[]>(() => current?.entryFields || [], [current]);
   const listCountDefs = useMemo(

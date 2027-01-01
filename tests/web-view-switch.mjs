@@ -87,9 +87,7 @@ test('视图切换即时生效：hash 路由含同视图换条目无需手动刷
       isEntry: !!document.querySelector('.template-wrap'),
       title: document.querySelector('.entry-title-input')?.value || '',
       isDoc: !!document.querySelector('.board-doc'),
-      railMode: Array.from(document.querySelectorAll('.rail-prop'))
-        .find((p) => p.querySelector('.rail-prop-k')?.textContent?.trim() === '呈现')
-        ?.querySelector('.rail-link')?.textContent?.trim() || '',
+      railMode: document.querySelector('.view-seg-item.is-on')?.textContent?.trim() || '',
     }));
 
     await page.goto(`${base}/#/entries?entry=${a.id}`, { waitUntil: 'networkidle' });
@@ -119,11 +117,12 @@ test('视图切换即时生效：hash 路由含同视图换条目无需手动刷
     await page.waitForFunction(() => document.querySelector('.entry-title-input')?.value === '视图甲', null, { timeout: 5_000 });
 
     // 「呈现」切换仍即时，且后端读回一致
-    const rail = '.rail-prop:has(.rail-prop-k:text-is("呈现")) .rail-link';
-    await page.locator(rail).first().click();
+    // 任务 #88：呈现方式收成一个胶囊分段控件（卡片 / 文档 / 画布）——这里点「文档」「卡片」两段。
+    const seg = (label) => `.view-seg-item:has-text("${label}")`;
+    await page.locator(seg('文档')).first().click();
     await page.waitForFunction(() => !!document.querySelector('.board-doc'), null, { timeout: 5_000 });
     assert.equal((await api(`/api/entries/${a.id}`)).viewMode, 'doc');
-    await page.locator(rail).first().click();
+    await page.locator(seg('卡片')).first().click();
     await page.waitForFunction(() => !document.querySelector('.board-doc'), null, { timeout: 5_000 });
     assert.equal((await api(`/api/entries/${a.id}`)).viewMode, 'card');
 

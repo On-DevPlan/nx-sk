@@ -19,6 +19,8 @@ import './styles/filter-picker.css';
 import './styles/md-live.css';
 // 画布视图（任务 #87）：舞台与工具条。
 import './styles/canvas.css';
+// 呈现方式的分段控件（任务 #88）：一个胶囊开关，三段 = 卡片 / 文档 / 画布。
+import './styles/viewseg.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
