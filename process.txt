@@ -91,6 +91,13 @@
   共 16 块；卡片合并块渲染 h1 1 / ul li 5 / ol li 3 / ol ol li 1 / 勾选框 2 / blockquote 2 / pre 1 /
   链接 1 / 图片加载 —— **RICH OK**（截图 `shots-216/21-rich-doc.png`、`22-rich-card.png`）。
 
+### 交付产物与源码对齐（重建后复跑）
+
+发现 `dist/web/public/index.html` 的 mtime（04:58）早于最后一次源码改动（`a744bdf`，04:59），
+说明交付产物落后于源码。按最终 HEAD 重新 `tsc -p tsconfig.build.json` + `copy-migrations` + `vite build`
+（dist 05:23:40），并在新产物上复跑文档五套面板用例：**13/13 全过**
+（web-doc 7 / web-doc-group 3 / web-doc-undo 1 / web-doc-numbering 1 / web-doc-table 1）。
+
 ### 收尾状态（2027-01-02 05:22）
 
 - 三轮独立评审：第一轮 7.5（第 5 轮收口）、第二轮 8.4（第 12 轮收口）、第三轮 **8.6（已提交状态）/
