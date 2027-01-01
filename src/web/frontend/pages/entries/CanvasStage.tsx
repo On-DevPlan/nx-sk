@@ -40,6 +40,7 @@ import {
   type CameraState, type CutFlash, type CutState, type DragState, type FlashEffect, type RectFade, type RectState,
 } from './canvasRender.ts';
 import { useCanvasCreate } from './useCanvasCreate.ts';
+import { useCanvasKeyboard } from './canvasKeyboard.ts';
 import { useCanvasPointer, type CanvasSelection, type ContextMenuRequest } from './canvasPointer.ts';
 import CanvasContextMenu, { type CanvasMenuItem } from './canvasContextMenu.tsx';
 
@@ -400,6 +401,20 @@ export default function CanvasStage({
     },
   );
 
+  // 任务 #93：键盘族（Ctrl+A 全选 / 方向导航 / Shift 加选 / Ctrl+方向移动 /
+  // Ctrl+Alt+方向跳跃 / Ctrl+Enter 进编辑）——canvasKeyboard.ts，语义照 NX-PG。
+  useCanvasKeyboard(
+    { nodesRef, layoutRef, selectionRef, selectedRef },
+    {
+      schedule,
+      commit,
+      isLocked,
+      onSelect,
+      setSelection: pointer.setSelection,
+      renameAt: (key) => createApiRef.current.renameAt(key),
+    },
+  );
+
   // 交互态探针属性（data-canvas-selection/-cut/-select-rect）的初值：
   // 挂载后补写一次，此后全部由手势内部的 syncProbe 增量维护（React 渲染不再碰它们）。
   const { syncProbe: pointerSyncProbe } = pointer;
@@ -482,10 +497,25 @@ export default function CanvasStage({
       e.preventDefault();
       // 编辑期间锁相机：滚轮只用来结束编辑（编辑器那边监听 body 的 wheel 并提交）。
       if (isLocked()) return;
+      // 任务 #93：修饰键档位对齐 NX-PG 默认设置（Settings.tsx:139-175）——
+      //   Ctrl/Meta 与 Alt + 滚轮 = 无操作（mouseWheelWithCtrlMode / AltMode 默认 "none"）；
+      //   Shift + 滚轮 = 横向平移（mouseWheelWithShiftMode 默认 "moveX"，
+      //   ControllerCamera.moveXCameraByMouseWheel：x += moveAmplitude(2)*deltaY*0.5/scale）；
+      //   普通滚轮 = 缩放（mouseWheelMode 默认 "zoom"）。
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const r = canvas.getBoundingClientRect();
+      const p = { x: e.clientX - r.left, y: e.clientY - r.top };
+      if (e.shiftKey) {
+        const delta = e.deltaY !== 0 ? e.deltaY : e.deltaX;
+        if (delta === 0) return;
+        const cam = camRef.current;
+        camRef.current = { ...cam, x: cam.x + delta / cam.scale };
+        schedule();
+        commit('camera');
+        return;
+      }
       const steps = wheelZoomSteps(e.deltaY, e.deltaMode, sizeRef.current.h);
       if (steps === 0) return;
-      const p = { x: e.clientX - r.left, y: e.clientY - r.top };
       const cam = camRef.current;
       const before = viewToWorld(cam, sizeRef.current.w, sizeRef.current.h, p.x, p.y);
       const nextScale = clampScale(cam.scale * wheelZoomFactor(steps));
@@ -546,7 +576,7 @@ export default function CanvasStage({
         >连线</button>
         <span className="grow" />
         {toolbarExtra}
-        <span className="canvas-tip">点选节点 · 拖动移动 · 双击打开块视图 · 右键拖动切线 · 空白拖动框选 · 空格拖动平移</span>
+        <span className="canvas-tip">点选节点 · 拖动移动 · 双击打开块视图 · 右键拖动切线 · 空白拖动框选 · 空格拖动平移 · Ctrl+A 全选 · 方向键选邻 · Ctrl+方向移动 · Shift+滚轮横移</span>
         <button type="button" className="btn small ghost icon-btn" onClick={() => zoomBy(1 / 1.15)} title="缩小" aria-label="缩小">−</button>
         <span className="canvas-zoom">{zoom}%</span>
         <button type="button" className="btn small ghost icon-btn" onClick={() => zoomBy(1.15)} title="放大" aria-label="放大">＋</button>

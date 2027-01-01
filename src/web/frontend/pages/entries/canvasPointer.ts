@@ -92,6 +92,11 @@ export interface CanvasPointerApi {
   onPointerCancel: () => void;
   /** 清空选中（Delete 之后 / 点空白之后）。 */
   clearSelection: () => void;
+  /**
+   * 任务 #93：改选中集合给**别的输入源**用（键盘全选 / 方向导航）。
+   * primary 是要同步给块视图高亮的 key（undefined = 不改）。
+   */
+  setSelection: (next: CanvasSelection, primary?: string) => void;
   /** 手动同步交互态探针属性（挂载初值用；此后手势内部自己同步）。 */
   syncProbe: (kind?: ProbeKind) => void;
 }
@@ -607,5 +612,8 @@ export function useCanvasPointer(refs: CanvasPointerRefs, handlers: CanvasPointe
     rectFadesRef.current = [];
   }, [cutFlashesRef, rectFadesRef]);
 
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, clearSelection, syncProbe };
+  return {
+    onPointerDown, onPointerMove, onPointerUp, onPointerCancel,
+    clearSelection, setSelection, syncProbe,
+  };
 }
