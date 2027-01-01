@@ -85,6 +85,11 @@
   深链 `#/entries?entry=<id>&peek=<字段 key>` 可直达，关闭清参。
 - 有 Peek 页的字段（quick / grill / artifact / shortcut / source / a2ui / dbdesign / mindmap /
   html-hub / svg-hub / rive / blender / visualize）沿用各自的「按钮 + Peek」控件。
+- **空态也收成一个按钮**（任务 #216 评审 P2-5）：artifact / html-hub / mindmap / svg-hub / rive /
+  visualize / dbdesign / a2ui / blender 这些 section 型重字段空着时，文档正文里只留一个
+  `.doc-peek-btn`（字段名 +「空 · 点开编辑」），点它走 `?peek=<字段 key>` 深链；
+  不再铺一段「还没有内容…载入示例」的说明文案。判定在 `fields/doc.ts` 的 `docEmptyChipOf`，
+  只对「section + 有 Peek + 不是 md/textarea + 不是 quick + 不是 table」生效。
 - **`table` 是唯一的例外**：它是多维表格（要就地改单元格、加列、筛选），在文档视图里保留
   自己的表格控件，不退化成一个按钮；`table` 的 Peek 只用于「记录详情」，与文档模式无关。
 - 代码块（docStyle=`code`）同理：主层按钮（报行数）→ Peek 里等宽多行编辑，深链同样生效。
@@ -124,9 +129,8 @@
   不会丢）——归位靠归档时的 sort，没记录前后兄弟 key。待做：归档时把锚点兄弟记进 `meta.detached`。
 - 打字后 ≤300ms 内直接刷新 / 关页：块内缓冲里那一小段还没进草稿（「N 处改动未保存」条已在提示）；
   Ctrl+S、失焦、拆块/并块/缩进/移动/粘贴前都会先落盘。
-- 有 Peek 的重字段（artifact / html-hub / mindmap / svg-hub / rive / visualize / dbdesign / a2ui / blender）
-  **空态**仍是说明文案 + 按钮，没像 md / textarea 那样收成一个纯按钮；`doc.kind / doc.enter /
-  doc.convertExcluded` 目前无人读，留待下一轮清理。
+- 字段 manifest 里的 `doc.enter / doc.convertExcluded` 目前无人读（`doc.kind` 已被空态按钮消费，
+  `role` 只剩 text / media / peek 在分派）；留待下一轮连同声明一起清理。
 
 ## 七、代码位置
 

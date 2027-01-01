@@ -167,3 +167,67 @@ test('卡片视图：嵌套有序列表渲染成真嵌套；容器内多行粘�
     child.kill();
   }
 });
+
+test('文档视图：空态重字段收成一个按钮（点开走 Peek），正文里不再是一段说明文案', { skip, timeout: 180_000 }, async () => {
+  const { chromium } = await import('playwright-core');
+  const home = await mkdtemp(join(tmpdir(), 'nx-sk-doc-empty-'));
+  const port = 8220 + Math.floor(Math.random() * 19);
+  const base = `http://127.0.0.1:${port}`;
+  const env = { ...process.env, NX_SK_HOME: home, NX_SK_STORE_DB: join(home, 'nxsk.db') };
+  delete env.NX_SK_PASSPHRASE;
+  const child = spawn(process.execPath, [BIN, 'serve', '--port', String(port), '--no-open'], { env, cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  const log = [];
+  child.stdout.on('data', (x) => log.push(String(x)));
+  child.stderr.on('data', (x) => log.push(String(x)));
+  let browser;
+  try {
+    await waitUp(base);
+    const api = (p, method = 'GET', body) => fetch(`${base}${p}`, {
+      method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
+    }).then(async (r) => { const j = await r.json(); if (!j.ok) throw new Error(`${method} ${p}: ${j.error}`); return j.data; });
+
+    const entry = await api('/api/entries', 'POST', { title: '空态重字段', 'view-mode': 'doc' });
+    const add = (body) => api(`/api/entries/${entry.id}/blocks`, 'POST', body).then((r) => r.added.key);
+    const kArt = await add({ name: '素材', type: 'artifact' });
+    const kMap = await add({ name: '导图', type: 'mindmap' });
+    const kHub = await add({ name: '演示', type: 'html-hub' });
+    const kTxt = await add({ name: '正文', type: 'text', 'doc-style': 'p', value: '一句正文' });
+
+    browser = await chromium.launch({ executablePath: CHROME, headless: true });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(`${base}/#/entries?entry=${entry.id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc.doc-board').waitFor({ timeout: 15_000 });
+
+    // 空态的 artifact / mindmap / html-hub 在文档正文里都是一个按钮
+    for (const [key, name] of [[kArt, '素材'], [kMap, '导图'], [kHub, '演示']]) {
+      const chip = page.locator(`.doc-blk[data-block="${key}"] .doc-peek-btn`);
+      await chip.waitFor({ timeout: 10_000 });
+      assert.equal(await chip.count(), 1, `「${name}」空态应是一个按钮`);
+      assert.ok((await chip.innerText()).includes(name), `按钮上应有字段名「${name}」`);
+    }
+    assert.equal(await page.locator('.doc-blk .art-empty').count(), 0, '空态不该再铺一段说明文案');
+    // 正文文字块不受影响（还是单行输入）
+    assert.equal(await page.locator(`.doc-blk[data-block="${kTxt}"] .doc-line-input`).inputValue(), '一句正文');
+
+    // 点按钮 = 走该字段的 Peek 深链
+    await page.locator(`.doc-blk[data-block="${kArt}"] .doc-peek-btn`).click();
+    for (let i = 0; i < 100; i += 1) {
+      if (page.url().includes(`peek=${kArt}`)) break;
+      await page.waitForTimeout(100);
+    }
+    assert.ok(page.url().includes(`peek=${kArt}`), `点空态按钮应打开该字段的 Peek（地址栏 ${page.url()}）`);
+
+    // 关掉 Peek 回到文档视图（重新进条目页，不依赖 Peek 的关闭键位）
+    await page.goto(`${base}/#/entries?entry=${entry.id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc.doc-board').waitFor({ timeout: 15_000 });
+    assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
+  } catch (e) {
+    throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);
+  } finally {
+    if (browser) await browser.close();
+    child.kill();
+  }
+});

@@ -19,7 +19,8 @@ import { Icon } from '../../asset/icon/index.tsx';
 import { MoreMenu } from '../menu/index.tsx';
 import { displayTitle, fieldMenuItems } from '../blockShell/BlockShell.tsx';
 import type { FieldActions } from '../blockShell/types.ts';
-import { DocFieldControl, docRoleOf } from '../fields/doc.ts';
+import { DocFieldControl, docEmptyChipOf, docRoleOf } from '../fields/doc.ts';
+import { peekHash } from '../../util/entryRef.ts';
 import DocTextBlock from './DocTextBlock.tsx';
 import DocMediaBlock from './DocMediaBlock.tsx';
 import DocCodeBlock from './DocCodeBlock.tsx';
@@ -134,6 +135,25 @@ export default function DocBlockRow({
     body = <DocCodeBlock def={def} value={value} onChange={(v) => onPatch(node.key, v)} ctx={ctx} />;
   } else if (kind === 'divider') {
     body = <hr className="doc-divider" aria-label="分割线" />;
+  } else if (blank && docEmptyChipOf(String(def.type))) {
+    // 空态的重字段（artifact / html-hub / mindmap …）：正文里只留一个按钮，点开走该字段的 Peek。
+    // 不这样收的话，空值在文档里是一大段说明文案，而 owner 的口径是「有 Peek 页的字段就是按钮」。
+    const ownerId = String(ctx.entryId || '');
+    body = (
+      <div className="doc-field-row">
+        <button
+          type="button"
+          className="doc-peek-btn doc-peek-btn--empty"
+          title={`打开「${label}」：还没有内容`}
+          onClick={() => { if (ownerId) window.location.hash = peekHash(ownerId, String(def.key)); }}
+        >
+          <span className="doc-peek-title">{label}</span>
+          <span className="doc-peek-summary">空</span>
+          <span className="doc-peek-meta">点开编辑</span>
+          <span className="doc-peek-go" aria-hidden>{'→'}</span>
+        </button>
+      </div>
+    );
   } else {
     const docKindCls = 'doc-field-row';
     body = (

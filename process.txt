@@ -22,6 +22,7 @@
 | **P2-1** `1. ` 被转义成 `\1. `（无效转义，反斜杠会显示出来） | 改成转点号 `1\. `；单测补 `docBlockMd(p, '1. 项')` | doc-blocks 单测 |
 | **P2-2** 粘贴带缩进的 md 列表丢层级 | `parsePastedBlocks` 认行首缩进（2 空格一级、0~3），新增 `ParsedPasteBlock.indent`，经 `docIndent` 落到服务端 | 单测补嵌套粘贴（0/1/2 级 + 待办） |
 | **P3-1** `Shift+Enter` 只有注释没有测试 | web-doc 第 2 例真按一次 Shift+Enter（断言多一块 + 无换行），并验空块 Backspace 删除 | web-doc 7/7 |
+| **P2-5（前半）** 空态重字段是一段说明文案、不是按钮 | `fields/doc.ts` 新增 `docEmptyChipOf`（section + 有 Peek + 排除 md/textarea/quick/table），`DocBlockRow` 空态渲染 `.doc-peek-btn`，点开走 `?peek=<key>` 深链 | 新面板用例：artifact / mindmap / html-hub 空态各一个按钮、无 `.art-empty` 文案，点开地址栏带 `peek=` |
 
 ### 不采纳 / 只写边界（理由）
 
@@ -31,10 +32,9 @@
 - **P2-4 打字后 ≤300ms 刷新丢尾巴**：`pagehide` 里 flush 只把值推进**内存草稿**，并不会落盘
   （保存要发 PATCH），同步 XHR 不可靠；真正解法属于保存链改造（打字期间周期落草稿 + 卸载时尽力保存）。
   已写进已知边界；Ctrl+S / 失焦 / 拆并块 / 缩进 / 移动 / 粘贴前都会先落盘。
-- **P2-5 空态重字段不是纯按钮 + `doc.kind/enter/convertExcluded` 无人读**：要抽统一的
-  `DocPeekButton` 并逐个验 9 个字段（artifact / html-hub / mindmap / svg-hub / rive / visualize /
-  dbdesign / a2ui / blender）的空态，且不能把 `table` 卷进来；半拆会比现状更糟，留到下一轮一次做完
-  （连同半死元数据一起删）。`docs/doc-mode.md` 已写明这条边界。
+- **P2-5（后半）半死元数据**：空态按钮已做（上表），`doc.kind` 因此有了真消费方；
+  剩下的 `doc.enter / doc.convertExcluded` 仍在 25 个 manifest 里声明但无人读。逐个删要改 25 个文件，
+  本轮不动避免临近交付的机械 diff 风险，已写进 `docs/doc-mode.md` 已知边界，下一轮连声明一起删。
 - **P3-2 双份焦点机制 / P3-3 重复样板与 782 行测试文件**：技术债，记在这里与文档边界，下一轮拆。
 
 ### 门禁（收口后重跑）
