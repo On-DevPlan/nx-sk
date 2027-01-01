@@ -157,6 +157,11 @@
 - 服务端：`src/modules/entries/blocks.ts`（`--doc-style` / `--doc-checked`）+
   `actions/entry-block-add.ts` / `entry-block-set.ts`。
 - 样式：`src/web/frontend/styles/doc-view.css`（「文档视图 v3」段）。
-- 回归：`tests/web-doc.mjs`（owner 合并例子 + 编辑手感全链路）、`tests/web-md-live.mjs` /
-  `tests/web-md-table.mjs`（文档里 md 按钮 → Peek 编辑面）、`tests/unit/peek-route.test.mjs`（16 类 Peek）。
+- 回归：`tests/web-doc.mjs`（owner 合并例子 + 编辑手感全链路）、`tests/web-doc-group.mjs`
+  （doc 不渲染容器 / 嵌套 ol 与 todo / 容器内粘贴 / 空态重字段按钮）、`tests/web-doc-undo.mjs`
+  （容器内乱序撤回）、`tests/web-doc-numbering.mjs`（文档视图编号 vs 卡片渲染编号必须一致）、
+  `tests/web-doc-table.mjs`（table 是多维表格：就地编辑、不并入只读 md）、`tests/web-md-live.mjs` /
+  `tests/web-md-table.mjs`（文档里 md 按钮 → Peek 编辑面）、`tests/unit/peek-route.test.mjs`（16 类 Peek）、
+  `tests/unit/doc-blocks.test.mjs`（投影 / 转义 / 缩进 / 编号口径）、`tests/unit/structure-tree.test.mjs`
+  （块增删改移 + 锚点撤回）。
 - 过程记录：仓库根 `process.txt`；验证脚本与截图：`.tool/present/216/`。
