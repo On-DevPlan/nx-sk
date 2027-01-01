@@ -11,7 +11,10 @@ import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeybo
 import { AutoTextarea } from '../ui/autoTextarea.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
 import { isHttpUrl } from '../../../../shared/fields/md/inline.ts';
-import { DOC_STYLE_LABELS, docNextStyle, parsePastedBlocks, type DocStyle, type ParsedPasteBlock } from '../../../../shared/docBlocks.ts';
+import {
+  DOC_STYLE_LABELS, docNextStyle, mdShortcutOf, parsePastedBlocks,
+  type DocStyle, type ParsedPasteBlock,
+} from '../../../../shared/docBlocks.ts';
 
 const PLACEHOLDERS: Record<string, string> = {
   p: "输入文本，按 '/' 调用指令…",
@@ -47,18 +50,29 @@ export interface DocTextBlockProps {
   onMoveFocus: (dir: 'up' | 'down') => void;
   /** 空块里按 `/`。 */
   onSlash: () => void;
+  /** Markdown 输入语法（`# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / 围栏）就地转块样式。 */
+  onShortcut: (style: DocStyle, text: string) => void;
   /** 多行粘贴：当前块改成 nextCurrent，后续行拆成新块（按行首 markdown 前缀识别样式）。 */
   onPasteBlocks: (nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null) => void;
 }
 
 export default function DocTextBlock({
   style, value, checked = false, number = 1, first = false, placeholder, onToggleCheck, onChange,
-  onSplit, onBackspaceStart, onMoveFocus, onSlash, onPasteBlocks,
+  onSplit, onBackspaceStart, onMoveFocus, onSlash, onPasteBlocks, onShortcut,
 }: DocTextBlockProps) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const text = String(value ?? '').replace(/\r?\n+/g, ' ');
 
-  const emit = (next: string) => onChange(String(next ?? '').replace(/\r?\n+/g, ' '));
+  const emit = (next: string) => {
+    const clean = String(next ?? '').replace(/\r?\n+/g, ' ');
+    // Notion 手感：普通段落里敲 `# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / ``` 就地换成对应块。
+    // 只对段落生效——列表 / 标题里再敲前缀不该继续降级。
+    if (style === 'p') {
+      const hit = mdShortcutOf(clean);
+      if (hit) { onShortcut(hit.style, hit.text); return; }
+    }
+    onChange(clean);
+  };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.nativeEvent as KeyboardEvent).isComposing || e.keyCode === 229) return;

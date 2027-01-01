@@ -508,3 +508,68 @@ test('web 文档模式 v3：沟槽 + 加块不改当前块 / 待办勾选与取�
     }
   });
 });
+
+test('web 文档模式 v3：Markdown 输入快捷语法（# / - / [] / > / ---）就地转块样式，正文中间不误触发', { skip, timeout: 240_000 }, async () => {
+  await withPanel('nx-sk-doc-d-', async ({ page, api, base }) => {
+    const created = await api('/api/entries', 'POST', { title: '快捷语法用例', 'view-mode': 'doc' });
+    const id = created.id;
+    const k = await api(`/api/entries/${id}/blocks`, 'POST', { name: '文本', type: 'text', 'doc-style': 'p' }).then((r) => r.added.key);
+    const styleOf = async () => (await api(`/api/entries/${id}`)).entryFields.find((f) => f.key === k)?.docStyle;
+    const line = () => page.locator(`.doc-blk[data-block="${k}"] .doc-line-input`);
+    // 转样式 = 服务端写结构 + 面板重读；每次都等「服务端已认、DOM 已换样式」再打下一个前缀。
+    const toText = async () => {
+      // 分割线 / 代码块没有单行输入框：有才清空，没有就直接走「转换」。
+      if (await line().count()) await line().fill('');
+      await page.locator(`.doc-blk[data-block="${k}"] .doc-convert`).click();
+      await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').waitFor({ timeout: 5_000 });
+      await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').fill('文本');
+      await page.waitForTimeout(150);
+      await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-menu-item').filter({ hasText: '文本' }).first().click();
+      await waitUntil(async () => (await styleOf()) === 'p', 10_000, '转换回段落');
+    };
+    const shortcut = async (prefix, style) => {
+      await waitUntil(async () => !!(await page.$(`.doc-blk[data-block="${k}"] .doc-line-input`)), 5_000, '输入框就绪');
+      await line().click();
+      await page.keyboard.type(prefix);
+      await waitUntil(async () => (await styleOf()) === style, 10_000, `${prefix} 应把段落转成 ${style}`);
+      await page.waitForFunction(([key, want]) => document.querySelector(`.doc-blk[data-block="${key}"]`)?.getAttribute('data-doc-style') === want,
+        [k, style], { timeout: 5_000 });
+    };
+
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc.doc-board').waitFor({ timeout: 15_000 });
+    const blocksBase = await page.locator('.board-doc .doc-blk').count();
+
+    // ① `# ` / `## ` / `### ` → 标题 1/2/3；转样式不新增块
+    await shortcut('# ', 'h1');
+    assert.equal(await page.locator('.board-doc .doc-blk').count(), blocksBase, '转样式不应新增块');
+    await toText();
+    await shortcut('## ', 'h2');
+    await toText();
+    await shortcut('### ', 'h3');
+
+    // ② `- ` → 无序列表；`1. ` → 有序列表
+    await toText();
+    await shortcut('- ', 'ul');
+    await toText();
+    await shortcut('1. ', 'ol');
+
+    // ③ `[] ` → 待办；`> ` → 引用；`---` → 分割线
+    await toText();
+    await shortcut('[] ', 'todo');
+    await toText();
+    await shortcut('> ', 'quote');
+    await toText();
+    await shortcut('---', 'divider');
+
+    // ④ 正文中间的前缀（`a- `）不触发：仍是段落
+    await toText();
+    await line().fill('a- ');
+    await page.waitForTimeout(700);
+    assert.equal(await styleOf(), 'p', '正文中间（a- ）不应触发快捷语法');
+    // 空块里只有 `-`（还没打空格）也不触发
+    await line().fill('-');
+    await page.waitForTimeout(500);
+    assert.equal(await styleOf(), 'p', '只打了个 - 不该立刻转列表');
+  });
+});

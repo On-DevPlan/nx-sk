@@ -78,6 +78,27 @@ export function docStyleFieldType(style: DocStyle): 'text' | 'file' {
   return DOC_MEDIA_STYLES.has(style) ? 'file' : 'text';
 }
 
+/**
+ * Markdown 输入快捷语法（Notion 手感）：在空块里敲 `# ` `- ` `1. ` `[] ` `> ` `---` 等前缀，
+ * 就地变成对应块样式。只对「以该前缀开头」的短文本生效，不会误伤正文里的 `- `。
+ *
+ * 返回 `{ style, text }`（style = 目标样式，text = 去掉前缀后的正文，没内容就是空串）或 null。
+ */
+export function mdShortcutOf(raw: string): { style: DocStyle; text: string } | null {
+  const text = String(raw ?? '');
+  if (text === '---') return { style: 'divider', text: '' };
+  if (text === '```') return { style: 'code', text: '' };
+  if (text === '# ' || text === '## ' || text === '### ') {
+    return { style: `h${text.trim().length}` as DocStyle, text: '' };
+  }
+  if (/^- $/.test(text) || /^\* $/.test(text) || /^\+ $/.test(text)) return { style: 'ul', text: '' };
+  if (/^1\. $/.test(text)) return { style: 'ol', text: '' };
+  if (/^\[\] $/.test(text) || /^\[ \] $/.test(text)) return { style: 'todo', text: '' };
+  if (/^> $/.test(text)) return { style: 'quote', text: '' };
+  if (/^! $/.test(text)) return { style: 'callout', text: '' };
+  return null;
+}
+
 /** 在某个样式的块里按 Enter 续出的下一块样式：列表续同类，标题 / 引用等回到段落。 */
 export function docNextStyle(style: DocStyle): DocStyle {
   if (style === 'ul' || style === 'ol' || style === 'todo') return style;

@@ -3,6 +3,31 @@
 > 约定：**最新的一轮写在最上面**（changelog 模式）。每轮写：做了什么 / 证据 / 下一件事。
 > 任务：文档模式彻底重构（Notion 式块 + 文档/块双向转换优化 + 文档专用块集）。
 
+## 2027-01-02 第 6 轮 · Markdown 输入快捷语法（Notion 手感）+ 单测/面板用例
+
+### 做了什么
+
+1. **Markdown 输入快捷语法**（`shared/docBlocks.ts` 的 `mdShortcutOf`）：段落块里敲 `# ` / `## ` / `### ` /
+   `- ` / `* ` / `+ ` / `1. ` / `[] ` / `[ ] ` / `> ` / `! ` / `---` / ``` ``` ``` 就地换成对应块样式
+   （标题 / 无序 / 有序 / 待办 / 引用 / 提示 / 分割线 / 代码），只作用于段落、只认行首，正文中间的 `a- ` 不误触发。
+   接线：`DocTextBlock.emit` → `onShortcut` → `DocBoard.mdShortcut`（同值形状走 block-set，跨形状走 block-convert）。
+2. **字面文本转义补单测**：`escapeMdText`（`# 注意` / `- 备注` / `*重点*` / `[x]` 在合并块里按字面显示）。
+3. **测试**：
+   - `tests/unit/doc-blocks.test.mjs` 新增 2 条（快捷语法表 / 转义表），共 7 条全绿；
+   - `tests/web-doc.mjs` 新增第 4 条面板用例：`# `→h1、`## `→h2、`### `→h3、`- `→ul、`1. `→ol、`[] `→todo、`> `→quote、
+     `---`→divider，且转样式不新增块；正文中间 `a- ` 与只打一个 `-` 都不触发。4 条 web-doc 全绿。
+
+### 证据
+
+- `node --import tsx --test tests/unit/doc-blocks.test.mjs` → 7/7；
+- `node --test tests/web-doc.mjs` → 4/4（含前三条既有用例）；
+- `npx tsc -b` 无输出；`npx eslint .` 0 error（20 条既有 line-budget 提醒）。
+
+### 下一步
+
+- 全量门禁（单测 611+ / smoke 53 / 全部 web）、请第二轮独立评审；
+- 候选补强：Alt+↑↓ 在文档视图里移动块（当前只有拖拽）、折叠列表子块、行内 markdown 标记。
+
 ## 2027-01-02 第 5 轮 · 独立评审 1（7.5/10）逐条收口 + 覆盖补齐
 
 ### 评审结论与处理（按影响排序）

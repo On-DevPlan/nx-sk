@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   DOC_STYLE_LABELS, docBlockMd, docBlocksToMarkdown, docCheckedOf, docNextStyle, docOrderedNumbers,
-  docStyleFieldType, docStyleOf, isDocBlockDef, projectCardNodes, parsePastedBlocks, DOC_MERGE_PREFIX,
+  docStyleFieldType, docStyleOf, isDocBlockDef, projectCardNodes, parsePastedBlocks, mdShortcutOf,
+  escapeMdText, DOC_MERGE_PREFIX,
 } from '../../src/shared/docBlocks.ts';
 
 const def = (key, label, type, extra = {}) => ({ key, label, type, ...extra });
@@ -124,4 +125,31 @@ test('多行粘贴按行首 markdown 前缀拆成不同样式的文档块（围�
   assert.equal(out[8].text, 'const a = 1;\nconst b = 2;');
   assert.equal(out[10].text, '   空行跳过');
   assert.deepEqual(parsePastedBlocks('a\nb', 'ul').map((b) => [b.style, b.text]), [['ul', 'a'], ['ul', 'b']]);
+});
+
+test('Markdown 输入快捷语法：段落里敲 # / - / 1. / [] / > / --- / 围栏 → 目标块样式', () => {
+  assert.deepEqual(mdShortcutOf('# '), { style: 'h1', text: '' });
+  assert.deepEqual(mdShortcutOf('## '), { style: 'h2', text: '' });
+  assert.deepEqual(mdShortcutOf('### '), { style: 'h3', text: '' });
+  assert.deepEqual(mdShortcutOf('- '), { style: 'ul', text: '' });
+  assert.deepEqual(mdShortcutOf('* '), { style: 'ul', text: '' });
+  assert.deepEqual(mdShortcutOf('1. '), { style: 'ol', text: '' });
+  assert.deepEqual(mdShortcutOf('[] '), { style: 'todo', text: '' });
+  assert.deepEqual(mdShortcutOf('[ ] '), { style: 'todo', text: '' });
+  assert.deepEqual(mdShortcutOf('> '), { style: 'quote', text: '' });
+  assert.deepEqual(mdShortcutOf('! '), { style: 'callout', text: '' });
+  assert.deepEqual(mdShortcutOf('---'), { style: 'divider', text: '' });
+  assert.deepEqual(mdShortcutOf('```'), { style: 'code', text: '' });
+  assert.equal(mdShortcutOf('a- '), null, '正文中间的前缀不触发');
+  assert.equal(mdShortcutOf('文字'), null);
+  assert.equal(mdShortcutOf('- 带内容'), null, '带内容的前缀不突然改样式');
+  assert.equal(mdShortcutOf(''), null);
+});
+
+test('字面文本转义：合并成 md 时不把 # / - / * / [ ] 当成语法', () => {
+  assert.equal(escapeMdText('# 注意'), '\\# 注意');
+  assert.equal(escapeMdText('- 备注'), '\\- 备注');
+  assert.equal(escapeMdText('*重点*'), '\\*重点\\*');
+  assert.equal(escapeMdText('a[b]'), 'a\\[b\\]');
+  assert.equal(escapeMdText('普通一句'), '普通一句');
 });

@@ -45,6 +45,8 @@ export interface DocBlockRowProps {
   onMoveFocus: (key: string, dir: 'up' | 'down') => void;
   onSlash: (key: string) => void;
   onPasteBlocks: (key: string, nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null) => void;
+  /** Markdown 输入语法（`# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / 围栏）就地转块样式。 */
+  onShortcut: (key: string, style: DocStyle, text: string) => void;
   onToggleCheck: (key: string, checked: boolean) => void;
   onRemoveBlock: (key: string) => void;
   onDropOn: (payload: DragPayload, node: BlockView, edge: DropEdge) => void;
@@ -69,7 +71,7 @@ function kindOf(def: FieldDef): { kind: Kind; style: DocStyle | null } {
 export default function DocBlockRow({
   node, def, value, number, first = false, fieldActions, ctx, menuOpen, menuMode, menuItems,
   onOpenMenu, onCloseMenu, onPickMenu, onPatch, onSplit, onBackspaceStart, onMoveFocus, onSlash,
-  onPasteBlocks, onToggleCheck, onRemoveBlock, onDropOn, accept,
+  onPasteBlocks, onShortcut, onToggleCheck, onRemoveBlock, onDropOn, accept,
 }: DocBlockRowProps) {
   const { kind, style } = useMemo(() => kindOf(def), [def]);
   const { payload } = useDragState();
@@ -108,6 +110,7 @@ export default function DocBlockRow({
         onMoveFocus={(dir) => onMoveFocus(node.key, dir)}
         onSlash={() => onSlash(node.key)}
         onPasteBlocks={(cur, blocks, firstStyle) => onPasteBlocks(node.key, cur, blocks, firstStyle)}
+        onShortcut={(next, txt) => onShortcut(node.key, next, txt)}
         onToggleCheck={() => onToggleCheck(node.key, docCheckedOf(def))}
       />
     );

@@ -278,6 +278,25 @@ function DocBoardInner({
     }
   }, [blocks, defOf, focusReq]);
 
+  /** Markdown 输入语法（`# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / 围栏）就地换样式。 */
+  const mdShortcut = useCallback((key: string, style: DocStyle, text: string) => {
+    const node = blocks.find((b) => b.key === key);
+    const def = node ? defOf(node) : null;
+    const mediaNow = def
+      ? (docStyleOf(def) ? DOC_MEDIA_STYLES.has(docStyleOf(def)!) : docRoleOf(String(def.type)) === 'media')
+      : false;
+    const targetType = docStyleFieldType(style);
+    const patch = { docStyle: style, ...namePatchFor(def, style) };
+    if (targetType === 'file' ? !mediaNow : mediaNow) {
+      // 值形状不同（text <-> file）：此时块还是空的，连字段类型一起换。
+      void Promise.resolve(onConvertBlock(key, { type: targetType, ...patch }))
+        .then(() => focusReq(key, 'end'));
+    } else {
+      void Promise.resolve(onSetBlock(key, patch)).then(() => focusReq(key, 'end'));
+    }
+    if (text) onPatch(key, text);
+  }, [blocks, defOf, onConvertBlock, onSetBlock, onPatch, focusReq]);
+
   const toggleCheck = useCallback((key: string, checked: boolean) => {
     void onSetBlock(key, { docChecked: !checked });
   }, [onSetBlock]);
@@ -338,6 +357,7 @@ function DocBoardInner({
               onMoveFocus={moveFocus}
               onSlash={(key) => setMenu({ key, mode: 'convert' })}
               onPasteBlocks={(key, cur, next, firstStyle) => { void pasteBlocks(key, cur, next, firstStyle); }}
+              onShortcut={mdShortcut}
               onToggleCheck={toggleCheck}
               onRemoveBlock={(key) => { void onRemoveBlock(key); }}
               onDropOn={dropOn}
