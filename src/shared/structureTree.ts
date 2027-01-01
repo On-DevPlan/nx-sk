@@ -627,6 +627,15 @@ export function removeBlock(rows: readonly TreeRow[] | null | undefined, key: st
   if (!row) return { rows: next, changed: false, touched: [], error: `没有块「${key}」` };
   if (!isContainerRow(row)) {
     if (row.archived) return { rows: next, changed: false, touched: [] };
+    // 归档前记下相邻的两个活兄弟：归位不能只靠 sort 数字——之后再删别的块、renumber 一压，
+    // 那个数字就指向别人了（实测「删 B 删 C，先撤 B 再撤 C」会变成 A C B D）。
+    const live = next.filter((r) => r.parent === row.parent && isLive(r)).sort(bySort);
+    const at = live.findIndex((r) => r.key === row.key);
+    row.meta = {
+      ...(row.meta || {}),
+      detachedPrev: at > 0 ? live[at - 1].key : null,
+      detachedNext: at >= 0 && at < live.length - 1 ? live[at + 1].key : null,
+    };
     row.archived = true;
     return { rows: renumber(next), changed: true, touched: [key] };
   }
@@ -665,7 +674,22 @@ export function restoreBlock(rows: readonly TreeRow[] | null | undefined, key: s
     const p = next.find((r) => r.key === row.parent && !r.archived);
     if (!p || !isContainerRow(p)) row.parent = null;
   }
-  row.sort = (Number(row.sort) || 0) - 0.5;
+  // 优先按归档时记下的左右兄弟归位（同父且还活着才算数）：
+  //   右边锚点还在 → 插到它前面；否则左边锚点还在 → 接在它后面；都没了 → 退回 sort-0.5。
+  const meta = { ...(row.meta || {}) };
+  const prevKey = typeof meta.detachedPrev === 'string' ? meta.detachedPrev : '';
+  const nextKey = typeof meta.detachedNext === 'string' ? meta.detachedNext : '';
+  delete meta.detachedPrev;
+  delete meta.detachedNext;
+  row.meta = meta;
+  const parentOf = (k: string): TreeRow | undefined => (k
+    ? next.find((r) => r.key === k && !r.archived && r.parent === row.parent)
+    : undefined);
+  const prev = parentOf(prevKey);
+  const nxt = parentOf(nextKey);
+  if (nxt) row.sort = (Number(nxt.sort) || 0) - 0.5;
+  else if (prev) row.sort = (Number(prev.sort) || 0) + 0.5;
+  else row.sort = (Number(row.sort) || 0) - 0.5;
   return { rows: renumber(next), changed: true, touched: [key] };
 }
 

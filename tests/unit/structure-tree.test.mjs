@@ -119,6 +119,25 @@ test('block-remove / restore：字段是归档，值保留，恢复回原处', (
   assert.equal(back.rows.find((r) => r.key === 'a').archived, false);
 });
 
+test('block-remove / restore：乱序撤回也回原位（靠归档时记下的左右兄弟）', () => {
+  const base = [f('a', null, 0), f('b', null, 1), f('c', null, 2), f('d', null, 3)];
+  // 删 B、再删 C；先撤 B 再撤 C（非 LIFO）
+  const rmB = removeBlock(base, 'b');
+  const rmBC = removeBlock(rmB.rows, 'c');
+  const backB = restoreBlock(rmBC.rows, 'b');
+  assert.deepEqual(layout(backB.rows), ['a', 'b', 'd'], '先撤 B：接回 A 后');
+  const backC = restoreBlock(backB.rows, 'c');
+  assert.deepEqual(layout(backC.rows), ['a', 'b', 'c', 'd'], '再撤 C：回到 B 与 D 之间（旧实现会变成 A C B D）');
+  // 后删先撤（LIFO）也一样对
+  const backC2 = restoreBlock(rmBC.rows, 'c');
+  const backB2 = restoreBlock(backC2.rows, 'b');
+  assert.deepEqual(layout(backB2.rows), ['a', 'b', 'c', 'd'], 'LIFO 顺序也回原位');
+  // 归档时记的锚点不能残留到下一次归档
+  const meta = backC.rows.find((r) => r.key === 'c').meta || {};
+  assert.equal('detachedPrev' in meta, false);
+  assert.equal('detachedNext' in meta, false);
+});
+
 test('自动解散：row 只剩一列 → 拆掉 row；作为列的 stack 只剩一块且没标题 → 拆掉', () => {
   const oneCol = [c('r', null, 0, { layout: 'row' }), f('a', 'r', 0)];
   const out = dissolveContainers(oneCol);
