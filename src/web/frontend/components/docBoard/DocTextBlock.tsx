@@ -11,7 +11,7 @@ import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeybo
 import { AutoTextarea } from '../ui/autoTextarea.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
 import { isHttpUrl } from '../../../../shared/fields/md/inline.ts';
-import { DOC_STYLE_LABELS, docNextStyle, type DocStyle } from '../../../../shared/docBlocks.ts';
+import { DOC_STYLE_LABELS, docNextStyle, parsePastedBlocks, type DocStyle, type ParsedPasteBlock } from '../../../../shared/docBlocks.ts';
 
 const PLACEHOLDERS: Record<string, string> = {
   p: "输入文本，按 '/' 调用指令…",
@@ -47,13 +47,13 @@ export interface DocTextBlockProps {
   onMoveFocus: (dir: 'up' | 'down') => void;
   /** 空块里按 `/`。 */
   onSlash: () => void;
-  /** 多行粘贴：当前块改成 nextCurrent，后续行拆成新块。 */
-  onPasteSplit: (nextCurrent: string, nextBlocks: string[], nextStyle: DocStyle) => void;
+  /** 多行粘贴：当前块改成 nextCurrent，后续行拆成新块（按行首 markdown 前缀识别样式）。 */
+  onPasteBlocks: (nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null) => void;
 }
 
 export default function DocTextBlock({
   style, value, checked = false, number = 1, first = false, placeholder, onToggleCheck, onChange,
-  onSplit, onBackspaceStart, onMoveFocus, onSlash, onPasteSplit,
+  onSplit, onBackspaceStart, onMoveFocus, onSlash, onPasteBlocks,
 }: DocTextBlockProps) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const text = String(value ?? '').replace(/\r?\n+/g, ' ');
@@ -95,20 +95,26 @@ export default function DocTextBlock({
     const raw = e.clipboardData?.getData('text/plain') || '';
     if (!/\r?\n/.test(raw)) return;
     e.preventDefault();
-    const lines = raw.replace(/\r\n?/g, '\n').split('\n');
-    if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
     const el = e.currentTarget;
     const start = el.selectionStart ?? text.length;
     const end = el.selectionEnd ?? start;
     const before = text.slice(0, start);
     const after = text.slice(end);
-    const nextCurrent = before + lines[0];
-    const tail = lines.slice(1);
+    const fallback = docNextStyle(style);
+    const parsed = parsePastedBlocks(raw, fallback);
+    const first: ParsedPasteBlock = parsed[0] || { style: fallback, text: '' };
+    const tail: ParsedPasteBlock[] = parsed.slice(1);
     if (after) {
-      if (tail.length) tail[tail.length - 1] += after;
-      else tail.push(after);
+      if (tail.length) {
+        const last = tail[tail.length - 1];
+        tail[tail.length - 1] = { ...last, text: last.text + after };
+      } else {
+        tail.push({ style: fallback, text: after });
+      }
     }
-    onPasteSplit(nextCurrent, tail, docNextStyle(style));
+    // 空块里粘贴带 markdown 前缀的文本（`# 标题` / `- 项` / 围栏代码…）：当前块也切成对应样式。
+    const firstStyle = text === '' ? first.style : null;
+    onPasteBlocks(before + first.text, tail, firstStyle);
   };
 
   const ph = placeholder || (style === 'p' && first ? "从这里开始写，按 '/' 选择块类型…" : PLACEHOLDERS[style] || '');

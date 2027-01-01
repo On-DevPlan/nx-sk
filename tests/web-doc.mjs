@@ -286,6 +286,23 @@ test('web 文档模式 v3：一句一块 / Enter 拆块 / Backspace 合并删除
     await page.keyboard.type('大标题');
     await page.waitForTimeout(150);
 
+    // ⑤b 非空文字块也能「转换」（Turn into）：只换样式、保留内容；非空时菜单不列字段类型
+    await page.locator('.doc-blk[data-doc-style="h1"] .doc-convert').click();
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').waitFor({ timeout: 5_000 });
+    const turnText = await page.locator('.ant-dropdown:not(.ant-dropdown-hidden)').first().innerText();
+    assert.ok(turnText.includes('引用') && turnText.includes('无序列表'), '非空块转换菜单应列出文字类样式');
+    assert.equal(turnText.includes('日期'), false, '非空块的转换菜单不应列字段类型（只有空块能换值形状）');
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-menu-item').filter({ hasText: '引用' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.board-doc .doc-blk[data-doc-style="quote"]').length === 1, null, { timeout: 10_000 });
+    assert.equal(await page.locator('.doc-blk[data-doc-style="quote"] .doc-line-input').inputValue(), '大标题', '转换样式应保留内容');
+    await page.locator('.doc-blk[data-doc-style="quote"] .doc-convert').click();
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').waitFor({ timeout: 5_000 });
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-slash-filter').fill('标题 1');
+    await page.waitForTimeout(150);
+    await page.locator('.ant-dropdown:not(.ant-dropdown-hidden) .doc-menu-item').filter({ hasText: '标题 1' }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.board-doc .doc-blk[data-doc-style="h1"]').length === 1, null, { timeout: 10_000 });
+    assert.equal(await page.locator('.doc-blk[data-doc-style="h1"] .doc-line-input').inputValue(), '大标题');
+
     // ⑥ 空列表 / 空标题里按 Enter = 退出成普通段落（不无限续空块）
     await page.locator('.doc-add-tail').click();
     await waitUntil(async () => (await fieldKeys()).length === 6, 10_000, '末尾再添一块');
@@ -339,7 +356,7 @@ test('web 文档模式 v3：一句一块 / Enter 拆块 / Backspace 合并删除
     await page.locator('.doc-code-peek').waitFor({ state: 'detached', timeout: 5_000 });
     await waitUntil(async () => (await codeBtn.locator('.doc-peek-meta').innerText()) === '2 行', 5_000, '代码按钮显示行数');
 
-    // ⑨ 多行粘贴 → 自动拆成多个块
+    // ⑨ 多行粘贴：按行首 markdown 前缀拆成不同样式的块（标题 / 无序列表）
     await page.locator('.doc-add-tail').click();
     await waitUntil(async () => (await fieldKeys()).length === 8, 10_000, '粘贴前加空块');
     await page.waitForTimeout(300);
@@ -347,12 +364,17 @@ test('web 文档模式 v3：一句一块 / Enter 拆块 / Backspace 合并删除
     await pasteInput.click();
     await pasteInput.evaluate((el) => {
       const dt = new DataTransfer();
-      dt.setData('text/plain', '粘贴一\n粘贴二\n粘贴三');
+      dt.setData('text/plain', '# 粘贴标题\n- 粘贴项一\n- 粘贴项二');
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
     });
     await waitUntil(async () => (await fieldKeys()).length === 10, 10_000, '多行粘贴拆成 3 块');
-    const pasted = await page.locator('.board-doc .doc-line-input').evaluateAll((els) => els.map((e) => e.value));
-    assert.ok(['粘贴一', '粘贴二', '粘贴三'].every((v) => pasted.includes(v)), `多行粘贴应拆成三块：${pasted.join(' | ')}`);
+    await waitUntil(async () => {
+      const e = await api(`/api/entries/${id}`);
+      const h1s = e.entryFields.filter((f) => f.docStyle === 'h1');
+      const uls = e.entryFields.filter((f) => f.docStyle === 'ul');
+      return h1s.some((f) => e.values[f.key] === '粘贴标题')
+        && uls.length === 2 && uls.some((f) => e.values[f.key] === '粘贴项一') && uls.some((f) => e.values[f.key] === '粘贴项二');
+    }, 10_000, '粘贴标题成 h1、列表项成 ul 块');
 
     // ⑩ 保存整份草稿：文档文字块里 t 没有换行符，代码块保留多行
     const save = page.locator('.colhead').getByRole('button', { name: '保存', exact: true });
@@ -380,5 +402,7 @@ test('web 文档模式 v3：一句一块 / Enter 拆块 / Backspace 合并删除
     assert.match(mergedText, /大标题/);
     assert.match(mergedText, /买菜/);
     assert.match(mergedText, /const a = 1;/);
+    assert.match(mergedText, /粘贴标题/);
+    assert.match(mergedText, /粘贴项一/);
   });
 });

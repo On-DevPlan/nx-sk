@@ -23,6 +23,7 @@ import DocMediaBlock from './DocMediaBlock.tsx';
 import DocCodeBlock from './DocCodeBlock.tsx';
 import DocTypeMenu from './DocTypeMenu.tsx';
 import type { DocMenuItem } from './menu.ts';
+import type { ParsedPasteBlock } from '../../../../shared/docBlocks.ts';
 
 export interface DocBlockRowProps {
   node: BlockView;
@@ -43,7 +44,7 @@ export interface DocBlockRowProps {
   onBackspaceStart: (key: string, value: string, style: DocStyle) => void;
   onMoveFocus: (key: string, dir: 'up' | 'down') => void;
   onSlash: (key: string) => void;
-  onPasteSplit: (key: string, nextCurrent: string, nextBlocks: string[], nextStyle: DocStyle) => void;
+  onPasteBlocks: (key: string, nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null) => void;
   onToggleCheck: (key: string, checked: boolean) => void;
   onRemoveBlock: (key: string) => void;
   onDropOn: (payload: DragPayload, node: BlockView, edge: DropEdge) => void;
@@ -68,7 +69,7 @@ function kindOf(def: FieldDef): { kind: Kind; style: DocStyle | null } {
 export default function DocBlockRow({
   node, def, value, number, first = false, fieldActions, ctx, menuOpen, menuMode, menuItems,
   onOpenMenu, onCloseMenu, onPickMenu, onPatch, onSplit, onBackspaceStart, onMoveFocus, onSlash,
-  onPasteSplit, onToggleCheck, onRemoveBlock, onDropOn, accept,
+  onPasteBlocks, onToggleCheck, onRemoveBlock, onDropOn, accept,
 }: DocBlockRowProps) {
   const { kind, style } = useMemo(() => kindOf(def), [def]);
   const dragging = false;
@@ -105,7 +106,7 @@ export default function DocBlockRow({
         onBackspaceStart={(v, s) => onBackspaceStart(node.key, v, s)}
         onMoveFocus={(dir) => onMoveFocus(node.key, dir)}
         onSlash={() => onSlash(node.key)}
-        onPasteSplit={(cur, blocks, next) => onPasteSplit(node.key, cur, blocks, next)}
+        onPasteBlocks={(cur, blocks, firstStyle) => onPasteBlocks(node.key, cur, blocks, firstStyle)}
         onToggleCheck={() => onToggleCheck(node.key, docCheckedOf(def))}
       />
     );
@@ -156,7 +157,7 @@ export default function DocBlockRow({
         <span className="doc-grip" title="拖动排序；Alt+方向键移动" {...handleProps}>
           <Icon name="grip" size="sm" />
         </span>
-        {blank ? (
+        {(blank || kind === 'text' || kind === 'media') ? (
           <button
             type="button"
             className="doc-convert"

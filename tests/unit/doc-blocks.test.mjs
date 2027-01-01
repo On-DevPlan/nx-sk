@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   DOC_STYLE_LABELS, docBlockMd, docBlocksToMarkdown, docCheckedOf, docNextStyle, docOrderedNumbers,
-  docStyleFieldType, docStyleOf, isDocBlockDef, projectCardNodes, DOC_MERGE_PREFIX,
+  docStyleFieldType, docStyleOf, isDocBlockDef, projectCardNodes, parsePastedBlocks, DOC_MERGE_PREFIX,
 } from '../../src/shared/docBlocks.ts';
 
 const def = (key, label, type, extra = {}) => ({ key, label, type, ...extra });
@@ -106,4 +106,22 @@ test('纯函数口径：样式表 / 续块 / 有序编号 / 代码围栏 / 媒�
   assert.deepEqual([...docOrderedNumbers(structure, defs, { o1: 'x', o2: '' })].map(([k, n]) => [k, n]), [['o1', 1]]);
   assert.equal(docBlocksToMarkdown([{ def: defs[0], value: 'x' }]), '1. x');
   assert.ok(DOC_STYLE_LABELS.p);
+});
+
+
+test('多行粘贴按行首 markdown 前缀拆成不同样式的文档块（围栏代码保留多行）', () => {
+  const raw = [
+    '# 标题一', '- 无序甲', '- 无序乙', '1. 有序甲', '- [x] 已办', '- [ ] 未办',
+    '> 引用一句', '---', '```js', 'const a = 1;', 'const b = 2;', '```', '普通一行', '', '   空行跳过',
+  ].join('\n');
+  const out = parsePastedBlocks(raw);
+  assert.deepEqual(out.map((b) => b.style), [
+    'h1', 'ul', 'ul', 'ol', 'todo', 'todo', 'quote', 'divider', 'code', 'p', 'p',
+  ]);
+  assert.equal(out[0].text, '标题一');
+  assert.equal(out[4].checked, true);
+  assert.equal(out[5].checked, false);
+  assert.equal(out[8].text, 'const a = 1;\nconst b = 2;');
+  assert.equal(out[10].text, '   空行跳过');
+  assert.deepEqual(parsePastedBlocks('a\nb', 'ul').map((b) => [b.style, b.text]), [['ul', 'a'], ['ul', 'b']]);
 });

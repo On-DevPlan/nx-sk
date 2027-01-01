@@ -16,6 +16,7 @@ import {
 import { DragProvider } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
 import { docRoleOf } from '../fields/doc.ts';
+import type { ParsedPasteBlock } from '../../../../shared/docBlocks.ts';
 import { docFieldMenuItem, docStyleMenuItems, type DocMenuItem } from './menu.ts';
 import DocBlockRow from './DocBlockRow.tsx';
 import { focusBlock } from './focus.ts';
@@ -54,6 +55,15 @@ function DocBoardInner({
   const defByKey = useMemo(() => new Map(fieldDefs.map((f) => [String(f.key), f])), [fieldDefs]);
   const blocks = useMemo(() => structure.filter((n) => n.kind === 'field'), [structure]);
   const numbers = useMemo(() => docOrderedNumbers(blocks, fieldDefs, draft), [blocks, fieldDefs, draft]);
+  // 第一块可编辑文字块用更醒目的占位（内置原始资料袋排在前面，不能直接拿 blocks[0]）。
+  const firstTextKey = useMemo(() => {
+    for (const b of blocks) {
+      const d = defByKey.get(b.key);
+      const st = d ? docStyleOf(d) : null;
+      if ((st && DOC_TEXT_STYLES.has(st)) || docRoleOf(String(d?.type || b.type)) === 'text') return b.key;
+    }
+    return '';
+  }, [blocks, defByKey]);
   useEffect(() => {
     if (!pendingFocus) return undefined;
     if (!blocks.some((b) => b.key === pendingFocus.key)) return undefined;
@@ -150,22 +160,35 @@ function DocBoardInner({
     if (typeof added === 'string' && added) focusReq(added, 'start');
   }, [blocks, defOf, onPatch, onAddAfter, onSetBlock, focusReq]);
 
-  const pasteSplit = useCallback(async (key: string, nextCurrent: string, nextBlocks: string[], nextStyle: DocStyle) => {
+  const pasteBlocks = useCallback(async (
+    key: string, nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null,
+  ) => {
+    const node = blocks.find((b) => b.key === key);
+    const def = node ? defOf(node) : null;
+    const curText = String(draft[key] ?? '').replace(/\r?\n+/g, ' ');
     onPatch(key, nextCurrent);
+    // 空块粘贴带 markdown 前缀（# 标题 / - 列表 / 围栏代码…）：当前块切成对应样式；
+    // 其它行按各自样式追加成新块。
+    if (firstStyle && curText === '' && def) {
+      const curStyle = docStyleOf(def);
+      if (curStyle !== firstStyle) {
+        await Promise.resolve(onSetBlock(key, { docStyle: firstStyle, name: DOC_STYLE_LABELS[firstStyle] }));
+      }
+    }
     let afterKey: string | null = key;
     let setPatch: Record<string, unknown> | undefined = { [key]: nextCurrent };
-    for (const line of nextBlocks) {
-      if (!line) continue;
+    for (const blk of nextBlocks) {
+      const type = docStyleFieldType(blk.style);
+      const value = blk.style === 'divider' ? undefined : (blk.text || undefined);
       const added = await onAddAfter(afterKey || key, {
-        type: 'text', docStyle: nextStyle, value: line, label: DOC_STYLE_LABELS[nextStyle],
-        set: setPatch,
+        type, docStyle: blk.style, value, label: DOC_STYLE_LABELS[blk.style],
+        docChecked: blk.checked, set: setPatch,
       });
       setPatch = undefined;
       if (typeof added === 'string' && added) afterKey = added;
     }
-    if (setPatch) await onAddAfter(afterKey || key, { type: 'text', docStyle: nextStyle, label: DOC_STYLE_LABELS[nextStyle], set: setPatch });
     if (afterKey) focusReq(afterKey, 'end');
-  }, [onPatch, onAddAfter, focusReq]);
+  }, [blocks, defOf, draft, onPatch, onAddAfter, onSetBlock, focusReq]);
 
   const backspaceStart = useCallback((key: string, value: string, style: DocStyle) => {
     const idx = blocks.findIndex((b) => b.key === key);
@@ -237,7 +260,7 @@ function DocBoardInner({
         <div className="board-bar"><span className="tag bad" title={notice}>{notice}</span></div>
       ) : null}
       <div className="board-tree doc-tree">
-        {blocks.map((node, i) => {
+        {blocks.map((node) => {
           const def = defOf(node);
           const blank = isBlank(draft[node.key]);
           const open = menu?.key === node.key;
@@ -248,7 +271,7 @@ function DocBoardInner({
               def={def}
               value={draft[node.key]}
               number={numbers.get(node.key)}
-              first={i === 0}
+              first={node.key === firstTextKey}
               fieldActions={fieldActions}
               ctx={ctx}
               menuOpen={open}
@@ -262,7 +285,7 @@ function DocBoardInner({
               onBackspaceStart={backspaceStart}
               onMoveFocus={moveFocus}
               onSlash={(key) => setMenu({ key, mode: 'convert' })}
-              onPasteSplit={(key, cur, lines, next) => { void pasteSplit(key, cur, lines, next); }}
+              onPasteBlocks={(key, cur, next, firstStyle) => { void pasteBlocks(key, cur, next, firstStyle); }}
               onToggleCheck={toggleCheck}
               onRemoveBlock={(key) => { void onRemoveBlock(key); }}
               onDropOn={dropOn}

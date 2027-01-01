@@ -100,6 +100,7 @@ export function useEntryBlockOps({
       || (capsOf(type).plain ? '文本' : (boot?.fieldTypeLabels?.[type] || type));
     const body: Record<string, unknown> = { name: label, type, parent: parent ?? undefined, before };
     if (opts.docStyle) body['doc-style'] = opts.docStyle;
+    if (opts.docChecked === true) body['doc-checked'] = true;
     const hasValue = opts.value !== undefined && opts.value !== '';
     if (hasValue) body.value = opts.value;
     // v16：字段 key 由服务端生成（哈希），面板不自己造；focus 用响应里的 added.key。

@@ -15,7 +15,7 @@ export default function MergedDocBlock({ markdown, sourceKeys, onEditDoc }: Merg
   const [lib, setLib] = useState<any[]>([]);
   useEffect(() => {
     let alive = true;
-    listAttachments(true).then((d) => { if (alive) setLib(d?.files || []); }).catch(() => { /* 图渲染成缺失提示 */ });
+    listAttachments().then((d) => { if (alive) setLib(d?.files || []); }).catch(() => { /* 图渲染成缺失提示 */ });
     return () => { alive = false; };
   }, []);
   const byId = useMemo(

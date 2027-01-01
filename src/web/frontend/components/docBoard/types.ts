@@ -10,6 +10,8 @@ export interface DocAddOptions {
   docStyle?: DocStyle;
   value?: string;
   label?: string;
+  /** 待办块初始勾选态（多行粘贴 `- [x] ` 时用）。 */
+  docChecked?: boolean;
   /** 随本次结构操作一起落盘的既有字段值（拆块/粘贴时把当前块的新值带过去，保持原子）。 */
   set?: Record<string, unknown>;
 }

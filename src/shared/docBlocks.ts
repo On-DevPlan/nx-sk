@@ -184,6 +184,50 @@ export function docBlocksToMarkdown(blocks: ReadonlyArray<DocBlockLike>, resolve
   return out;
 }
 
+
+export interface ParsedPasteBlock {
+  style: DocStyle;
+  text: string;
+  checked?: boolean;
+}
+
+/**
+ * 多行纯文本粘贴 → 文档块列表：按行首 markdown 前缀识别块样式
+ * （`# ` 标题、`- ` 无序、`1. ` 有序、`- [x] ` 待办、`> ` 引用、`---` 分割线、``` 围栏代码）。
+ * 未识别前缀的行用 fallbackStyle；空行跳过；非 code 块只保留单行（块内无换行）。
+ */
+export function parsePastedBlocks(text: string, fallbackStyle: DocStyle = 'p'): ParsedPasteBlock[] {
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const out: ParsedPasteBlock[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^```[\w-]*\s*$/.test(line.trim())) {
+      const body: string[] = [];
+      i += 1;
+      while (i < lines.length && !/^```\s*$/.test(lines[i].trim())) { body.push(lines[i]); i += 1; }
+      if (i < lines.length) i += 1;
+      out.push({ style: 'code', text: body.join('\n') });
+      continue;
+    }
+    if (/^\s*-{3,}\s*$/.test(line)) { out.push({ style: 'divider', text: '' }); i += 1; continue; }
+    if (!line.trim()) { i += 1; continue; }
+    let m = /^(#{1,3})\s+(.*)$/.exec(line);
+    if (m) { out.push({ style: `h${m[1].length}` as DocStyle, text: m[2] }); i += 1; continue; }
+    m = /^[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(line);
+    if (m) { out.push({ style: 'todo', text: m[2], checked: m[1].toLowerCase() === 'x' }); i += 1; continue; }
+    m = /^[-*+]\s+(.*)$/.exec(line);
+    if (m) { out.push({ style: 'ul', text: m[1] }); i += 1; continue; }
+    m = /^\d+[.)]\s+(.*)$/.exec(line);
+    if (m) { out.push({ style: 'ol', text: m[1] }); i += 1; continue; }
+    m = /^>\s?(.*)$/.exec(line);
+    if (m) { out.push({ style: 'quote', text: m[1] }); i += 1; continue; }
+    out.push({ style: fallbackStyle, text: line.replace(/\r?\n+/g, ' ') });
+    i += 1;
+  }
+  return out;
+}
+
 /** 虚拟合并块的 key 前缀（不是真实字段 key，只在卡片视图的读投影里出现）。 */
 export const DOC_MERGE_PREFIX = '__docmerge__:';
 
