@@ -8,7 +8,7 @@ import { useStore } from '../../store.tsx';
 import type { CanvasLayout } from '../../../../shared/model.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import {
-  addCanvasLink, parseCanvasLayout, removeCanvasLink,
+  addCanvasLink, parseCanvasLayout, pruneCanvasLinks, removeCanvasLink,
 } from '../../../../shared/canvasLayout.ts';
 import { NEW_NODE_PLACEHOLDER } from '../../../../shared/canvasCreate.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
@@ -171,6 +171,35 @@ export default function EntryCanvasView({
     })();
   }, [renameBlock]);
 
+  /**
+   * 任务 #90：画布上删块——切线删除 / 右键菜单「删除块」/ Delete 键都走这一条。
+   *
+   * 走的是**既有** `DELETE /api/entries/:ref/blocks/:key` 链路，不新写删除接口。
+   * 语义（服务端定的，报告里写清楚了）：
+   *   · 字段块 → **归档**（archived），值仍保留，可用 `entry block-restore` 找回；
+   *   · 容器块 → **子块提升一层**（promoted），容器自己没了。
+   * 画布删除**没有二次确认**（与 NX-PG 的 ControllerCutting 一致：切完就没了）。
+   */
+  const deleteNodes = useCallback(async (keys: string[]) => {
+    if (!entryId || !keys.length) return;
+    await guard(async () => {
+      for (const key of keys) {
+        await api(`/api/entries/${encodeURIComponent(entryId)}/blocks/${encodeURIComponent(key)}`, {
+          method: 'DELETE',
+        });
+      }
+    })();
+    // 布局：这些块的位置与挂在它们身上的连线一起去掉（服务端下一次 PATCH 也会剪悬空线）。
+    const dead = new Set(keys);
+    const keep = new Set([...liveKeys].filter((k) => !dead.has(k)));
+    const next = pruneCanvasLinks(layoutRef.current, keep);
+    if (next.links.length !== layoutRef.current.links.length
+      || Object.keys(next.positions).length !== Object.keys(layoutRef.current.positions).length) {
+      saveLayout(next);
+    }
+    reloadRef.current();
+  }, [entryId, guard, liveKeys, saveLayout]);
+
   if (!detail && !draft) {
     return <div className="pad muted">选中一条条目后显示画布</div>;
   }
@@ -189,6 +218,7 @@ export default function EntryCanvasView({
         onRemoveLink={removeLink}
         onCreateNode={createNode}
         onRenameNode={renameNode}
+        onDeleteNodes={(keys) => { void deleteNodes(keys); }}
         toolbarExtra={(
           <ViewModeSegment
             value={viewMode}

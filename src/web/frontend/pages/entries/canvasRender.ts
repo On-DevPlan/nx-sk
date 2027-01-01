@@ -8,11 +8,12 @@
 // 摄像机（camera）是世界 → 视野的仿射变换：x' = (x - cam.x) * scale + w/2。
 import type { CanvasLink } from '../../../../shared/model.ts';
 import { NODE_HEIGHT, NODE_RADIUS, NODE_WIDTH, type CanvasNode } from '../../../../shared/canvasLayout.ts';
+import { rectBetween, selectModeFor, type Rect } from '../../../../shared/canvasGestures.ts';
 
 export interface CameraState { x: number; y: number; scale: number }
 
 export interface DragState {
-  mode: 'node' | 'pan' | 'link' | 'link-pick';
+  mode: 'node' | 'pan' | 'link' | 'cut' | 'rect';
   startX: number;
   startY: number;
   key?: string;
@@ -24,7 +25,69 @@ export interface DragState {
   to?: string;
   linkId?: string;
   moved: boolean;
+  /** 按下的是哪个键（0 左 / 1 中 / 2 右）：松手时按它分派。 */
+  button?: number;
+  /** 任务 #90：Shift 单轴锁（NX-PG ControllerEntityClickSelectAndMove 的 shiftAxisLock）。 */
+  axisLock?: '' | 'x' | 'y';
+  /** 单轴锁判定用的累计位移（世界单位）。 */
+  accX?: number;
+  accY?: number;
+  /** 任务 #90：多选拖动——一起动的节点 key 与各自的起点。 */
+  moveKeys?: string[];
+  moveOrigins?: Record<string, { x: number; y: number }>;
 }
+
+/**
+ * 任务 #90：切线状态（NX-PG `ControllerCutting` 的 cuttingLine + warning 集合）。
+ * 起点 = 按下点，终点 = 当前指针位置（世界坐标）。
+ */
+export interface CutState {
+  startX: number;
+  startY: number;
+  curX: number;
+  curY: number;
+  /** 被切线穿过的节点 key（拖动过程中就标红）。 */
+  nodeKeys: string[];
+  /** 被切线穿过的连线 id。 */
+  linkIds: string[];
+}
+
+/** 任务 #90：框选矩形（世界坐标的两点）。 */
+export interface RectState {
+  startX: number;
+  startY: number;
+  curX: number;
+  curY: number;
+}
+
+/**
+ * 任务 #90：切线余晖（NX-PG `LineCuttingEffect` 的等价物）。
+ * 从起点到终点「扫过」的一道刃，宽度随进度收窄，15 帧走完。
+ */
+export interface CutFlash {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  width: number;
+  t: number;
+}
+
+/** 任务 #90：框选矩形的淡出（NX-PG `RectangleFadeEffect`，20 帧）。 */
+export interface RectFade {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** intersect 模式只填不描边，contain 模式只描边不填（照 NX-PG）。 */
+  mode: 'contain' | 'intersect';
+  t: number;
+}
+
+/** 切线余晖的帧数（NX-PG 的 LineCuttingEffect 是 ProgressNumber(0, 15)）。 */
+export const CUT_FLASH_FRAMES = 15;
+/** 框选淡出的帧数（NX-PG 的 RectangleFadeEffect 是 ProgressNumber(0, 20)）。 */
+export const RECT_FADE_FRAMES = 20;
 
 /** nx-sk 的既有色板（--paper / --soft / --ink / --accent / --line），不用黑底。 */
 export const COLORS = {
@@ -40,6 +103,8 @@ export const COLORS = {
   /** 点阵背景的点：比普通分隔线略重一点，才看得见（nx-sk 浅底）。 */
   dot: 'rgba(55, 53, 47, .18)',
   danger: '#b3261e',
+  /** 任务 #90：切线预警的浅底（danger 的低透明度版本，浅色主题下要看得见又不刺眼）。 */
+  dangerSoft: 'rgba(179, 38, 30, .08)',
   /**
    * 创建闪光的颜色（任务 #89）。
    * NX-PG 用「白闪 + 绿扩散」（flash=White / successShadow=Green）；
@@ -195,6 +260,18 @@ export interface FrameInput {
   editingKey?: string;
   /** 正在跑的创建闪光（任务 #89）。 */
   flashes?: readonly FlashEffect[];
+  /** 任务 #90：当前选中的节点 key 集合（多选）。 */
+  selectedKeys?: readonly string[];
+  /** 任务 #90：当前选中的连线 id 集合。 */
+  selectedLinkIds?: readonly string[];
+  /** 任务 #90：正在画的切线（空白处右键拖）。 */
+  cut?: CutState | null;
+  /** 任务 #90：正在画的框选矩形。 */
+  selectRect?: RectState | null;
+  /** 任务 #90：切线余晖。 */
+  cutFlashes?: readonly CutFlash[];
+  /** 任务 #90：框选矩形的淡出。 */
+  rectFades?: readonly RectFade[];
 }
 
 export function drawFrame(input: FrameInput): void {
@@ -227,14 +304,14 @@ export function drawFrame(input: FrameInput): void {
   }
 
   // 先连线后节点（nx-sk 浅色主题：连线在节点下方，避免穿过标题）。
-  const drawArrow = (p1: { x: number; y: number }, p2: { x: number; y: number }, color: string, dashed: boolean) => {
+  const drawArrow = (p1: { x: number; y: number }, p2: { x: number; y: number }, color: string, dashed: boolean, width = 1.5) => {
     const a = worldToView(cam, w, h, p1.x, p1.y);
     const b = worldToView(cam, w, h, p2.x, p2.y);
     const angle = Math.atan2(b.y - a.y, b.x - a.x);
     const len = 7;
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = width;
     ctx.setLineDash(dashed ? [5, 4] : []);
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -257,8 +334,10 @@ export function drawFrame(input: FrameInput): void {
       Math.abs(from.x - to.x) + NODE_WIDTH, Math.abs(from.y - to.y) + NODE_HEIGHT)) continue;
     const start = borderPoint(from, to);
     const end = borderPoint(to, from);
-    const hovered = drag?.mode === 'link-pick' && drag.linkId === link.id;
-    drawArrow(start, end, hovered ? COLORS.danger : COLORS.accent, hovered);
+    // 任务 #90：被切线穿过的连线标红（NX-PG 的 warningShadow）；选中的连线加粗。
+    const warned = !!input.cut && input.cut.linkIds.includes(link.id);
+    const picked = !!input.selectedLinkIds && input.selectedLinkIds.includes(link.id);
+    drawArrow(start, end, warned ? COLORS.danger : COLORS.accent, warned, picked ? 2.5 : 1.5);
   }
 
   // 正在拖出的连线（预览态）。
@@ -281,11 +360,17 @@ export function drawFrame(input: FrameInput): void {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(scale, scale);
-    const isSel = input.selectedKey === n.key;
+    const isSel = input.selectedKey === n.key || (!!input.selectedKeys && input.selectedKeys.includes(n.key));
     const isHover = input.hoverKey === n.key;
-    ctx.fillStyle = isSel ? COLORS.accentSoft : isHover ? COLORS.soft2 : COLORS.soft;
-    ctx.strokeStyle = isSel ? COLORS.accent : COLORS.lineStrong;
-    ctx.lineWidth = isSel ? 1.5 : 1;
+    // 任务 #90：被切线穿过的节点标红预警（NX-PG 的 warningShadow，Red）。
+    const warned = !!input.cut && input.cut.nodeKeys.includes(n.key);
+    ctx.fillStyle = warned ? COLORS.dangerSoft : isSel ? COLORS.accentSoft : isHover ? COLORS.soft2 : COLORS.soft;
+    ctx.strokeStyle = warned ? COLORS.danger : isSel ? COLORS.accent : COLORS.lineStrong;
+    ctx.lineWidth = warned ? 2 : isSel ? 1.5 : 1;
+    if (warned) {
+      ctx.shadowColor = COLORS.danger;
+      ctx.shadowBlur = 10;
+    }
     ctx.beginPath();
     ctx.roundRect(0, 0, NODE_WIDTH, NODE_HEIGHT, NODE_RADIUS);
     ctx.fill();
@@ -318,6 +403,7 @@ export function drawFrame(input: FrameInput): void {
       ctx.arc(cx, NODE_HEIGHT / 2, PORT_RADIUS, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (warned) ctx.shadowBlur = 0;
     ctx.restore();
   }
 
@@ -349,4 +435,104 @@ export function drawFrame(input: FrameInput): void {
     ring(COLORS.flashGlow, 25 * cam.scale * (1 - f.t / 45), 'rgba(75, 107, 138, .04)');
     ctx.restore();
   }
+
+  // —— 任务 #90：框选矩形 ——
+  // NX-PG 的 rectangleSelectEngine：intersect 模式**只填不描边**，contain 模式**只描边不填**。
+  // 描边用强调色（--accent 的实色），填充用它的低透明度版本（浅色主题下别糊成一片）。
+  const drawSelectRect = (r: Rect, mode: 'contain' | 'intersect', alpha: number) => {
+    if (r.width <= 0 || r.height <= 0) return;
+    const a = worldToView(cam, w, h, r.x, r.y);
+    const bw = r.width * cam.scale;
+    const bh = r.height * cam.scale;
+    if (mode === 'intersect') {
+      ctx.fillStyle = `rgba(75, 107, 138, ${(0.12 * alpha).toFixed(3)})`;
+      ctx.fillRect(a.x, a.y, bw, bh);
+    } else {
+      ctx.strokeStyle = `rgba(75, 107, 138, ${(0.9 * alpha).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(a.x + 0.5, a.y + 0.5, bw, bh);
+    }
+  };
+  if (input.selectRect) {
+    const mode = selectModeFor(input.selectRect.startX, input.selectRect.curX);
+    drawSelectRect(rectBetween(
+      { x: input.selectRect.startX, y: input.selectRect.startY },
+      { x: input.selectRect.curX, y: input.selectRect.curY },
+    ), mode, 1);
+  }
+  for (const f of input.rectFades || []) {
+    if (f.t < 0 || f.t >= RECT_FADE_FRAMES) continue;
+    drawSelectRect({ x: f.x, y: f.y, width: f.width, height: f.height }, f.mode, 1 - f.t / RECT_FADE_FRAMES);
+  }
+
+  // —— 任务 #90：切线 ——
+  // NX-PG 的 renderCuttingLine 用 renderLaser（白闪 + 红影）；nx-sk 是浅色主题，
+  // 白闪看不见，就统一改成 danger 红（--danger 就是切线预警色）。
+  if (input.cut) {
+    const a = worldToView(cam, w, h, input.cut.startX, input.cut.startY);
+    const b = worldToView(cam, w, h, input.cut.curX, input.cut.curY);
+    ctx.save();
+    ctx.strokeStyle = COLORS.danger;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = COLORS.danger;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // —— 任务 #90：切线余晖（NX-PG 的 LineCuttingEffect）——
+  // 一道从起点扫到终点的刃，宽度随进度收窄；15 帧走完。
+  for (const f of input.cutFlashes || []) {
+    if (f.t < 0 || f.t >= CUT_FLASH_FRAMES) continue;
+    const rate = f.t / CUT_FLASH_FRAMES;
+    const from = { x: f.x1 + (f.x2 - f.x1) * rate, y: f.y1 + (f.y2 - f.y1) * rate };
+    renderCuttingFlash(ctx, cam, w, h, from, { x: f.x2, y: f.y2 }, f.width * (1 - rate));
+  }
+}
+
+/**
+ * NX-PG `WorldRenderUtils.renderCuttingFlash` 的等价物：一把从 from 铺到 to 的刃。
+ * NX-PG 用白闪（浅色主题看不见），这里用 danger 红 + 同色投影。
+ */
+function renderCuttingFlash(
+  ctx: CanvasRenderingContext2D,
+  cam: CameraState, w: number, h: number,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  width: number,
+): void {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return;
+  const ux = dx / len;
+  const uy = dy / len;
+  const blade = Math.min(width, 20);
+  // 刃的根部比终点往回缩 20 个单位（照 NX-PG 的 headShiftBack）。
+  const back = Math.min(20, len);
+  const headX = to.x - ux * back;
+  const headY = to.y - uy * back;
+  const leftX = headX + -uy * (blade / 2);
+  const leftY = headY + ux * (blade / 2);
+  const rightX = headX + uy * (blade / 2);
+  const rightY = headY + -ux * (blade / 2);
+  const p0 = worldToView(cam, w, h, from.x, from.y);
+  const p1 = worldToView(cam, w, h, leftX, leftY);
+  const p2 = worldToView(cam, w, h, to.x, to.y);
+  const p3 = worldToView(cam, w, h, rightX, rightY);
+  ctx.save();
+  ctx.shadowColor = COLORS.danger;
+  ctx.shadowBlur = 15;
+  ctx.fillStyle = 'rgba(179, 38, 30, .18)';
+  ctx.beginPath();
+  ctx.moveTo(p0.x, p0.y);
+  ctx.lineTo(p1.x, p1.y);
+  ctx.lineTo(p2.x, p2.y);
+  ctx.lineTo(p3.x, p3.y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }

@@ -1,4 +1,5 @@
 // 任务 #87：画布视图的轻量 Canvas 2D 舞台（参照 NX-PG 的 Camera / Renderer / Controller 分层）。
+// 任务 #90：手势与 NX-PG 完全对齐（切线删除 / 右键菜单 / 框选 / 多选 / 单轴锁 / 相机手势）。
 //
 // 借鉴 NX-PG 的流畅性策略（逐条落到实现）：
 //   1. 单一 requestAnimationFrame 主循环 + 脏标记（dirty）：静止时 0 次重绘，交互中每帧一次；
@@ -9,14 +10,22 @@
 //   5. 指针事件用 setPointerCapture + 直接改模型 + schedule()，不做逐像素 setState；
 //   6. 连线按节点边界求交点（对齐 NX-PG 的 ConnectPoint 语义），箭头指向目标节点。
 //
-// 视觉遵循 nx-sk 现有 token（--paper / --soft / --ink / --accent / --line），不用黑底，
+// 手势分工照 NX-PG 的 Controller 家族（逐个读过源码后抄的，详见 canvasPointer.ts 头注释）：
+//   右键空白拖 = 切线删除；右键点一下 = 右键菜单；右键节点拖 = 拉连线；
+//   左键空白拖 = 框选；空格+左键拖 / 中键拖 = 平移；左键点节点 = 选中；Shift 拖 = 锁单轴；
+//   Delete / Backspace = 删掉选中的节点与连线；c = 切左键模式（选择 / 连线）。
+//
+// 视觉遵循 nx-sk 现有 token（--paper / --soft / --ink / --accent / --line / --danger），不用黑底，
 // 不做侧边 border 高亮。
 //
 // DOM 契约（给自动化探针与辅助技术用）：canvas 元素上带
 //   data-canvas-nodes  = JSON [{key,x,y,w,h,label}]（世界坐标）
 //   data-canvas-camera = JSON {x,y,scale}
 //   data-canvas-links  = JSON [{id,from,to,x1,y1,x2,y2}]（世界坐标端点）
-// 这些属性在「布局状态变化」时刷新（拖拽过程中不刷新——那正是流畅性要保的地方）。
+// 任务 #90 新增三个**独立**属性（不动上面三个的格式）：
+//   data-canvas-selection   = JSON {nodes:[key],links:[id]}
+//   data-canvas-cut         = JSON {active,x1,y1,x2,y2,nodes:[key],links:[id]}（世界坐标）
+//   data-canvas-select-rect = JSON {x,y,w,h}（世界坐标）或 null
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CanvasLayout } from '../../../../shared/model.ts';
@@ -25,13 +34,15 @@ import {
   buildCanvasNodes, clampScale, fitCamera,
   type CanvasNode,
 } from '../../../../shared/canvasLayout.ts';
+import { rectBetween } from '../../../../shared/canvasGestures.ts';
 import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import {
-  borderPoint, distanceToSegment, drawFrame, hitNode, LINK_PICK_PX,
-  viewToWorld,
-  type CameraState, type DragState, type FlashEffect,
+  borderPoint, distanceToSegment, drawFrame, hitNode, LINK_PICK_PX, viewToWorld,
+  type CameraState, type CutFlash, type CutState, type DragState, type FlashEffect, type RectFade, type RectState,
 } from './canvasRender.ts';
 import { useCanvasCreate } from './useCanvasCreate.ts';
+import { useCanvasPointer, type CanvasSelection, type ContextMenuRequest } from './canvasPointer.ts';
+import CanvasContextMenu, { type CanvasMenuItem } from './canvasContextMenu.tsx';
 
 export interface CanvasStageProps {
   structure: BlockView[];
@@ -57,6 +68,11 @@ export interface CanvasStageProps {
   /** 任务 #89：就地改名提交——把标题写回块（画布节点与块标题同源，#87 的一一对应不破）。 */
   onRenameNode: (key: string, name: string) => void;
   /**
+   * 任务 #90：删节点（切线删除 / 右键菜单 / Delete 键都走这一条）。
+   * 内部走既有 `DELETE /api/entries/:ref/blocks/:key` 链路，不新写删除接口。
+   */
+  onDeleteNodes: (keys: string[]) => void;
+  /**
    * 任务 #88：工具条右侧的额外槽位（画布态下的「呈现方式」分段控件）。
    * 画布态右栏是收起来的——切走画布的入口必须在这里，不能只留一条死路。
    */
@@ -65,7 +81,7 @@ export interface CanvasStageProps {
 
 export default function CanvasStage({
   structure, layout, selectedKey, onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink,
-  onCreateNode, onRenameNode, toolbarExtra,
+  onCreateNode, onRenameNode, onDeleteNodes, toolbarExtra,
 }: CanvasStageProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -102,11 +118,21 @@ export default function CanvasStage({
    */
   const editingRef = useRef('');
   const flashesRef = useRef<FlashEffect[]>([]);
+  /** 任务 #90：切线 / 框选 / 多选 / 特效的交互态（逐帧变，不进 React）。 */
+  const cutRef = useRef<CutState | null>(null);
+  const rectRef = useRef<RectState | null>(null);
+  const selectionRef = useRef<CanvasSelection>({ nodes: [], links: [] });
+  const cutFlashesRef = useRef<CutFlash[]>([]);
+  const rectFadesRef = useRef<RectFade[]>([]);
+  const spaceRef = useRef(false);
+  /** 右键菜单开着？开着就锁相机（NX-PG 的 isCameraLocked）。 */
+  const menuRef = useRef<ContextMenuRequest | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: CanvasMenuItem[] } | null>(null);
   const callbacksRef = useRef({
-    onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink, onCreateNode, onRenameNode,
+    onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink, onCreateNode, onRenameNode, onDeleteNodes,
   });
   callbacksRef.current = {
-    onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink, onCreateNode, onRenameNode,
+    onCommitLayout, onSelect, onOpenBlock, onAddLink, onRemoveLink, onCreateNode, onRenameNode, onDeleteNodes,
   };
 
   // 块 → 画布节点的输入（与块视图共用同一份 structure，key 与标题同源）。
@@ -178,12 +204,18 @@ export default function CanvasStage({
         nodes: nodesRef.current,
         links: layoutRef.current.links,
         selectedKey: selectedRef.current,
+        selectedKeys: selectionRef.current.nodes,
+        selectedLinkIds: selectionRef.current.links,
         hoverKey: hoverRef.current,
         mode: modeRef.current,
         drag: dragRef.current,
         pointer: pointerRef.current,
         editingKey: editingRef.current,
         flashes: flashesRef.current,
+        cut: cutRef.current,
+        selectRect: rectRef.current,
+        cutFlashes: cutFlashesRef.current,
+        rectFades: rectFadesRef.current,
       });
     });
   }, []);
@@ -210,7 +242,7 @@ export default function CanvasStage({
    * 任务 #89：画布上新建节点这一族手势（双击空白 / Alt+方向键 / 就地改名 / 闪光）。
    * 编排都在 useCanvasCreate 里，这里只把 ref 与回调递进去。
    */
-  const { onDoubleClick, locked, syncRect } = useCanvasCreate(
+  const createApi = useCanvasCreate(
     { nodesRef, camRef, sizeRef, canvasRef, selectedRef, modeRef, editingRef, flashesRef },
     {
       onSelect,
@@ -218,6 +250,76 @@ export default function CanvasStage({
       onRenameNode,
       pickLink,
       schedule,
+    },
+  );
+  /** 创建 / 改名这套动作的最新引用（菜单要用，别把每次渲染的新对象当依赖）。 */
+  const createApiRef = useRef(createApi);
+  createApiRef.current = createApi;
+
+  const localPoint = (e: { clientX: number; clientY: number }) => {
+    const r = canvasRef.current?.getBoundingClientRect();
+    return { x: e.clientX - (r?.left || 0), y: e.clientY - (r?.top || 0) };
+  };
+
+  const commit = useCallback(() => {
+    const cam = camRef.current;
+    setCameraView({ ...cam });
+    callbacksRef.current.onCommitLayout({
+      ...layoutRef.current,
+      camera: { x: Math.round(cam.x), y: Math.round(cam.y), scale: Math.round(cam.scale * 1000) / 1000 },
+    });
+  }, []);
+
+  // 相机锁：就地改名中（#89）或右键菜单开着（#90）都不给手势。
+  // createApi.locked 的身份是稳定的（useCanvasCreate 里是 useCallback([])），
+  // 所以这个 isLocked 也稳定——指针 hook 的监听器不会每次渲染都重挂。
+  const createLocked = createApi.locked;
+  const isLocked = useCallback(() => createLocked() || !!menuRef.current, [createLocked]);
+
+  /** 右键菜单：按命中目标给条目（没有 nx-sk 做不了的动作就不放条目，不留死控件）。 */
+  const openMenu = useCallback((req: ContextMenuRequest) => {
+    const stage = wrapRef.current?.getBoundingClientRect();
+    const x = req.clientX - (stage?.left || 0);
+    const y = req.clientY - (stage?.top || 0);
+    const items: CanvasMenuItem[] = [];
+    if (req.target.kind === 'node') {
+      const key = req.target.key;
+      items.push({ id: 'rename', label: '重命名', hint: '就地改标题', onSelect: () => createApiRef.current.renameAt(key) });
+      items.push({ id: 'open', label: '打开块视图', onSelect: () => callbacksRef.current.onOpenBlock(key) });
+      items.push({ id: 'delete', label: '删除块', danger: true, onSelect: () => callbacksRef.current.onDeleteNodes([key]) });
+    } else if (req.target.kind === 'link') {
+      const id = req.target.id;
+      items.push({ id: 'delete-link', label: '删除连线', danger: true, onSelect: () => callbacksRef.current.onRemoveLink(id) });
+    } else {
+      const world = req.target.world;
+      items.push({ id: 'create', label: '在此新建块', onSelect: () => createApiRef.current.createAt(world) });
+    }
+    menuRef.current = req;
+    setMenu({ x, y, items });
+  }, []);
+
+  const closeMenu = useCallback(() => {
+    menuRef.current = null;
+    setMenu(null);
+  }, []);
+
+  // 任务 #90：指针手势状态机（切线 / 框选 / 多选 / 单轴锁 / 相机手势都在里面）。
+  const pointer = useCanvasPointer(
+    {
+      nodesRef, layoutRef, camRef, sizeRef, canvasRef, modeRef, dragRef, cutRef, rectRef,
+      pointerRef, hoverRef, selectionRef, cutFlashesRef, rectFadesRef, spaceRef,
+    },
+    {
+      onSelect,
+      onAddLink,
+      onRemoveLink,
+      onDeleteNodes,
+      pickLink,
+      schedule,
+      isLocked,
+      onContextMenu: openMenu,
+      commit,
+      exitLinkMode: () => setMode('select'),
     },
   );
 
@@ -238,14 +340,14 @@ export default function CanvasStage({
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       // 编辑器开着时把它挪到节点现在的位置（窗口/画布变了都跟）。
-      syncRect();
+      createApiRef.current.syncRect();
       schedule();
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [schedule, syncRect]);
+  }, [schedule]);
 
   // NX-PG 风格的单 RAF 主循环：只在 dirty 时绘制一帧，静止不空转。
   //
@@ -269,119 +371,20 @@ export default function CanvasStage({
     schedule();
   }, [structure, layout, selectedKey, mode, cameraView, schedule]);
 
-  const localPoint = (e: { clientX: number; clientY: number }) => {
-    const r = canvasRef.current?.getBoundingClientRect();
-    return { x: e.clientX - (r?.left || 0), y: e.clientY - (r?.top || 0) };
-  };
-
-  const commit = useCallback(() => {
-    const cam = camRef.current;
-    setCameraView({ ...cam });
-    callbacksRef.current.onCommitLayout({
-      ...layoutRef.current,
-      camera: { x: Math.round(cam.x), y: Math.round(cam.y), scale: Math.round(cam.scale * 1000) / 1000 },
-    });
-  }, []);
-
-  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    // 编辑期间锁相机（NX-PG 的 isCameraLocked）：不让拖节点 / 平移 / 连线抢手势。
-    if (locked()) return;
-    const p = localPoint(e);
-    const world = viewToWorld(camRef.current, sizeRef.current.w, sizeRef.current.h, p.x, p.y);
-    const hit = hitNode(nodesRef.current, world.x, world.y);
-    const linkTarget = modeRef.current === 'link' || e.button === 2;
-    if (linkTarget) {
-      // 连线模式 / 右键：从节点中心拖向目标节点（NX-PG ControllerNodeConnection 的 release 语义）。
-      if (hit) {
-        dragRef.current = { mode: 'link', startX: p.x, startY: p.y, from: hit.key, moved: false };
-        e.currentTarget.setPointerCapture(e.pointerId);
-        schedule();
-        return;
-      }
-      // 连线模式下点到空白：若正落在某条连线上，就是「选中这条线」（松手即删）。
-      const linkId = pickLink(world.x, world.y);
-      if (linkId) {
-        dragRef.current = { mode: 'link-pick', startX: p.x, startY: p.y, linkId, moved: false };
-        e.currentTarget.setPointerCapture(e.pointerId);
-        schedule();
-      }
-      return;
-    }
-    if (hit) {
-      onSelect(hit.key);
-      dragRef.current = {
-        mode: 'node', startX: p.x, startY: p.y, key: hit.key,
-        originX: hit.x, originY: hit.y, moved: false,
-      };
-      e.currentTarget.setPointerCapture(e.pointerId);
-      schedule();
-      return;
-    }
-    // 空白处按下 = 平移摄像机（NX-PG ControllerCamera 的拖拽平移）。
-    dragRef.current = {
-      mode: 'pan', startX: p.x, startY: p.y,
-      camX: camRef.current.x, camY: camRef.current.y, moved: false,
+  // 任务 #90：c 键切左键模式（NX-PG 的 LeftButtonModeSwitch：selectAndMove ↔ connectAndCut）。
+  // nx-sk 的工具条按钮读的是同一个 mode 状态，所以两边天然同步。
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'c' && e.key !== 'C') return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      e.preventDefault();
+      setMode((m) => (m === 'select' ? 'link' : 'select'));
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const p = localPoint(e);
-    pointerRef.current = viewToWorld(camRef.current, sizeRef.current.w, sizeRef.current.h, p.x, p.y);
-    const drag = dragRef.current;
-    if (!drag) {
-      const hit = hitNode(nodesRef.current, pointerRef.current.x, pointerRef.current.y);
-      const next = hit?.key || '';
-      if (hoverRef.current !== next) {
-        hoverRef.current = next;
-        schedule();
-      }
-      return;
-    }
-    const dx = p.x - drag.startX;
-    const dy = p.y - drag.startY;
-    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) drag.moved = true;
-    if (drag.mode === 'node' && drag.key && drag.originX !== undefined && drag.originY !== undefined) {
-      const n = nodesRef.current.find((x) => x.key === drag.key);
-      if (n) {
-        n.x = Math.round(drag.originX + dx / camRef.current.scale);
-        n.y = Math.round(drag.originY + dy / camRef.current.scale);
-        layoutRef.current = { ...layoutRef.current, positions: { ...layoutRef.current.positions, [n.key]: { x: n.x, y: n.y } } };
-        schedule();
-      }
-    } else if (drag.mode === 'pan' && drag.camX !== undefined && drag.camY !== undefined) {
-      camRef.current = {
-        ...camRef.current,
-        x: drag.camX - dx / camRef.current.scale,
-        y: drag.camY - dy / camRef.current.scale,
-      };
-      schedule();
-    } else if (drag.mode === 'link' || drag.mode === 'link-pick') {
-      schedule();
-    }
-  };
-
-  const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    if (!drag) return;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-    if (drag.mode === 'link' && drag.from) {
-      const hit = hitNode(nodesRef.current, pointerRef.current.x, pointerRef.current.y);
-      if (hit && hit.key !== drag.from) callbacksRef.current.onAddLink(drag.from, hit.key);
-      setMode('select');
-      schedule();
-      return;
-    }
-    if (drag.mode === 'link-pick') {
-      if (drag.linkId && !drag.moved) callbacksRef.current.onRemoveLink(drag.linkId);
-      schedule();
-      return;
-    }
-    if (drag.mode === 'node' && drag.key && !drag.moved) callbacksRef.current.onOpenBlock(drag.key);
-    if (drag.moved) commit();
-    schedule();
-  };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // 滚轮缩放：React 的 onWheel 是**被动**监听，preventDefault() 会报
   // "Unable to preventDefault inside passive event listener"——
@@ -392,7 +395,7 @@ export default function CanvasStage({
     const onWheelNative = (e: WheelEvent) => {
       e.preventDefault();
       // 编辑期间锁相机：滚轮只用来结束编辑（编辑器那边监听 body 的 wheel 并提交）。
-      if (locked()) return;
+      if (isLocked()) return;
       const r = canvas.getBoundingClientRect();
       const p = { x: e.clientX - r.left, y: e.clientY - r.top };
       const cam = camRef.current;
@@ -410,15 +413,32 @@ export default function CanvasStage({
     };
     canvas.addEventListener('wheel', onWheelNative, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheelNative);
-  }, [schedule, commit, locked]);
+  }, [schedule, commit, isLocked]);
 
   const zoomBy = (factor: number) => {
     // 编辑期间锁相机：工具条上的缩放按钮也要被挡住（NX-PG 的 isCameraLocked）。
-    if (locked()) return;
+    if (isLocked()) return;
     camRef.current = { ...camRef.current, scale: clampScale(camRef.current.scale * factor) };
     setZoom(Math.round(camRef.current.scale * 100));
     schedule();
     commit();
+  };
+
+  /**
+   * 双击：节点 = 打开块视图（NX-PG 双击进编辑态；nx-sk 的对应物就是打开块视图），
+   * 空白 = 新建块（#89 的老逻辑，一个字没改）。
+   */
+  const onDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0) return;
+    if (modeRef.current !== 'select') return;
+    const p = localPoint(e);
+    const world = viewToWorld(camRef.current, sizeRef.current.w, sizeRef.current.h, p.x, p.y);
+    const hit = hitNode(nodesRef.current, world.x, world.y);
+    if (hit) {
+      callbacksRef.current.onOpenBlock(hit.key);
+      return;
+    }
+    createApiRef.current.onDoubleClick(e);
   };
 
   const labelOf = (key: string) => nodes.find((n) => n.key === key)?.label || key;
@@ -430,17 +450,17 @@ export default function CanvasStage({
           type="button"
           className={`btn small ghost${mode === 'select' ? ' on' : ''}`}
           onClick={() => setMode('select')}
-          title="选择 / 拖动节点 / 拖空白处平移"
+          title="选择 / 拖动节点 / 空白处框选（快捷键 c 切换）"
         >选择</button>
         <button
           type="button"
           className={`btn small ghost${mode === 'link' ? ' on' : ''}`}
           onClick={() => setMode('link')}
-          title="从一个节点拖到另一个节点建立链接；点已有连线可删除"
+          title="从一个节点拖到另一个节点建立链接（快捷键 c 切换）"
         >连线</button>
         <span className="grow" />
         {toolbarExtra}
-        <span className="canvas-tip">拖动节点 · 空白处平移 · 滚轮缩放 · 双击空白新建 · 点节点回到块视图</span>
+        <span className="canvas-tip">点选节点 · 拖动移动 · 双击打开块视图 · 右键拖动切线 · 空白拖动框选 · 空格拖动平移</span>
         <button type="button" className="btn small ghost icon-btn" onClick={() => zoomBy(1 / 1.15)} title="缩小" aria-label="缩小">−</button>
         <span className="canvas-zoom">{zoom}%</span>
         <button type="button" className="btn small ghost icon-btn" onClick={() => zoomBy(1.15)} title="放大" aria-label="放大">＋</button>
@@ -456,13 +476,35 @@ export default function CanvasStage({
           x: Math.round(cameraView.x), y: Math.round(cameraView.y), scale: cameraView.scale,
         })}
         data-canvas-links={JSON.stringify(linkSegments)}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        data-canvas-selection={JSON.stringify(selectionRef.current)}
+        data-canvas-cut={JSON.stringify(cutRef.current
+          ? {
+            active: true,
+            x1: cutRef.current.startX, y1: cutRef.current.startY,
+            x2: cutRef.current.curX, y2: cutRef.current.curY,
+            nodes: cutRef.current.nodeKeys, links: cutRef.current.linkIds,
+          }
+          : { active: false, nodes: [], links: [] })}
+        data-canvas-select-rect={JSON.stringify(rectRef.current
+          ? (() => {
+            const r = rectBetween(
+              { x: rectRef.current.startX, y: rectRef.current.startY },
+              { x: rectRef.current.curX, y: rectRef.current.curY },
+            );
+            return { x: r.x, y: r.y, w: r.width, h: r.height };
+          })()
+          : null)}
+        onPointerDown={pointer.onPointerDown}
+        onPointerMove={pointer.onPointerMove}
+        onPointerUp={pointer.onPointerUp}
+        onPointerCancel={pointer.onPointerCancel}
         onDoubleClick={onDoubleClick}
         onContextMenu={(e) => e.preventDefault()}
       />
+      {/* 右键菜单（任务 #90）：DOM 覆盖层，键盘可达，Esc 关。 */}
+      {menu ? (
+        <CanvasContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />
+      ) : null}
       <div className="canvas-status">
         节点 {nodes.length} · 链接 {layout.links.length}
       </div>

@@ -51,6 +51,13 @@ export interface CanvasCreateApi {
   locked: () => boolean;
   /** 窗口/画布尺寸变了 → 把编辑器挪到节点现在的位置（NX-PG 的 syncTextareaPositionWithNode）。 */
   syncRect: () => void;
+  /**
+   * 任务 #90：右键菜单「在此新建块」复用**同一套**创建逻辑（不另写一份）：
+   * 落点仍是以点击点为中心（centeredNodePosition），后面照样是选中 → 闪光 → 就地改名。
+   */
+  createAt: (world: { x: number; y: number }) => void;
+  /** 任务 #90：右键菜单「重命名」复用**同一个**就地改名编辑器。 */
+  renameAt: (key: string) => void;
 }
 
 export function useCanvasCreate(refs: CanvasCreateRefs, handlers: CanvasCreateHandlers): CanvasCreateApi {
@@ -205,5 +212,19 @@ export function useCanvasCreate(refs: CanvasCreateRefs, handlers: CanvasCreateHa
     editorRef.current.setRect(titleRect(editingPosRef.current));
   }, [titleRect]);
 
-  return { onDoubleClick, locked, syncRect };
+  return {
+    onDoubleClick,
+    locked,
+    syncRect,
+    /** 右键菜单的「在此新建块」：与双击建块同一套逻辑。 */
+    createAt: (world: { x: number; y: number }) => {
+      void createNodeAt(centeredNodePosition(world.x, world.y));
+    },
+    /** 右键菜单的「重命名」：与双击建块后的就地改名是同一个编辑器。 */
+    renameAt: (key: string) => {
+      const n = nodesRef.current.find((x) => x.key === key);
+      if (!n) return;
+      openEditor(key, { x: n.x, y: n.y });
+    },
+  };
 }

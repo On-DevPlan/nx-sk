@@ -273,13 +273,15 @@ test('web canvas：即时切换、节点与块一一对应、链接增删与持�
     };
 
     step = '平移';
-    // 4c. 平移：拖空白处。
+    // 4c. 平移：空格 + 左键拖（任务 #90 起，空白左键拖改成框选，平移跟 NX-PG 一样走空格+左键 / 中键）。
     await page.evaluate(() => { window.__probe.reset(); });
     const before = (await canvasState(page)).camera;
+    await page.keyboard.down('Space');
     await page.mouse.move(rect2.x + rect2.width - 60, rect2.y + rect2.height - 60);
     await page.mouse.down();
     for (let i = 1; i <= 20; i += 1) await page.mouse.move(rect2.x + rect2.width - 60 - i * 8, rect2.y + rect2.height - 60 - i * 4);
     await page.mouse.up();
+    await page.keyboard.up('Space');
     const panProbe = await page.evaluate(() => window.__probe.snapshot());
     const after = (await canvasState(page)).camera;
     assert.notEqual(`${after.x},${after.y}`, `${before.x},${before.y}`, '拖空白处应平移摄像机');

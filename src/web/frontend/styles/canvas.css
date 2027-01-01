@@ -117,3 +117,51 @@
   line-height: 1.2;
   border-radius: 999px;
 }
+
+/* 任务 #90：右键菜单（DOM 覆盖层）。
+ * 走既有 token：浅底（--paper）、圆角、柔和投影；不用黑底、不做侧边 border 高亮。 */
+.canvas-menu {
+  position: absolute;
+  z-index: 40;
+  min-width: 148px;
+  padding: 4px;
+  border: var(--border);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 0 10px 28px rgba(55, 53, 47, .14);
+  outline: none;
+}
+
+.canvas-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.canvas-menu-item:hover,
+.canvas-menu-item.active,
+.canvas-menu-item:focus {
+  background: var(--hover);
+  color: var(--strong);
+  outline: none;
+}
+
+.canvas-menu-item.danger { color: var(--danger); }
+.canvas-menu-item.danger:hover,
+.canvas-menu-item.danger.active,
+.canvas-menu-item.danger:focus { color: var(--danger); }
+
+.canvas-menu-hint {
+  font-size: 11px;
+  color: var(--mid);
+}
