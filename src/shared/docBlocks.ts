@@ -46,6 +46,19 @@ export const DOC_MEDIA_STYLES: ReadonlySet<string> = new Set(['image', 'attachme
 /** 列表类样式：合并成 md 时相邻项用单换行、并连续编号。 */
 export const DOC_LIST_STYLES: ReadonlySet<string> = new Set(['ul', 'ol', 'todo']);
 
+/** 可缩进的样式：只有列表 / 待办（与 Notion 一致，段落与标题不参与缩进）。 */
+export const DOC_INDENT_STYLES: ReadonlySet<string> = new Set(['ul', 'ol', 'todo']);
+
+/** 缩进上限（0 = 顶格；3 级足够表达常见大纲）。 */
+export const DOC_MAX_INDENT = 3;
+
+/** 字段定义上的缩进层级（脏值收口成 0~3 的整数）。 */
+export function docIndentOf(def: unknown): number {
+  const raw = Number((def as { docIndent?: unknown } | null | undefined)?.docIndent);
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(DOC_MAX_INDENT, Math.trunc(raw)));
+}
+
 /** 文字类样式：在文档视图里是「单行可编辑块」（一个句子一个块，块内无换行）。 */
 export const DOC_TEXT_STYLES: ReadonlySet<string> = new Set([
   'p', 'h1', 'h2', 'h3', 'ul', 'ol', 'todo', 'toggle', 'quote', 'callout', 'link',
@@ -159,13 +172,15 @@ export function docBlockMd(def: unknown, value: unknown, resolveFile?: DocFileRe
   if (!text) return '';
   // 文字块是字面文本：合并成 md 时转义，避免 `# 注意` / `- 备注` / `*重点*` 被当成语法。
   const safe = escapeMdText(text);
+  // 列表 / 待办按 docIndent 缩进（每级两空格）——嵌套列表在 md 里就是缩进。
+  const pad = DOC_INDENT_STYLES.has(style) ? '  '.repeat(docIndentOf(def)) : '';
   switch (style) {
     case 'h1': return `# ${safe}`;
     case 'h2': return `## ${safe}`;
     case 'h3': return `### ${safe}`;
-    case 'ul': return `- ${safe}`;
-    case 'ol': return `1. ${safe}`;
-    case 'todo': return `- [${docCheckedOf(def) ? 'x' : ' '}] ${safe}`;
+    case 'ul': return `${pad}- ${safe}`;
+    case 'ol': return `${pad}1. ${safe}`;
+    case 'todo': return `${pad}- [${docCheckedOf(def) ? 'x' : ' '}] ${safe}`;
     case 'quote':
     case 'callout': return `> ${safe}`;
     case 'toggle': return safe;
@@ -195,17 +210,22 @@ export interface DocBlockLike {
  */
 export function docBlocksToMarkdown(blocks: ReadonlyArray<DocBlockLike>, resolveFile?: DocFileResolver): string {
   const chunks: Array<{ style: DocStyle; text: string }> = [];
-  let ord = 0;
+  // 有序列表编号按**缩进层级**各自计数：1 级 `1.`，缩进一级重新从 `1.` 开始（与 md 嵌套列表一致）。
+  const ordByIndent: number[] = [];
+  const resetFrom = (level: number) => { for (let i = level; i < ordByIndent.length; i += 1) ordByIndent[i] = 0; };
   for (const blk of blocks) {
     const style = docStyleOf(blk.def);
     if (!style) continue;
     const text = docBlockMd(blk.def, blk.value, resolveFile);
-    if (!text) { if (style !== 'ol') ord = 0; continue; }
+    if (!text) { if (style !== 'ol') resetFrom(0); continue; }
     if (style === 'ol') {
-      ord += 1;
-      chunks.push({ style, text: text.replace(/^1\. /, `${ord}. `) });
+      const level = docIndentOf(blk.def);
+      ordByIndent[level] = (ordByIndent[level] || 0) + 1;
+      resetFrom(level + 1);
+      const pad = '  '.repeat(level);
+      chunks.push({ style, text: text.replace(/^(\s*)1\. /, `${pad}${ordByIndent[level]}. `) });
     } else {
-      ord = 0;
+      resetFrom(0);
       chunks.push({ style, text });
     }
   }
@@ -338,16 +358,21 @@ export function docOrderedNumbers(
 ): Map<string, number> {
   const defByKey = new Map(fieldDefs.map((f) => [String(f.key), f]));
   const out = new Map<string, number>();
-  let ord = 0;
+  // 与 docBlocksToMarkdown 同一口径：每级缩进各自从 1 开始编号。
+  const ordByIndent: number[] = [];
+  const resetFrom = (level: number) => { for (let i = level; i < ordByIndent.length; i += 1) ordByIndent[i] = 0; };
   for (const node of structure) {
-    if (node.kind !== 'field') { ord = 0; continue; }
-    const style = docStyleOf(defByKey.get(node.key));
+    if (node.kind !== 'field') { resetFrom(0); continue; }
+    const def = defByKey.get(node.key);
+    const style = docStyleOf(def);
     if (style === 'ol') {
       if (!docLineText(values[node.key])) continue;
-      ord += 1;
-      out.set(node.key, ord);
+      const level = docIndentOf(def);
+      ordByIndent[level] = (ordByIndent[level] || 0) + 1;
+      resetFrom(level + 1);
+      out.set(node.key, ordByIndent[level]);
     } else {
-      ord = 0;
+      resetFrom(0);
     }
   }
   return out;

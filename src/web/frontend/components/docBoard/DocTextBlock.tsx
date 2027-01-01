@@ -14,7 +14,7 @@ import { AutoTextarea } from '../ui/autoTextarea.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
 import { isHttpUrl } from '../../../../shared/fields/md/inline.ts';
 import {
-  DOC_STYLE_LABELS, docNextStyle, mdShortcutOf, parsePastedBlocks,
+  DOC_INDENT_STYLES, DOC_STYLE_LABELS, docNextStyle, mdShortcutOf, parsePastedBlocks,
   type DocStyle, type ParsedPasteBlock,
 } from '../../../../shared/docBlocks.ts';
 
@@ -60,11 +60,16 @@ export interface DocTextBlockProps {
   onMoveSelf?: (dir: 'up' | 'down') => void;
   /** 粘贴 / 拖入图片：上传后在本块下方插入图片块（Notion 手感：截图直接进正文）。 */
   onImageFiles?: (files: File[]) => void;
+  /** 当前缩进层级（只有列表 / 待办可能 > 0）。 */
+  indent?: number;
+  /** Tab / Shift+Tab：列表 / 待办缩进一级 / 退一级。 */
+  onIndent?: (dir: 'in' | 'out') => void;
 }
 
 export default function DocTextBlock({
   style, value, checked = false, number = 1, first = false, placeholder, onToggleCheck, onChange,
   onSplit, onBackspaceStart, onMoveFocus, onSlash, onPasteBlocks, onShortcut, onMoveSelf, onImageFiles,
+  indent = 0, onIndent,
 }: DocTextBlockProps) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const text = String(value ?? '').replace(/\r?\n+/g, ' ');
@@ -86,6 +91,13 @@ export default function DocTextBlock({
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
       onMoveSelf?.(e.key === 'ArrowUp' ? 'up' : 'down');
+      return;
+    }
+    // Tab / Shift+Tab = 列表 / 待办缩进一级 / 退一级。
+    // 只对列表类块拦：段落 / 标题上按 Tab 仍走浏览器默认的焦点导航（否则键盘用户会被困在正文里）。
+    if (e.key === 'Tab' && onIndent && DOC_INDENT_STYLES.has(style)) {
+      e.preventDefault();
+      onIndent(e.shiftKey ? 'out' : 'in');
       return;
     }
     const el = e.currentTarget;
@@ -157,7 +169,11 @@ export default function DocTextBlock({
   const showOpen = style === 'link' && isHttpUrl(text);
 
   return (
-    <div className={`doc-text-block doc-text-block--${style}`}>
+    <div
+      className={`doc-text-block doc-text-block--${style}`}
+      data-doc-indent={indent || undefined}
+      style={indent ? { paddingLeft: 18 + indent * 22 } : undefined}
+    >
       {style === 'ul' ? <span className="doc-list-marker" aria-hidden>{'•'}</span> : null}
       {style === 'ol' ? <span className="doc-list-marker" aria-hidden>{`${number}.`}</span> : null}
       {style === 'toggle' ? <span className="doc-toggle-marker" aria-hidden>{'▸'}</span> : null}

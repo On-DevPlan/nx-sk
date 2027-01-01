@@ -8,7 +8,9 @@ import { newFieldKey } from '../../core/db/identity.ts';
 import { badInput, notFound } from '../../core/errors.ts';
 import { SOURCE_FIELD, FIELD_TYPES } from '../../core/fields.ts';
 import { canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
-import { DOC_MEDIA_STYLES, DOC_STYLES, isDocStyle, type DocStyle } from '../../shared/docBlocks.ts';
+import {
+  DOC_INDENT_STYLES, DOC_MAX_INDENT, DOC_MEDIA_STYLES, DOC_STYLES, isDocStyle, type DocStyle,
+} from '../../shared/docBlocks.ts';
 import {
   addBlock, buildTreeFromDefs, dissolveContainers, moveBlock, newContainerKey, removeBlock,
   restoreBlock, rowsToTree, setBlock, type ContainerLayout, type TreeRow,
@@ -129,7 +131,7 @@ export async function addEntryBlock(ref: unknown, ctx: {
   key?: unknown; name?: unknown; kind?: unknown; type?: unknown; label?: unknown;
   parent?: unknown; before?: unknown; layout?: unknown; title?: unknown; value?: unknown;
   options?: unknown; columns?: unknown; fields?: unknown; maxRows?: unknown;
-  'doc-style'?: unknown; 'doc-checked'?: unknown; set?: unknown;
+  'doc-style'?: unknown; 'doc-checked'?: unknown; 'doc-indent'?: unknown; set?: unknown;
   template?: string; 'dry-run'?: boolean;
 } = {}) {
   const { tree, ...rest } = await loadEntryTree(ref);
@@ -186,6 +188,14 @@ export async function addEntryBlock(ref: unknown, ctx: {
   }
   if (docStyle) extra.docStyle = docStyle;
   if (ctx['doc-checked'] === true) extra.docChecked = true;
+  if (ctx['doc-indent'] !== undefined && ctx['doc-indent'] !== null && ctx['doc-indent'] !== '') {
+    const level = Math.trunc(Number(ctx['doc-indent']));
+    if (!Number.isFinite(level) || level < 0 || level > DOC_MAX_INDENT) {
+      throw badInput(`--doc-indent 只能是 0~${DOC_MAX_INDENT} 的整数，收到 ${String(ctx['doc-indent'])}`);
+    }
+    if (!docStyle || !DOC_INDENT_STYLES.has(docStyle)) throw badInput('只有列表 / 待办块能设置缩进层级（--doc-style ul / ol / todo）');
+    if (level > 0) extra.docIndent = level;
+  }
   if (Object.keys(extra).length) row.spec = { ...(row.spec || {}), key, label, type, ...extra };
   if (ctx['dry-run']) {
     return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldAdd: { key, kind, label } };
@@ -213,7 +223,7 @@ export async function addEntryBlock(ref: unknown, ctx: {
 export async function setEntryBlock(ref: unknown, ctx: {
   key?: unknown; title?: unknown; collapsed?: unknown; layout?: unknown; ratios?: unknown;
   name?: unknown; label?: unknown; type?: unknown;
-  'doc-style'?: unknown; 'doc-checked'?: unknown;
+  'doc-style'?: unknown; 'doc-checked'?: unknown; 'doc-indent'?: unknown;
   'dry-run'?: boolean;
 } = {}) {
   const rawKey = String(ctx.key ?? '').trim();
@@ -271,6 +281,22 @@ export async function setEntryBlock(ref: unknown, ctx: {
     if ((row.spec || {}).docStyle !== rawDocStyle) styleChanged = true;
     row.spec = { ...(row.spec || {}), docStyle: rawDocStyle };
   }
+  // 任务 #216：列表缩进层级（Tab / Shift+Tab）。只有列表 / 待办能缩进；0 = 顶格（不落 spec）。
+  let indentChanged = false;
+  if (ctx['doc-indent'] !== undefined && ctx['doc-indent'] !== null && ctx['doc-indent'] !== '') {
+    const level = Math.trunc(Number(ctx['doc-indent']));
+    if (!Number.isFinite(level) || level < 0 || level > DOC_MAX_INDENT) {
+      throw badInput(`--doc-indent 只能是 0~${DOC_MAX_INDENT} 的整数，收到 ${String(ctx['doc-indent'])}`);
+    }
+    const styleNow = (row.spec || {}).docStyle;
+    if (!styleNow || !DOC_INDENT_STYLES.has(String(styleNow))) {
+      throw badInput('只有列表 / 待办块能设置缩进层级');
+    }
+    if ((Number((row.spec || {}).docIndent) || 0) !== level) indentChanged = true;
+    const spec = { ...(row.spec || {}) };
+    if (level > 0) spec.docIndent = level; else delete spec.docIndent;
+    row.spec = spec;
+  }
   let checkedChanged = false;
   if (ctx['doc-checked'] !== undefined) {
     const nextChecked = ctx['doc-checked'] === true;
@@ -279,7 +305,7 @@ export async function setEntryBlock(ref: unknown, ctx: {
     if (nextChecked) spec.docChecked = true; else delete spec.docChecked;
     row.spec = spec;
   }
-  const changed = res.changed || nextType !== undefined || styleChanged || checkedChanged;
+  const changed = res.changed || nextType !== undefined || styleChanged || checkedChanged || indentChanged;
   if (!changed) return { status: 'skipped', reason: 'unchanged', entry: rest.entryId, block: key };
   if (ctx['dry-run']) return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldSet: { key, ...ctx } };
   return persist({ ...rest, tree: res.rows, values }, res.rows, {

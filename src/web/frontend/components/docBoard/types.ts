@@ -12,6 +12,8 @@ export interface DocAddOptions {
   label?: string;
   /** 待办块初始勾选态（多行粘贴 `- [x] ` 时用）。 */
   docChecked?: boolean;
+  /** 列表 / 待办块的缩进层级（多行粘贴带缩进时用）。 */
+  docIndent?: number;
   /** 随本次结构操作一起落盘的既有字段值（拆块/粘贴时把当前块的新值带过去，保持原子）。 */
   set?: Record<string, unknown>;
 }
@@ -26,7 +28,7 @@ export interface DocBoardProps {
   onAddAfter: (key: string | null, opts?: DocAddOptions) => Promise<string | void> | void;
   /** 改块属性：文档块样式 / 待办勾选 / 名称 / 容器属性。 */
   onSetBlock: (key: string, patch: {
-    docStyle?: DocStyle; docChecked?: boolean; name?: string;
+    docStyle?: DocStyle; docChecked?: boolean; docIndent?: number; name?: string;
     title?: string; collapsed?: boolean; ratios?: number[];
   }) => Promise<void> | void;
   onRemoveBlock: (key: string, opts?: { set?: Record<string, unknown> }) => Promise<void> | void;

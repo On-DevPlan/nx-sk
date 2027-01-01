@@ -27,7 +27,7 @@ export interface EntryBlockOpsOptions {
 
 export interface BlockPatch {
   collapsed?: boolean; title?: string; ratios?: number[];
-  docStyle?: DocStyle; docChecked?: boolean; name?: string;
+  docStyle?: DocStyle; docChecked?: boolean; docIndent?: number; name?: string;
 }
 
 export interface BlockConvertPatch {
@@ -53,6 +53,7 @@ export function useEntryBlockOps({
     const body: Record<string, unknown> = { ...patch };
     if (patch.docStyle !== undefined) { body['doc-style'] = patch.docStyle; delete body.docStyle; }
     if (patch.docChecked !== undefined) { body['doc-checked'] = patch.docChecked; delete body.docChecked; }
+    if (patch.docIndent !== undefined) { body['doc-indent'] = patch.docIndent; delete body.docIndent; }
     await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, { method: 'PATCH', body });
     await load(id);
   });
@@ -103,6 +104,7 @@ export function useEntryBlockOps({
     const body: Record<string, unknown> = { name: label, type, parent: parent ?? undefined, before };
     if (opts.docStyle) body['doc-style'] = opts.docStyle;
     if (opts.docChecked === true) body['doc-checked'] = true;
+    if (opts.docIndent !== undefined && opts.docIndent > 0) body['doc-indent'] = opts.docIndent;
     const hasValue = opts.value !== undefined && opts.value !== '';
     if (hasValue) body.value = opts.value;
     // 拆块 / 多行粘贴：当前块的新值随同一次 POST 落盘（服务端在写结构之后写值），

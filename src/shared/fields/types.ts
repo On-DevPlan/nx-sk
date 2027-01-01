@@ -201,6 +201,8 @@ export interface FieldDefBase {
   docStyle?: string;
   /** 任务 #216：待办块（docStyle='todo'）是否已勾选。 */
   docChecked?: boolean;
+  /** 任务 #216：文档列表块的缩进层级（0~3；只有 ul / ol / todo 有意义）。 */
+  docIndent?: number;
 }
 
 /**

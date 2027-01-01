@@ -3,6 +3,41 @@
 > 约定：**最新的一轮写在最上面**（changelog 模式）。每轮写：做了什么 / 证据 / 下一件事。
 > 任务：文档模式彻底重构（Notion 式块 + 文档/块双向转换优化 + 文档专用块集）。
 
+## 2027-01-02 第 8 轮 · 列表缩进（Tab / Shift+Tab → 嵌套 md）
+
+### 做了什么
+
+1. **共享层**（`shared/docBlocks.ts`）：`DOC_INDENT_STYLES`（只有 ul / ol / todo 可缩进）、`DOC_MAX_INDENT = 3`、
+   `docIndentOf()`（脏值收口成 0~3 整数）；`docBlockMd` 列表类按层级加两空格缩进；
+   `docBlocksToMarkdown` / `docOrderedNumbers` 改成**每级缩进独立编号**（缩进一级重新从 1 开始）。
+2. **服务端**：`FieldDefBase.docIndent`；`entry block-add` / `block-set` 新增 `--doc-indent <0~3>`
+   （校验范围 + 只有列表 / 待办能设；0 = 顶格时不落 spec）。
+3. **面板**：
+   - `DocTextBlock` Tab / Shift+Tab → `onIndent`；**只在列表类块上拦 Tab**，段落 / 标题按 Tab 仍是焦点导航；
+     视觉缩进 `padding-left: 18 + 级数*22`，带左侧极浅参考线（`data-doc-indent`）。
+   - `DocBoard.indentBlock` 用**乐观缩进**（`indentDraft`）：连按 Tab 时服务端重读还没回来也按用户看到的层级继续加减，
+     服务端追平后乐观值自动退场（修掉实测「连按两次还停在 1 级」）。
+   - `useEntryBlockOps` 把 camelCase `docIndent` 映射成 `doc-indent`；`DocAddOptions` / `BlockPatch` 同步。
+4. **测试**：
+   - 单测 `tests/unit/doc-blocks.test.mjs` 新增第 8 条：`docIndentOf` 收口（超上限 / 负数 / 脏值 / 小数）、
+     嵌套 md（`- 一级` / `  - 二级` / `    - 三级` / `  - [x] 二级待办`）、有序列表每级独立编号
+     （`1. 甲 / 2. 乙 /  1. 子一 /  2. 子二 / 3. 丙`）、段落不参与缩进 → 8/8；
+   - 面板 `tests/web-doc.mjs` 新增第 6 条：Tab 缩进落盘 + DOM `data-doc-indent`、连按到上限 3 不再增加、
+     Shift+Tab 退到 0（spec 不落 docIndent）、段落上 Tab 不缩进、卡片视图合并成**嵌套 `<ul><ul>`** → 6/6。
+5. **文档**：`docs/doc-mode.md` 交互表补 Tab / Shift+Tab 行、块样式表补 `docIndent` 说明、
+   已知边界里「嵌套列表暂未支持」改为「折叠列表子块暂未支持；列表缩进已支持」；`CHANGELOG.md` 同步。
+
+### 证据
+
+- `node --import tsx --test tests/unit/doc-blocks.test.mjs` → 8/8；
+- `node --test tests/web-doc.mjs` → 6/6（含前五条既有用例）；
+- `npx tsc -b` 无输出；`npx eslint .` 0 error（21 条既有 line-budget 提醒）。
+
+### 下一步
+
+- 第二轮独立评审 + 全量门禁（单测 / smoke / 全部 web）；
+- 候选：折叠列表子块、行内 markdown 标记、块多选与跨块删除。
+
 ## 2027-01-02 第 7 轮 · Alt+↑↓ 移动块 / 粘贴图片进正文 / 结构树保真
 
 ### 做了什么

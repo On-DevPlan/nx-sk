@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import {
   DOC_STYLE_LABELS, docBlockMd, docBlocksToMarkdown, docCheckedOf, docNextStyle, docOrderedNumbers,
   docStyleFieldType, docStyleOf, isDocBlockDef, projectCardNodes, parsePastedBlocks, mdShortcutOf,
-  escapeMdText, DOC_MERGE_PREFIX,
+  escapeMdText, docIndentOf, DOC_MERGE_PREFIX, DOC_MAX_INDENT,
 } from '../../src/shared/docBlocks.ts';
 
 const def = (key, label, type, extra = {}) => ({ key, label, type, ...extra });
@@ -152,4 +152,45 @@ test('字面文本转义：合并成 md 时不把 # / - / * / [ ] 当成语法',
   assert.equal(escapeMdText('*重点*'), '\\*重点\\*');
   assert.equal(escapeMdText('a[b]'), 'a\\[b\\]');
   assert.equal(escapeMdText('普通一句'), '普通一句');
+});
+
+test('列表缩进：docIndentOf 收口 0~3，嵌套 md 每级两空格、有序列表每级独立编号', () => {
+  assert.equal(DOC_MAX_INDENT, 3);
+  assert.equal(docIndentOf(def('a', 'x', 'text', { docStyle: 'ul' })), 0);
+  assert.equal(docIndentOf(def('a', 'x', 'text', { docStyle: 'ul', docIndent: 2 })), 2);
+  assert.equal(docIndentOf(def('a', 'x', 'text', { docStyle: 'ul', docIndent: 99 })), 3, '超上限收口成 3');
+  assert.equal(docIndentOf(def('a', 'x', 'text', { docStyle: 'ul', docIndent: -2 })), 0, '负数收口成 0');
+  assert.equal(docIndentOf(def('a', 'x', 'text', { docStyle: 'ul', docIndent: 'x' })), 0, '脏值收口成 0');
+  assert.equal(docIndentOf(def('a', 'x', 'text', { docStyle: 'ul', docIndent: 1.9 })), 1, '小数截断');
+
+  const defs = [
+    def('u1', '无序列表', 'text', { docStyle: 'ul' }),
+    def('u2', '无序列表', 'text', { docStyle: 'ul', docIndent: 1 }),
+    def('u3', '无序列表', 'text', { docStyle: 'ul', docIndent: 2 }),
+    def('t1', '待办', 'text', { docStyle: 'todo', docIndent: 1, docChecked: true }),
+  ];
+  const md = docBlocksToMarkdown([
+    { def: defs[0], value: '一级' },
+    { def: defs[1], value: '二级' },
+    { def: defs[2], value: '三级' },
+    { def: defs[3], value: '二级待办' },
+  ]);
+  assert.equal(md, '- 一级\n  - 二级\n    - 三级\n  - [x] 二级待办', '嵌套列表用缩进表达层级');
+
+  // 有序列表：每级独立编号，升级后重新从 1 开始
+  const olDefs = [
+    def('o1', '有序列表', 'text', { docStyle: 'ol' }),
+    def('o2', '有序列表', 'text', { docStyle: 'ol' }),
+    def('o3', '有序列表', 'text', { docStyle: 'ol', docIndent: 1 }),
+    def('o4', '有序列表', 'text', { docStyle: 'ol', docIndent: 1 }),
+    def('o5', '有序列表', 'text', { docStyle: 'ol' }),
+  ];
+  const olMd = docBlocksToMarkdown(olDefs.map((d, i) => ({ def: d, value: ['甲', '乙', '子一', '子二', '丙'][i] })));
+  assert.equal(olMd, '1. 甲\n2. 乙\n  1. 子一\n  2. 子二\n3. 丙', '每级缩进各自编号');
+  // 文档视图里的序号：同一份口径
+  const structure = olDefs.map((d, i) => node(d.key, 'text', null, i));
+  const nums = docOrderedNumbers(structure, olDefs, { o1: '甲', o2: '乙', o3: '子一', o4: '子二', o5: '丙' });
+  assert.deepEqual([...nums.entries()], [['o1', 1], ['o2', 2], ['o3', 1], ['o4', 2], ['o5', 3]]);
+  // 段落不会被缩进（pad 只对列表类生效）
+  assert.equal(docBlockMd(def('p1', '文本', 'text', { docStyle: 'p', docIndent: 2 }), '句子'), '句子');
 });

@@ -11,8 +11,8 @@ import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import {
-  DOC_MEDIA_STYLES, DOC_STYLE_LABELS, DOC_TEXT_STYLES, docOrderedNumbers, docStyleFieldType,
-  docStyleOf, type DocStyle,
+  DOC_INDENT_STYLES, DOC_MAX_INDENT, DOC_MEDIA_STYLES, DOC_STYLE_LABELS, DOC_TEXT_STYLES,
+  docIndentOf, docOrderedNumbers, docStyleFieldType, docStyleOf, type DocStyle,
 } from '../../../../shared/docBlocks.ts';
 import { api } from '../../api/client.ts';
 import { fileToDataUrl } from '../../api/files.ts';
@@ -68,6 +68,9 @@ function DocBoardInner({
   addTypes, convertTypes, fieldActions, entryTitle, entryId, onCommitField, onlyEmpty, notice,
 }: DocBoardProps) {
   const [menu, setMenu] = useState<{ key: string; mode: 'add' | 'convert' } | null>(null);
+  // 乐观缩进：连按 Tab / Shift+Tab 时，服务端重读还没回来也要按「用户看到的层级」继续加减，
+  // 否则第二次按键读到的是旧的 docIndent，又把 1 级提交一遍（实测连按会卡在 1 级）。
+  const [indentDraft, setIndentDraft] = useState<Record<string, number>>({});
   // 焦点请求：等新块真的渲染进 DOM 之后再聚焦（不靠 setTimeout 赌时序）。
   const [pendingFocus, setPendingFocus] = useState<{ key: string; where: 'start' | 'end'; caret?: number } | null>(null);
   const focusReq = useCallback((key: string, where: 'start' | 'end' = 'end', caret?: number) => {
@@ -123,6 +126,21 @@ function DocBoardInner({
     entryTitle, entryId, doc: true, onlyEmpty: onlyEmpty === true, onCommitField,
     entryFields: fieldDefs, entryValues: draft, entryStructure: blocks,
   }), [entryTitle, entryId, onlyEmpty, onCommitField, fieldDefs, draft, blocks]);
+
+  // 服务端已经认了某个块的缩进 → 该项乐观值退场（画面不闪）。
+  useEffect(() => {
+    if (!Object.keys(indentDraft).length) return;
+    setIndentDraft((prev) => {
+      let changed = false;
+      const next: Record<string, number> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        const f = defByKey.get(k);
+        if (f && docIndentOf(f) === v) { changed = true; continue; }
+        next[k] = v;
+      }
+      return changed ? next : prev;
+    });
+  }, [defByKey, indentDraft]);
 
   const defOf = useCallback((node: { key: string; label: string; type: string }): FieldDef => (
     defByKey.get(node.key) || ({ key: node.key, label: node.label, type: node.type } as FieldDef)
@@ -295,6 +313,21 @@ function DocBoardInner({
     }
   }, [onAddAfter, fieldDefs]);
 
+  /** Tab / Shift+Tab：列表 / 待办缩进一级 / 退一级（只对列表类块生效，范围 0~3）。 */
+  const indentBlock = useCallback((key: string, dir: 'in' | 'out') => {
+    const node = blocks.find((b) => b.key === key);
+    if (!node) return;
+    const def = defOf(node);
+    const style = docStyleOf(def);
+    if (!style || !DOC_INDENT_STYLES.has(style)) return;
+    const cur = indentDraft[key] ?? docIndentOf(def);
+    const next = Math.max(0, Math.min(DOC_MAX_INDENT, cur + (dir === 'in' ? 1 : -1)));
+    if (next === cur) return;
+    // 先落乐观值（画面立即缩进），再后台写服务端；失败由 guard 弹 toast。
+    setIndentDraft((prev) => ({ ...prev, [key]: next }));
+    void Promise.resolve(onSetBlock(key, { docIndent: next })).then(() => focusReq(key, 'end'));
+  }, [blocks, defOf, indentDraft, onSetBlock, focusReq]);
+
   /** Alt+↑↓：与上一个 / 下一个同级块交换位置（只换顺序，不改归属）。 */
   const moveSelf = useCallback((key: string, dir: 'up' | 'down') => {
     const node = blocks.find((b) => b.key === key);
@@ -396,6 +429,8 @@ function DocBoardInner({
               onShortcut={mdShortcut}
               onMoveBlock={moveSelf}
               onImageFiles={(key, files) => { void uploadImages(key, files); }}
+              onIndent={indentBlock}
+              indent={indentDraft[node.key] ?? docIndentOf(def)}
               onToggleCheck={toggleCheck}
               onRemoveBlock={(key) => { void onRemoveBlock(key); }}
               onDropOn={dropOn}

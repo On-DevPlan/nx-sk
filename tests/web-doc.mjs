@@ -645,3 +645,82 @@ test('web 文档模式 v3：Alt+上下键整块移动 / 文字块里粘贴图片
     assert.equal(order.indexOf(imgDef.key), order.indexOf(k1) + 1, '图片块应插在粘贴它的块下方');
   });
 });
+
+test('web 文档模式 v3：列表缩进（Tab / Shift+Tab）落盘并在卡片视图合并成嵌套 md', { skip, timeout: 240_000 }, async () => {
+  await withPanel('nx-sk-doc-f-', async ({ page, api, base }) => {
+    const created = await api('/api/entries', 'POST', { title: '缩进用例', 'view-mode': 'doc' });
+    const id = created.id;
+    const add = (body) => api(`/api/entries/${id}/blocks`, 'POST', body).then((r) => r.added.key);
+    const k1 = await add({ name: '无序列表', type: 'text', 'doc-style': 'ul', value: '一级' });
+    const k2 = await add({ name: '无序列表 2', type: 'text', 'doc-style': 'ul', value: '二级' });
+    const k3 = await add({ name: '无序列表 3', type: 'text', 'doc-style': 'ul', value: '三级' });
+    const kp = await add({ name: '文本', type: 'text', 'doc-style': 'p', value: '普通段落' });
+
+    const indentOf = async (key) => {
+      const f = (await api(`/api/entries/${id}`)).entryFields.find((x) => x.key === key);
+      return Number(f?.docIndent) || 0;
+    };
+    const domIndent = async (key) => page.locator(`.doc-blk[data-block="${key}"] .doc-text-block`).getAttribute('data-doc-indent');
+
+    await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
+    await page.locator('.board-doc.doc-board').waitFor({ timeout: 15_000 });
+
+    // ⓪ 顶格项的 docIndent 不落 spec（k1 始终 0 级）
+    assert.equal(await indentOf(k1), 0, '顶格列表不写 docIndent');
+
+    // ① 第二项 Tab → 缩进 1 级（落盘 + DOM 上也有 data-doc-indent）
+    await page.locator(`.doc-blk[data-block="${k2}"] .doc-line-input`).click();
+    await page.keyboard.press('Tab');
+    await waitUntil(async () => (await indentOf(k2)) === 1, 10_000, 'Tab 把列表缩进 1 级');
+    await waitUntil(async () => (await domIndent(k2)) === '1', 5_000, 'DOM 显示缩进层级');
+    // 值不受缩进影响
+    assert.equal((await api(`/api/entries/${id}`)).values[k2], '二级', '缩进不应改值');
+
+    // ② 第三项 Tab 两次 → 缩进 2 级；再 Tab 一次到上限 3，继续 Tab 不再增加
+    await page.locator(`.doc-blk[data-block="${k3}"] .doc-line-input`).click();
+    await page.keyboard.press('Tab');
+    await waitUntil(async () => (await indentOf(k3)) === 1, 10_000, '第三次 Tab → 1 级');
+    await page.keyboard.press('Tab');
+    await waitUntil(async () => (await indentOf(k3)) === 2, 10_000, '再 Tab → 2 级');
+    await page.keyboard.press('Tab');
+    await waitUntil(async () => (await indentOf(k3)) === 3, 10_000, '再 Tab → 3 级（上限）');
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(700);
+    assert.equal(await indentOf(k3), 3, '超过上限（3）不再增加');
+
+    // ③ Shift+Tab 退回顶格（0 级时 docIndent 不落 spec）
+    await page.locator(`.doc-blk[data-block="${k3}"] .doc-line-input`).click();
+    await page.keyboard.press('Shift+Tab');
+    await waitUntil(async () => (await indentOf(k3)) === 2, 10_000, 'Shift+Tab 退一级');
+    await page.locator(`.doc-blk[data-block="${k3}"] .doc-line-input`).click();
+    await page.keyboard.press('Shift+Tab');
+    await waitUntil(async () => (await indentOf(k3)) === 1, 10_000, '再退一级');
+    await page.locator(`.doc-blk[data-block="${k3}"] .doc-line-input`).click();
+    await page.keyboard.press('Shift+Tab');
+    await waitUntil(async () => (await indentOf(k3)) === 0, 10_000, '退到顶格');
+    const back0 = (await api(`/api/entries/${id}`)).entryFields.find((x) => x.key === k3);
+    assert.equal(back0.docIndent, undefined, '顶格时 spec 不落 docIndent');
+    await page.locator(`.doc-blk[data-block="${k3}"] .doc-line-input`).click();
+    await page.keyboard.press('Tab');
+    await waitUntil(async () => (await indentOf(k3)) === 1, 10_000, '回到 1 级');
+
+    // ④ 段落块上 Tab 不缩进（走浏览器默认焦点导航，docIndent 始终不出现）
+    await page.locator(`.doc-blk[data-block="${kp}"] .doc-line-input`).click();
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(700);
+    assert.equal(await indentOf(kp), 0, '段落不受 Tab 缩进影响');
+
+    // ⑤ 卡片视图：连续列表合并成嵌套 md（缩进两项）
+    await page.locator('.view-seg-item').filter({ hasText: '卡片' }).first().click();
+    await page.waitForFunction(() => !document.querySelector('.board-doc') && !!document.querySelector('.board-tree'), null, { timeout: 10_000 });
+    await waitUntil(async () => (await page.locator('.doc-merged').count()) >= 1, 10_000, '卡片出现只读合并块');
+    const merged = await page.evaluate(() => {
+      const body = document.querySelector('.doc-merged-body');
+      const nested = body?.querySelectorAll('ul ul').length || 0;
+      return { text: body?.textContent || '', nested };
+    });
+    assert.match(merged.text, /一级/);
+    assert.match(merged.text, /二级/);
+    assert.ok(merged.nested >= 1, `卡片合并块的列表应是嵌套结构（ul ul），实际 ${merged.nested}`);
+  });
+});

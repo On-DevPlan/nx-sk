@@ -488,6 +488,11 @@
 
 /* ── 单行文字块 ─────────────────────────────────────────────── */
 .doc-text-block { display: flex; align-items: flex-start; gap: 6px; }
+/* 列表缩进（任务 #216）：每级 22px，左侧一条极浅参考线，长列表也能看出层级。 */
+.doc-text-block[data-doc-indent="1"] { border-left: 1px solid var(--line); margin-left: -6px; }
+.doc-text-block[data-doc-indent="2"],
+.doc-text-block[data-doc-indent="3"] { border-left: 1px solid var(--line); margin-left: -6px; }
+.doc-text-block[data-doc-indent] { padding-top: 1px; padding-bottom: 1px; }
 .doc-text-block .doc-text-line {
   flex: 1 1 auto;
   min-width: 0;

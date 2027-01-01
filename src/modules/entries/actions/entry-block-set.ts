@@ -21,6 +21,7 @@ const spec = actionSpec({
           type: { type: 'string', hint: '把空字段转成另一种字段类型（text / md / table / …）' },
           'doc-style': { type: 'string', hint: '文档块样式（p/h1/h2/h3/ul/ol/todo/toggle/quote/callout/divider/code/link/image/attachment）' },
           'doc-checked': { type: 'boolean', hint: '待办文档块是否已勾选（--doc-checked=false 取消）' },
+          'doc-indent': { type: 'number', hint: '列表 / 待办块的缩进层级（0~3，0 = 顶格）' },
           'dry-run': { type: 'boolean' },
         },
   render: (d: Parameters<typeof service.renderBlockSet>[0]) => service.renderBlockSet(d)

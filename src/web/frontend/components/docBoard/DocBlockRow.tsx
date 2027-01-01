@@ -10,7 +10,9 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Dropdown } from 'antd';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
-import { DOC_STYLE_LABELS, DOC_TEXT_STYLES, docCheckedOf, docStyleOf, type DocStyle } from '../../../../shared/docBlocks.ts';
+import {
+  DOC_STYLE_LABELS, DOC_TEXT_STYLES, docCheckedOf, docIndentOf, docStyleOf, type DocStyle,
+} from '../../../../shared/docBlocks.ts';
 import { useDragState, useDraggable, useDroppable, type DropEdge } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
 import { Icon } from '../../asset/icon/index.tsx';
@@ -51,6 +53,10 @@ export interface DocBlockRowProps {
   onMoveBlock: (key: string, dir: 'up' | 'down') => void;
   /** 粘贴 / 拖入图片 → 上传并插入图片块。 */
   onImageFiles: (key: string, files: File[]) => void;
+  /** Tab / Shift+Tab：列表 / 待办缩进一级 / 退一级。 */
+  onIndent: (key: string, dir: 'in' | 'out') => void;
+  /** 当前缩进层级（父层给的乐观值优先；没给就从字段定义读）。 */
+  indent?: number;
   onToggleCheck: (key: string, checked: boolean) => void;
   onRemoveBlock: (key: string) => void;
   onDropOn: (payload: DragPayload, node: BlockView, edge: DropEdge) => void;
@@ -75,7 +81,7 @@ function kindOf(def: FieldDef): { kind: Kind; style: DocStyle | null } {
 export default function DocBlockRow({
   node, def, value, number, first = false, fieldActions, ctx, menuOpen, menuMode, menuItems,
   onOpenMenu, onCloseMenu, onPickMenu, onPatch, onSplit, onBackspaceStart, onMoveFocus, onSlash,
-  onPasteBlocks, onShortcut, onMoveBlock, onImageFiles, onToggleCheck, onRemoveBlock, onDropOn, accept,
+  onPasteBlocks, onShortcut, onMoveBlock, onImageFiles, onIndent, indent, onToggleCheck, onRemoveBlock, onDropOn, accept,
 }: DocBlockRowProps) {
   const { kind, style } = useMemo(() => kindOf(def), [def]);
   const { payload } = useDragState();
@@ -117,6 +123,8 @@ export default function DocBlockRow({
         onShortcut={(next, txt) => onShortcut(node.key, next, txt)}
         onMoveSelf={(dir) => onMoveBlock(node.key, dir)}
         onImageFiles={(files) => onImageFiles(node.key, files)}
+        indent={indent ?? docIndentOf(def)}
+        onIndent={(dir) => onIndent(node.key, dir)}
         onToggleCheck={() => onToggleCheck(node.key, docCheckedOf(def))}
       />
     );
