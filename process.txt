@@ -51,6 +51,13 @@
 - 全量 `node --test tests/web-*.mjs` **57 条 56 过**，唯一失败仍是 `web canvas keyboard`
   （已在基线 `4a3227a` 复现，属远端 #93 存量失败，本任务未碰画布键盘）。
 
+### 收尾状态（2027-01-02 05:16）
+
+- 评审收口后又跑了一次面板自测（`selftest-final.mjs`）：**①–⑩ 全过**、页面无 console error；
+- 全量 `node --test tests/web-*.mjs` → **58 条 57 过**（唯一失败 `web canvas keyboard`，基线 `4a3227a` 已复现，
+  属远端 #93 存量失败）；单测 614/614、smoke 53/53、eslint 0 error、tsc 无输出；
+- 收尾链只剩 `localtask done` + `worker_done`。
+
 ## 2027-01-02 第 11 轮 · 面板真实自测（10 条交互链）+ 修快捷语法前缀残留
 
 ### 做了什么
