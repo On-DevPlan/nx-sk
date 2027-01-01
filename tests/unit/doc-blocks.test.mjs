@@ -152,6 +152,11 @@ test('字面文本转义：合并成 md 时不把 # / - / * / [ ] 当成语法',
   assert.equal(escapeMdText('*重点*'), '\\*重点\\*');
   assert.equal(escapeMdText('a[b]'), 'a\\[b\\]');
   assert.equal(escapeMdText('普通一句'), '普通一句');
+  // 段落块必须真的走转义：只测 escapeMdText 会漏掉「docBlockMd 的 p 落到 default 返回原文」
+  // 这条路径（评审第二轮实测：卡片合并块里 `# 注意` 被当成标题渲染，h1 计数 1）。
+  assert.equal(docBlockMd(def('a', '文本', 'text', { docStyle: 'p' }), '# 注意'), '\\# 注意');
+  assert.equal(docBlockMd(def('a', '文本', 'text', { docStyle: 'p' }), '- 备注'), '\\- 备注');
+  assert.equal(docBlockMd(def('a', '文本', 'text', { docStyle: 'p' }), '普通一句'), '普通一句');
 });
 
 test('列表缩进：docIndentOf 收口 0~3，嵌套 md 每级两空格、有序列表每级独立编号', () => {

@@ -195,7 +195,9 @@ export function docBlockMd(def: unknown, value: unknown, resolveFile?: DocFileRe
       const title = escapeMdText(label && label !== DOC_STYLE_LABELS.link ? label : text);
       return `[${title}](${text})`;
     }
-    default: return text;
+    // 段落与未知样式也必须走转义：漏了 case 'p' 时纯文本 `# 注意` 会落到 default 返回原文，
+    // 卡片合并块里就被当成标题渲染（评审第二轮实测：p 块 h1 计数 1）。
+    default: return safe;
   }
 }
 
