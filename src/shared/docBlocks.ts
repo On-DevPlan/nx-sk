@@ -234,7 +234,9 @@ export function docBlocksToMarkdown(blocks: ReadonlyArray<DocBlockLike>, resolve
     const style = docStyleOf(blk.def);
     if (!style) continue;
     const text = docBlockMd(blk.def, blk.value, resolveFile);
-    if (!text) { if (style !== 'ol') resetFrom(0); continue; }
+    // 空块在 md 里不产出任何行：它既不占号，也不该打断列表（否则 `ol / 空p / ol` 会算成 1,1
+    // 而渲染成 1,2）。
+    if (!text) continue;
     if (DOC_LIST_STYLES.has(style)) {
       const level = docIndentOf(blk.def);
       const pad = padAt(level);
@@ -246,7 +248,9 @@ export function docBlocksToMarkdown(blocks: ReadonlyArray<DocBlockLike>, resolve
         indentAt[level + 1] = pad.length + String(num).length + 2;
         chunks.push({ style, text: `${pad}${num}. ${text.replace(/^1\. /, '')}` });
       } else {
-        resetFrom(0);
+        // 非 ol 的列表只重置**自己这一层及更深**的计数：`1. 甲 / 子(ul 缩进) / 1. 丙` 在 md 里
+        // 仍是同一个 <ol>（丙渲染成 2），从 0 重置会让文档视图标 1、卡片显示 2（评审实测分叉）。
+        resetFrom(level);
         indentAt[level + 1] = pad.length + 2;
         chunks.push({ style, text: `${pad}${text}` });
       }
@@ -400,12 +404,16 @@ export function docOrderedNumbers(
     if (node.kind !== 'field') { resetFrom(0); continue; }
     const def = defByKey.get(node.key);
     const style = docStyleOf(def);
+    // 空块不占号、也不打断列表（与 docBlocksToMarkdown 跳过空块同口径）。
+    if (!docLineText(values[node.key])) continue;
     if (style === 'ol') {
-      if (!docLineText(values[node.key])) continue;
       const level = docIndentOf(def);
       ordByIndent[level] = (ordByIndent[level] || 0) + 1;
       resetFrom(level + 1);
       out.set(node.key, ordByIndent[level]);
+    } else if (style && DOC_LIST_STYLES.has(style)) {
+      // 子列表（缩进更深的 ul / todo）不影响父级 ol 的连续编号。
+      resetFrom(docIndentOf(def));
     } else {
       resetFrom(0);
     }

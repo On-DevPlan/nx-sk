@@ -224,3 +224,35 @@ test('列表缩进：docIndentOf 收口 0~3，嵌套 md 每级两空格、有序
   const manyMd = docBlocksToMarkdown(many);
   assert.ok(manyMd.includes('10. 项10\n    1. 子\n11. 项11'), `第 10 项的子项应缩 4 列（实际：${JSON.stringify(manyMd)}）`);
 });
+
+test('有序列表编号：缩进子列表与空块都不打断父级 ol（文档视图与合并 md 同口径）', () => {
+  // ol 甲 → ul 子（缩进 1）→ ol 丙：子列表只重置自己这一层，丙仍然接在甲后面算 2；
+  // 从 0 重置会让文档视图标 1、卡片渲染成 2（面板实测过的分叉）。
+  const defs = [
+    def('o1', '有序', 'text', { docStyle: 'ol' }),
+    def('u1', '无序', 'text', { docStyle: 'ul', docIndent: 1 }),
+    def('o2', '有序', 'text', { docStyle: 'ol' }),
+    def('p1', '文本', 'text', { docStyle: 'p' }),
+  ];
+  const blocks = [
+    { def: defs[0], value: '甲' }, { def: defs[1], value: '子' },
+    { def: defs[2], value: '丙' }, { def: defs[3], value: '' },
+  ];
+  const md = docBlocksToMarkdown(blocks);
+  assert.equal(md, '1. 甲\n   - 子\n2. 丙', `子列表不打断父级 ol（实际：${JSON.stringify(md)}）`);
+  const structure = [node('o1', 'text', null, 0), node('u1', 'text', null, 1), node('o2', 'text', null, 2), node('p1', 'text', null, 3)];
+  const nums = docOrderedNumbers(structure, defs, { o1: '甲', u1: '子', o2: '丙', p1: '' });
+  assert.deepEqual([...nums.entries()], [['o1', 1], ['o2', 2]], '文档视图序号与 md 同口径：1 / 2');
+
+  // 空块（无内容）既不占号也不打断：ol → 空 p → ol 是 1 / 2，不是 1 / 1
+  const emptyMid = [
+    { def: defs[0], value: '甲' }, { def: defs[3], value: '' }, { def: defs[2], value: '丙' },
+  ];
+  // 空块整块跳过，两个 ol 块拼接时仍按列表紧贴（单换行），编号已连续 → 2
+  assert.equal(docBlocksToMarkdown(emptyMid), '1. 甲\n2. 丙');
+  const numsEmpty = docOrderedNumbers(
+    [node('o1', 'text', null, 0), node('p1', 'text', null, 1), node('o2', 'text', null, 2)],
+    defs, { o1: '甲', p1: '', o2: '丙' },
+  );
+  assert.deepEqual([...numsEmpty.entries()], [['o1', 1], ['o2', 2]], '空块不打断编号：丙 = 2');
+});
