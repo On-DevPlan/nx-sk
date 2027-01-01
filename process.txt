@@ -103,7 +103,9 @@
 - 单测 **617 / 617**；`node tests/smoke.mjs` **53 / 53**；
 - 文档五套面板用例 **13 / 13**（web-doc 7 / web-doc-group 3 / web-doc-undo 1 / web-doc-numbering 1 / web-doc-table 1）；
 - 面板自测 **10 / 10**（`selftest-final.mjs`）、富文档走查 **RICH OK**（`walkthrough-rich.mjs`）；
-- dist 已按本 HEAD 重建（05:27:46 晚于源码 05:27:21）。
+- dist 已按本 HEAD 重建（05:27:46 晚于源码 05:27:21）；
+- **全量 web 串行实跑（`--test-concurrency=1`，61 条）：60 过 1 挂**，唯一失败 `web canvas keyboard`
+  （远端 #93 存量失败，基线 `4a3227a` 已复现）。
 
 ### 交付产物与源码对齐（重建后复跑）
 
