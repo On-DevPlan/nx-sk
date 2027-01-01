@@ -105,6 +105,10 @@ test('卡片视图：嵌套有序列表渲染成真嵌套；容器内多行粘�
     await add({ name: '有序 子一', type: 'text', 'doc-style': 'ol', value: '子一', 'doc-indent': 1 });
     await add({ name: '有序 子二', type: 'text', 'doc-style': 'ol', value: '子二', 'doc-indent': 1 });
     await add({ name: '有序 丙', type: 'text', 'doc-style': 'ol', value: '丙' });
+    // 待办父项 + 子项：待办的 marker 是 `- `（宽 2），子项必须缩 2 列；
+    // 写成 6 列会超出内容列，卡片里渲染成字面 `- [ ] 子办`（评审第三轮 P1）。
+    await add({ name: '待办 父', type: 'text', 'doc-style': 'todo', value: '父办' });
+    await add({ name: '待办 子', type: 'text', 'doc-style': 'todo', value: '子办', 'doc-indent': 1 });
 
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -154,11 +158,17 @@ test('卡片视图：嵌套有序列表渲染成真嵌套；容器内多行粘�
         top: top ? top.children.length : 0, nested: !!nested,
         nestedItems: nested ? nested.children.length : 0,
         text: root?.querySelector('.doc-merged-body')?.textContent || '',
+        // 待办嵌套：GFM 的勾选列表是 ul.contains-task-list，子层同样带这个类
+        taskNested: root ? root.querySelectorAll('ul.contains-task-list ul.contains-task-list').length : 0,
+        checkedBoxes: root ? root.querySelectorAll('input[type=checkbox]').length : 0,
       };
     });
     assert.ok(ol.nested, `嵌套有序列表应渲染成 <ol> 套 <ol>（实际：${JSON.stringify(ol)}）`);
     assert.equal(ol.top, 3, '顶层 3 项（序号按层各自计）');
     assert.equal(ol.nestedItems, 2, '子层 2 项');
+    assert.ok(ol.taskNested >= 1, `待办嵌套应渲染成 ul.contains-task-list 套 ul（实际：${JSON.stringify(ol)}）`);
+    assert.equal(ol.checkedBoxes, 2, '父 / 子两个待办勾选框');
+    assert.equal(ol.text.includes('- [ ]'), false, '不应出现字面 `- [ ]`（嵌套失败的症状）');
     assert.deepEqual(errors, [], `浏览器报错：${errors.join(' | ')}`);
   } catch (e) {
     throw new Error(`${e?.message || e}\n服务端日志:\n${log.join('')}`);

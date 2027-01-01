@@ -138,6 +138,18 @@ test('block-remove / restore：乱序撤回也回原位（靠归档时记下的�
   assert.equal('detachedNext' in meta, false);
 });
 
+test('block-remove / restore：容器内连删两块，乱序撤回也按原序回来（P B C）', () => {
+  const tree = [c('p', null, 0), f('b', 'p', 0), f('q', null, 1), f('d', 'p', 1)];
+  // 先删 B，再删 D（中间隔着归档也不影响锚点）；先撤 B 再撤 D
+  const rmB = removeBlock(tree, 'b');
+  const rmD = removeBlock(rmB.rows, 'd');
+  const backB = restoreBlock(rmD.rows, 'b');
+  const backD = restoreBlock(backB.rows, 'd');
+  const order = flattenTree(backD.rows).filter(({ row }) => row.parent === 'p').map(({ row }) => row.key);
+  assert.deepEqual(order, ['b', 'd'], '容器内两块乱序撤回应为 b d（旧实现会反成 d b）');
+  assert.deepEqual(parents(backD.rows), { p: null, b: 'p', d: 'p', q: null });
+});
+
 test('自动解散：row 只剩一列 → 拆掉 row；作为列的 stack 只剩一块且没标题 → 拆掉', () => {
   const oneCol = [c('r', null, 0, { layout: 'row' }), f('a', 'r', 0)];
   const out = dissolveContainers(oneCol);

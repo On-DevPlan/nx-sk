@@ -206,4 +206,21 @@ test('列表缩进：docIndentOf 收口 0~3，嵌套 md 每级两空格、有序
   assert.deepEqual([...nums.entries()], [['o1', 1], ['o2', 2], ['o3', 1], ['o4', 2], ['o5', 3]]);
   // 段落不会被缩进（pad 只对列表类生效）
   assert.equal(docBlockMd(def('p1', '文本', 'text', { docStyle: 'p', docIndent: 2 }), '句子'), '句子');
+
+  // 待办作为父项时，子列表只缩 2 列（`- ` 才是 marker，`[ ] ` 是 GFM 的正文）；
+  // 写成 6 列会超出内容列，卡片里变成字面 `- [ ] 子`（评审第三轮 P1）。
+  const todoMd = docBlocksToMarkdown([
+    { def: def('t1', '待办', 'text', { docStyle: 'todo' }), value: '甲' },
+    { def: def('t2', '待办', 'text', { docStyle: 'todo', docIndent: 1 }), value: '子' },
+    { def: def('t3', '待办', 'text', { docStyle: 'todo', docIndent: 2 }), value: '孙' },
+  ]);
+  assert.equal(todoMd, '- [ ] 甲\n  - [ ] 子\n    - [ ] 孙', '待办嵌套每级 2 列');
+
+  // 有序列表第 10 项起 marker 宽 4（`10. `），子项必须缩 4 列才算嵌套。
+  const many = Array.from({ length: 12 }, (_, i) => ({
+    def: def(`n${i}`, '有序列表', 'text', { docStyle: 'ol' }), value: `项${i + 1}`,
+  }));
+  many.splice(10, 0, { def: def('kid', '有序列表', 'text', { docStyle: 'ol', docIndent: 1 }), value: '子' });
+  const manyMd = docBlocksToMarkdown(many);
+  assert.ok(manyMd.includes('10. 项10\n    1. 子\n11. 项11'), `第 10 项的子项应缩 4 列（实际：${JSON.stringify(manyMd)}）`);
 });

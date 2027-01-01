@@ -218,10 +218,11 @@ export function docBlocksToMarkdown(blocks: ReadonlyArray<DocBlockLike>, resolve
   // 有序列表编号按**缩进层级**各自计数：1 级 `1.`，缩进一级重新从 `1.` 开始（与 md 嵌套列表一致）。
   const ordByIndent: number[] = [];
   const resetFrom = (level: number) => { for (let i = level; i < ordByIndent.length; i += 1) ordByIndent[i] = 0; };
-  // 缩进栈：indentAt[level] = 这一层应缩进的列数，由**父级 marker 宽度**决定。
-  // 统一写死 2 空格时，`1. ` 的子项（要 3 列才算嵌套）会被 CommonMark 当成同层的懒续行，
-  // 卡片里渲染成一张平表、序号 3/4 串行（评审实测：一个 <ol> 5 项）。
-  const markerWidth = (style: DocStyle): number => (style === 'ol' ? 3 : style === 'todo' ? 6 : 2);
+  // 缩进栈：indentAt[level] = 这一层应缩进的列数 = 父项**内容列**（CommonMark 的嵌套判据）。
+  // 内容列 = 父项缩进 + 父项 marker 宽度，而 marker 宽度只能按实际压进去的那行算：
+  //   · ul / todo —— `- ` 宽 2（待办的 `[ ] ` 是段落正文，GFM 事后翻成勾选框，不算 marker）；
+  //   · ol —— `1. ` 宽 3，但第 10 项起 `10. ` 宽 4，所以必须看序号的位数。
+  // 写死 2 时 ol 子项变平表；写死 6 时 todo 子项变字面 `- [ ] 子`；固定 3 时长 ol 又从第 10 项起出错。
   const indentAt: number[] = [0];
   const padAt = (level: number): string => {
     for (let i = 1; i <= level; i += 1) {
@@ -237,14 +238,16 @@ export function docBlocksToMarkdown(blocks: ReadonlyArray<DocBlockLike>, resolve
     if (DOC_LIST_STYLES.has(style)) {
       const level = docIndentOf(blk.def);
       const pad = padAt(level);
-      // 下一层的起点 = 本层缩进 + 本层 marker 宽度（内容列）。
-      indentAt[level + 1] = pad.length + markerWidth(style);
       if (style === 'ol') {
         ordByIndent[level] = (ordByIndent[level] || 0) + 1;
         resetFrom(level + 1);
-        chunks.push({ style, text: `${pad}${ordByIndent[level]}. ${text.replace(/^1\. /, '')}` });
+        const num = ordByIndent[level];
+        // 下一层的起点 = 本层缩进 + `N. ` 的实际宽度。
+        indentAt[level + 1] = pad.length + String(num).length + 2;
+        chunks.push({ style, text: `${pad}${num}. ${text.replace(/^1\. /, '')}` });
       } else {
         resetFrom(0);
+        indentAt[level + 1] = pad.length + 2;
         chunks.push({ style, text: `${pad}${text}` });
       }
     } else {

@@ -56,7 +56,8 @@ export interface DocTextBlockProps {
   /** Markdown 输入语法（`# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / 围栏）就地转块样式。 */
   onShortcut: (style: DocStyle, text: string) => void;
   /** 多行粘贴：当前块改成 nextCurrent，后续行拆成新块（按行首 markdown 前缀识别样式）。 */
-  onPasteBlocks: (nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null) => void;
+  /** 多行粘贴：当前块新值 + 后续块 + （空块时）首块样式与缩进。 */
+  onPasteBlocks: (nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null, firstIndent?: number) => void;
   /** Alt+上下键 = 整块上移 / 下移（与卡片视图同一组键位）。 */
   onMoveSelf?: (dir: 'up' | 'down') => void;
   /** 粘贴 / 拖入图片：上传后在本块下方插入图片块（Notion 手感：截图直接进正文）。 */
@@ -223,7 +224,8 @@ export default function DocTextBlock({
     }
     // 空块里粘贴带 markdown 前缀的文本（`# 标题` / `- 项` / 围栏代码…）：当前块也切成对应样式。
     const firstStyle = text === '' ? first.style : null;
-    onPasteBlocks(before + first.text, tail, firstStyle);
+    // 首块被当前块吸收：它的缩进（`  - 子` 粘进空段落）不能丢，否则嵌套第一项就平了。
+    onPasteBlocks(before + first.text, tail, firstStyle, text === '' ? first.indent : undefined);
   };
 
   const ph = placeholder || (style === 'p' && first ? "从这里开始写，按 '/' 选择块类型…" : PLACEHOLDERS[style] || '');

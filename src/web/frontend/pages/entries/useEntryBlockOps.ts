@@ -149,7 +149,14 @@ export function useEntryBlockOps({
       method: 'POST', body,
     });
     const addedKey = String(res?.added?.key || '');
-    if (addedKey) created.current.set(addedKey, { parent: parent ?? null, before });
+    if (addedKey) {
+      created.current.set(addedKey, { parent: parent ?? null, before });
+      // 只用于「本轮循环里的锚点」：上限 64，超出时丢最早的（Map 保持插入序），长会话不无限增。
+      if (created.current.size > 64) {
+        const oldest = created.current.keys().next().value;
+        if (oldest) created.current.delete(oldest);
+      }
+    }
     await load(id);
     if (addedKey && opts.value !== undefined) {
       setDraft((prev) => (prev && prev.id === id

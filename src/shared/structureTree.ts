@@ -627,14 +627,18 @@ export function removeBlock(rows: readonly TreeRow[] | null | undefined, key: st
   if (!row) return { rows: next, changed: false, touched: [], error: `没有块「${key}」` };
   if (!isContainerRow(row)) {
     if (row.archived) return { rows: next, changed: false, touched: [] };
-    // 归档前记下相邻的两个活兄弟：归位不能只靠 sort 数字——之后再删别的块、renumber 一压，
+    // 归档前记下相邻的两个兄弟：归位不能只靠 sort 数字——之后再删别的块、renumber 一压，
     // 那个数字就指向别人了（实测「删 B 删 C，先撤 B 再撤 C」会变成 A C B D）。
-    const live = next.filter((r) => r.parent === row.parent && isLive(r)).sort(bySort);
-    const at = live.findIndex((r) => r.key === row.key);
+    // **算上已归档的兄弟**：同一容器里连删两块时，后删那个在「活兄弟」里已经看不到先删的，
+    // 两个锚点都会是 null，乱序撤回就退回 sort 数字、顺序反成 C B（评审实测 PBC → PCB）。
+    const sibs = next.filter((r) => r.parent === row.parent && r.key !== row.key).sort(bySort);
+    const mine = Number(row.sort) || 0;
+    const before = sibs.filter((r) => (Number(r.sort) || 0) <= mine);
+    const after = sibs.filter((r) => (Number(r.sort) || 0) > mine);
     row.meta = {
       ...(row.meta || {}),
-      detachedPrev: at > 0 ? live[at - 1].key : null,
-      detachedNext: at >= 0 && at < live.length - 1 ? live[at + 1].key : null,
+      detachedPrev: before.length ? before[before.length - 1].key : null,
+      detachedNext: after.length ? after[0].key : null,
     };
     row.archived = true;
     return { rows: renumber(next), changed: true, touched: [key] };
@@ -674,19 +678,34 @@ export function restoreBlock(rows: readonly TreeRow[] | null | undefined, key: s
     const p = next.find((r) => r.key === row.parent && !r.archived);
     if (!p || !isContainerRow(p)) row.parent = null;
   }
-  // 优先按归档时记下的左右兄弟归位（同父且还活着才算数）：
-  //   右边锚点还在 → 插到它前面；否则左边锚点还在 → 接在它后面；都没了 → 退回 sort-0.5。
+  // 优先按归档时记下的左右兄弟归位：
+  //   右边锚点（沿归档链找到的第一个活块）→ 插到它前面；
+  //   否则左边锚点同理 → 接在它后面；两边都没有 → 退回 sort-0.5。
+  // 锚点本身可能也归档了（同一容器连删两块）：沿着它的 detachedPrev/Next 继续找，
+  // 一跳就够覆盖「先撤 B 再撤 C」这类乱序；加步数上限防脏数据成环。
   const meta = { ...(row.meta || {}) };
   const prevKey = typeof meta.detachedPrev === 'string' ? meta.detachedPrev : '';
   const nextKey = typeof meta.detachedNext === 'string' ? meta.detachedNext : '';
   delete meta.detachedPrev;
   delete meta.detachedNext;
   row.meta = meta;
-  const parentOf = (k: string): TreeRow | undefined => (k
-    ? next.find((r) => r.key === k && !r.archived && r.parent === row.parent)
-    : undefined);
-  const prev = parentOf(prevKey);
-  const nxt = parentOf(nextKey);
+  const anchorOf = (k: string, dir: 'prev' | 'next'): TreeRow | undefined => {
+    let cur = k;
+    const seen = new Set<string>();
+    for (let i = 0; i < 32 && cur; i += 1) {
+      if (seen.has(cur)) return undefined;
+      seen.add(cur);
+      const hit = next.find((r) => r.key === cur && r.parent === row.parent);
+      if (!hit) return undefined;
+      if (!hit.archived) return hit;
+      const m = hit.meta || {};
+      const step = dir === 'next' ? m.detachedNext : m.detachedPrev;
+      cur = typeof step === 'string' ? step : '';
+    }
+    return undefined;
+  };
+  const prev = anchorOf(prevKey, 'prev');
+  const nxt = anchorOf(nextKey, 'next');
   if (nxt) row.sort = (Number(nxt.sort) || 0) - 0.5;
   else if (prev) row.sort = (Number(prev.sort) || 0) + 0.5;
   else row.sort = (Number(row.sort) || 0) - 0.5;

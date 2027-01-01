@@ -46,7 +46,7 @@ export interface DocBlockRowProps {
   onBackspaceStart: (key: string, value: string, style: DocStyle) => void;
   onMoveFocus: (key: string, dir: 'up' | 'down') => void;
   onSlash: (key: string) => void;
-  onPasteBlocks: (key: string, nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null) => void;
+  onPasteBlocks: (key: string, nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null, firstIndent?: number) => void;
   /** Markdown 输入语法（`# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / 围栏）就地转块样式。 */
   onShortcut: (key: string, style: DocStyle, text: string) => void;
   /** Alt+↑↓ = 整块上移 / 下移。 */
@@ -122,7 +122,7 @@ export default function DocBlockRow({
         onBackspaceStart={(v, s) => onBackspaceStart(node.key, v, s)}
         onMoveFocus={(dir) => onMoveFocus(node.key, dir)}
         onSlash={() => onSlash(node.key)}
-        onPasteBlocks={(cur, blocks, firstStyle) => onPasteBlocks(node.key, cur, blocks, firstStyle)}
+        onPasteBlocks={(cur, blocks, firstStyle, firstIndent) => onPasteBlocks(node.key, cur, blocks, firstStyle, firstIndent)}
         onShortcut={(next, txt) => onShortcut(node.key, next, txt)}
         onMoveSelf={(dir) => onMoveBlock(node.key, dir)}
         onImageFiles={(files) => onImageFiles(node.key, files)}

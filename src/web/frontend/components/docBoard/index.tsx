@@ -227,6 +227,7 @@ function DocBoardInner({
 
   const pasteBlocks = useCallback(async (
     key: string, nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null,
+    firstIndent?: number,
   ) => {
     const node = blocks.find((b) => b.key === key);
     const def = node ? defOf(node) : null;
@@ -236,9 +237,11 @@ function DocBoardInner({
     // 其它行按各自样式追加成新块。
     if (firstStyle && curText === '' && def) {
       const curStyle = docStyleOf(def);
-      if (curStyle !== firstStyle) {
-        await Promise.resolve(onSetBlock(key, { docStyle: firstStyle, ...namePatchFor(def, firstStyle) }));
-      }
+      const patch: { docStyle?: DocStyle; docIndent?: number } = {};
+      if (curStyle !== firstStyle) Object.assign(patch, { docStyle: firstStyle, ...namePatchFor(def, firstStyle) });
+      // 首块自带的缩进（从 Notion / README 粘 `  - 子`）也要落到 spec.docIndent。
+      if (firstIndent && firstIndent > 0) patch.docIndent = firstIndent;
+      if (Object.keys(patch).length) await Promise.resolve(onSetBlock(key, patch));
     }
     let afterKey: string | null = key;
     let setPatch: Record<string, unknown> | undefined = { [key]: nextCurrent };
@@ -433,7 +436,7 @@ function DocBoardInner({
               onBackspaceStart={backspaceStart}
               onMoveFocus={moveFocus}
               onSlash={(key) => setMenu({ key, mode: 'convert' })}
-              onPasteBlocks={(key, cur, next, firstStyle) => { void pasteBlocks(key, cur, next, firstStyle); }}
+              onPasteBlocks={(key, cur, next, firstStyle, firstIndent) => { void pasteBlocks(key, cur, next, firstStyle, firstIndent); }}
               onShortcut={mdShortcut}
               onMoveBlock={moveSelf}
               onImageFiles={(key, files) => { void uploadImages(key, files); }}
