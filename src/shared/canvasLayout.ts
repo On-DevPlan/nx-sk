@@ -39,6 +39,28 @@ export const EMPTY_LAYOUT: CanvasLayout = { positions: {}, links: [] };
 export const MIN_SCALE = 0.35;
 export const MAX_SCALE = 2.2;
 
+/** 一次标准鼠标滚轮（deltaY = ±100，deltaMode = 0）对应的缩放系数。 */
+export const WHEEL_ZOOM_PER_100 = 1.1;
+/** 把归一后的滚轮格数换成缩放系数：连续函数，微小 delta 不再被放大成一整格。 */
+export function wheelZoomFactor(steps: number): number {
+  return Math.exp(steps * Math.log(WHEEL_ZOOM_PER_100));
+}
+/**
+ * 把浏览器的 WheelEvent.deltaY 归一成「标准滚轮格数」（**正值 = 放大**，
+ * 与滚轮向上放大、工具条 ＋ 号同向）：
+ *   · deltaMode = 1（行）：一行按 16px 折算，与 CSS 像素同量纲；
+ *   · deltaMode = 2（页）：一页按视口高度折算（调用方传入 pageSize）；
+ *   · 高分辨率触控板 / 惯性滚动的微小 delta 不再被当成一整格 10% 缩放。
+ * 单格上限 3 格，防止某些浏览器一次甩出几百像素导致画面瞬间跳飞。
+ */
+export function wheelZoomSteps(deltaY: number, deltaMode = 0, pageSize = 800): number {
+  if (!Number.isFinite(deltaY) || deltaY === 0) return 0;
+  // 浏览器里 deltaMode 恒为 0/1/2；Playwright 合成事件可能给 undefined，按像素处理。
+  const mode = deltaMode === 1 || deltaMode === 2 ? deltaMode : 0;
+  const px = mode === 1 ? deltaY * 16 : mode === 2 ? deltaY * pageSize : deltaY;
+  return Math.max(-3, Math.min(3, -px / 100));
+}
+
 function finiteNumber(v: unknown, fallback: number): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;

@@ -11,6 +11,7 @@ import { test } from 'node:test';
 const {
   parseCanvasLayout, canvasLayoutOf, autoPositions, buildCanvasNodes,
   addCanvasLink, removeCanvasLink, pruneCanvasLinks, clampScale,
+  wheelZoomSteps, wheelZoomFactor, WHEEL_ZOOM_PER_100,
   MIN_SCALE, MAX_SCALE,
 } = await import('../../src/shared/canvasLayout.ts');
 
@@ -97,3 +98,39 @@ test('缩放夹在合法区间内', () => {
   assert.equal(clampScale('x'), 1);
   assert.equal(clampScale(1.5), 1.5);
 });
+
+// 任务 #91：滚轮 delta 归一——微小触控板 delta 不再被当成一整格 10% 缩放，
+// 方向与旧实现一致（向上滚 = 放大），deltaMode=1/2 折算成像素。
+test('滚轮归一：标准格 deltaY=±100 → 正负一格，微小 delta 按比例折算', () => {
+  assert.equal(wheelZoomSteps(-100), 1, '向上滚一格 = +1（放大）');
+  assert.equal(wheelZoomSteps(100), -1, '向下滚一格 = -1（缩小）');
+  assert.equal(wheelZoomSteps(-120), 1.2);
+  assert.equal(wheelZoomSteps(0), 0);
+  assert.equal(wheelZoomSteps(Number.NaN), 0);
+  // 触控板小 delta：不再被放大成一整格
+  assert.ok(Math.abs(wheelZoomSteps(-3) - 0.03) < 1e-9, 'deltaY=-3 → 0.03 格');
+  assert.ok(Math.abs(wheelZoomSteps(8) + 0.08) < 1e-9, 'deltaY=+8 → -0.08 格');
+  // deltaMode：1=行（×16px 折算），2=页（×视口高度折算）
+  assert.ok(Math.abs(wheelZoomSteps(-2, 1) - 0.32) < 1e-9, 'deltaMode=1：-2 行 → -32px → 0.32 格');
+  assert.ok(Math.abs(wheelZoomSteps(1, 2, 100) + 1) < 1e-9, 'deltaMode=2：1 页（100px 视口）→ 1 格（缩小）');
+  assert.ok(Math.abs(wheelZoomSteps(-1, 2, 100) - 1) < 1e-9);
+  // 单格上限 ±3：浏览器惯性合并的大 delta 不会一次甩飞画面
+  assert.equal(wheelZoomSteps(-800), 3);
+  assert.equal(wheelZoomSteps(900), -3);
+  // Playwright 合成事件可能带 undefined 的 deltaMode，按像素处理
+  assert.equal(wheelZoomSteps(-100, undefined), 1);
+});
+
+test('滚轮缩放系数：连续函数，一格 = 10%，微小 delta 只缩放对应比例', () => {
+  assert.ok(Math.abs(wheelZoomFactor(1) - WHEEL_ZOOM_PER_100) < 1e-9, '1 格 = 1.1');
+  assert.ok(Math.abs(wheelZoomFactor(-1) - 1 / WHEEL_ZOOM_PER_100) < 1e-9, '-1 格 = 1/1.1');
+  assert.ok(Math.abs(wheelZoomFactor(0) - 1) < 1e-9, '0 格不动');
+  // 连续性：0.1 格 ≈ 0.96%，而不是旧实现的整格 10%
+  assert.ok(wheelZoomFactor(0.1) > 1 && wheelZoomFactor(0.1) < 1.01,
+    `0.1 格应约 1.0096，实际 ${wheelZoomFactor(0.1).toFixed(4)}`);
+  // 幂等性：10 个 0.1 格 == 1 格（误差内）
+  let s = 1;
+  for (let i = 0; i < 10; i += 1) s *= wheelZoomFactor(0.1);
+  assert.ok(Math.abs(s - WHEEL_ZOOM_PER_100) < 1e-9);
+});
+

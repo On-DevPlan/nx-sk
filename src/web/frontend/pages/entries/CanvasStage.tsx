@@ -31,7 +31,7 @@ import type { ReactNode } from 'react';
 import type { CanvasLayout } from '../../../../shared/model.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import {
-  buildCanvasNodes, clampScale, fitCamera,
+  buildCanvasNodes, clampScale, fitCamera, wheelZoomFactor, wheelZoomSteps,
   type CanvasNode,
 } from '../../../../shared/canvasLayout.ts';
 import { rectBetween } from '../../../../shared/canvasGestures.ts';
@@ -112,6 +112,8 @@ export default function CanvasStage({
   const rafRef = useRef(-1);
   /** 摄像机是否已经定过位（决定首次进入要不要 fit）。 */
   const camInitRef = useRef(false);
+  /** 摄像机落盘节流定时器（见 commit）。 */
+  const camCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /**
    * 任务 #89：正在就地改名的节点 key（画布上不画它的标题，避免与浮层叠字）
    * 与正在跑的创建闪光。两个 ref 放在这里，因为绘制热路径要直接读它们。
@@ -264,10 +266,20 @@ export default function CanvasStage({
   const commit = useCallback(() => {
     const cam = camRef.current;
     setCameraView({ ...cam });
-    callbacksRef.current.onCommitLayout({
-      ...layoutRef.current,
-      camera: { x: Math.round(cam.x), y: Math.round(cam.y), scale: Math.round(cam.scale * 1000) / 1000 },
-    });
+    if (camCommitTimerRef.current !== null) clearTimeout(camCommitTimerRef.current);
+    // 滚轮是高频连续事件：等手势停下再写回一次摄像机，避免每格都发 PATCH
+    // （#89 的实测坑：落盘与后台 reload 竞态会把滚动中的画面拽回）。
+    camCommitTimerRef.current = setTimeout(() => {
+      camCommitTimerRef.current = null;
+      const settled = camRef.current;
+      callbacksRef.current.onCommitLayout({
+        ...layoutRef.current,
+        camera: { x: Math.round(settled.x), y: Math.round(settled.y), scale: Math.round(settled.scale * 1000) / 1000 },
+      });
+    }, 180);
+  }, []);
+  useEffect(() => () => {
+    if (camCommitTimerRef.current !== null) clearTimeout(camCommitTimerRef.current);
   }, []);
 
   // 相机锁：就地改名中（#89）或右键菜单开着（#90）都不给手势。
@@ -397,10 +409,12 @@ export default function CanvasStage({
       // 编辑期间锁相机：滚轮只用来结束编辑（编辑器那边监听 body 的 wheel 并提交）。
       if (isLocked()) return;
       const r = canvas.getBoundingClientRect();
+      const steps = wheelZoomSteps(e.deltaY, e.deltaMode, sizeRef.current.h);
+      if (steps === 0) return;
       const p = { x: e.clientX - r.left, y: e.clientY - r.top };
       const cam = camRef.current;
       const before = viewToWorld(cam, sizeRef.current.w, sizeRef.current.h, p.x, p.y);
-      const nextScale = clampScale(cam.scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+      const nextScale = clampScale(cam.scale * wheelZoomFactor(steps));
       const after = viewToWorld({ ...cam, scale: nextScale }, sizeRef.current.w, sizeRef.current.h, p.x, p.y);
       camRef.current = {
         scale: nextScale,

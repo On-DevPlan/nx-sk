@@ -65,13 +65,25 @@ export default function EntryCanvasView({
   // （对象换了身份），这个 effect 就跟着再跑一次。此刻若用户正在拖节点（本地有一份
   // 没落盘的布局），拿服务端那份覆盖会把这一拖吃掉——所以有 pending 就保留本地的，
   // 并重新排一次落盘。
+  //
+  // 任务 #91：摄像机在 CanvasStage 里是滚动中实时变的，落盘要等手势停下（180ms），
+  // 而 detail?.canvas 可能因别的动作（视图切换/建块/保存）更早回来。
+  // 视角字段不参与结构树，所以服务端发来的 camera 落后于本地时不回灌它，
+  // 避免滚动中把相机拉回旧位置；节点坐标与链接仍照常还原。
   useEffect(() => {
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
     if (pendingRef.current) {
       timerRef.current = setTimeout(() => { void flushRef.current(); }, 320);
       return;
     }
-    setLayout(parseCanvasLayout(detail?.canvas));
+    const next = parseCanvasLayout(detail?.canvas);
+    const curCam = layoutRef.current.camera;
+    if (curCam && next.camera
+      && (curCam.x !== next.camera.x || curCam.y !== next.camera.y || curCam.scale !== next.camera.scale)) {
+      setLayout({ ...next, camera: curCam });
+      return;
+    }
+    setLayout(next);
   }, [entryId, detail?.canvas]);
 
   const flush = useCallback(async () => {
