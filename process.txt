@@ -3,6 +3,18 @@
 > 约定：**最新的一轮写在最上面**（changelog 模式）。每轮写：做了什么 / 证据 / 下一件事。
 > 任务：文档模式彻底重构（Notion 式块 + 文档/块双向转换优化 + 文档专用块集）。
 
+# 完成记录 · 2027-01-02 05:44 · #216 文档模式彻底重构
+
+- `nx-kv localtask done --id 216` 已于 05:44:04 标记完成（5h 时间目标到点）。
+- 最终 HEAD `5e7312d`，工作区干净，全部推 origin/main。
+- 三轮独立评审：7.5 → 8.4 → 第三轮已提交 8.7 / 工作区 9.2（其 P1/P2/P3 与两处判空口径分叉全部修完）。
+- 最终门禁（HEAD `f177ed8` 源码 / dist 05:27:46）：tsc 无输出、eslint 0 error（18 存量 warning）、
+  单测 617/617、smoke 53/53、文档五套面板用例 13/13、全量 web 串行 61 条 60 过
+  （唯一失败 `web canvas keyboard` 为远端 #93 存量，基线 `4a3227a` 已复现）、面板自测 10/10、富文档走查 OK。
+- 证据：本文件第 1–13 轮、`docs/doc-mode.md`、`docs/field-notion-ux.md`、`CHANGELOG.md`、
+  `tests/`、`.tool/present/216/`（review-2.md / review-3.md / selftest-final.mjs / walkthrough-rich.mjs /
+  shots-216/ 22 张截图）。
+
 ## 2027-01-02 第 13 轮 · 第三轮独立复审 8.6/10 → 同族回归收口
 
 ### 评审
