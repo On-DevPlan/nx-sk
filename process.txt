@@ -3,6 +3,48 @@
 > 约定：**最新的一轮写在最上面**（changelog 模式）。每轮写：做了什么 / 证据 / 下一件事。
 > 任务：文档模式彻底重构（Notion 式块 + 文档/块双向转换优化 + 文档专用块集）。
 
+## 2027-01-02 第 12 轮 · 第二轮独立评审 8.4/10 → 逐条收口
+
+### 评审
+
+- 报告：`.tool/present/216/review-2.md`（item 182 的只读独立 worker，基线 `771cf5a`）。
+- 总分 **8.4 / 10**：正确性 8.0 / 单块禁换行 9.0 / 交互手感 8.5 / 性能 9.0 / field 体系 8.0 /
+  测试与门禁 8.5 / 代码质量 8.5；**P0 无**（没有会把内容写丢或写重到不可恢复的路径）。
+- 它自己跑了门禁（tsc / 614 单测 / web-doc 7+1 / smoke 53 / eslint 0 error）并写了 4 个只读探针，
+  其中两条（Ctrl+S 丢字、p 块转义）在我收尾期间已经由 `04a5264` / `64c82e2` 修掉，按 HEAD 重核过。
+
+### 采纳并已修（`b27b0da`）
+
+| 问题 | 修法 | 证据 |
+| --- | --- | --- |
+| **P1-1** 嵌套有序列表在卡片视图变平表（一个 `<ol>` 5 项、序号 3/4 串行） | 缩进宽度按**父级 marker** 算（`- ` 2 / `1. ` 3 / `- [ ] ` 6），`docBlockMd` 不再自己缩进，统一由 `docBlocksToMarkdown` 的缩进栈算 | 单测按 3 空格断言；新增面板用例断言 `ol ol` 真嵌套（顶层 3 项、子层 2 项） |
+| **P1-2** 多行粘贴第 3 行起掉出容器 + 默认名重复 | ① 服务端 `addEntryBlock` 没给 parent 但给了 `before` 时继承锚点父级（CLI `--before` 一并受益）；② `useEntryBlockOps` 记住本轮新建块的 parent / before；③ 粘贴循环维护已用名集合，`uniqueDocLabel` 接受 `taken` | 新面板用例：容器里粘 3 行，三行 parent 都 = 容器，三个默认名互不相同 |
+| **P2-1** `1. ` 被转义成 `\1. `（无效转义，反斜杠会显示出来） | 改成转点号 `1\. `；单测补 `docBlockMd(p, '1. 项')` | doc-blocks 单测 |
+| **P2-2** 粘贴带缩进的 md 列表丢层级 | `parsePastedBlocks` 认行首缩进（2 空格一级、0~3），新增 `ParsedPasteBlock.indent`，经 `docIndent` 落到服务端 | 单测补嵌套粘贴（0/1/2 级 + 待办） |
+| **P3-1** `Shift+Enter` 只有注释没有测试 | web-doc 第 2 例真按一次 Shift+Enter（断言多一块 + 无换行），并验空块 Backspace 删除 | web-doc 7/7 |
+
+### 不采纳 / 只写边界（理由）
+
+- **P2-3 乱序撤回位置错**：修法要在归档时把前后兄弟记进 `meta` 并重写 `restoreBlock` 的归位算法，
+  会动到「归档 = `meta.detached`」这条现有存储口径与 23 条结构树单测；本轮时间不够，
+  先写进 `docs/doc-mode.md` 已知边界（名次可能错，**内容与样式不丢**），下一轮做成锚点恢复。
+- **P2-4 打字后 ≤300ms 刷新丢尾巴**：`pagehide` 里 flush 只把值推进**内存草稿**，并不会落盘
+  （保存要发 PATCH），同步 XHR 不可靠；真正解法属于保存链改造（打字期间周期落草稿 + 卸载时尽力保存）。
+  已写进已知边界；Ctrl+S / 失焦 / 拆并块 / 缩进 / 移动 / 粘贴前都会先落盘。
+- **P2-5 空态重字段不是纯按钮 + `doc.kind/enter/convertExcluded` 无人读**：要抽统一的
+  `DocPeekButton` 并逐个验 9 个字段（artifact / html-hub / mindmap / svg-hub / rive / visualize /
+  dbdesign / a2ui / blender）的空态，且不能把 `table` 卷进来；半拆会比现状更糟，留到下一轮一次做完
+  （连同半死元数据一起删）。`docs/doc-mode.md` 已写明这条边界。
+- **P3-2 双份焦点机制 / P3-3 重复样板与 782 行测试文件**：技术债，记在这里与文档边界，下一轮拆。
+
+### 门禁（收口后重跑）
+
+- `npx tsc -b` 无输出；`npx eslint .` **0 error**（18 条存量 line-budget warning）；
+- 单测 **614/614**；`node tests/smoke.mjs` **53/53**；
+- `node --test tests/web-doc.mjs` **7/7**；`tests/web-doc-group.mjs` **2/2**（新增嵌套 ol + 容器粘贴用例）；
+- 全量 `node --test tests/web-*.mjs` **57 条 56 过**，唯一失败仍是 `web canvas keyboard`
+  （已在基线 `4a3227a` 复现，属远端 #93 存量失败，本任务未碰画布键盘）。
+
 ## 2027-01-02 第 11 轮 · 面板真实自测（10 条交互链）+ 修快捷语法前缀残留
 
 ### 做了什么
