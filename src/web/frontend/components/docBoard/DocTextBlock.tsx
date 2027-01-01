@@ -6,7 +6,7 @@
 //   · 多行粘贴：自动拆成多个块（一行一块）；
 //   · 空块输入 `/`：打开块类型菜单（Notion 斜杠指令）。
 // 值的兜底：onChange / 展示时都把意外混入的 \n 折成空格，单块内永远不会有换行符。
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
@@ -74,15 +74,57 @@ export default function DocTextBlock({
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const text = String(value ?? '').replace(/\r?\n+/g, ' ');
 
+  // —— 输入缓冲（任务 #216 性能）——
+  // 每敲一个字都 onChange → setDraft → 条目页整棵重渲染：CDP 4x 节流下 120 块连打 30 字要 4.3s，
+  // 其中 React 渲染族约 0.9s，正是 owner 说的「卡手」。缓冲策略（既快又不改手感）：
+  //   · **首字符立即落 draft** ——「未保存」条在打字开始时就出现，和没有缓冲时一样。
+  //     不能拖到失焦才插进来：那条 31px 的插入会把 mousedown 与 mouseup 挤到不同元素上，
+  //     真实点击被吞（实测「添加块」点不动、斜杠菜单不弹）。
+  //   · 同一段连续输入停在本地 state，停手 300ms 再把最后一段落进 draft（一次渲染代替几十次）
+  //   · 失焦 / 拆块 / 并块 / 缩进 / 移动前一律先落盘，缓冲不跨语义操作。
+  const [buf, setBuf] = useState<string | null>(null);
+  const pushed = useRef<string | null>(null);
+  useEffect(() => {
+    // 自己刚推上去的那份不算「外部变化」；否则缓冲每键都会被清空、退化成逐字落盘。
+    if (pushed.current !== null && String(value ?? '') === pushed.current) return;
+    pushed.current = null;
+    setBuf(null);
+  }, [value]);
+  const shown = buf ?? text;
+
+  const flush = (next: string) => {
+    pushed.current = next;
+    onChange(next);
+  };
+  /** 把缓冲里还没落盘的那段推进 draft（拆块 / 并块 / 缩进 / 移动 / 失焦前调用）。 */
+  const flushBuf = () => {
+    if (buf !== null && buf !== String(value ?? '')) flush(buf);
+    setBuf(null);
+  };
+  // 停手 300ms：把这一段输入的尾巴落进 draft。此刻焦点还在输入框里，
+  // 插入「未保存」条不会挤走任何点击。
+  useEffect(() => {
+    if (buf === null) return undefined;
+    const timer = setTimeout(() => {
+      if (String(value ?? '') === buf) { setBuf(null); return; }
+      pushed.current = buf;
+      onChange(buf);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [buf, value, onChange]);
+
   const emit = (next: string) => {
     const clean = String(next ?? '').replace(/\r?\n+/g, ' ');
     // Notion 手感：普通段落里敲 `# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / ``` 就地换成对应块。
-    // 只对段落生效——列表 / 标题里再敲前缀不该继续降级。
+    // 只对段落生效——列表 / 标题里再敲前缀不该继续降级（这类要立即落 draft，走换样式链）。
     if (style === 'p') {
       const hit = mdShortcutOf(clean);
-      if (hit) { onShortcut(hit.style, hit.text); return; }
+      // 前缀是「指令」不是内容：只换样式，别把 `# ` / `- ` 写进值里。
+      if (hit) { setBuf(null); onShortcut(hit.style, hit.text); return; }
     }
-    onChange(clean);
+    // 首字符立即落盘（「打字即脏」的旧手感），其余停手 300ms 一起落。
+    if (buf === null) flush(clean);
+    setBuf(clean);
   };
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -100,19 +142,29 @@ export default function DocTextBlock({
       onIndent(e.shiftKey ? 'out' : 'in');
       return;
     }
+    // 斜杠指令：空块里敲 `/` 打开块类型菜单。在 keydown 拦（而不是等 input 事件），
+    // 缓冲就不会把 `/` 吞成本地文字——那是实测过的回归（菜单永远不弹）。
+    if (e.key === '/' && text === '') {
+      e.preventDefault();
+      onSlash();
+      return;
+    }
     const el = e.currentTarget;
     const start = el.selectionStart ?? 0;
     const end = el.selectionEnd ?? 0;
     if (e.key === 'Enter') {
       // 一句一块：Enter 与 Shift+Enter 都在光标处拆块，不产生块内换行。
       e.preventDefault();
-      onSplit(text.slice(0, start), text.slice(end), docNextStyle(style));
+      onSplit(shown.slice(0, start), shown.slice(end), docNextStyle(style));
+      // 拆块会把「左半句」写回本块（服务端 set）；缓冲必须丢弃，否则本块还显示整句（重字）。
+      setBuf(null);
       return;
     }
     if (e.key === 'Backspace') {
       if (start !== 0 || end !== 0) return;
       e.preventDefault();
-      onBackspaceStart(text, style);
+      onBackspaceStart(shown, style);
+      setBuf(null);
       return;
     }
     if (e.key === 'ArrowUp') {
@@ -144,10 +196,10 @@ export default function DocTextBlock({
     if (!/\r?\n/.test(raw)) return;
     e.preventDefault();
     const el = e.currentTarget;
-    const start = el.selectionStart ?? text.length;
+    const start = el.selectionStart ?? shown.length;
     const end = el.selectionEnd ?? start;
-    const before = text.slice(0, start);
-    const after = text.slice(end);
+    const before = shown.slice(0, start);
+    const after = shown.slice(end);
     const fallback = docNextStyle(style);
     const parsed = parsePastedBlocks(raw, fallback);
     const first: ParsedPasteBlock = parsed[0] || { style: fallback, text: '' };
@@ -196,8 +248,9 @@ export default function DocTextBlock({
         data-doc-input="1"
         data-doc-style={style}
         aria-label={DOC_STYLE_LABELS[style] || '文本'}
-        value={text}
+        value={shown}
         onChange={emit}
+        onBlur={flushBuf}
         minRows={1}
         placeholder={ph}
         onKeyDown={onKeyDown}
