@@ -7,6 +7,7 @@
 //   · 空块输入 `/`：打开块类型菜单（Notion 斜杠指令）。
 // 值的兜底：onChange / 展示时都把意外混入的 \n 折成空格，单块内永远不会有换行符。
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
@@ -131,6 +132,13 @@ export default function DocTextBlock({
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.nativeEvent as KeyboardEvent).isComposing || e.keyCode === 229) return;
+    // Ctrl/⌘+S：全局保存监听在 window 上，它在同一个 keydown 事件里读页面草稿。
+    // 缓冲里若还压着最后几个字（停手 300ms 窗口内），保存就会漏掉它们（实测存成「起始尾」）。
+    // 这里在事件冒泡到 window 之前 flushSync 把缓冲推进草稿，保存读到的是最新值。
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === 's' || e.code === 'KeyS')) {
+      flushSync(() => { if (buf !== null) flush(buf); });
+      return;
+    }
     // Alt+↑↓ = 整块上移 / 下移：不依赖光标位置，与卡片视图的键位一致。
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
