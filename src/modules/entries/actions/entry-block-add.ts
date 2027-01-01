@@ -29,6 +29,7 @@ const spec = actionSpec({
           maxRows: { type: 'number', hint: 'entrylist 最大行数' },
           'doc-style': { type: 'string', hint: '文档块样式（p/h1/h2/h3/ul/ol/todo/toggle/quote/callout/divider/code/link/image/attachment）' },
           'doc-checked': { type: 'boolean', hint: '待办文档块是否已勾选' },
+          set: { type: 'kv', hint: '随本次结构操作一起落盘的值（k=v；拆块时带当前块的新值）' },
           'dry-run': { type: 'boolean' },
         },
   render: (d: Parameters<typeof service.renderBlockAdd>[0]) => service.renderBlockAdd(d)

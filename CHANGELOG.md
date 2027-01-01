@@ -12,7 +12,7 @@
   CLI / HTTP：`entry block-add --doc-style <样式> [--doc-checked]`、
   `entry block-set --doc-style <样式> / --doc-checked=false`（校验样式合法性与 text/file 值形状匹配）。
 - **共享投影 `src/shared/docBlocks.ts`**（零依赖，前后端共用）：`projectCardNodes` 把同父连续的文档块
-  收拢成一个虚拟只读 md 块（`props.docMerge = { markdown, sourceKeys }`），遇特殊/普通字段切开；
+  收拢成一个虚拟只读 md 块（`props = { docMerge: true, markdown, sourceKeys }`），遇特殊/普通字段切开；
   列表 / 待办 / 引用 / 标题 / 分割线 / 代码围栏（自动加长）/ 链接 / 图片 / 附件都有显式 md 映射；
   `docOrderedNumbers` 与合并口径一致（空 ol 不占号）；全空 run 不产出合并块。
 - **文档视图重写为 `components/docBoard/`（Notion 式块编辑器）**：根仍是 `.board-doc`；

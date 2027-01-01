@@ -13,6 +13,7 @@ const spec = actionSpec({
   args: ['ref'],
   flags: {
           key: { type: 'string', required: true, hint: '块 key' },
+          set: { type: 'kv', hint: '先落盘的值（k=v；并块时把合并后的文本写到上一块）' },
           'dry-run': { type: 'boolean' },
         },
   render: (d: Parameters<typeof service.renderBlockRemove>[0]) => service.renderBlockRemove(d)

@@ -129,7 +129,7 @@ export async function addEntryBlock(ref: unknown, ctx: {
   key?: unknown; name?: unknown; kind?: unknown; type?: unknown; label?: unknown;
   parent?: unknown; before?: unknown; layout?: unknown; title?: unknown; value?: unknown;
   options?: unknown; columns?: unknown; fields?: unknown; maxRows?: unknown;
-  'doc-style'?: unknown; 'doc-checked'?: unknown;
+  'doc-style'?: unknown; 'doc-checked'?: unknown; set?: unknown;
   template?: string; 'dry-run'?: boolean;
 } = {}) {
   const { tree, ...rest } = await loadEntryTree(ref);
@@ -160,6 +160,9 @@ export async function addEntryBlock(ref: unknown, ctx: {
     if (kind !== 'field') throw badInput('容器不能设置文档块样式');
     if (DOC_MEDIA_STYLES.has(docStyle) && type !== 'file') throw badInput(`「${docStyle}」块要用 file 字段（--type file）`);
     if (!DOC_MEDIA_STYLES.has(docStyle) && type === 'file') throw badInput(`file 字段只承载 image / attachment 块，收到样式 "${docStyle}"`);
+    // 与 block-set 同一道硬约束：非媒体样式只能挂在 text 上（table/number 挂 p 会在文档视图里
+    // 被当成文字块渲染成 [object Object]，一打字就把多维表格的值写成字符串）。
+    if (!DOC_MEDIA_STYLES.has(docStyle) && type !== 'text') throw badInput(`样式「${docStyle}」只适用于 text 字段（当前 ${type}）`);
   }
   const parentRaw = parentOfArg(ctx.parent);
   // 容器的 type 恒为 group（--type 只对字段有意义，容器给了也忽略）。
@@ -189,10 +192,19 @@ export async function addEntryBlock(ref: unknown, ctx: {
   }
   const got = await persist({ ...rest, tree }, res.rows, { added: { key, kind, label } }, []);
   // 顺带给初值：走 entry update 的同一条封装链（凭据样 key 落盘即密文）。
+  // 「随结构操作一起落盘的值」（ctx.set：拆块时把当前块的左半句带过来）走同一次请求，
+  // 面板不必再发第二个 PATCH——否则两次 HTTP 之间刷新会把半句重复成两句。
   const hasValue = kind === 'field' && ctx.value !== undefined && ctx.value !== '';
-  if (hasValue) {
-    await updateEntry(rest.entryId, { set: { [key]: ctx.value } });
-    return { ...(await getEntry(rest.entryId)), added: { key, kind, label }, valueSet: true };
+  const extraSet = ctx.set && typeof ctx.set === 'object' && !Array.isArray(ctx.set)
+    ? { ...(ctx.set as Record<string, unknown>) } : {};
+  const setPatch = { ...extraSet, ...(hasValue ? { [key]: ctx.value } : {}) };
+  if (Object.keys(setPatch).length) {
+    await updateEntry(rest.entryId, { set: setPatch });
+    return {
+      ...(await getEntry(rest.entryId)), added: { key, kind, label },
+      ...(hasValue ? { valueSet: true } : {}),
+      ...(Object.keys(extraSet).length ? { setKeys: Object.keys(extraSet) } : {}),
+    };
   }
   return got;
 }
@@ -278,7 +290,7 @@ export async function setEntryBlock(ref: unknown, ctx: {
 }
 
 /** `entry block-remove`：容器 → 子块提升一层；字段 → 归档（值保留）。 */
-export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; 'dry-run'?: boolean } = {}) {
+export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; set?: unknown; 'dry-run'?: boolean } = {}) {
   const rawKey = String(ctx.key ?? '').trim();
   if (!rawKey) throw badInput('缺少 --key <块 key>');
   const { tree, ...rest } = await loadEntryTree(ref);
@@ -295,6 +307,11 @@ export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; 'dry-
   if (ctx['dry-run']) {
     return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldRemove: { key, kind } };
   }
+  // 并块：先写「合并后的值」再归档被并掉的行——同一次请求内完成。
+  // 顺序刻意是「先写值、后改结构」：万一第二步失败，最坏是文字重复（可读），而不是丢字。
+  const extraSet = ctx.set && typeof ctx.set === 'object' && !Array.isArray(ctx.set)
+    ? { ...(ctx.set as Record<string, unknown>) } : {};
+  if (Object.keys(extraSet).length) await updateEntry(rest.entryId, { set: extraSet });
   return persist({ ...rest, tree }, res.rows, {
     removed: true,
     block: { key, kind },

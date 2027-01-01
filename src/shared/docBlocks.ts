@@ -89,6 +89,19 @@ export function docLineText(value: unknown): string {
   return String(value ?? '').replace(/\r?\n+/g, ' ').trim();
 }
 
+/**
+ * 文档块的纯文本 → 可安全嵌进 markdown 的一段。
+ *
+ * 文档视图里文字块是**字面文本**（不渲染行内 markdown），所以合并成 md 时也要按字面保留：
+ * `# 注意` 不该在卡片视图里变成标题、`*重点*` 不该变成斜体、`- 备注` 不该变成列表。
+ * 转义在渲染后是不可见的（`\#` 仍显示成 `#`），所以不用担心观感。
+ */
+export function escapeMdText(text: string): string {
+  const escaped = String(text ?? '').replace(/([\\`*_\[\]~])/g, '\\$1');
+  // 行首的块级标记（标题 / 列表 / 引用 / 有序）也要按字面保留。
+  return escaped.replace(/^(\s*)(#{1,6}\s|[-+]\s|>\s|\d+\.\s)/, (_m, pad: string, mark: string) => `${pad}\\${mark}`);
+}
+
 /** 附件 id 列表归一化（数组 / 单值 / 逗号分隔都收）。 */
 export function toFileIds(value: unknown): string[] {
   const raw = value === null || value === undefined ? [] : (Array.isArray(value) ? value : [value]);
@@ -123,16 +136,18 @@ export function docBlockMd(def: unknown, value: unknown, resolveFile?: DocFileRe
   }
   const text = docLineText(value);
   if (!text) return '';
+  // 文字块是字面文本：合并成 md 时转义，避免 `# 注意` / `- 备注` / `*重点*` 被当成语法。
+  const safe = escapeMdText(text);
   switch (style) {
-    case 'h1': return `# ${text}`;
-    case 'h2': return `## ${text}`;
-    case 'h3': return `### ${text}`;
-    case 'ul': return `- ${text}`;
-    case 'ol': return `1. ${text}`;
-    case 'todo': return `- [${docCheckedOf(def) ? 'x' : ' '}] ${text}`;
+    case 'h1': return `# ${safe}`;
+    case 'h2': return `## ${safe}`;
+    case 'h3': return `### ${safe}`;
+    case 'ul': return `- ${safe}`;
+    case 'ol': return `1. ${safe}`;
+    case 'todo': return `- [${docCheckedOf(def) ? 'x' : ' '}] ${safe}`;
     case 'quote':
-    case 'callout': return `> ${text}`;
-    case 'toggle': return text;
+    case 'callout': return `> ${safe}`;
+    case 'toggle': return safe;
     case 'code': {
       const body = String(value ?? '').replace(/\r\n/g, '\n');
       const runs = body.match(/`+/g) || [];
@@ -141,7 +156,7 @@ export function docBlockMd(def: unknown, value: unknown, resolveFile?: DocFileRe
       return `${fence}\n${body}\n${fence}`;
     }
     case 'link': {
-      const title = label && label !== DOC_STYLE_LABELS.link ? label : text;
+      const title = escapeMdText(label && label !== DOC_STYLE_LABELS.link ? label : text);
       return `[${title}](${text})`;
     }
     default: return text;

@@ -11,7 +11,7 @@ import { Dropdown } from 'antd';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { DOC_STYLE_LABELS, DOC_TEXT_STYLES, docCheckedOf, docStyleOf, type DocStyle } from '../../../../shared/docBlocks.ts';
-import { useDraggable, useDroppable, type DropEdge } from '../../dnd/engine.tsx';
+import { useDragState, useDraggable, useDroppable, type DropEdge } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
 import { Icon } from '../../asset/icon/index.tsx';
 import { MoreMenu } from '../menu/index.tsx';
@@ -72,7 +72,8 @@ export default function DocBlockRow({
   onPasteBlocks, onToggleCheck, onRemoveBlock, onDropOn, accept,
 }: DocBlockRowProps) {
   const { kind, style } = useMemo(() => kindOf(def), [def]);
-  const dragging = false;
+  const { payload } = useDragState();
+  const dragging = payload?.key === node.key;
   const { handleProps } = useDraggable({
     payload: { kind: 'block', key: node.key, container: false, from: node.parent ?? null },
     preview: { title: displayTitle(node), sub: DOC_STYLE_LABELS[style as DocStyle] || def.type },
@@ -154,7 +155,7 @@ export default function DocBlockRow({
           aria-label="在下方添加块"
           onClick={(e) => { e.stopPropagation(); onOpenMenu(node.key, 'add'); }}
         >+</button>
-        <span className="doc-grip" title="拖动排序；Alt+方向键移动" {...handleProps}>
+        <span className="doc-grip" title="拖动排序（拖到块的上 / 下缘插入）" {...handleProps}>
           <Icon name="grip" size="sm" />
         </span>
         {(blank || kind === 'text' || kind === 'media') ? (

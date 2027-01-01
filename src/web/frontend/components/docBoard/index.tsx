@@ -8,6 +8,7 @@
 // 卡片视图的「只读合并 md 块」投影在 shared/docBlocks.ts 的 projectCardNodes（读侧计算）。
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
+import type { BlockView } from '../../../../shared/structureTree.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import {
   DOC_MEDIA_STYLES, DOC_STYLE_LABELS, DOC_TEXT_STYLES, docOrderedNumbers, docStyleFieldType,
@@ -26,6 +27,25 @@ export type { DocBoardProps, DocAddOptions } from './types.ts';
 
 /** 文档块默认名集合：只有默认名（或空名）才随样式转换改名，用户起过的名字不动。 */
 const AUTO_LABELS: ReadonlySet<string> = new Set(Object.values(DOC_STYLE_LABELS));
+
+/** 只有「默认名」才随样式转换改名：用户起过的名字不动。 */
+function namePatchFor(def: FieldDef | null | undefined, style: DocStyle): { name?: string } {
+  if (def && !AUTO_LABELS.has(String(def.label || ''))) return {};
+  return { name: DOC_STYLE_LABELS[style] };
+}
+
+/**
+ * 新文档块的默认名：`文本` / `文本 2` / …（同一条目内唯一）。
+ * 全叫「文本」会让右侧大纲变成一排同名行，CLI 的 `entry block-set --key 文本` 也直接二义。
+ */
+function uniqueDocLabel(style: DocStyle, defs: readonly FieldDef[]): string {
+  const base = DOC_STYLE_LABELS[style];
+  const used = new Set(defs.map((f) => String(f.label || '')));
+  if (!used.has(base)) return base;
+  let i = 2;
+  while (used.has(`${base} ${i}`)) i += 1;
+  return `${base} ${i}`;
+}
 
 /** 当前块是不是「空」：决定转换菜单里能不能换值形状（text ↔ file）或换字段类型。 */
 function isBlank(value: unknown): boolean {
@@ -53,7 +73,30 @@ function DocBoardInner({
   }, []);
 
   const defByKey = useMemo(() => new Map(fieldDefs.map((f) => [String(f.key), f])), [fieldDefs]);
-  const blocks = useMemo(() => structure.filter((n) => n.kind === 'field'), [structure]);
+  /**
+   * 文档视图把容器拍平，但**保留每个块真实的 parent**：拖拽只换顺序、不能顺手把块
+   * 从分组里摘出来（切回卡片才发现分组少了一块）。所以这里自己按结构树前序遍历，
+   * 而不是拿一份 parent=null 的拍平数组。
+   */
+  const blocks = useMemo<BlockView[]>(() => {
+    const kids = new Map<string | null, BlockView[]>();
+    for (const n of structure) {
+      const p = n.parent ?? null;
+      const list = kids.get(p) || [];
+      list.push(n);
+      kids.set(p, list);
+    }
+    for (const list of kids.values()) list.sort((a, b) => a.sort - b.sort);
+    const out: BlockView[] = [];
+    const walk = (parent: string | null) => {
+      for (const n of kids.get(parent) || []) {
+        if (n.kind === 'container') walk(n.key);
+        else out.push(n);
+      }
+    };
+    walk(null);
+    return out;
+  }, [structure]);
   const numbers = useMemo(() => docOrderedNumbers(blocks, fieldDefs, draft), [blocks, fieldDefs, draft]);
   // 第一块可编辑文字块用更醒目的占位（内置原始资料袋排在前面，不能直接拿 blocks[0]）。
   const firstTextKey = useMemo(() => {
@@ -106,7 +149,6 @@ function DocBoardInner({
     setMenu(null);
     const node = blocks.find((n) => n.key === key);
     const def = node ? defOf(node) : null;
-    const nameFor = (style: DocStyle) => (def && !AUTO_LABELS.has(String(def.label || '')) ? undefined : DOC_STYLE_LABELS[style]);
     if (item.kind === 'style' && item.style) {
       const style = item.style;
       const targetType = docStyleFieldType(style);
@@ -114,7 +156,7 @@ function DocBoardInner({
         ? (docStyleOf(def) ? DOC_MEDIA_STYLES.has(docStyleOf(def)!) : docRoleOf(String(def.type)) === 'media')
         : false;
       const wantMedia = targetType === 'file';
-      const patch = { docStyle: style, ...(nameFor(style) ? { name: nameFor(style) } : {}) };
+      const patch = { docStyle: style, ...namePatchFor(def, style) };
       if (mode === 'convert' && def && wantMedia === mediaNow) {
         // 同值形状：只换样式（不换字段类型，保留内容）。
         void Promise.resolve(onSetBlock(key, patch)).then(() => focusReq(key, 'end'));
@@ -146,7 +188,7 @@ function DocBoardInner({
     const def = node ? defOf(node) : null;
     const curStyle = def ? docStyleOf(def) : null;
     if (before === '' && after === '' && curStyle && curStyle !== 'p' && curStyle !== 'code') {
-      void Promise.resolve(onSetBlock(key, { docStyle: 'p', name: DOC_STYLE_LABELS.p }))
+      void Promise.resolve(onSetBlock(key, { docStyle: 'p', ...namePatchFor(def, 'p') }))
         .then(() => focusReq(key, 'end'));
       return;
     }
@@ -155,7 +197,7 @@ function DocBoardInner({
     // 否则不保存就刷新会看到「原块还是整句 + 新块已有右半句」的重复。
     const added = await onAddAfter(key, {
       type: 'text', docStyle: nextStyle, value: after || undefined,
-      label: DOC_STYLE_LABELS[nextStyle], set: { [key]: before },
+      label: uniqueDocLabel(nextStyle, fieldDefs), set: { [key]: before },
     });
     if (typeof added === 'string' && added) focusReq(added, 'start');
   }, [blocks, defOf, onPatch, onAddAfter, onSetBlock, focusReq]);
@@ -172,7 +214,7 @@ function DocBoardInner({
     if (firstStyle && curText === '' && def) {
       const curStyle = docStyleOf(def);
       if (curStyle !== firstStyle) {
-        await Promise.resolve(onSetBlock(key, { docStyle: firstStyle, name: DOC_STYLE_LABELS[firstStyle] }));
+        await Promise.resolve(onSetBlock(key, { docStyle: firstStyle, ...namePatchFor(def, firstStyle) }));
       }
     }
     let afterKey: string | null = key;
@@ -181,7 +223,7 @@ function DocBoardInner({
       const type = docStyleFieldType(blk.style);
       const value = blk.style === 'divider' ? undefined : (blk.text || undefined);
       const added = await onAddAfter(afterKey || key, {
-        type, docStyle: blk.style, value, label: DOC_STYLE_LABELS[blk.style],
+        type, docStyle: blk.style, value, label: uniqueDocLabel(blk.style, fieldDefs),
         docChecked: blk.checked, set: setPatch,
       });
       setPatch = undefined;
@@ -200,7 +242,7 @@ function DocBoardInner({
     if (text === '') {
       // 列表 / 待办 / 引用等空块：先回退成普通段落（Notion 手感）；已是段落 → 删块。
       if (docStyleOf(def) && style !== 'p') {
-        void Promise.resolve(onSetBlock(key, { docStyle: 'p', name: DOC_STYLE_LABELS.p }))
+        void Promise.resolve(onSetBlock(key, { docStyle: 'p', ...namePatchFor(def, 'p') }))
           .then(() => focusReq(key, 'end'));
         return;
       }
@@ -240,17 +282,27 @@ function DocBoardInner({
     void onSetBlock(key, { docChecked: !checked });
   }, [onSetBlock]);
 
-  const dropOn = useCallback((payload: DragPayload, node: { key: string }, edge: 'before' | 'after' | 'left' | 'right') => {
-    const idx = blocks.findIndex((b) => b.key === node.key);
-    if (edge === 'left' || edge === 'right' || edge === 'before') {
-      onMove(payload.key, { to: null, before: node.key });
+  const dropOn = useCallback((payload: DragPayload, node: BlockView, edge: 'before' | 'after' | 'left' | 'right') => {
+    // 只换顺序，不改归属：落点沿用被拖块原来的父容器（文档视图把容器拍平了，
+    // 但「拖一下就被挪回正文」是用户看不见的副作用——切回卡片才发现分组少了块）。
+    const dragged = blocks.find((b) => b.key === payload.key);
+    const parent = dragged?.parent ?? null;
+    const siblings = blocks.filter((b) => (b.parent ?? null) === parent);
+    const at = siblings.findIndex((b) => b.key === node.key);
+    if (at < 0) {
+      // 跨容器拖：落到目标块所在的容器里（用户的视线里就是「插到它前面」）。
+      onMove(payload.key, { to: node.parent ?? null, before: node.key });
       return;
     }
-    onMove(payload.key, { to: null, before: blocks[idx + 1]?.key });
+    if (edge === 'before' || edge === 'left' || edge === 'right') {
+      onMove(payload.key, { to: parent, before: node.key });
+      return;
+    }
+    onMove(payload.key, { to: parent, before: siblings[at + 1]?.key });
   }, [blocks, onMove]);
 
   const addTail = useCallback(async () => {
-    const key = await onAddAfter(null, { type: DEFAULT_FIELD_TYPE, docStyle: 'p', label: DOC_STYLE_LABELS.p });
+    const key = await onAddAfter(null, { type: DEFAULT_FIELD_TYPE, docStyle: 'p', label: uniqueDocLabel('p', fieldDefs) });
     if (typeof key === 'string' && key) focusReq(key, 'end');
   }, [onAddAfter, focusReq]);
 

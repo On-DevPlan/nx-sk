@@ -60,11 +60,13 @@ export function useEntryBlockOps({
   const removeBlock = guard(async (key: string, opts: { set?: Record<string, unknown> } = {}) => {
     const id = entryIdOf();
     if (!id) return;
-    // 并块 / 删除前先把「合并后的值」落盘（set），再删行：刷新不会出现文字丢失或重复。
-    if (opts.set && Object.keys(opts.set).length) {
-      await api(`/api/entries/${encodeURIComponent(id)}`, { method: 'PATCH', body: { set: opts.set } });
-    }
-    await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, { method: 'DELETE' });
+    // 并块：合并后的值随 DELETE 一起交给服务端（一次请求内「先写值、后归档」），
+    // 面板不再发第二个 PATCH——两次请求之间刷新会把两段文字重复成一遍。
+    const hasSet = !!opts.set && Object.keys(opts.set).length > 0;
+    await api(`/api/entries/${encodeURIComponent(id)}/blocks/${encodeURIComponent(key)}`, {
+      method: 'DELETE',
+      body: hasSet ? { set: opts.set } : undefined,
+    });
     await load(id);
   });
 
@@ -103,15 +105,14 @@ export function useEntryBlockOps({
     if (opts.docChecked === true) body['doc-checked'] = true;
     const hasValue = opts.value !== undefined && opts.value !== '';
     if (hasValue) body.value = opts.value;
+    // 拆块 / 多行粘贴：当前块的新值随同一次 POST 落盘（服务端在写结构之后写值），
+    // 不是第二个 PATCH——两次请求之间刷新会看到「原块整句 + 新块后半句」的重复。
+    if (opts.set && Object.keys(opts.set).length) body.set = opts.set;
     // v16：字段 key 由服务端生成（哈希），面板不自己造；focus 用响应里的 added.key。
     const res = await api<{ added?: { key?: string } }>(`/api/entries/${encodeURIComponent(id)}/blocks`, {
       method: 'POST', body,
     });
     const addedKey = String(res?.added?.key || '');
-    // 拆块 / 多行粘贴：把当前块的新值随本次操作一起落盘（原子，刷新不重复、不丢字）。
-    if (opts.set && Object.keys(opts.set).length) {
-      await api(`/api/entries/${encodeURIComponent(id)}`, { method: 'PATCH', body: { set: opts.set } });
-    }
     await load(id);
     if (addedKey && opts.value !== undefined) {
       setDraft((prev) => (prev && prev.id === id

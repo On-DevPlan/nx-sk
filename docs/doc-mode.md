@@ -70,7 +70,9 @@
   （md 仍是 CodeMirror 实时编辑；textarea 仍是自适应高度多行）。
   深链 `#/entries?entry=<id>&peek=<字段 key>` 可直达，关闭清参。
 - 有 Peek 页的字段（quick / grill / artifact / shortcut / source / a2ui / dbdesign / mindmap /
-  html-hub / svg-hub / rive / blender / visualize / table）沿用各自的「按钮 + Peek」控件。
+  html-hub / svg-hub / rive / blender / visualize）沿用各自的「按钮 + Peek」控件。
+- **`table` 是唯一的例外**：它是多维表格（要就地改单元格、加列、筛选），在文档视图里保留
+  自己的表格控件，不退化成一个按钮；`table` 的 Peek 只用于「记录详情」，与文档模式无关。
 - 代码块（docStyle=`code`）同理：主层按钮（报行数）→ Peek 里等宽多行编辑，深链同样生效。
 - 其他普通字段在文档视图里走各自的 `components/fields/<type>/doc.ts`（日期/数字/选择/标签/勾选
   行内控件；表格/清单/文件保留自己的结构），两边都可编辑。

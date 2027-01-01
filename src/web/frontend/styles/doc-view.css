@@ -716,6 +716,18 @@
 .doc-merged-body p { margin: 0 0 8px; }
 .doc-merged-empty { font-size: 13px; }
 
+/* ── 大纲里的文档块：内容摘要 + 样式标签（任务 #216）──────────── */
+.rail-outline-label.is-doc { color: var(--ink); }
+.rail-outline-tag.is-doc {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--soft-2);
+  color: var(--mid);
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
 /* ── 窄屏 ─────────────────────────────────────────────────────── */
 @media (max-width: 760px) {
   .board-doc.doc-board { padding-left: 4px; padding-right: 4px; }

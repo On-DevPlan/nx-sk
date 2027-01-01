@@ -21,6 +21,7 @@ import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { isBlank } from '../../../../shared/values.ts';
+import { DOC_STYLE_LABELS, docLineText, docStyleOf } from '../../../../shared/docBlocks.ts';
 import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import ViewModeSegment from './ViewModeSegment.tsx';
 import type { EntryViewMode } from './useEntryViewMode.ts';
@@ -66,6 +67,10 @@ interface OutlineRow {
   builtin: boolean;
   /** 在已折叠的分组里：正文不渲染它，点它要先展开祖先（否则就是一颗死控件）。 */
   folded: boolean;
+  /** 文档块样式（任务 #216）：大纲在这一层显示内容摘要而不是「文本 / 文本 / 文本」。 */
+  docStyle: string;
+  /** 文档块的样式标签（标题 1 / 待办 / 图片…）。 */
+  docTag: string;
 }
 
 export default function EntryOutlineRail({
@@ -198,15 +203,23 @@ export default function EntryOutlineRail({
       structure.filter((n) => (n.parent ?? null) === parent).sort((a, b) => a.sort - b.sort)
         .forEach((n) => {
           const def = defByKey.get(n.key);
+          // 任务 #216：文档块在大纲里显示「内容摘要 + 样式标签」——一篇文档里
+          // 一串「文本 / 文本 / 文本」等于没有大纲，读者要的是「这一句是什么」。
+          const style = n.kind === 'field' ? docStyleOf(def) : null;
+          const preview = style ? docLineText(draft?.values?.[n.key]) : '';
           out.push({
             key: n.key,
             kind: n.kind,
             depth,
-            label: displayTitle(n),
+            label: style
+              ? (preview ? preview.slice(0, 40) : `空 ${DOC_STYLE_LABELS[style as keyof typeof DOC_STYLE_LABELS]}`)
+              : displayTitle(n),
             type: n.kind === 'container' ? 'container' : String(def?.type || n.type || ''),
             filled: n.kind === 'container' || !isBlank(draft?.values?.[n.key]),
             builtin: n.kind === 'field' && capsOf(String(def?.type || n.type)).selfHead,
             folded,
+            docStyle: style || '',
+            docTag: style ? DOC_STYLE_LABELS[style as keyof typeof DOC_STYLE_LABELS] : '',
           });
           // 折叠容器的子块正文里不渲染，大纲里标成 folded（点击先展开再跳）。
           if (n.kind === 'container') walk(n.key, depth + 1, folded || n.props?.collapsed === true);
@@ -358,11 +371,12 @@ export default function EntryOutlineRail({
                       type="button"
                       className={`rail-outline-row${r.kind === 'container' ? ' is-container' : ''}${r.filled ? '' : ' is-empty'}${r.folded ? ' is-folded' : ''}`}
                       style={{ paddingLeft: 8 + r.depth * 12 }}
-                      title={`${r.label}${r.type ? ` · ${r.type}` : ''}${r.folded ? '（在已折叠的分组里，点击会展开）' : ''}`}
+                      title={`${r.label}${r.docTag ? ` · ${r.docTag}` : (r.type ? ` · ${r.type}` : '')}${r.folded ? '（在已折叠的分组里，点击会展开）' : ''}`}
                       onClick={() => onJump(r.key)}
                     >
-                      <span className="rail-outline-label nowrap">{r.label}</span>
+                      <span className={`rail-outline-label nowrap${r.docStyle ? ' is-doc' : ''}`}>{r.label}</span>
                       {r.kind === 'container' ? <span className="rail-outline-tag">分组</span> : null}
+                      {r.docStyle ? <span className="rail-outline-tag is-doc">{r.docTag}</span> : null}
                     </button>
                   ))}
                 </div>
