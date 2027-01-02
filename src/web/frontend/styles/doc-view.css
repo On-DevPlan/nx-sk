@@ -418,7 +418,7 @@
   position: relative;
   display: block;
   margin: 0;
-  padding: 2px 4px 2px 30px;
+  padding: 2px 4px 2px 86px;
   border-radius: 5px;
   background: transparent;
   box-shadow: none;
@@ -432,11 +432,12 @@
 
 .doc-gutter {
   position: absolute;
-  left: 0;
+  left: 4px;
   top: 3px;
   display: flex;
   align-items: center;
   gap: 0;
+  width: 80px;
   height: 24px;
   opacity: 0;
   transition: opacity .12s;
@@ -449,7 +450,7 @@
 .doc-gutter .doc-menu-btn {
   display: inline-grid;
   place-items: center;
-  width: 22px;
+  width: 20px;
   height: 22px;
   padding: 0;
   border: 0;
@@ -466,7 +467,7 @@
 .doc-gutter .doc-convert:hover,
 .doc-gutter .doc-grip:hover,
 .doc-gutter .doc-menu-btn:hover { background: var(--hover); color: var(--ink); }
-.doc-menu-anchor { position: absolute; left: 30px; top: 100%; width: 1px; height: 1px; pointer-events: none; }
+.doc-menu-anchor { position: absolute; left: 86px; top: 100%; width: 1px; height: 1px; pointer-events: none; }
 
 .doc-block-body { min-width: 0; font-size: 15px; line-height: 1.7; }
 .board-doc.doc-board .doc-block-body input,
@@ -487,6 +488,11 @@
 
 /* ── 单行文字块 ─────────────────────────────────────────────── */
 .doc-text-block { display: flex; align-items: flex-start; gap: 6px; }
+/* 列表缩进（任务 #216）：每级 22px，左侧一条极浅参考线，长列表也能看出层级。 */
+.doc-text-block[data-doc-indent="1"] { border-left: 1px solid var(--line); margin-left: -6px; }
+.doc-text-block[data-doc-indent="2"],
+.doc-text-block[data-doc-indent="3"] { border-left: 1px solid var(--line); margin-left: -6px; }
+.doc-text-block[data-doc-indent] { padding-top: 1px; padding-bottom: 1px; }
 .doc-text-block .doc-text-line {
   flex: 1 1 auto;
   min-width: 0;
@@ -715,11 +721,25 @@
 .doc-merged-body p { margin: 0 0 8px; }
 .doc-merged-empty { font-size: 13px; }
 
+/* ── 大纲里的文档块：内容摘要 + 样式标签（任务 #216）──────────── */
+.rail-outline-label.is-doc { color: var(--ink); }
+.rail-outline-tag.is-doc {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--soft-2);
+  color: var(--mid);
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
 /* ── 窄屏 ─────────────────────────────────────────────────────── */
 @media (max-width: 760px) {
   .board-doc.doc-board { padding-left: 4px; padding-right: 4px; }
-  .board-doc.doc-board .doc-blk { padding-left: 26px; }
+  .board-doc.doc-board .doc-blk { padding-left: 66px; }
   .doc-gutter { left: 0; }
+  .doc-gutter .doc-convert { display: none; }
+  .doc-menu-anchor { left: 66px; }
   .doc-text-block .doc-text-line { font-size: 16px !important; }
   .doc-text-block--h1 .doc-text-line { font-size: 24px !important; }
   .doc-text-block--h2 .doc-text-line { font-size: 20px !important; }

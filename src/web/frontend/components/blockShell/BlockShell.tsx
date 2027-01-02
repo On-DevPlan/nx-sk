@@ -16,7 +16,6 @@
 // group 自己**不接落点、也不可拖**（分组只表达范围，编排走字段拖拽 + 弹窗勾选）。
 // 根上的字段（没有 group）悬浮时左侧出现一条虚线，点它 = 在这里新建分组。
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Dropdown } from 'antd';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import { fieldScenarioAvailable } from '../../../../shared/fieldScenario.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
@@ -57,17 +56,6 @@ export interface BlockShellProps {
   children?: ReactNode;
   /** 行容器里这一列的额外 class（比例由父层给）。 */
   className?: string;
-  /** v14：整页文档式——不显示字段名/key/提示，块之间无边框，把手 hover 才出现。 */
-  doc?: boolean;
-  /** doc：在这一块下方加一个块（null 的语义由调用方定）。 */
-  onAddAfter?: (type?: string) => void;
-  /** doc：+ 菜单 / 斜杠指令可选的字段类型。 */
-  addTypes?: Array<{ type: string; label: string }>;
-  /** doc：把空字段转成另一种类型。 */
-  onConvert?: (type: string) => void;
-  convertTypes?: Array<{ type: string; label: string }>;
-  /** doc：这一块当前没有值（只有空块能转类型）。 */
-  docEmpty?: boolean;
 }
 
 // Alt+↑↓ 换序，Alt+←→ 与相邻兄弟并排（Tab / Shift+Tab 另走 indent/outdent）。
@@ -144,7 +132,6 @@ export function fieldMenuItems(actions: FieldActions, def: FieldDef): MoreMenuEn
 export default function BlockShell({
   node, def, actions, accept, onDropOn, noDrop = false, noDrag = false, onKey, onToggle, onRename, onRemove,
   empty = false, onCreateGroup, onPickFields, children, className = '',
-  doc = false, onAddAfter, addTypes, onConvert, convertTypes, docEmpty = false,
 }: BlockShellProps) {
   const isContainer = node.kind === 'container';
   /** 这个控件自己已经画了字段名（壳不再重复一行块头文字）。 */
@@ -155,7 +142,7 @@ export default function BlockShell({
   const { payload } = useDragState();
   const dragging = payload?.key === node.key;
   /** 卡片模式的 group = 范围线：不画头、不接落点、不拖。 */
-  const rail = isContainer && !doc;
+  const rail = isContainer;
 
   const { handleProps } = useDraggable({
     payload: { kind: 'block', key: node.key, container: isContainer, from: node.parent },
@@ -170,16 +157,6 @@ export default function BlockShell({
   });
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(title);
-  /**
-   * 类型菜单当前挂在哪个触发钮上：`'add'` = 左侧「+」（在下方加一块），
-   * `'convert'` = 空块上的转换键（就地换类型），`false` = 收起。
-   *
-   * 任务 #156：原先两个菜单各有一套状态，**只有「+」那个带 filter**，转换菜单是
-   * 一条没有 filter 的原生长列表。现在合成一个：同一个弹层、同一份 filter、同一张类型表，
-   * 只是选完之后走 add 还是 convert。
-   */
-  const [typeMenu, setTypeMenu] = useState<false | 'add' | 'convert'>(false);
-  const [typeQuery, setTypeQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { setText(title); }, [title]);
   useEffect(() => { if (editing) inputRef.current?.select(); }, [editing]);
@@ -210,43 +187,8 @@ export default function BlockShell({
         : edge === 'right' ? ' drop-right' : '';
   const rootCls = isContainer
     ? `panel${node.props?.layout === 'row' ? ' panel-row' : ' panel-stack'}${collapsed ? ' collapsed' : ''}`
-      + `${rail ? ' panel-rail-mode' : ''}${dragging ? ' dragging' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`
-    : `blk${dragging ? ' dragging' : ''}${dropCls}${doc ? ' doc-blk' : ''}${className ? ` ${className}` : ''}`;
-
-  const menuTypes = typeMenu === 'convert' && convertTypes?.length ? convertTypes : (addTypes || []);
-  const shownTypes = typeQuery.trim()
-    ? menuTypes.filter((t) => `${t.label} ${t.type}`.toLowerCase().includes(typeQuery.trim().toLowerCase()))
-    : menuTypes;
-  const pickType = (type: string) => {
-    const mode = typeMenu;
-    setTypeMenu(false);
-    setTypeQuery('');
-    if (mode === 'convert' && onConvert) onConvert(type);
-    else onAddAfter?.(type);
-  };
-  /** 两个触发钮共用同一个弹层：打开时清空 filter，并按当前用途选类型表。 */
-  const openTypeMenu = (mode: 'add' | 'convert') => (open: boolean) => {
-    if (open) { setTypeMenu(mode); setTypeQuery(''); } else setTypeMenu(false);
-  };
-  /** 类型列表的弹层内容（filter + 列表）：加块与转换用的是同一份。 */
-  const typeMenuPopup = (menuNode: ReactNode) => (
-    <div className="doc-slash-menu" onClick={(e) => e.stopPropagation()}>
-      <input
-        className="doc-slash-filter"
-        autoFocus
-        value={typeQuery}
-        onChange={(e) => setTypeQuery(e.target.value)}
-        placeholder="筛选字段类型…"
-        aria-label="筛选字段类型"
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Enter') { e.preventDefault(); if (shownTypes[0]) pickType(shownTypes[0].type); }
-          if (e.key === 'Escape') setTypeMenu(false);
-        }}
-      />
-      {shownTypes.length ? menuNode : <div className="hint pad">没有匹配的类型</div>}
-    </div>
-  );
+      + `${rail ? ' panel-rail-mode' : ''}${dragging ? ' dragging' : ''}${dropCls}${className ? ` ${className}` : ''}`
+    : `blk${dragging ? ' dragging' : ''}${dropCls}${className ? ` ${className}` : ''}`;
 
   return (
     <div
@@ -321,7 +263,7 @@ export default function BlockShell({
         </div>
       ) : (
         <div
-          className={`${isContainer ? 'panel-head' : 'blk-head'}${selfHead && !doc ? ' blk-head--float' : ''}`}
+          className={`${isContainer ? 'panel-head' : 'blk-head'}${selfHead ? ' blk-head--float' : ''}`}
           {...(noDrag ? {} : handleProps)}
           tabIndex={0}
           onKeyDown={onKeyDown}
@@ -329,77 +271,11 @@ export default function BlockShell({
           aria-label={isContainer
             ? `容器 ${title}：按住这一行拖动，或 Alt+方向键移动，Tab 缩进`
             : `${node.label}：按住这一行拖动，或用 Alt+方向键移动、Tab 缩进`}
-          title={doc
-            ? '拖动排序；Alt+方向键移动'
-            : isContainer
-              ? '按住拖动：上/下缘换序，左/右缘并排，拖到别的容器 = 放进去；Tab 缩进，Shift+Tab 提升'
-              : '按住拖动：插到块的上/下缘，或拖到块的左右缘并排；Alt+↑↓ 换序，Tab 缩进，Shift+Tab 提升'}
+          title={isContainer
+            ? '按住拖动：上/下缘换序，左/右缘并排，拖到别的容器 = 放进去；Tab 缩进，Shift+Tab 提升'
+            : '按住拖动：插到块的上/下缘，或拖到块的左右缘并排；Alt+↑↓ 换序，Tab 缩进，Shift+Tab 提升'}
         >
-        {doc ? (
-          <div className="doc-head-inner">
-            {onAddAfter ? (
-              <Dropdown
-                open={typeMenu === 'add'}
-                onOpenChange={openTypeMenu('add')}
-                trigger={['click']}
-                placement="bottomLeft"
-                menu={{
-                  items: shownTypes.map((t) => ({ key: t.type, label: t.label })),
-                  onClick: ({ key }) => pickType(String(key)),
-                }}
-                popupRender={typeMenuPopup}
-              >
-                <button
-                  type="button"
-                  className="doc-plus"
-                  title="在下方添加块（输入 / 也能打开）"
-                  aria-label="在下方添加块"
-                  onClick={(e) => e.stopPropagation()}
-                >+</button>
-              </Dropdown>
-            ) : null}
-            {!isContainer && onConvert && docEmpty && convertTypes?.length ? (
-              <Dropdown
-                open={typeMenu === 'convert'}
-                onOpenChange={openTypeMenu('convert')}
-                trigger={['click']}
-                placement="bottomLeft"
-                menu={{
-                  items: shownTypes.map((t) => ({ key: t.type, label: t.label })),
-                  onClick: ({ key }) => pickType(String(key)),
-                }}
-                popupRender={typeMenuPopup}
-              >
-                <button
-                  type="button"
-                  className="doc-convert"
-                  title="把这个空块转成别的类型"
-                  aria-label="转换块类型"
-                  onClick={(e) => e.stopPropagation()}
-                ><Icon name="swap" size="sm" /></button>
-              </Dropdown>
-            ) : null}
-            <span className="doc-grip" aria-hidden><Icon name="grip" size="sm" /></span>
-            {!isContainer && actions && def ? (
-              <MoreMenu
-                label={`字段操作 ${def.label}`}
-                buttonClass="doc-menu-btn"
-                items={fieldMenuItems(actions, def)}
-              />
-            ) : null}
-            {isContainer && onRemove ? (
-              <MoreMenu
-                label={`容器操作 ${title}`}
-                buttonClass="doc-menu-btn"
-                items={[
-                  { key: 'collapse', icon: 'eye', label: collapsed ? '展开' : '折叠', onClick: () => onToggle?.() },
-                  'divider',
-                  { key: 'remove', icon: 'x', danger: true, label: '删除容器（子块提升一层）', onClick: onRemove },
-                ]}
-              />
-            ) : null}
-          </div>
-        ) : isContainer ? (
+        {isContainer ? (
           <>
             <button
               type="button"
@@ -465,45 +341,12 @@ export default function BlockShell({
           <div
             className={node.props?.layout === 'row' ? 'panel-cols' : 'panel-body'}
           >
-            {doc && title ? (
-              editing ? (
-                <input
-                  ref={inputRef}
-                  className="doc-section-title-edit"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  onBlur={commit}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') commit();
-                    if (e.key === 'Escape') { setEditing(false); setText(title); }
-                  }}
-                />
-              ) : (
-                <div className="doc-section-title" onDoubleClick={() => setEditing(true)} title="双击改小节标题">
-                  {title}
-                </div>
-              )
-            ) : null}
             {children}
             {rail && empty ? <div className="panel-empty hint">这个分组还没有字段</div> : null}
           </div>
         ) : null
       ) : (
-        <div
-        className="blk-body"
-        onKeyDownCapture={(e) => {
-          // 斜杠指令：空块里输入 / = 打开「插入块」菜单（与左侧 + 同一份类型表）
-          if (!doc || e.key !== '/' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
-          if ((e.nativeEvent as unknown as { isComposing?: boolean }).isComposing) return;
-          const t = e.target as HTMLInputElement | HTMLTextAreaElement | null;
-          if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
-          if (t.value) return;
-          e.preventDefault();
-          // 斜杠 = 就地转换当前空块（与「转换」按钮同一份菜单与 filter）。
-          setTypeQuery('');
-          setTypeMenu('convert');
-        }}
-      >{children}</div>
+        <div className="blk-body">{children}</div>
       )}
     </div>
   );

@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { listAttachments } from '../../api/files.ts';
 import { MdView } from '../mdView/index.tsx';
+import { Lightbox } from '../lightbox/index.tsx';
 
 export interface MergedDocBlockProps {
   markdown: string;
@@ -13,9 +14,10 @@ export interface MergedDocBlockProps {
 
 export default function MergedDocBlock({ markdown, sourceKeys, onEditDoc }: MergedDocBlockProps) {
   const [lib, setLib] = useState<any[]>([]);
+  const [zoom, setZoom] = useState<any>(null);
   useEffect(() => {
     let alive = true;
-    listAttachments(true).then((d) => { if (alive) setLib(d?.files || []); }).catch(() => { /* 图渲染成缺失提示 */ });
+    listAttachments().then((d) => { if (alive) setLib(d?.files || []); }).catch(() => { /* 图渲染成缺失提示 */ });
     return () => { alive = false; };
   }, []);
   const byId = useMemo(
@@ -33,8 +35,9 @@ export default function MergedDocBlock({ markdown, sourceKeys, onEditDoc }: Merg
         ) : null}
       </div>
       {String(markdown || '').trim()
-        ? <MdView text={markdown} byId={byId} className="doc-merged-body" />
+        ? <MdView text={markdown} byId={byId} onOpenImage={setZoom} className="doc-merged-body" />
         : <div className="hint doc-merged-empty">（空文档块）</div>}
+      {zoom ? <Lightbox item={zoom} onClose={() => setZoom(null)} /> : null}
     </div>
   );
 }

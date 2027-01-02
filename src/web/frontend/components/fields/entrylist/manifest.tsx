@@ -4,7 +4,7 @@ import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 export const ui: FieldUiManifest = {
   type: 'entrylist',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.EntryListControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.EntryListDoc)), kind: 'section', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.EntryListDoc)), kind: 'section' },
   caps: { convertible: false },
   glyph: (
     <>

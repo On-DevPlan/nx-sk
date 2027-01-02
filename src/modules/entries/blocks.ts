@@ -8,7 +8,9 @@ import { newFieldKey } from '../../core/db/identity.ts';
 import { badInput, notFound } from '../../core/errors.ts';
 import { SOURCE_FIELD, FIELD_TYPES } from '../../core/fields.ts';
 import { canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
-import { DOC_MEDIA_STYLES, DOC_STYLES, isDocStyle, type DocStyle } from '../../shared/docBlocks.ts';
+import {
+  DOC_INDENT_STYLES, DOC_MAX_INDENT, DOC_MEDIA_STYLES, DOC_STYLES, isDocStyle, type DocStyle,
+} from '../../shared/docBlocks.ts';
 import {
   addBlock, buildTreeFromDefs, dissolveContainers, moveBlock, newContainerKey, removeBlock,
   restoreBlock, rowsToTree, setBlock, type ContainerLayout, type TreeRow,
@@ -129,7 +131,7 @@ export async function addEntryBlock(ref: unknown, ctx: {
   key?: unknown; name?: unknown; kind?: unknown; type?: unknown; label?: unknown;
   parent?: unknown; before?: unknown; layout?: unknown; title?: unknown; value?: unknown;
   options?: unknown; columns?: unknown; fields?: unknown; maxRows?: unknown;
-  'doc-style'?: unknown; 'doc-checked'?: unknown;
+  'doc-style'?: unknown; 'doc-checked'?: unknown; 'doc-indent'?: unknown; set?: unknown;
   template?: string; 'dry-run'?: boolean;
 } = {}) {
   const { tree, ...rest } = await loadEntryTree(ref);
@@ -160,16 +162,28 @@ export async function addEntryBlock(ref: unknown, ctx: {
     if (kind !== 'field') throw badInput('容器不能设置文档块样式');
     if (DOC_MEDIA_STYLES.has(docStyle) && type !== 'file') throw badInput(`「${docStyle}」块要用 file 字段（--type file）`);
     if (!DOC_MEDIA_STYLES.has(docStyle) && type === 'file') throw badInput(`file 字段只承载 image / attachment 块，收到样式 "${docStyle}"`);
+    // 与 block-set 同一道硬约束：非媒体样式只能挂在 text 上（table/number 挂 p 会在文档视图里
+    // 被当成文字块渲染成 [object Object]，一打字就把多维表格的值写成字符串）。
+    if (!DOC_MEDIA_STYLES.has(docStyle) && type !== 'text') throw badInput(`样式「${docStyle}」只适用于 text 字段（当前 ${type}）`);
   }
   const parentRaw = parentOfArg(ctx.parent);
+  const beforeKey = ctx.before === undefined || ctx.before === null ? null : resolveBlockKey(tree, String(ctx.before));
+  let parentKey = parentRaw === null ? null : resolveBlockKey(tree, parentRaw);
+  // 面板的多行粘贴是「循环里连发 block-add」：循环持有的结构快照是旧的，上一轮刚建的锚点
+  // 它还不知道，于是没给 parent，块就掉到根上（评审实测：容器里粘 3 行，第 3 行 parent=root）。
+  // 锚点在库里存在且没归档时按它继承父级——一处收口，CLI 的 `--before` 也顺带受益。
+  if (parentKey === null && beforeKey) {
+    const anchor = tree.find((r) => r.key === beforeKey && !r.archived);
+    if (anchor) parentKey = anchor.parent ?? null;
+  }
   // 容器的 type 恒为 group（--type 只对字段有意义，容器给了也忽略）。
   const res = addBlock(tree, {
     key,
     kind,
     type,
     label,
-    parent: parentRaw === null ? null : resolveBlockKey(tree, parentRaw),
-    before: ctx.before === undefined || ctx.before === null ? null : resolveBlockKey(tree, String(ctx.before)),
+    parent: parentKey,
+    before: beforeKey,
     layout: parseLayout(ctx.layout),
     title: ctx.title === undefined ? undefined : String(ctx.title),
   });
@@ -183,16 +197,33 @@ export async function addEntryBlock(ref: unknown, ctx: {
   }
   if (docStyle) extra.docStyle = docStyle;
   if (ctx['doc-checked'] === true) extra.docChecked = true;
+  if (ctx['doc-indent'] !== undefined && ctx['doc-indent'] !== null && ctx['doc-indent'] !== '') {
+    const level = Math.trunc(Number(ctx['doc-indent']));
+    if (!Number.isFinite(level) || level < 0 || level > DOC_MAX_INDENT) {
+      throw badInput(`--doc-indent 只能是 0~${DOC_MAX_INDENT} 的整数，收到 ${String(ctx['doc-indent'])}`);
+    }
+    if (!docStyle || !DOC_INDENT_STYLES.has(docStyle)) throw badInput('只有列表 / 待办块能设置缩进层级（--doc-style ul / ol / todo）');
+    if (level > 0) extra.docIndent = level;
+  }
   if (Object.keys(extra).length) row.spec = { ...(row.spec || {}), key, label, type, ...extra };
   if (ctx['dry-run']) {
     return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldAdd: { key, kind, label } };
   }
   const got = await persist({ ...rest, tree }, res.rows, { added: { key, kind, label } }, []);
   // 顺带给初值：走 entry update 的同一条封装链（凭据样 key 落盘即密文）。
+  // 「随结构操作一起落盘的值」（ctx.set：拆块时把当前块的左半句带过来）走同一次请求，
+  // 面板不必再发第二个 PATCH——否则两次 HTTP 之间刷新会把半句重复成两句。
   const hasValue = kind === 'field' && ctx.value !== undefined && ctx.value !== '';
-  if (hasValue) {
-    await updateEntry(rest.entryId, { set: { [key]: ctx.value } });
-    return { ...(await getEntry(rest.entryId)), added: { key, kind, label }, valueSet: true };
+  const extraSet = ctx.set && typeof ctx.set === 'object' && !Array.isArray(ctx.set)
+    ? { ...(ctx.set as Record<string, unknown>) } : {};
+  const setPatch = { ...extraSet, ...(hasValue ? { [key]: ctx.value } : {}) };
+  if (Object.keys(setPatch).length) {
+    await updateEntry(rest.entryId, { set: setPatch });
+    return {
+      ...(await getEntry(rest.entryId)), added: { key, kind, label },
+      ...(hasValue ? { valueSet: true } : {}),
+      ...(Object.keys(extraSet).length ? { setKeys: Object.keys(extraSet) } : {}),
+    };
   }
   return got;
 }
@@ -201,7 +232,7 @@ export async function addEntryBlock(ref: unknown, ctx: {
 export async function setEntryBlock(ref: unknown, ctx: {
   key?: unknown; title?: unknown; collapsed?: unknown; layout?: unknown; ratios?: unknown;
   name?: unknown; label?: unknown; type?: unknown;
-  'doc-style'?: unknown; 'doc-checked'?: unknown;
+  'doc-style'?: unknown; 'doc-checked'?: unknown; 'doc-indent'?: unknown;
   'dry-run'?: boolean;
 } = {}) {
   const rawKey = String(ctx.key ?? '').trim();
@@ -259,6 +290,22 @@ export async function setEntryBlock(ref: unknown, ctx: {
     if ((row.spec || {}).docStyle !== rawDocStyle) styleChanged = true;
     row.spec = { ...(row.spec || {}), docStyle: rawDocStyle };
   }
+  // 任务 #216：列表缩进层级（Tab / Shift+Tab）。只有列表 / 待办能缩进；0 = 顶格（不落 spec）。
+  let indentChanged = false;
+  if (ctx['doc-indent'] !== undefined && ctx['doc-indent'] !== null && ctx['doc-indent'] !== '') {
+    const level = Math.trunc(Number(ctx['doc-indent']));
+    if (!Number.isFinite(level) || level < 0 || level > DOC_MAX_INDENT) {
+      throw badInput(`--doc-indent 只能是 0~${DOC_MAX_INDENT} 的整数，收到 ${String(ctx['doc-indent'])}`);
+    }
+    const styleNow = (row.spec || {}).docStyle;
+    if (!styleNow || !DOC_INDENT_STYLES.has(String(styleNow))) {
+      throw badInput('只有列表 / 待办块能设置缩进层级');
+    }
+    if ((Number((row.spec || {}).docIndent) || 0) !== level) indentChanged = true;
+    const spec = { ...(row.spec || {}) };
+    if (level > 0) spec.docIndent = level; else delete spec.docIndent;
+    row.spec = spec;
+  }
   let checkedChanged = false;
   if (ctx['doc-checked'] !== undefined) {
     const nextChecked = ctx['doc-checked'] === true;
@@ -267,7 +314,7 @@ export async function setEntryBlock(ref: unknown, ctx: {
     if (nextChecked) spec.docChecked = true; else delete spec.docChecked;
     row.spec = spec;
   }
-  const changed = res.changed || nextType !== undefined || styleChanged || checkedChanged;
+  const changed = res.changed || nextType !== undefined || styleChanged || checkedChanged || indentChanged;
   if (!changed) return { status: 'skipped', reason: 'unchanged', entry: rest.entryId, block: key };
   if (ctx['dry-run']) return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldSet: { key, ...ctx } };
   return persist({ ...rest, tree: res.rows, values }, res.rows, {
@@ -278,7 +325,7 @@ export async function setEntryBlock(ref: unknown, ctx: {
 }
 
 /** `entry block-remove`：容器 → 子块提升一层；字段 → 归档（值保留）。 */
-export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; 'dry-run'?: boolean } = {}) {
+export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; set?: unknown; 'dry-run'?: boolean } = {}) {
   const rawKey = String(ctx.key ?? '').trim();
   if (!rawKey) throw badInput('缺少 --key <块 key>');
   const { tree, ...rest } = await loadEntryTree(ref);
@@ -295,6 +342,11 @@ export async function removeEntryBlock(ref: unknown, ctx: { key?: unknown; 'dry-
   if (ctx['dry-run']) {
     return { status: 'skipped', dryRun: true, entry: rest.entryId, wouldRemove: { key, kind } };
   }
+  // 并块：先写「合并后的值」再归档被并掉的行——同一次请求内完成。
+  // 顺序刻意是「先写值、后改结构」：万一第二步失败，最坏是文字重复（可读），而不是丢字。
+  const extraSet = ctx.set && typeof ctx.set === 'object' && !Array.isArray(ctx.set)
+    ? { ...(ctx.set as Record<string, unknown>) } : {};
+  if (Object.keys(extraSet).length) await updateEntry(rest.entryId, { set: extraSet });
   return persist({ ...rest, tree }, res.rows, {
     removed: true,
     block: { key, kind },

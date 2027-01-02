@@ -4,7 +4,7 @@ import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 export const ui: FieldUiManifest = {
   type: 'month',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.MonthControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.MonthDoc)), kind: 'inline', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.MonthDoc)), kind: 'inline' },
   caps: {},
   glyph: (
     <>

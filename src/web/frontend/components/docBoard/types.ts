@@ -10,8 +10,17 @@ export interface DocAddOptions {
   docStyle?: DocStyle;
   value?: string;
   label?: string;
+  /** 待办块初始勾选态（多行粘贴 `- [x] ` 时用）。 */
+  docChecked?: boolean;
+  /** 列表 / 待办块的缩进层级（多行粘贴带缩进时用）。 */
+  docIndent?: number;
   /** 随本次结构操作一起落盘的既有字段值（拆块/粘贴时把当前块的新值带过去，保持原子）。 */
   set?: Record<string, unknown>;
+  /**
+   * 建完是否让页面层把焦点放到新块（默认 true）。
+   * 文档编辑器自己有 pendingFocus（带 caret 位置、不滚页），传 false 避开两份焦点机制打架。
+   */
+  focus?: boolean;
 }
 
 export interface DocBoardProps {
@@ -24,7 +33,7 @@ export interface DocBoardProps {
   onAddAfter: (key: string | null, opts?: DocAddOptions) => Promise<string | void> | void;
   /** 改块属性：文档块样式 / 待办勾选 / 名称 / 容器属性。 */
   onSetBlock: (key: string, patch: {
-    docStyle?: DocStyle; docChecked?: boolean; name?: string;
+    docStyle?: DocStyle; docChecked?: boolean; docIndent?: number; name?: string;
     title?: string; collapsed?: boolean; ratios?: number[];
   }) => Promise<void> | void;
   onRemoveBlock: (key: string, opts?: { set?: Record<string, unknown> }) => Promise<void> | void;

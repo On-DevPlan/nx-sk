@@ -5,7 +5,7 @@ import { hubCounts, parseHubDoc } from '../../../../../shared/hub.ts';
 export const ui: FieldUiManifest = {
   type: 'html-hub',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.HtmlHubControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.HtmlHubDoc)), kind: 'section', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.HtmlHubDoc)), kind: 'section' },
   caps: { convertible: false, peek: true, listCount: true },
   glyph: (
     <>

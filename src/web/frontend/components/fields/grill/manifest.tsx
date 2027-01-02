@@ -4,7 +4,7 @@ import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 export const ui: FieldUiManifest = {
   type: 'grill',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.GrillControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.GrillDoc)), kind: 'inline', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.GrillDoc)), kind: 'inline' },
   caps: { convertible: false, peek: true },
   glyph: (
     <>

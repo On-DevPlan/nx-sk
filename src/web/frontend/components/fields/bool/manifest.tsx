@@ -4,7 +4,7 @@ import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 export const ui: FieldUiManifest = {
   type: 'bool',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.BoolControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.BoolDoc)), kind: 'inline', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.BoolDoc)), kind: 'inline' },
   caps: {},
   glyph: (
     <>

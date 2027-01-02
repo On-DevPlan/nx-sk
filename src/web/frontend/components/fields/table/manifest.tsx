@@ -4,7 +4,7 @@ import { lazyControl, type FieldUiManifest } from '../manifest.ts';
 export const ui: FieldUiManifest = {
   type: 'table',
   Control: lazyControl(() => import('./index.tsx').then((m) => m.TableControl)),
-  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.TableDoc)), kind: 'section', enter: false, convertExcluded: false },
+  doc: { Component: lazyControl(() => import('./doc.ts').then((m) => m.TableDoc)), kind: 'section' },
   caps: { convertible: false, peek: true },
   glyph: (
     <>

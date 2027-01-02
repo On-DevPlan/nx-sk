@@ -5,24 +5,27 @@
 //   · code  —— 代码块按钮（DocCodeBlock，点开 Peek）
 //   · divider —— 分割线
 //   · field —— 普通字段：继续用该类型的 doc 适配控件（两边通用、双向可编辑）
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Dropdown } from 'antd';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
-import { DOC_STYLE_LABELS, DOC_TEXT_STYLES, docCheckedOf, docStyleOf, type DocStyle } from '../../../../shared/docBlocks.ts';
-import { useDraggable, useDroppable, type DropEdge } from '../../dnd/engine.tsx';
+import {
+  DOC_STYLE_LABELS, DOC_TEXT_STYLES, docCheckedOf, docIndentOf, docStyleOf, type DocStyle,
+} from '../../../../shared/docBlocks.ts';
+import { useDragState, useDraggable, useDroppable, type DropEdge } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
 import { Icon } from '../../asset/icon/index.tsx';
 import { MoreMenu } from '../menu/index.tsx';
 import { displayTitle, fieldMenuItems } from '../blockShell/BlockShell.tsx';
 import type { FieldActions } from '../blockShell/types.ts';
-import { DocFieldControl, docRoleOf } from '../fields/doc.ts';
+import { DocFieldControl, docEmptyChipOf, docRoleOf } from '../fields/doc.ts';
 import DocTextBlock from './DocTextBlock.tsx';
 import DocMediaBlock from './DocMediaBlock.tsx';
 import DocCodeBlock from './DocCodeBlock.tsx';
 import DocTypeMenu from './DocTypeMenu.tsx';
 import type { DocMenuItem } from './menu.ts';
+import type { ParsedPasteBlock } from '../../../../shared/docBlocks.ts';
 
 export interface DocBlockRowProps {
   node: BlockView;
@@ -43,7 +46,17 @@ export interface DocBlockRowProps {
   onBackspaceStart: (key: string, value: string, style: DocStyle) => void;
   onMoveFocus: (key: string, dir: 'up' | 'down') => void;
   onSlash: (key: string) => void;
-  onPasteSplit: (key: string, nextCurrent: string, nextBlocks: string[], nextStyle: DocStyle) => void;
+  onPasteBlocks: (key: string, nextCurrent: string, nextBlocks: ParsedPasteBlock[], firstStyle: DocStyle | null, firstIndent?: number) => void;
+  /** Markdown 输入语法（`# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / 围栏）就地转块样式。 */
+  onShortcut: (key: string, style: DocStyle, text: string) => void;
+  /** Alt+↑↓ = 整块上移 / 下移。 */
+  onMoveBlock: (key: string, dir: 'up' | 'down') => void;
+  /** 粘贴 / 拖入图片 → 上传并插入图片块。 */
+  onImageFiles: (key: string, files: File[]) => void;
+  /** Tab / Shift+Tab：列表 / 待办缩进一级 / 退一级。 */
+  onIndent: (key: string, dir: 'in' | 'out') => void;
+  /** 当前缩进层级（父层给的乐观值优先；没给就从字段定义读）。 */
+  indent?: number;
   onToggleCheck: (key: string, checked: boolean) => void;
   onRemoveBlock: (key: string) => void;
   onDropOn: (payload: DragPayload, node: BlockView, edge: DropEdge) => void;
@@ -68,10 +81,14 @@ function kindOf(def: FieldDef): { kind: Kind; style: DocStyle | null } {
 export default function DocBlockRow({
   node, def, value, number, first = false, fieldActions, ctx, menuOpen, menuMode, menuItems,
   onOpenMenu, onCloseMenu, onPickMenu, onPatch, onSplit, onBackspaceStart, onMoveFocus, onSlash,
-  onPasteSplit, onToggleCheck, onRemoveBlock, onDropOn, accept,
+  onPasteBlocks, onShortcut, onMoveBlock, onImageFiles, onIndent, indent, onToggleCheck, onRemoveBlock, onDropOn, accept,
 }: DocBlockRowProps) {
   const { kind, style } = useMemo(() => kindOf(def), [def]);
-  const dragging = false;
+  // 空态重字段点按钮后就地展开控件本体（不跳路由：这些字段的 Peek 是控件自己的 open 状态，
+  // 不走 `?peek=` 深链；实测跳 hash 后什么也不会打开）。
+  const [hideEmptyChip, setHideEmptyChip] = useState(false);
+  const { payload } = useDragState();
+  const dragging = payload?.key === node.key;
   const { handleProps } = useDraggable({
     payload: { kind: 'block', key: node.key, container: false, from: node.parent ?? null },
     preview: { title: displayTitle(node), sub: DOC_STYLE_LABELS[style as DocStyle] || def.type },
@@ -105,7 +122,12 @@ export default function DocBlockRow({
         onBackspaceStart={(v, s) => onBackspaceStart(node.key, v, s)}
         onMoveFocus={(dir) => onMoveFocus(node.key, dir)}
         onSlash={() => onSlash(node.key)}
-        onPasteSplit={(cur, blocks, next) => onPasteSplit(node.key, cur, blocks, next)}
+        onPasteBlocks={(cur, blocks, firstStyle, firstIndent) => onPasteBlocks(node.key, cur, blocks, firstStyle, firstIndent)}
+        onShortcut={(next, txt) => onShortcut(node.key, next, txt)}
+        onMoveSelf={(dir) => onMoveBlock(node.key, dir)}
+        onImageFiles={(files) => onImageFiles(node.key, files)}
+        indent={indent ?? docIndentOf(def)}
+        onIndent={(dir) => onIndent(node.key, dir)}
         onToggleCheck={() => onToggleCheck(node.key, docCheckedOf(def))}
       />
     );
@@ -115,6 +137,24 @@ export default function DocBlockRow({
     body = <DocCodeBlock def={def} value={value} onChange={(v) => onPatch(node.key, v)} ctx={ctx} />;
   } else if (kind === 'divider') {
     body = <hr className="doc-divider" aria-label="分割线" />;
+  } else if (blank && !hideEmptyChip && docEmptyChipOf(String(def.type))) {
+    // 空态的重字段（artifact / html-hub / mindmap …）：正文里只留一个按钮，点开走该字段的 Peek。
+    // 不这样收的话，空值在文档里是一大段说明文案，而 owner 的口径是「有 Peek 页的字段就是按钮」。
+    body = (
+      <div className="doc-field-row">
+        <button
+          type="button"
+          className="doc-peek-btn doc-peek-btn--empty"
+          title={`展开「${label}」：还没有内容`}
+          onClick={() => setHideEmptyChip(true)}
+        >
+          <span className="doc-peek-title">{label}</span>
+          <span className="doc-peek-summary">空</span>
+          <span className="doc-peek-meta">点开编辑</span>
+          <span className="doc-peek-go" aria-hidden>{'→'}</span>
+        </button>
+      </div>
+    );
   } else {
     const docKindCls = 'doc-field-row';
     body = (
@@ -153,10 +193,10 @@ export default function DocBlockRow({
           aria-label="在下方添加块"
           onClick={(e) => { e.stopPropagation(); onOpenMenu(node.key, 'add'); }}
         >+</button>
-        <span className="doc-grip" title="拖动排序；Alt+方向键移动" {...handleProps}>
+        <span className="doc-grip" title="拖动排序（拖到块的上 / 下缘插入）；也可用 Alt+↑↓ 移动" {...handleProps}>
           <Icon name="grip" size="sm" />
         </span>
-        {blank ? (
+        {(blank || kind === 'text' || kind === 'media') ? (
           <button
             type="button"
             className="doc-convert"

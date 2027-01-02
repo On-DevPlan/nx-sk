@@ -7,14 +7,12 @@
 //
 // v12 起「顺序」与「归属」只有一份：条目自己的结构树。所以一次拖拽就是一次 API 调用，
 // 没有「本地先摆好、稍后再存」的第二条链——服务端返回的树就是唯一真相。
-import { useMemo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
-import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import { DragProvider, useDragState, useDroppable, type DropEdge } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
 import { FieldControl } from '../fieldEditor/index.tsx';
-import { DocFieldControl, DOC_CONVERT_EXCLUDED, DOC_ENTER_TYPES, docKindFor } from '../fields/doc.ts';
 import BlockShell from '../blockShell/BlockShell.tsx';
 import RowColumns from '../blockShell/RowColumns.tsx';
 import MergedDocBlock from '../docBoard/MergedDocBlock.tsx';
@@ -28,8 +26,6 @@ export type { BlockView } from '../../../../shared/structureTree.ts';
 export type BoardContext = {
   entryTitle?: string;
   entryId?: string;
-  /** v14：doc 模式（控件可据此换多行排版）。 */
-  doc?: boolean;
   /**
    * 右侧大纲开着「只看空」筛选：空字段一律展开成可写的形态
    * （用户评审 N03：否则只看空时点进一条空 source，看到的还是一行折叠条）。
@@ -72,15 +68,6 @@ export interface BlockBoardProps {
   onCreateGroup?: (beforeKey: string | null) => void;
   /** card：悬浮某个分组 → 点「+ 字段」= 打开「选字段」窗往这个分组里挪。 */
   onPickGroupFields?: (groupKey: string) => void;
-  /** v14：card = 卡片块版式；doc = 整页文档式（无标题/无边框，hover 才有把手）。 */
-  variant?: 'card' | 'doc';
-  /** doc：在某块下方加一个新块（key 为 null = 文档末尾）。 */
-  onAddAfter?: (key: string | null, type?: string) => void;
-  /** doc：可插入的字段类型（+ 菜单与斜杠指令共用）。 */
-  addTypes?: Array<{ type: string; label: string }>;
-  /** doc：把空字段转成另一种类型。 */
-  onConvertBlock?: (key: string, type: string) => void;
-  convertTypes?: Array<{ type: string; label: string }>;
   /** 顶部提示（如：服务端是旧进程，没有下发结构树）。 */
   notice?: string;
   /** 卡片视图的只读文档合并块上「去文档视图编辑」的出口（任务 #216）。 */
@@ -98,20 +85,17 @@ export default function BlockBoard(props: BlockBoardProps) {
 function BlockBoardInner({
   structure, fieldDefs, draft, onPatch, entryTitle, entryId, onCommitField, onlyEmpty,
   fieldActions, onMove, onSetBlock, onRemoveBlock, notice,
-  variant = 'card', onAddAfter, addTypes, onConvertBlock, convertTypes, onCreateGroup,
-  onPickGroupFields, onEditDoc,
+  onCreateGroup, onPickGroupFields, onEditDoc,
 }: BlockBoardProps) {
   const { payload } = useDragState();
   const ctx = useMemo<BoardContext>(
     () => ({
-      entryTitle, entryId, doc: variant === 'doc', onlyEmpty: onlyEmpty === true, onCommitField,
+      entryTitle, entryId, onlyEmpty: onlyEmpty === true, onCommitField,
       entryFields: fieldDefs, entryValues: draft as Record<string, unknown>, entryStructure: structure,
     }),
-    [entryTitle, entryId, variant, onlyEmpty, onCommitField, fieldDefs, draft, structure],
+    [entryTitle, entryId, onlyEmpty, onCommitField, fieldDefs, draft, structure],
   );
   const defByKey = useMemo(() => new Map(fieldDefs.map((f) => [String(f.key), f])), [fieldDefs]);
-  const isBlankValue = (v: unknown) => v === undefined || v === null || v === ''
-    || (Array.isArray(v) && v.length === 0);
   const parentOf = useMemo(() => new Map(structure.map((n) => [n.key, n.parent])), [structure]);
   const kidsOf = useMemo(() => {
     const map = new Map<string | null, BlockView[]>();
@@ -192,14 +176,13 @@ function BlockBoardInner({
     if (node.kind === 'container') {
       const kids = childrenOf(node.key);
       const isRow = node.props?.layout === 'row';
-      // 卡片模式的 group 是范围线：不可拖、不接落点（分组只表达范围）。
-      // doc 模式不渲染容器（调用方已拍平），这里仍按原逻辑走。
-      const rail = variant !== 'doc';
+      // 卡片视图的 group 是范围线：不可拖、不接落点（分组只表达范围）。
+      // 文档视图不渲染容器（由 components/docBoard 自己拍平），所以这里只剩卡片语义。
+      const rail = true;
       return (
         <BlockShell
           key={node.key}
           node={node}
-          doc={variant === 'doc'}
           noDrop={rail}
           noDrag={rail}
           empty={kids.length === 0}
@@ -210,8 +193,6 @@ function BlockBoardInner({
           onToggle={() => onSetBlock(node.key, { collapsed: !(node.props?.collapsed === true) })}
           onRename={(title) => onSetBlock(node.key, { title })}
           onRemove={() => onRemoveBlock(node.key)}
-          onAddAfter={onAddAfter ? (type) => onAddAfter(node.key, type) : undefined}
-          addTypes={addTypes}
         >
           {isRow ? (
             <RowColumns
@@ -224,7 +205,7 @@ function BlockBoardInner({
       );
     }
     // 任务 #216：卡片视图的只读文档合并块（docMerge 投影节点，虚拟 key，不落盘）。
-    if (variant !== 'doc' && isDocMergeNode(node as unknown as { props?: Record<string, unknown> })) {
+    if (isDocMergeNode(node as unknown as { props?: Record<string, unknown> })) {
       const props = node.props || {};
       const rawKeys = props.sourceKeys;
       const keys = Array.isArray(rawKeys) ? rawKeys.map(String) : [];
@@ -232,7 +213,6 @@ function BlockBoardInner({
         <BlockShell
           key={node.key}
           node={node}
-          doc={false}
           noDrag
           noDrop
           accept={() => false}
@@ -249,9 +229,8 @@ function BlockBoardInner({
         key={node.key}
         node={node}
         def={def}
-        doc={variant === 'doc'}
         onCreateGroup={
-          variant === 'card' && node.parent === null && onCreateGroup && !isDocMergeNode(node as unknown as { props?: Record<string, unknown> })
+          node.parent === null && onCreateGroup
             ? () => onCreateGroup(node.key)
             : undefined
         }
@@ -259,25 +238,9 @@ function BlockBoardInner({
         accept={(p) => accept(p, node.key)}
         onDropOn={(p, edge) => dropOn(p, node, edge)}
         onKey={(dir) => keyMove(node, dir)}
-        onAddAfter={onAddAfter ? (type) => onAddAfter(node.key, type) : undefined}
-        addTypes={addTypes}
-        onConvert={onConvertBlock && def && !DOC_CONVERT_EXCLUDED.has(String(def.type)) ? (type) => onConvertBlock(node.key, type) : undefined}
-        convertTypes={convertTypes}
-        docEmpty={isBlankValue(draft[node.key])}
       >
         {def ? (
-          variant === 'doc' ? (() => {
-            // v16：文档视图只显示值，不显示字段名称——字段名只在卡片视图 / 字段详情里出现。
-            const docKind = docKindFor(String(def.type));
-            return (
-              <div className={`doc-field-row doc-field-row--${docKind}`}>
-                <div className="doc-prop-value">
-                  <DocFieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
-                </div>
-              </div>
-            );
-          })()
-            : <FieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
+          <FieldControl def={def} value={draft[def.key]} onChange={(v) => onPatch(def.key, v)} ctx={ctx} />
         ) : (
           <div className="hint pad">这个字段的定义没读到（刷新一次试试）</div>
         )}
@@ -292,71 +255,17 @@ function BlockBoardInner({
     onDrop: (p) => onMove(p.key, { to: null }),
   });
 
-  /** doc：正文里按 Enter = 在下方续一个新文本块（Shift+Enter 保留软换行）。
-   *  只对纯文本类字段生效；表格/清单控件里的 Enter 是它们自己的语义。 */
-  const onDocKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((e.nativeEvent as KeyboardEvent).isComposing) return;
-    const t = e.target as HTMLInputElement | HTMLTextAreaElement | null;
-    if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
-    const holder = t.closest('[data-block]');
-    const key = holder?.getAttribute('data-block') || '';
-    const def = key ? defByKey.get(key) : null;
-    if (!def || !DOC_ENTER_TYPES.has(String(def.type))) return;
-    // 空块开头 Backspace = 删除这块（Notion 基础编辑手感）；有内容时交还控件。
-    if (e.key === 'Backspace') {
-      const start = t.selectionStart ?? 0;
-      const end = t.selectionEnd ?? 0;
-      if (start === 0 && end === 0 && t.value === '') {
-        e.preventDefault();
-        const node = structure.find((n) => n.key === key);
-        const siblings = node ? childrenOf(node.parent) : [];
-        const at = siblings.findIndex((n) => n.key === key);
-        const target = siblings[at - 1] || siblings[at + 1];
-        onRemoveBlock(key);
-        if (target) {
-          setTimeout(() => {
-            const next = document.querySelector<HTMLElement>(
-              `[data-block="${target.key.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"] textarea,`
-              + ` [data-block="${target.key.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"] input`,
-            );
-            next?.focus({ preventScroll: true });
-          }, 220);
-        }
-      }
-      return;
-    }
-    if (e.key !== 'Enter') return;
-    // 只处理「光标在末尾」的 Enter：光标在中间时交还控件（textarea 换行 / input 不拦截），
-    // 避免 Notion 式拆分没做对却先把用户的内容截断。
-    const start = t.selectionStart ?? 0;
-    const end = t.selectionEnd ?? 0;
-    if (start !== end || start < t.value.length) return;
-    e.preventDefault();
-    onAddAfter?.(key, DEFAULT_FIELD_TYPE);
-  };
-
   return (
-    <div className={`board${variant === 'doc' ? ' board-doc' : ''}${payload ? ' is-dragging' : ''}`} {...rootDrop.targetProps} onKeyDownCapture={variant === 'doc' ? onDocKeyDown : undefined}>
-      {variant === 'card' && notice ? (
+    <div className={`board${payload ? ' is-dragging' : ''}`} {...rootDrop.targetProps}>
+      {notice ? (
         <div className="board-bar">
           <span className="tag bad" title={notice}>{notice}</span>
         </div>
       ) : null}
       <div className="board-tree">
         {childrenOf(null).map(renderNode)}
-        {!structure.length ? (
-          variant === 'doc' && onAddAfter
-            ? <button type="button" className="doc-empty-start" onClick={() => onAddAfter(null)}>开始写…（点击这里，或按 / 选择块）</button>
-            : <div className="hint pad">还没有字段</div>
-        ) : null}
-        {variant === 'doc' && onAddAfter ? (
-          <button type="button" className="doc-add-tail" onClick={() => onAddAfter(null)}
-          >
-            <span className="doc-add-plus">+</span> 添加块
-          </button>
-        ) : null}
-        {variant === 'card' && onCreateGroup ? (
+        {!structure.length ? <div className="hint pad">还没有字段</div> : null}
+        {onCreateGroup ? (
           <button
             type="button"
             className="blk-group-rail blk-group-rail--tail"

@@ -627,6 +627,19 @@ export function removeBlock(rows: readonly TreeRow[] | null | undefined, key: st
   if (!row) return { rows: next, changed: false, touched: [], error: `没有块「${key}」` };
   if (!isContainerRow(row)) {
     if (row.archived) return { rows: next, changed: false, touched: [] };
+    // 归档前记下相邻的两个兄弟：归位不能只靠 sort 数字——之后再删别的块、renumber 一压，
+    // 那个数字就指向别人了（实测「删 B 删 C，先撤 B 再撤 C」会变成 A C B D）。
+    // **算上已归档的兄弟**：同一容器里连删两块时，后删那个在「活兄弟」里已经看不到先删的，
+    // 两个锚点都会是 null，乱序撤回就退回 sort 数字、顺序反成 C B（评审实测 PBC → PCB）。
+    const sibs = next.filter((r) => r.parent === row.parent && r.key !== row.key).sort(bySort);
+    const mine = Number(row.sort) || 0;
+    const before = sibs.filter((r) => (Number(r.sort) || 0) <= mine);
+    const after = sibs.filter((r) => (Number(r.sort) || 0) > mine);
+    row.meta = {
+      ...(row.meta || {}),
+      detachedPrev: before.length ? before[before.length - 1].key : null,
+      detachedNext: after.length ? after[0].key : null,
+    };
     row.archived = true;
     return { rows: renumber(next), changed: true, touched: [key] };
   }
@@ -647,7 +660,14 @@ export function removeBlock(rows: readonly TreeRow[] | null | undefined, key: st
   return { rows: after, changed: true, touched: kids.map((k) => k.key), dissolved: [key] };
 }
 
-/** 恢复一个归档的块（落点沿用归档时的 parent/sort；父没了就回根）。 */
+/**
+ * 恢复一个归档的块（落点沿用归档时的 parent/sort；父没了就回根）。
+ *
+ * 归位细节：归档时 live 行会被 `renumber` 重新压成连续整数，原 sort 那一格已经被后一个
+ * 兄弟占住（删中间那块 → 它原来的 sort=1 被下一个兄弟拿去）。直接把 sort 恢复成 1 会并列，
+ * 再按 key 兜底就跑到别处（实测「撤回后跑到末尾」）。所以先退半格插回原来那一格之前，
+ * 交给 renumber 收敛成整数——删除时后面的兄弟整体前移，退半格正好回到原位。
+ */
 export function restoreBlock(rows: readonly TreeRow[] | null | undefined, key: string): TreeResult {
   const next = (Array.isArray(rows) ? rows : []).map((r) => ({ ...r }));
   const row = next.find((r) => r.key === key);
@@ -658,6 +678,37 @@ export function restoreBlock(rows: readonly TreeRow[] | null | undefined, key: s
     const p = next.find((r) => r.key === row.parent && !r.archived);
     if (!p || !isContainerRow(p)) row.parent = null;
   }
+  // 优先按归档时记下的左右兄弟归位：
+  //   右边锚点（沿归档链找到的第一个活块）→ 插到它前面；
+  //   否则左边锚点同理 → 接在它后面；两边都没有 → 退回 sort-0.5。
+  // 锚点本身可能也归档了（同一容器连删两块）：沿着它的 detachedPrev/Next 继续找，
+  // 一跳就够覆盖「先撤 B 再撤 C」这类乱序；加步数上限防脏数据成环。
+  const meta = { ...(row.meta || {}) };
+  const prevKey = typeof meta.detachedPrev === 'string' ? meta.detachedPrev : '';
+  const nextKey = typeof meta.detachedNext === 'string' ? meta.detachedNext : '';
+  delete meta.detachedPrev;
+  delete meta.detachedNext;
+  row.meta = meta;
+  const anchorOf = (k: string, dir: 'prev' | 'next'): TreeRow | undefined => {
+    let cur = k;
+    const seen = new Set<string>();
+    for (let i = 0; i < 32 && cur; i += 1) {
+      if (seen.has(cur)) return undefined;
+      seen.add(cur);
+      const hit = next.find((r) => r.key === cur && r.parent === row.parent);
+      if (!hit) return undefined;
+      if (!hit.archived) return hit;
+      const m = hit.meta || {};
+      const step = dir === 'next' ? m.detachedNext : m.detachedPrev;
+      cur = typeof step === 'string' ? step : '';
+    }
+    return undefined;
+  };
+  const prev = anchorOf(prevKey, 'prev');
+  const nxt = anchorOf(nextKey, 'next');
+  if (nxt) row.sort = (Number(nxt.sort) || 0) - 0.5;
+  else if (prev) row.sort = (Number(prev.sort) || 0) + 0.5;
+  else row.sort = (Number(row.sort) || 0) - 0.5;
   return { rows: renumber(next), changed: true, touched: [key] };
 }
 

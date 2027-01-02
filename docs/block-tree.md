@@ -81,7 +81,7 @@ entry
 
 ### 卡片模式的视觉层级：不靠线框
 
-卡片模式（`variant="card"`）里，层级只由**字号字重 + 缩进**表达，任何一层都不画外框：
+卡片模式（`BlockBoard variant="card"`；**文档视图已由 `components/docBoard/` 接管**，不再走 `BlockBoard` 的 doc 分支）里，层级只由**字号字重 + 缩进**表达，任何一层都不画外框：
 
 - 条目卡片本身不套框、顶栏不画分隔线（`.card.entry-card`）；
 - 容器（group）静止 / hover / 拖拽中都不画框，嵌套容器也不画（`.panel:hover`、`.panel.nested` 已去掉）；

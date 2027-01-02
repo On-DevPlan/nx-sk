@@ -67,6 +67,8 @@ test('web visualize：卡片在沙箱里跑、够不到宿主、尺寸回传并�
     await page.goto(`${base}/#/entries?entry=${created.id}`, { waitUntil: 'networkidle' });
 
     // 空态 → 载入示例（写 draft 并打开 Peek）
+    // 任务 #216：空态重字段先是一个按钮，点开才是控件本体。
+    await page.locator('.doc-peek-btn').filter({ hasText: 'visualize' }).click();
     await page.locator('.viz-empty').waitFor({ timeout: 15_000 });
     await page.getByRole('button', { name: '载入示例卡片' }).click();
     await page.locator('.viz-peek').waitFor({ timeout: 15_000 });
