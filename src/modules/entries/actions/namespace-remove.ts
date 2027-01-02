@@ -1,4 +1,4 @@
-// namespace.remove：删除命名空间（条目自动迁回默认空间，禁止孤儿条目）。
+// namespace.remove：删除命名空间（只删它的成员行，条目本身不删、仍在默认空间可见）。
 import { ActionBase, actionSpec, type ActionRunMeta } from '../../../runtime/action-base.ts';
 import { action } from '../../../runtime/action-decorator.ts';
 import type { CtxOf } from '../../../runtime/spec.ts';
@@ -9,7 +9,7 @@ const spec = actionSpec({
   id: 'namespace.remove',
   cli: ['namespace', 'remove'],
   http: ['DELETE', '/api/namespaces/:ref'],
-  summary: '删除命名空间（条目迁回内置默认空间；默认空间不可删）',
+  summary: '删除命名空间（只删它的成员行：条目本身不删，仍在默认空间可见；默认空间不可删）',
   args: ['ref'],
   flags: {
     'dry-run': { type: 'boolean' },

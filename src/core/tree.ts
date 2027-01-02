@@ -7,6 +7,7 @@
 //   - 层级只由 folders 决定；模板不参与导航，也不拥有条目。
 import type { Store, StoreEntry } from './store-shape.ts';
 import type { TreeNode } from '../shared/tree.ts';
+import { normalizeNamespaceIds } from '../shared/model.ts';
 
 /** 条目 id → 子条目（按 sort）。 */
 export function childrenOf(store: Store, parent: string | null): StoreEntry[] {
@@ -93,7 +94,7 @@ export function buildTree(store: Store): TreeNode[] {
         childCount: kids.length,
         hasChildren: kids.length > 0,
         updatedAt: e.updatedAt || null,
-        namespaceId: String(e.namespaceId || 'ns_default'),
+        namespaceIds: normalizeNamespaceIds(e.namespaceIds),
       });
       walk(e.id, depth + 1);
     }

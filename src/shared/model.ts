@@ -41,14 +41,59 @@ export interface Namespace {
 /** 内置默认命名空间的 id（老条目与删空间后的条目统一归这里）。 */
 export const DEFAULT_NAMESPACE_ID = 'ns_default';
 
+/**
+ * v21：把「这条条目属于哪些命名空间」收口成一份**成员列表**。
+ *
+ * 口径（任务 #99）：命名空间不是归属，是分类——同一条条目可以同时属于多个空间；
+ * 默认空间是**隐式全集**（每个条目天然在默认空间），所以列表第一项恒是默认空间，
+ * 其余是自定义空间（去重、保序）。
+ *
+ * 给的是 v20 时代的单值（`namespace_id`）时，它表示「此前独占的那个空间」——
+ * 新口径下条目同时在默认空间与它里面，所以单值也走同一个收口。
+ */
+export function normalizeNamespaceIds(raw: unknown): string[] {
+  const others: string[] = [];
+  const push = (v: unknown): void => {
+    const id = String(v ?? '').trim();
+    if (!id || id === DEFAULT_NAMESPACE_ID || others.includes(id)) return;
+    others.push(id);
+  };
+  if (Array.isArray(raw)) raw.forEach(push);
+  else push(raw);
+  return [DEFAULT_NAMESPACE_ID, ...others];
+}
+
+/**
+ * v21：把一个空间**加进**条目的成员列表（默认空间恒含；重复不加）。
+ */
+export function addNamespaceId(ids: string[] | undefined, nsId: string): string[] {
+  const cur = normalizeNamespaceIds(ids);
+  const id = String(nsId || '').trim();
+  if (!id || cur.includes(id)) return cur;
+  return [...cur, id];
+}
+
+/**
+ * v21：把一个空间**移出**条目的成员列表。
+ *
+ * 默认空间是隐式全集——**移不出去**（移了也是 no-op）：
+ * 这是「默认空间不可减」这条纪律在代码里的落点。
+ */
+export function removeNamespaceId(ids: string[] | undefined, nsId: string): string[] {
+  const cur = normalizeNamespaceIds(ids);
+  const id = String(nsId || '').trim();
+  if (!id || id === DEFAULT_NAMESPACE_ID) return cur;
+  return cur.filter((x) => x !== id);
+}
+
 /** 条目。 */
 export interface Entry {
   id: string;
   title: string;
   /** v10：一句话说明——给 agent / 人认条目用，不是字段值，不参与完整度。 */
   desc: string;
-  /** v20：所属命名空间 id（缺省 = 内置默认空间）。 */
-  namespaceId?: string;
+  /** v21：所属命名空间成员列表（默认空间恒含；同一条条目可同时属于多个空间）。 */
+  namespaceIds?: string[];
   /** v11：版式与排序（entries.ext 列）——这一条怎么显示；null = 没有自定义编排。 */
   ext?: unknown;
   /** v14：呈现方式（card / doc / canvas）。旧条目缺省 = card。 */
@@ -73,8 +118,8 @@ export interface SerializedEntry {
   /** 任务 #87：画布视图的节点坐标与块间链接关系。 */
   canvas?: CanvasLayout;
   title: string;
-  /** v20：所属命名空间 id（每条条目恰好一个；老条目 = 默认空间）。 */
-  namespaceId?: string;
+  /** v21：所属命名空间成员列表（默认空间恒含；同一条条目可同时属于多个空间）。 */
+  namespaceIds?: string[];
   /** v10：一句话说明（旧数据/未设置时为空串）。 */
   desc?: string;
   tags: string[];

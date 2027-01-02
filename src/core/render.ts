@@ -18,7 +18,7 @@ import type { EntryFieldView } from './store-shape.ts';
 import { isDetachedField, isRetiredFieldRow } from './store-shape.ts';
 import { isContainerDef } from '../shared/defTree.ts';
 import { canvasLayoutOf } from '../shared/canvasLayout.ts';
-import { DEFAULT_NAMESPACE_ID } from '../shared/model.ts';
+import { normalizeNamespaceIds } from '../shared/model.ts';
 export { isBlank, isStoredEmpty } from './values.ts';
 export { displaySensitive } from './sensitive.ts';
 
@@ -51,8 +51,8 @@ export interface EntryLike {
   ext?: unknown;
   /** v14：呈现方式（card / doc / canvas）；缺省按 card。 */
   viewMode?: string;
-  /** v20：所属命名空间 id（缺省 = 内置默认空间）。 */
-  namespaceId?: string;
+  /** v21：所属命名空间成员列表（默认空间恒含；同一条条目可同时属于多个空间）。 */
+  namespaceIds?: string[];
   title: string;
   /** v10：一句话说明；旧夹具/旧草稿可能没有。 */
   desc?: string;
@@ -158,7 +158,7 @@ export function serializeEntry(
     viewMode: entry.viewMode === 'doc' ? 'doc' : entry.viewMode === 'canvas' ? 'canvas' : 'card',
     canvas: canvasLayoutOf(entry.ext),
     title: entry.title,
-    namespaceId: String(entry.namespaceId || DEFAULT_NAMESPACE_ID),
+    namespaceIds: normalizeNamespaceIds(entry.namespaceIds),
     desc: entry.desc || '',
     tags: entry.tags || [],
     createdAt: entry.createdAt,

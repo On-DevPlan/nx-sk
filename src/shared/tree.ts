@@ -17,6 +17,6 @@ export interface TreeNode {
    * （所属路径 / 更新时间），否则「资阳农村商…」两条分不出谁是谁。历史数据可能没有。
    */
   updatedAt?: string | null;
-  /** v20：所属命名空间 id（老条目与未指定时 = 内置默认空间）。 */
-  namespaceId?: string;
+  /** v21：所属命名空间成员列表（默认空间恒含；同一条条目可同时属于多个空间）。 */
+  namespaceIds?: string[];
 }

@@ -9,7 +9,7 @@ const spec = actionSpec({
   id: 'namespace.list',
   cli: ['namespace', 'list'],
   http: ['GET', '/api/namespaces'],
-  summary: '列出全部命名空间（含默认空间与每个空间的条目数）',
+  summary: '列出全部命名空间（含默认空间与每个空间的条目数；默认空间 = 全部条目）',
   flags: {},
   render: (d: Parameters<typeof service.renderNamespaceList>[0]) => service.renderNamespaceList(d)
 });

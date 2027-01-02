@@ -84,7 +84,7 @@ export default function EntryOutlineRail({
   onDraftDesc,
   onEditTags,
   namespaces,
-  onMoveNamespace,
+  onToggleNamespace,
   onOpenHistory,
   onCopyRef,
   onClose,
@@ -107,9 +107,13 @@ export default function EntryOutlineRail({
   /** 任务 #74：条目 desc（一句话说明）从正文面板收进大纲属性区，随「保存」一起提交。 */
   onDraftDesc: (desc: string) => void;
   onEditTags: () => void;
-  /** v20：命名空间清单与移动条目的入口（创建/编辑条目时选空间）。 */
+  /**
+   * v21：命名空间清单与**成员关系**的编辑入口。
+   * 命名空间不再是唯一归属，所以这里是多选：点一下加进这个空间，再点一下移出去；
+   * 默认空间收纳全部条目，恒在、不可移出。
+   */
   namespaces?: Array<{ id: string; name: string }>;
-  onMoveNamespace?: (id: string) => void;
+  onToggleNamespace?: (id: string, member: boolean) => void;
   onOpenHistory: () => void;
   onCopyRef: () => void;
   onClose: () => void;
@@ -316,18 +320,31 @@ export default function EntryOutlineRail({
                 <div className="rail-prop">
                   <span className="rail-prop-k">命名空间</span>
                   <span className="rail-prop-v">
-                    <select
-                      className="rail-ns-select"
-                      aria-label="所属命名空间"
-                      data-testid="entry-ns-select"
-                      value={current?.namespaceId || 'ns_default'}
-                      disabled={!current || !onMoveNamespace}
-                      onChange={(e) => onMoveNamespace?.(e.target.value)}
-                    >
-                      {(namespaces || [{ id: 'ns_default', name: '默认' }]).map((n) => (
-                        <option key={n.id} value={n.id}>{n.name}</option>
-                      ))}
-                    </select>
+                    {/* #99：从「单选归属」改成「成员多选」——同一条条目可同时属于多个空间。
+                        默认空间是隐式全集：恒在、不可移出（没有可减的成员）。 */}
+                    <span className="rail-ns-list" data-testid="entry-ns-list">
+                      {(namespaces || [{ id: 'ns_default', name: '默认' }]).map((n) => {
+                        const isDefault = n.id === 'ns_default';
+                        const on = isDefault || (current?.namespaceIds || []).includes(n.id);
+                        return (
+                          <button
+                            key={n.id}
+                            type="button"
+                            className={'rail-ns-chip' + (on ? ' is-on' : '')}
+                            data-testid="entry-ns-chip"
+                            data-ns-id={n.id}
+                            aria-pressed={on}
+                            disabled={isDefault || !current || !onToggleNamespace}
+                            title={isDefault
+                              ? '默认空间收纳全部条目（不可移出）'
+                              : (on ? `点击把条目移出「${n.name}」` : `点击把条目加入「${n.name}」`)}
+                            onClick={() => onToggleNamespace?.(n.id, !on)}
+                          >
+                            {n.name}
+                          </button>
+                        );
+                      })}
+                    </span>
                   </span>
                 </div>
                 <div className="rail-prop">

@@ -410,8 +410,8 @@ test('v18 修复迁移：v17 后被旧形状回写的字段值按演示名认领
     at,
   });
   assert.equal(schemaVersion(db), 17);
-  const applied = migrate(db); // 17 → 18（数据修复）→ 19（view_mode 放宽 CHECK）→ 20（namespace）
-  assert.deepEqual(applied, [18, 19, 20]);
+  const applied = migrate(db); // 17 → 18（数据修复）→ 19（view_mode 放宽 CHECK）→ 20（namespace）→ 21（命名空间多成员）
+  assert.deepEqual(applied, [18, 19, 20, 21]);
   const row = db.get('SELECT value FROM field_data WHERE id = :id', { id: 'd_heal_owner' });
   const healed = JSON.parse(String(row.value));
   const demo = healed.demos[0];

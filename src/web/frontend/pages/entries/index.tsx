@@ -30,7 +30,7 @@ import { useFileDragMask } from './useFileDragMask.ts';
 import { removeFieldWithUndo } from './removeField.ts';
 import { fieldRefClipboard, fieldScenarioArgs, fieldScenarioClipboard } from './copyFieldRef.ts';
 import { buildFieldScenarioPrompt, isDshEmbedded, sendPromptToDsh } from '../../util/dshBridge.ts';
-import { moveEntryNamespace } from './useNamespaceMove.ts';
+import { toggleEntryNamespace, withNamespaceId } from './useNamespaceMembers.ts';
 import type { CanvasLayout } from '../../../../shared/model.ts';
 import EntryCanvasView from './EntryCanvasView.tsx';
 import { normalizeViewMode, useCanvasSelection, useEntryViewMode } from './useEntryViewMode.ts';
@@ -719,12 +719,12 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
             onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
             onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
             namespaces={boot?.namespaces}
-            onMoveNamespace={(id) => { void guard(async () => {
+            onToggleNamespace={(id, member) => { void guard(async () => {
               if (!current) return;
-              const name = await moveEntryNamespace(current.id, id, current.namespaceId, boot);
+              const name = await toggleEntryNamespace(current.id, id, member, boot);
               if (!name) return;
-              setDetail((d) => (d ? { ...d, namespaceId: id } : d));
-              toast(`已移入命名空间「${name}」`);
+              setDetail((d) => (d ? { ...d, namespaceIds: withNamespaceId(d.namespaceIds, id, member) } : d));
+              toast(member ? `已把条目加入命名空间「${name}」` : `已把条目移出命名空间「${name}」（条目仍在「默认」空间）`);
               await reload();
             })(); }}
             onOpenHistory={() => setEntryHistoryOpen(true)}

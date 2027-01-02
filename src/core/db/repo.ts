@@ -31,6 +31,7 @@ import { entryFieldId, fieldDataId, newFieldKey } from './identity.ts';
 import { cleanupOrphanHistory, recordFieldChanges, sameStoredValue, type FieldValueChange } from './history.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import { SOURCE_FIELD, sourceFieldMeta, isSourceKey } from '../fields/source/builtin.ts';
+import { normalizeNamespaceIds } from '../../shared/model.ts';
 import { compactHtmlHubValue } from '../hub-long.ts';
 import { fullHubHistoryValue, hubKindOfField } from '../field-long.ts';
 
@@ -82,6 +83,11 @@ function fillMirror(def: Record<string, unknown> | Row): string | null {
   return ['normal', 'optional', 'avoid'].includes(v) ? v : null;
 }
 
+/** 表在不在（联接表 entry_namespaces 是 v21 才有的，老库没有）。 */
+function hasTable(db: Conn, name: string): boolean {
+  return !!db.get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", [name]);
+}
+
 /**
  * 读：SELECT 组装出 store.json 时代的形状（**不做旧版本兼容**——
  * 行是 normalize 之后写进去的，version 恒为 STORE_VERSION）。
@@ -96,6 +102,18 @@ export function readStore(db: Conn): LoadedRaw {
   const fileRows = db.all("SELECT * FROM attachments WHERE kind = 'file' AND deleted_at IS NULL ORDER BY rowid");
   const settingRows = db.all('SELECT key, value FROM settings ORDER BY key');
   const nsRows = db.all('SELECT * FROM namespaces ORDER BY builtin DESC, sort, rowid');
+  // v21：命名空间成员行（联接表）。默认空间是隐式全集——联接表里没有默认空间的行，
+  // 「默认空间 = 全部条目」是读侧口径，不是写入侧的巧合。老库（v20 及更早）没有这张表。
+  const memberRows = hasTable(db, 'entry_namespaces')
+    ? db.all('SELECT entry_id, namespace_id FROM entry_namespaces ORDER BY namespace_id, entry_id')
+    : [];
+  const membersByEntry = new Map<string, string[]>();
+  for (const r of memberRows) {
+    const entryId = String(r.entry_id);
+    const list = membersByEntry.get(entryId) || [];
+    list.push(String(r.namespace_id));
+    membersByEntry.set(entryId, list);
+  }
   const efRows = db.all(
     `SELECT ef.*, fd.value AS data_value FROM entry_fields ef
      LEFT JOIN field_data fd ON fd.entry_field_id = ef.id
@@ -163,7 +181,7 @@ export function readStore(db: Conn): LoadedRaw {
     // v11：版式与排序（这一条怎么显示）；空串 = 从没用过自己的版式。
     ext: parseJson(e.ext, null),
     viewMode: e.view_mode === 'doc' ? 'doc' : e.view_mode === 'canvas' ? 'canvas' : 'card',
-    namespaceId: String(e.namespace_id || 'ns_default'),
+    namespaceIds: normalizeNamespaceIds(membersByEntry.get(String(e.id)) || []),
     tags: (parseJson(e.tags, []) as unknown[]).map(String),
     values: valuesByEntry.get(String(e.id)) || {},
     parent: e.folder_parent == null ? null : String(e.folder_parent),
@@ -264,12 +282,17 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
     // ── 3. 行插入（数组顺序 = rowid 顺序 = 读回顺序）──
     const insNs = `INSERT INTO namespaces (id, name, builtin, sort, created_at, updated_at)
       VALUES (:id, :name, :builtin, :sort, :createdAt, :updatedAt)`;
-    const insEntry = `INSERT INTO entries (id, title, description, ext, tags, view_mode, namespace_id, created_at, updated_at)
-      VALUES (:id, :title, :desc, :ext, :tags, :viewMode, :namespaceId, :createdAt, :updatedAt)`;
+    // v21：归属不再写在 entries 单列上——联接表 entry_namespaces 才是事实源。
+    const insEntry = `INSERT INTO entries (id, title, description, ext, tags, view_mode, created_at, updated_at)
+      VALUES (:id, :title, :desc, :ext, :tags, :viewMode, :createdAt, :updatedAt)`;
     const insFolder = `INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (:entryId, :parentId, :sort, :at)`;
+    // v21：命名空间成员行（条目 × 空间）。
+    const insMember = `INSERT INTO entry_namespaces (entry_id, namespace_id) VALUES (:entryId, :namespaceId)`;
     const insSetting = 'INSERT INTO settings (key, value, updated_at) VALUES (:key, :value, :at)';
 
     const treeIds = new Set(store.entries.map((e) => e.id));
+    // v21：联接表不存在的老库没有成员行可写（归属退化成「只在默认空间」）。
+    const memberTable = hasTable(conn, 'entry_namespaces');
     const nsList = store.namespaces?.length ? store.namespaces : [{ id: 'ns_default', name: '默认', builtin: true, sort: 0, createdAt: null, updatedAt: null }];
     const validNs = new Set(nsList.map((n) => n.id));
     for (const n of nsList) {
@@ -285,9 +308,14 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
         ext: JSON.stringify(e.ext ?? null),
         tags: JSON.stringify(e.tags || []),
         viewMode: e.viewMode === 'doc' ? 'doc' : e.viewMode === 'canvas' ? 'canvas' : 'card',
-        namespaceId: validNs.has(String(e.namespaceId)) ? String(e.namespaceId) : 'ns_default',
         createdAt: e.createdAt ?? null, updatedAt: e.updatedAt ?? null,
       });
+      // v21：成员行（默认空间是隐式全集，不落行；其余自定义空间逐个落行）。
+      for (const nsId of e.namespaceIds || []) {
+        if (!memberTable) break;
+        if (nsId === 'ns_default' || !validNs.has(nsId)) continue;
+        conn.run(insMember, { entryId: e.id, namespaceId: nsId });
+      }
       const parent = e.parent && treeIds.has(e.parent) && e.parent !== e.id ? e.parent : null;
       conn.run(insFolder, { entryId: e.id, parentId: parent, sort: Number(e.sort) || 0, at });
     }

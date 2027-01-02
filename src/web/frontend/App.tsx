@@ -15,6 +15,7 @@ import type { SbState } from './components/appSidebar/index.tsx';
 import { installScrollbarFade } from './components/global/scrollbar/index.ts';
 import { ENTRY_VIEW_ID, entryHash, parseEntryRoute, peekHash } from './util/entryRef.ts';
 import { requestNavigate } from './util/navigateGuard.ts';
+import { DEFAULT_NAMESPACE_ID } from '../../shared/model.ts';
 import { TopbarSlotContext } from './util/topbarSlot.ts';
 
 /**
@@ -261,12 +262,13 @@ export default function App() {
       void (async () => {
         try {
           const mode = boot?.settings?.defaultViewMode === 'doc' ? 'doc' : 'card';
-          const body: { parent?: string; namespace?: string; title: string; draft: boolean; 'view-mode': string } = {
+          const body: { parent?: string; namespaces?: string[]; title: string; draft: boolean; 'view-mode': string } = {
             title: '', draft: true, 'view-mode': mode,
           };
           if (parent) body.parent = parent;
-          // #96：在聚焦空间下新建条目 = 直接落在该空间，绝不制造无空间条目。
-          if (namespaceId && namespaceId !== '__ALL_NS__') body.namespace = namespaceId;
+          // #99：命名空间不再是唯一归属——新条目默认落在默认空间（隐式全集），
+          // 聚焦的是自定义空间时**同时**加入那个空间；默认空间无需再传（恒含）。
+          if (namespaceId && namespaceId !== DEFAULT_NAMESPACE_ID) body.namespaces = [namespaceId];
           const created = await api<{ id: string; title: string; parent?: string | null }>('/api/entries', { method: 'POST', body });
           patchUi({ view: ENTRY_VIEW_ID, entry: created.id, focus: '' });
           window.location.hash = entryHash(created.id);

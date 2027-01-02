@@ -603,7 +603,7 @@ export default function AppSidebar({
             <button
               type="button"
               className="sb-new-btn"
-              onClick={() => { closeOverlay(); onAddEntry(null, ns.focusNs === '__ALL_NS__' ? undefined : ns.focusNs); }}
+              onClick={() => { closeOverlay(); onAddEntry(null, ns.focusNs); }}
               title="在根目录新建条目（可从现有条目复制结构）"
               aria-label="新建条目"
             >
@@ -730,11 +730,14 @@ export default function AppSidebar({
           <NsManage
             namespaces={ns.namespaces}
             focusNs={ns.focusNs}
+            entries={tree.map((t) => ({ id: t.id, title: t.title || '', namespaceIds: t.namespaceIds || [] }))}
             onClose={() => ns.setManageOpen(false)}
             onFocus={ns.setFocusNs}
             onEditName={(n) => ns.setForm({ id: n.id, name: n.name })}
             onRemove={(n) => void ns.onRemove(n)}
             onNew={ns.onCreate}
+            onAddMember={(nsId, entryId, nsName) => void ns.onAddMember(nsId, entryId, nsName)}
+            onRemoveMember={(nsId, entryId, nsName) => void ns.onRemoveMember(nsId, entryId, nsName)}
           />
         ) : null}
         {ns.form ? (

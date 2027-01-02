@@ -61,8 +61,13 @@
  * v20（2027-01-02，任务 #96）：**namespace（命名空间）**——新增 namespaces 表 + entries.namespace_id
  * 外键归属；每条条目恰好属于一个空间，老条目默认归入内置「默认」空间（不可重命名/删除），
  * 删除空间时条目迁回默认空间，杜绝孤儿条目。对齐 nx-kv 的分区分类与快速筛选理念。
+ * v21（2027-01-02，任务 #99）：**命名空间从「唯一归属」改成「多空间成员」**——新增联接表
+ * entry_namespaces(entry_id, namespace_id)（带外键 + 主键 + 反查索引），存**自定义空间**的成员行；
+ * 默认空间是**隐式全集**（每个条目天然在默认空间，所以联接表里没有 ns_default 行，
+ * 「默认空间 = 全部条目」是读侧口径而不是写入巧合）。老库的 entries.namespace_id 单列归属
+ * 搬进联接表后 DROP COLUMN——归属只剩一个事实源。删空间只删它的成员行，条目本身不消失。
  */
-export const CURRENT_SCHEMA_VERSION = 20;
+export const CURRENT_SCHEMA_VERSION = 21;
 
 /**
  * 运行时最低 Node 版本。

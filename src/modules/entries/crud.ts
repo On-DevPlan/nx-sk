@@ -12,6 +12,7 @@ import { nextSort, subtreeOf } from '../../core/tree.ts';
 import { buildTreeFromDefs, liveRows, rowsToTree, structureView } from '../../shared/structureTree.ts';
 import { isDetachedField, isRetiredFieldRow } from '../../core/store-shape.ts';
 import { parseCanvasLayout, pruneCanvasLinks } from '../../shared/canvasLayout.ts';
+import { addNamespaceId, DEFAULT_NAMESPACE_ID, normalizeNamespaceIds, removeNamespaceId } from '../../shared/model.ts';
 import type { FieldDef } from '../../shared/fields/types.ts';
 import {
   autoTitle, defsForEntry, isPlainRow, mergeInputs, prepareWrite, resolveEntry, resolveOwnRow,
@@ -25,6 +26,17 @@ import { entryMatchesTags } from './search.ts';
 // 写入分两趟：趟 A（异步，在草稿上跑）解析字段、加密敏感值；
 // 趟 B（同步，在 mutateStore 事务里）只做赋值。这样加密只发生在事务外。
 
+/** 参数列表归一：数组 / 逗号分隔字符串 / 单值 → 字符串数组（去空、去重保序）。 */
+function refList(raw: unknown): string[] {
+  const list = Array.isArray(raw) ? raw : (raw === undefined || raw === null || raw === '' ? [] : String(raw).split(','));
+  const out: string[] = [];
+  for (const x of list) {
+    const s = String(x ?? '').trim();
+    if (s && !out.includes(s)) out.push(s);
+  }
+  return out;
+}
+
 export async function listEntries({ q, parent, tag, 'tag-mode': tagMode, 'missing-desc': missingDesc, namespace: nsRef }: {
   q?: unknown; parent?: string; tag?: unknown; 'tag-mode'?: string; 'missing-desc'?: boolean; namespace?: unknown;
 } = {}) {
@@ -34,7 +46,11 @@ export async function listEntries({ q, parent, tag, 'tag-mode': tagMode, 'missin
   if (nsRef !== undefined && nsRef !== null && nsRef !== '') {
     const { resolveNamespace } = await import('./namespaces.ts');
     const ns = resolveNamespace(store.namespaces || [], nsRef);
-    list = list.filter((e) => String(e.namespaceId || 'ns_default') === ns.id);
+    // v21：默认空间是隐式全集（收纳全部条目）；自定义空间 = 它的成员。
+    // 一条条目可同时属于多个空间，所以按「成员关系」筛，不是按「归属」筛。
+    list = ns.id === DEFAULT_NAMESPACE_ID
+      ? list
+      : list.filter((e) => (e.namespaceIds || []).includes(ns.id));
   }
   if (tag !== undefined) list = list.filter((e) => entryMatchesTags(e, tag, tagMode === 'all' ? 'all' : 'any'));
   if (parent !== undefined) {
@@ -140,7 +156,7 @@ export async function getEntry(ref: unknown, { mask }: { mask?: boolean } = {}) 
   };
 }
 
-export async function addEntry({ from, parent, title, desc, set, data, tags, viewMode, 'view-mode': viewModeKebab, namespace: nsRef, draft, 'dry-run': dryRun }: {
+export async function addEntry({ from, parent, title, desc, set, data, tags, viewMode, 'view-mode': viewModeKebab, namespace: nsRef, namespaces: nsRefs, draft, 'dry-run': dryRun }: {
   from?: string;
   parent?: string;
   title?: unknown;
@@ -150,7 +166,10 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   tags?: unknown;
   viewMode?: unknown;
   'view-mode'?: unknown;
+  /** v20 遗留的单值归属参数（已改语义，见下方报错）。 */
   namespace?: unknown;
+  /** v21：条目同时属于哪些命名空间（默认空间恒含，可多个）。 */
+  namespaces?: unknown;
   /** 草稿：允许空标题、跳过重名检查；面板「新建条目」直接落一条空草稿。 */
   draft?: unknown;
   'dry-run'?: boolean;
@@ -159,12 +178,21 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   const source = from ? resolveEntry(store, from) : null;
   const incoming = mergeInputs(set, data);
   const parentId = parent ? resolveEntry(store, parent).id : null;
-  // v20：显式指定归属；未指定时继承父条目所在空间（子条目跟着父），根条目落默认空间。
-  // 绝不制造无空间条目。
+  // v21：命名空间不是唯一归属——新条目默认在默认空间（隐式全集），可同时属于多个自定义空间。
+  // 绝不制造「不属于任何空间」的条目。
   const { resolveNamespace } = await import('./namespaces.ts');
-  const nsId = nsRef !== undefined && nsRef !== null && nsRef !== ''
-    ? resolveNamespace(store.namespaces || [], nsRef).id
-    : (parentId ? String(store.entries.find((e) => e.id === parentId)?.namespaceId || 'ns_default') : 'ns_default');
+  if (nsRef !== undefined && nsRef !== null && nsRef !== '') {
+    throw badInput(
+      '参数 --namespace 已改语义：命名空间不再是条目的唯一归属，没有「归属到某空间」这回事。'
+      + '请用 --namespaces <空间,空间>（可多个；默认空间恒含，条目仍在默认空间里）。',
+    );
+  }
+  const wanted = refList(nsRefs).map((r) => resolveNamespace(store.namespaces || [], r).id);
+  // 未指定时继承父条目的自定义空间（子条目跟着父），根条目只在默认空间。
+  const parentNs = parentId
+    ? (store.entries.find((e) => e.id === parentId)?.namespaceIds || []).filter((x) => x !== DEFAULT_NAMESPACE_ID)
+    : [];
+  const nsIds = normalizeNamespaceIds(wanted.length ? wanted : parentNs);
 
   const newEntryId = newId('e');
   const { values, newFields } = await prepareWrite({ entryId: newEntryId, ownRows: null, incoming });
@@ -184,7 +212,7 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
     : (viewMode ?? viewModeKebab) === 'canvas' ? 'canvas' : 'card';
   const entry: StoreEntry = {
     id: newEntryId, title: finalTitle, desc: String(desc ?? '').trim(), tags: givenTags,
-    viewMode: mode, namespaceId: nsId,
+    viewMode: mode, namespaceIds: nsIds,
     parent: parentId, sort: nextSort(store, parentId),
     // 从现有条目复制结构时先不写值：克隆会重建行集，早写的数据行会被 CASCADE 带走。
     values: source ? {} : values,
@@ -207,7 +235,7 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   const finalEntry = after.entries.find((x) => x.id === entry.id)!;
   return {
     status: 'ok', created: true, id: entry.id, title: entry.title, desc: entry.desc,
-    viewMode: mode, namespaceId: nsId, parent: parentId, clonedFrom: source?.id ?? null,
+    viewMode: mode, namespaceIds: nsIds, parent: parentId, clonedFrom: source?.id ?? null,
     completeness: completeness(finalEntry, entryStructures(after).get(finalEntry.id)),
     createdFields: newFields.map((f) => String(f.label || f.key)),
   };
@@ -233,20 +261,32 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   const nextCanvas = canvasPatch !== undefined && canvasPatch !== null
     ? parseCanvasLayout(canvasPatch)
     : undefined;
-  // v20：所属命名空间（PATCH 语义：只改传入的）。
-  let nextNsId: string | undefined;
+  // v21：命名空间的**成员关系**增删（PATCH 语义：只改传入的）。
+  // v20 的单值 `namespace`（唯一归属）已退役——显式报错并给新参数名，
+  // 绝不留一个静默失效的旧参数（HTTP body 里多余的键会被 applySpec 悄悄丢掉）。
+  const legacyNsMsg = '参数 --namespace 已改语义：命名空间不再是条目的唯一归属。'
+    + '请用 --add-namespace <空间>（加入为成员）或 --remove-namespace <空间>（移出该空间；默认空间收纳全部条目，移不出去）。';
   if (patch.namespace !== undefined && patch.namespace !== null && patch.namespace !== '') {
-    const { resolveNamespace } = await import('./namespaces.ts');
-    nextNsId = resolveNamespace(store.namespaces || [], patch.namespace).id;
-  } else if (patch.namespaceId !== undefined && patch.namespaceId !== null && patch.namespaceId !== '') {
-    const { resolveNamespace } = await import('./namespaces.ts');
-    nextNsId = resolveNamespace(store.namespaces || [], patch.namespaceId).id;
+    throw badInput(legacyNsMsg);
+  }
+  if (patch.namespaceId !== undefined && patch.namespaceId !== null && patch.namespaceId !== '') {
+    throw badInput(legacyNsMsg);
+  }
+  const { resolveNamespace } = await import('./namespaces.ts');
+  const nsList = store.namespaces || [];
+  const addNs = refList(patch['add-namespace']).map((r) => resolveNamespace(nsList, r).id);
+  const removeNs = refList(patch['remove-namespace']).map((r) => resolveNamespace(nsList, r).id);
+  for (const id of removeNs) {
+    if (id === DEFAULT_NAMESPACE_ID) {
+      throw badInput('默认空间收纳全部条目，不能把条目移出默认空间');
+    }
   }
 
   const changedKeys = [...Object.keys(incoming), ...unset.map((k) => `-${k}`)];
   if (!changedKeys.length && patch.title === undefined && patch.tags === undefined
-    && patch.desc === undefined && nextViewMode === undefined && nextCanvas === undefined && !nextNsId) {
-    throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --view-mode / --canvas / --namespace / --tags');
+    && patch.desc === undefined && nextViewMode === undefined && nextCanvas === undefined
+    && !addNs.length && !removeNs.length) {
+    throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --view-mode / --canvas / --add-namespace / --remove-namespace / --tags');
   }
   const unsetKeys: string[] = [];
   for (const k of unset) {
@@ -265,7 +305,7 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
       wouldChange: {
         id: target.id, fields: Object.keys(values), unset: unsetKeys,
         title: patch.title, tags: patch.tags, newFields: newFields.map((f) => String(f.label || f.key)),
-        namespace: nextNsId,
+        addNamespaces: addNs, removeNamespaces: removeNs,
       },
     };
   }
@@ -283,7 +323,12 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
     if (patch.title !== undefined) e.title = String(patch.title);
     if (patch.desc !== undefined) e.desc = String(patch.desc ?? '').trim();
     if (nextViewMode !== undefined) e.viewMode = nextViewMode;
-    if (nextNsId) e.namespaceId = nextNsId;
+    if (addNs.length || removeNs.length) {
+      let ids = e.namespaceIds || [];
+      for (const id of addNs) ids = addNamespaceId(ids, id);
+      for (const id of removeNs) ids = removeNamespaceId(ids, id);
+      e.namespaceIds = ids;
+    }
     if (nextCanvas !== undefined) {
       const liveKeys = new Set((ownRows || [])
         .filter((r) => !isDetachedField(r) && !isRetiredFieldRow(r))
@@ -305,11 +350,14 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   const finalEntry = after.entries.find((x) => x.id === target.id)!;
   return {
     status: 'ok', id: finalEntry.id, title: finalEntry.title, desc: finalEntry.desc,
-    namespaceId: finalEntry.namespaceId,
+    namespaceIds: finalEntry.namespaceIds,
+    namespaces: (finalEntry.namespaceIds || []).map((id) => nsList.find((n) => n.id === id)?.name || id),
     viewMode: finalEntry.viewMode === 'doc' ? 'doc' : finalEntry.viewMode === 'canvas' ? 'canvas' : 'card',
     canvas: parseCanvasLayout((finalEntry.ext as Record<string, unknown> | undefined)?.canvas),
     // 报**名称**（key 是内部哈希，人不认）；改动清单也按名称。
-    changed: [...Object.keys(values).map((k) => nameOfKey(ownRows, k)), ...unsetKeys.map((k) => `-${nameOfKey(ownRows, k)}`), ...(nextViewMode ? ['viewMode'] : []), ...(nextCanvas ? ['canvas'] : []), ...(nextNsId ? ['namespace'] : [])],
+    changed: [...Object.keys(values).map((k) => nameOfKey(ownRows, k)), ...unsetKeys.map((k) => `-${nameOfKey(ownRows, k)}`), ...(nextViewMode ? ['viewMode'] : []), ...(nextCanvas ? ['canvas'] : []),
+    ...addNs.map((id) => `加入空间「${nsList.find((n) => n.id === id)?.name || id}」`),
+    ...removeNs.map((id) => `移出空间「${nsList.find((n) => n.id === id)?.name || id}」`)],
     newFields: newFields.map((f) => String(f.label || f.key)),
     completeness: completeness(finalEntry, entryStructures(after).get(finalEntry.id)),
   };

@@ -3157,11 +3157,34 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 .form-field { display: flex; flex-direction: column; gap: 6px; }
 .form-field label { font-size: 12px; color: var(--mid); }
 .form-field input { width: 100%; height: 30px; }
-.rail-ns-select {
-  width: 100%; height: 26px; padding: 0 6px;
-  border: var(--border); border-radius: 6px;
-  background: var(--paper); color: var(--ink);
-  font: inherit; font-size: 12px;
+/* 大纲属性区的命名空间：#99 起是「成员多选」——一排可点的胶囊。
+   亮着 = 条目已属于这个空间；默认空间恒亮且不可点（它是隐式全集，没有可减的成员）。 */
+.rail-ns-list { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.rail-ns-chip {
+  border: var(--border); border-radius: 999px;
+  background: transparent; color: var(--mid);
+  font: inherit; font-size: 11px; line-height: 1.5;
+  padding: 1px 8px; cursor: pointer;
 }
-.rail-ns-select:disabled { color: var(--mid); background: var(--soft); }
+.rail-ns-chip:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.rail-ns-chip.is-on { border-color: var(--accent); color: var(--accent); }
+.rail-ns-chip:disabled { cursor: default; }
+.rail-ns-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 管理命名空间弹窗的成员区（#99）：列出这个空间的成员条目，可移出；也能从全集里挑条目加进来。 */
+.ns-manage-block { display: flex; flex-direction: column; }
+.ns-manage-members {
+  display: flex; flex-direction: column; gap: 2px;
+  margin: 0 6px 4px 16px; padding: 4px 0 4px 8px;
+  border-left: var(--border);
+}
+.ns-manage-member { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); }
+.ns-manage-member-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-manage-add { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+/* 只给筛选输入框全宽；成员候选的 checkbox 是小方块，别被拽成一行宽 */
+.ns-manage-add > input { width: 100%; height: 26px; }
+.ns-manage-add-list { display: flex; flex-direction: column; gap: 2px; max-height: 160px; overflow: auto; }
+.ns-manage-add-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); }
+.ns-manage-add-item input[type="checkbox"] { width: 13px; height: 13px; margin: 0; flex: none; accent-color: var(--accent); }
+.ns-manage-add-foot { display: flex; gap: 6px; }
+.ns-manage-add-open { align-self: flex-start; }
 

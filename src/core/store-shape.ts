@@ -11,7 +11,7 @@ import { normalizeDefTree } from '../shared/defTree.ts';
 import { normalizeFileRecord, type FileRecord } from './attachments.ts';
 import { nowIso } from './ids.ts';
 import type { EntryViewMode, Entry as StoreEntry, Namespace as StoreNamespace, Settings as StoreSettings } from '../shared/model.ts';
-import { DEFAULT_NAMESPACE_ID } from '../shared/model.ts';
+import { DEFAULT_NAMESPACE_ID, normalizeNamespaceIds } from '../shared/model.ts';
 
 export type { StoreEntry, StoreSettings, StoreNamespace };
 
@@ -148,7 +148,10 @@ interface RawEntry {
   desc?: unknown;
   ext?: unknown;
   viewMode?: unknown;
+  /** v20 遗留的单值归属（老 store.json / 迁移前形状）。 */
   namespaceId?: unknown;
+  /** v21：命名空间成员列表（默认空间恒含）。 */
+  namespaceIds?: unknown;
   tags?: unknown;
   values?: unknown;
   createdAt?: unknown;
@@ -220,8 +223,8 @@ function normalizeEntry(raw: RawEntry | null | undefined): StoreEntry | null {
     desc: String(raw.desc ?? ''),
     ext: parseExt(raw.ext),
     viewMode,
-    // v20：每条条目恰好一个空间；缺省/无效值一律落内置默认空间，绝无孤儿。
-    namespaceId: String(raw.namespaceId || DEFAULT_NAMESPACE_ID),
+    // v21：条目可同时属于多个空间；默认空间恒含（隐式全集），其余是自定义空间。
+    namespaceIds: normalizeNamespaceIds(raw.namespaceIds ?? raw.namespaceId),
     tags: Array.isArray(raw.tags) ? raw.tags.map(String) : [],
     values: raw.values && typeof raw.values === 'object' ? { ...(raw.values as Record<string, unknown>) } : {},
     parent: raw.parent == null || raw.parent === '' ? null : String(raw.parent),
@@ -253,7 +256,8 @@ export function normalize(data: unknown): Store {
   base.namespaces = normalizeNamespaces(d.namespaces);
   const nsIds = new Set(base.namespaces.map((n) => n.id));
   for (const e of base.entries) {
-    if (!nsIds.has(String(e.namespaceId))) e.namespaceId = DEFAULT_NAMESPACE_ID;
+    // 未知空间 id 丢掉（空间被删过 / 脏数据）——默认空间恒留，条目绝不因此消失。
+    e.namespaceIds = (e.namespaceIds || []).filter((id) => id === DEFAULT_NAMESPACE_ID || nsIds.has(id));
   }
   return base;
 }
