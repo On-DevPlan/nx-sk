@@ -7,7 +7,7 @@ import { copyText, entryHash, entryRefText } from '../../util/entryRef.ts';
 
 export interface NodeMenuCtx {
   onOpenEntry: (entryId: string) => void;
-  onAddEntry: (parent: string | null) => void;
+  onAddEntry: (parent: string | null, namespaceId?: string) => void;
   toast: (msg: string, kind?: 'ok' | 'bad') => void;
   toggleExpand: (key: string) => void;
   onRemoveEntry: (id: string, title: string) => void | Promise<void>;

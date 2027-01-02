@@ -93,6 +93,7 @@ export function buildTree(store: Store): TreeNode[] {
         childCount: kids.length,
         hasChildren: kids.length > 0,
         updatedAt: e.updatedAt || null,
+        namespaceId: String(e.namespaceId || 'ns_default'),
       });
       walk(e.id, depth + 1);
     }

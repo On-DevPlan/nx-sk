@@ -38,6 +38,8 @@ export async function bootstrapInfo() {
     },
     settings: await publicSettings(),
     tree: buildTree(store),
+    // v20：命名空间清单（面板侧栏选择器与管理弹窗的数据源）。
+    namespaces: store.namespaces || [],
     counts: {
       entries: store.entries.length,
       commands: commands.length,

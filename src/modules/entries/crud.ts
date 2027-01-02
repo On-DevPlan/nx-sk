@@ -25,12 +25,17 @@ import { entryMatchesTags } from './search.ts';
 // 写入分两趟：趟 A（异步，在草稿上跑）解析字段、加密敏感值；
 // 趟 B（同步，在 mutateStore 事务里）只做赋值。这样加密只发生在事务外。
 
-export async function listEntries({ q, parent, tag, 'tag-mode': tagMode, 'missing-desc': missingDesc }: {
-  q?: unknown; parent?: string; tag?: unknown; 'tag-mode'?: string; 'missing-desc'?: boolean;
+export async function listEntries({ q, parent, tag, 'tag-mode': tagMode, 'missing-desc': missingDesc, namespace: nsRef }: {
+  q?: unknown; parent?: string; tag?: unknown; 'tag-mode'?: string; 'missing-desc'?: boolean; namespace?: unknown;
 } = {}) {
   const store = await loadStore();
   const structures = entryStructures(store);
   let list = store.entries;
+  if (nsRef !== undefined && nsRef !== null && nsRef !== '') {
+    const { resolveNamespace } = await import('./namespaces.ts');
+    const ns = resolveNamespace(store.namespaces || [], nsRef);
+    list = list.filter((e) => String(e.namespaceId || 'ns_default') === ns.id);
+  }
   if (tag !== undefined) list = list.filter((e) => entryMatchesTags(e, tag, tagMode === 'all' ? 'all' : 'any'));
   if (parent !== undefined) {
     const pid = parent === '' || parent === 'root' ? null : resolveEntry(store, parent).id;
@@ -135,7 +140,7 @@ export async function getEntry(ref: unknown, { mask }: { mask?: boolean } = {}) 
   };
 }
 
-export async function addEntry({ from, parent, title, desc, set, data, tags, viewMode, 'view-mode': viewModeKebab, draft, 'dry-run': dryRun }: {
+export async function addEntry({ from, parent, title, desc, set, data, tags, viewMode, 'view-mode': viewModeKebab, namespace: nsRef, draft, 'dry-run': dryRun }: {
   from?: string;
   parent?: string;
   title?: unknown;
@@ -145,6 +150,7 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   tags?: unknown;
   viewMode?: unknown;
   'view-mode'?: unknown;
+  namespace?: unknown;
   /** 草稿：允许空标题、跳过重名检查；面板「新建条目」直接落一条空草稿。 */
   draft?: unknown;
   'dry-run'?: boolean;
@@ -153,6 +159,12 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   const source = from ? resolveEntry(store, from) : null;
   const incoming = mergeInputs(set, data);
   const parentId = parent ? resolveEntry(store, parent).id : null;
+  // v20：显式指定归属；未指定时继承父条目所在空间（子条目跟着父），根条目落默认空间。
+  // 绝不制造无空间条目。
+  const { resolveNamespace } = await import('./namespaces.ts');
+  const nsId = nsRef !== undefined && nsRef !== null && nsRef !== ''
+    ? resolveNamespace(store.namespaces || [], nsRef).id
+    : (parentId ? String(store.entries.find((e) => e.id === parentId)?.namespaceId || 'ns_default') : 'ns_default');
 
   const newEntryId = newId('e');
   const { values, newFields } = await prepareWrite({ entryId: newEntryId, ownRows: null, incoming });
@@ -172,7 +184,7 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
     : (viewMode ?? viewModeKebab) === 'canvas' ? 'canvas' : 'card';
   const entry: StoreEntry = {
     id: newEntryId, title: finalTitle, desc: String(desc ?? '').trim(), tags: givenTags,
-    viewMode: mode,
+    viewMode: mode, namespaceId: nsId,
     parent: parentId, sort: nextSort(store, parentId),
     // 从现有条目复制结构时先不写值：克隆会重建行集，早写的数据行会被 CASCADE 带走。
     values: source ? {} : values,
@@ -195,7 +207,7 @@ export async function addEntry({ from, parent, title, desc, set, data, tags, vie
   const finalEntry = after.entries.find((x) => x.id === entry.id)!;
   return {
     status: 'ok', created: true, id: entry.id, title: entry.title, desc: entry.desc,
-    viewMode: mode, parent: parentId, clonedFrom: source?.id ?? null,
+    viewMode: mode, namespaceId: nsId, parent: parentId, clonedFrom: source?.id ?? null,
     completeness: completeness(finalEntry, entryStructures(after).get(finalEntry.id)),
     createdFields: newFields.map((f) => String(f.label || f.key)),
   };
@@ -221,11 +233,20 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   const nextCanvas = canvasPatch !== undefined && canvasPatch !== null
     ? parseCanvasLayout(canvasPatch)
     : undefined;
+  // v20：所属命名空间（PATCH 语义：只改传入的）。
+  let nextNsId: string | undefined;
+  if (patch.namespace !== undefined && patch.namespace !== null && patch.namespace !== '') {
+    const { resolveNamespace } = await import('./namespaces.ts');
+    nextNsId = resolveNamespace(store.namespaces || [], patch.namespace).id;
+  } else if (patch.namespaceId !== undefined && patch.namespaceId !== null && patch.namespaceId !== '') {
+    const { resolveNamespace } = await import('./namespaces.ts');
+    nextNsId = resolveNamespace(store.namespaces || [], patch.namespaceId).id;
+  }
 
   const changedKeys = [...Object.keys(incoming), ...unset.map((k) => `-${k}`)];
   if (!changedKeys.length && patch.title === undefined && patch.tags === undefined
-    && patch.desc === undefined && nextViewMode === undefined && nextCanvas === undefined) {
-    throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --view-mode / --canvas / --tags');
+    && patch.desc === undefined && nextViewMode === undefined && nextCanvas === undefined && !nextNsId) {
+    throw badInput('没有要改的内容：用 --set 字段=值 / --data @file.json / --unset 字段 / --title / --desc / --view-mode / --canvas / --namespace / --tags');
   }
   const unsetKeys: string[] = [];
   for (const k of unset) {
@@ -244,6 +265,7 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
       wouldChange: {
         id: target.id, fields: Object.keys(values), unset: unsetKeys,
         title: patch.title, tags: patch.tags, newFields: newFields.map((f) => String(f.label || f.key)),
+        namespace: nextNsId,
       },
     };
   }
@@ -261,6 +283,7 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
     if (patch.title !== undefined) e.title = String(patch.title);
     if (patch.desc !== undefined) e.desc = String(patch.desc ?? '').trim();
     if (nextViewMode !== undefined) e.viewMode = nextViewMode;
+    if (nextNsId) e.namespaceId = nextNsId;
     if (nextCanvas !== undefined) {
       const liveKeys = new Set((ownRows || [])
         .filter((r) => !isDetachedField(r) && !isRetiredFieldRow(r))
@@ -282,10 +305,11 @@ export async function updateEntry(ref: unknown, patch: Record<string, any> = {})
   const finalEntry = after.entries.find((x) => x.id === target.id)!;
   return {
     status: 'ok', id: finalEntry.id, title: finalEntry.title, desc: finalEntry.desc,
+    namespaceId: finalEntry.namespaceId,
     viewMode: finalEntry.viewMode === 'doc' ? 'doc' : finalEntry.viewMode === 'canvas' ? 'canvas' : 'card',
     canvas: parseCanvasLayout((finalEntry.ext as Record<string, unknown> | undefined)?.canvas),
     // 报**名称**（key 是内部哈希，人不认）；改动清单也按名称。
-    changed: [...Object.keys(values).map((k) => nameOfKey(ownRows, k)), ...unsetKeys.map((k) => `-${nameOfKey(ownRows, k)}`), ...(nextViewMode ? ['viewMode'] : []), ...(nextCanvas ? ['canvas'] : [])],
+    changed: [...Object.keys(values).map((k) => nameOfKey(ownRows, k)), ...unsetKeys.map((k) => `-${nameOfKey(ownRows, k)}`), ...(nextViewMode ? ['viewMode'] : []), ...(nextCanvas ? ['canvas'] : []), ...(nextNsId ? ['namespace'] : [])],
     newFields: newFields.map((f) => String(f.label || f.key)),
     completeness: completeness(finalEntry, entryStructures(after).get(finalEntry.id)),
   };

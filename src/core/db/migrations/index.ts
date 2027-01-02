@@ -28,6 +28,7 @@ import { applyV16 } from './v16-apply.ts';
 import { applyV17 } from './v17-apply.ts';
 import { applyV18 } from './v18-apply.ts';
 import { applyV19 } from './v19-apply.ts';
+import { applyV20 } from './v20-apply.ts';
 /** 每条直接边 = 一次版本跃迁。`apply` 与 DDL 在同一个事务里执行（纯 SQL 表达不了的数据迁移用）。 */
 export interface MigrationStep {
   from: number;
@@ -57,6 +58,7 @@ export const DIRECT_EDGES: MigrationStep[] = [
   { from: 16, to: 17, file: 'v17.sql', title: '内置长数据区 field_data_long：html-hub 长内容（演示下全部风格的 slots/历史）收进卡片级 long-data 链接', apply: applyV17 },
   { from: 17, to: 18, file: 'v18.sql', title: '修复 html-hub 演示级 long-data 链接：按演示名认领归属下同名的卡片级长记录（无 DDL，纯数据修复）', apply: applyV18 },
   { from: 18, to: 19, file: 'v19.sql', title: '画布视图：entries.view_mode 增加 canvas 枚举（重建 entries 表去旧 CHECK，画布布局落 ext.canvas）', apply: applyV19 },
+  { from: 19, to: 20, file: 'v20.sql', title: '命名空间：namespaces 表 + entries.namespace_id 归属（老条目归入内置默认空间，删空间时条目回默认）', apply: applyV20 },
 ];
 
 const keyOf = (from: number, to: number) => `${from}->${to}`;

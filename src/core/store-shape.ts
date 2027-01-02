@@ -10,9 +10,38 @@
 import { normalizeDefTree } from '../shared/defTree.ts';
 import { normalizeFileRecord, type FileRecord } from './attachments.ts';
 import { nowIso } from './ids.ts';
-import type { EntryViewMode, Entry as StoreEntry, Settings as StoreSettings } from '../shared/model.ts';
+import type { EntryViewMode, Entry as StoreEntry, Namespace as StoreNamespace, Settings as StoreSettings } from '../shared/model.ts';
+import { DEFAULT_NAMESPACE_ID } from '../shared/model.ts';
 
-export type { StoreEntry, StoreSettings };
+export type { StoreEntry, StoreSettings, StoreNamespace };
+
+/** 默认命名空间 id（唯一权威在 shared/model.ts）。 */
+export const DEFAULT_NS_ID = DEFAULT_NAMESPACE_ID;
+
+/** 命名空间清单按 sort 升序、内置在前。 */
+export function normalizeNamespaces(raw: unknown): StoreNamespace[] {
+  const out: StoreNamespace[] = [];
+  const seen = new Set<string>();
+  for (const item of Array.isArray(raw) ? raw : []) {
+    if (!item || typeof item !== 'object') continue;
+    const d = item as Record<string, unknown>;
+    const id = String(d.id || '').trim().slice(0, 120);
+    const name = String(d.name || '').trim().slice(0, 60);
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id, name,
+      builtin: id === DEFAULT_NAMESPACE_ID,
+      sort: Number.isFinite(d.sort) ? Number(d.sort) : 0,
+      createdAt: (d.createdAt as string | null) || null,
+      updatedAt: (d.updatedAt as string | null) || null,
+    });
+  }
+  if (!seen.has(DEFAULT_NAMESPACE_ID)) {
+    out.unshift({ id: DEFAULT_NAMESPACE_ID, name: '默认', builtin: true, sort: 0, createdAt: null, updatedAt: null });
+  }
+  return out.sort((a, b) => Number(a.builtin) - Number(b.builtin) || a.sort - b.sort || a.name.localeCompare(b.name));
+}
 
 /**
  * Store 形状版本（只用于旧 store.json 导入的迁移分支）。
@@ -31,6 +60,8 @@ export interface Store {
   settings: StoreSettings;
   entries: StoreEntry[];
   files: FileRecord[];
+  /** v20：命名空间清单（含内置默认空间）。 */
+  namespaces?: StoreNamespace[];
   _migration?: Record<string, unknown> | null;
 }
 
@@ -117,6 +148,7 @@ interface RawEntry {
   desc?: unknown;
   ext?: unknown;
   viewMode?: unknown;
+  namespaceId?: unknown;
   tags?: unknown;
   values?: unknown;
   createdAt?: unknown;
@@ -164,6 +196,7 @@ export function emptyStore(_seed = false): Store {
     settings: defaultSettings(),
     entries: [],
     files: [],
+    namespaces: normalizeNamespaces([{ id: DEFAULT_NAMESPACE_ID, name: '默认', builtin: true, sort: 0 }]),
   };
 }
 
@@ -187,6 +220,8 @@ function normalizeEntry(raw: RawEntry | null | undefined): StoreEntry | null {
     desc: String(raw.desc ?? ''),
     ext: parseExt(raw.ext),
     viewMode,
+    // v20：每条条目恰好一个空间；缺省/无效值一律落内置默认空间，绝无孤儿。
+    namespaceId: String(raw.namespaceId || DEFAULT_NAMESPACE_ID),
     tags: Array.isArray(raw.tags) ? raw.tags.map(String) : [],
     values: raw.values && typeof raw.values === 'object' ? { ...(raw.values as Record<string, unknown>) } : {},
     parent: raw.parent == null || raw.parent === '' ? null : String(raw.parent),
@@ -215,6 +250,11 @@ export function normalize(data: unknown): Store {
     .map(normalizeEntry)
     .filter((x): x is StoreEntry => x !== null);
   base.files = (Array.isArray(d.files) ? d.files : []).map(normalizeFileRecord).filter((x): x is FileRecord => x !== null);
+  base.namespaces = normalizeNamespaces(d.namespaces);
+  const nsIds = new Set(base.namespaces.map((n) => n.id));
+  for (const e of base.entries) {
+    if (!nsIds.has(String(e.namespaceId))) e.namespaceId = DEFAULT_NAMESPACE_ID;
+  }
   return base;
 }
 

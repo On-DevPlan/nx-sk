@@ -20,6 +20,7 @@ const spec = actionSpec({
           tags: { type: 'array' },
           'view-mode': { type: 'string', hint: '呈现方式：card（卡片块）/ doc（整页文档）/ canvas（画布）' },
           canvas: { type: 'json', hint: '画布布局 JSON：{positions, links, camera}' },
+          namespace: { type: 'string', hint: '把条目移入命名空间（id 或名称）' },
           'dry-run': { type: 'boolean' },
         },
   render: (d: Parameters<typeof service.renderEntryChange>[0]) => service.renderEntryChange(d)

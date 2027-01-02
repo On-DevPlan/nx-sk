@@ -16,6 +16,7 @@ const spec = actionSpec({
           tag: { type: 'array', hint: '按 tag 精确过滤，可重复；默认任一命中' },
           'tag-mode': { type: 'string', default: 'any', hint: 'any（默认）或 all' },
           'missing-desc': { type: 'boolean', hint: '只列还没写 desc（一句话说明）的条目' },
+          namespace: { type: 'string', hint: '只看某个命名空间（id 或名称）里的条目' },
         },
   render: (d: Parameters<typeof service.renderEntryList>[0]) => service.renderEntryList(d)
 });

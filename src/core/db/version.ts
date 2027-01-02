@@ -58,8 +58,11 @@
  * 卡片级 long-data，把 data / sig / historyCount 补回字段值（内容不丢）。
  * v19（2026-12-31，任务 #87）：**画布视图**——entries.view_mode 增加 canvas 枚举（重建表去旧 CHECK）；
  * 画布节点坐标 / 块间链接 / 摄像机落在 entries.ext.canvas，不新增列。
+ * v20（2027-01-02，任务 #96）：**namespace（命名空间）**——新增 namespaces 表 + entries.namespace_id
+ * 外键归属；每条条目恰好属于一个空间，老条目默认归入内置「默认」空间（不可重命名/删除），
+ * 删除空间时条目迁回默认空间，杜绝孤儿条目。对齐 nx-kv 的分区分类与快速筛选理念。
  */
-export const CURRENT_SCHEMA_VERSION = 19;
+export const CURRENT_SCHEMA_VERSION = 20;
 
 /**
  * 运行时最低 Node 版本。
