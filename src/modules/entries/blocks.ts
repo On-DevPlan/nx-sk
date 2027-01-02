@@ -9,7 +9,7 @@ import { badInput, notFound } from '../../core/errors.ts';
 import { SOURCE_FIELD, FIELD_TYPES } from '../../core/fields.ts';
 import { canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
 import {
-  DOC_INDENT_STYLES, DOC_MAX_INDENT, DOC_MEDIA_STYLES, DOC_STYLES, isDocStyle, type DocStyle,
+  DOC_INDENT_STYLES, DOC_MAX_INDENT, DOC_MEDIA_STYLES, DOC_REF_STYLES, DOC_STYLES, isDocStyle, type DocStyle,
 } from '../../shared/docBlocks.ts';
 import {
   addBlock, buildTreeFromDefs, dissolveContainers, moveBlock, newContainerKey, removeBlock,
@@ -167,10 +167,11 @@ export async function addEntryBlock(ref: unknown, ctx: {
     docStyle = rawDocStyle;
     if (kind !== 'field') throw badInput('容器不能设置文档块样式');
     if (DOC_MEDIA_STYLES.has(docStyle) && type !== 'file') throw badInput(`「${docStyle}」块要用 file 字段（--type file）`);
-    if (!DOC_MEDIA_STYLES.has(docStyle) && type === 'file') throw badInput(`file 字段只承载 image / attachment 块，收到样式 "${docStyle}"`);
-    // 与 block-set 同一道硬约束：非媒体样式只能挂在 text 上（table/number 挂 p 会在文档视图里
+    if (DOC_REF_STYLES.has(docStyle) && type !== 'reference') throw badInput(`「${docStyle}」块要用 reference 字段（--type reference）`);
+    if (!DOC_MEDIA_STYLES.has(docStyle) && !DOC_REF_STYLES.has(docStyle) && type === 'file') throw badInput(`file 字段只承载 image / attachment 块，收到样式 "${docStyle}"`);
+    // 与 block-set 同一道硬约束：非媒体 / 非页面链接样式只能挂在 text 上（table/number 挂 p 会在文档视图里
     // 被当成文字块渲染成 [object Object]，一打字就把多维表格的值写成字符串）。
-    if (!DOC_MEDIA_STYLES.has(docStyle) && type !== 'text') throw badInput(`样式「${docStyle}」只适用于 text 字段（当前 ${type}）`);
+    if (!DOC_MEDIA_STYLES.has(docStyle) && !DOC_REF_STYLES.has(docStyle) && type !== 'text') throw badInput(`样式「${docStyle}」只适用于 text 字段（当前 ${type}）`);
   }
   const parentRaw = parentOfArg(ctx.parent);
   const beforeKey = ctx.before === undefined || ctx.before === null ? null : resolveBlockKey(tree, String(ctx.before));
@@ -291,8 +292,10 @@ export async function setEntryBlock(ref: unknown, ctx: {
     if (!isDocStyle(rawDocStyle)) throw badInput(`未知文档块样式 "${String(rawDocStyle)}"（可用: ${DOC_STYLES.join(', ')}）`);
     if (row.kind === 'container') throw badInput('容器不能设置文档块样式');
     const wantMedia = DOC_MEDIA_STYLES.has(rawDocStyle);
+    const wantRef = DOC_REF_STYLES.has(rawDocStyle);
     if (wantMedia && row.type !== 'file') throw badInput(`「${rawDocStyle}」块要用 file 字段`);
-    if (!wantMedia && row.type !== 'text') throw badInput(`样式「${rawDocStyle}」只适用于 text 字段（当前 ${row.type}）`);
+    if (wantRef && row.type !== 'reference') throw badInput(`「${rawDocStyle}」块要用 reference 字段`);
+    if (!wantMedia && !wantRef && row.type !== 'text') throw badInput(`样式「${rawDocStyle}」只适用于 text 字段（当前 ${row.type}）`);
     if ((row.spec || {}).docStyle !== rawDocStyle) styleChanged = true;
     row.spec = { ...(row.spec || {}), docStyle: rawDocStyle };
   }

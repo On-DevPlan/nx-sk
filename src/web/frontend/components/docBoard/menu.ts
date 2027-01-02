@@ -40,6 +40,7 @@ const STYLE_META: Record<DocStyle, { glyph: string; hint?: string; keywords: str
   divider: { glyph: '---', hint: '---', keywords: 'divider hr 分割线 分隔线 横线' },
   code: { glyph: '{}', hint: '```', keywords: 'code block 代码 代码块 围栏' },
   link: { glyph: '@', hint: '@', keywords: 'link url 链接 网址' },
+  ref: { glyph: '@', keywords: 'page link reference mention 页面链接 引用 互链 @' },
   image: { glyph: 'img', keywords: 'image picture photo 图片 图像 照片' },
   attachment: { glyph: 'file', keywords: 'attachment file 附件 文件' },
 };
@@ -47,7 +48,7 @@ const STYLE_META: Record<DocStyle, { glyph: string; hint?: string; keywords: str
 /** 固定顺序（基础块 → 媒体与链接）。 */
 const STYLE_ORDER: DocStyle[] = [
   'p', 'h1', 'h2', 'h3', 'ul', 'ol', 'todo', 'toggle', 'quote', 'callout', 'divider', 'code',
-  'link', 'image', 'attachment',
+  'link', 'ref', 'image', 'attachment',
 ];
 
 export function docStyleMenuItem(style: DocStyle): DocMenuItem {
@@ -56,7 +57,7 @@ export function docStyleMenuItem(style: DocStyle): DocMenuItem {
     key: `style:${style}`,
     kind: 'style',
     label: DOC_STYLE_LABELS[style],
-    group: style === 'image' || style === 'attachment' || style === 'link' ? '媒体与链接' : '基础块',
+    group: style === 'image' || style === 'attachment' || style === 'link' || style === 'ref' ? '媒体与链接' : '基础块',
     glyph: meta.glyph,
     hint: meta.hint,
     keywords: `${meta.keywords} ${style} ${DOC_STYLE_LABELS[style]}`,

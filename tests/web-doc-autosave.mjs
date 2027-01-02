@@ -159,8 +159,9 @@ test('web 文档模式 #217：默认自动保存不常驻「未保存」、失�
     await k2Input.click();
     await k2Input.press('End');
     await page.keyboard.press('Enter');
-    // 不等响应：300ms 内新块已在 DOM 里且拿下焦点
-    await page.waitForFunction(() => document.querySelectorAll('.board-doc .doc-blk').length === 4, null, { timeout: 300 });
+    // 不等响应：300ms 内新块已在 DOM 里且拿下焦点。
+    // 任务 #218 起文档视图不再渲染内置「原始资料」，可见块 = k1 / k2 / 新块 共 3 块。
+    await page.waitForFunction(() => document.querySelectorAll('.board-doc .doc-blk').length === 3, null, { timeout: 300 });
     await page.keyboard.type('后半句XYZ', { delay: 10 });
     const valuesNow = await page.locator('.board-doc .doc-line-input').evaluateAll((els) => els.map((e) => e.value));
     assert.ok(valuesNow.includes('后半句XYZ'), `Enter 后立刻打的字应进新块：${JSON.stringify(valuesNow)}`);

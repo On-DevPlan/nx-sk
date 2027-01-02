@@ -12,11 +12,12 @@
 // 合并块只读（owner 明确要求）：值始终是原来的字段行，投影只在读侧计算，不落盘。
 import type { FieldDef } from './fields/types.ts';
 import type { BlockView } from './structureTree.ts';
+import { refLocatorsOf } from './docLinks.ts';
 
 /** 文档块的样式集合（顺序 = 类型菜单里的基础块顺序）。 */
 export const DOC_STYLES = [
   'p', 'h1', 'h2', 'h3', 'ul', 'ol', 'todo', 'toggle', 'quote', 'callout',
-  'divider', 'code', 'link', 'image', 'attachment',
+  'divider', 'code', 'link', 'ref', 'image', 'attachment',
 ] as const;
 
 export type DocStyle = (typeof DOC_STYLES)[number];
@@ -36,12 +37,19 @@ export const DOC_STYLE_LABELS: Record<DocStyle, string> = {
   divider: '分割线',
   code: '代码',
   link: '链接',
+  ref: '页面链接',
   image: '图片',
   attachment: '附件',
 };
 
 /** 媒体类样式：值由 `file` 字段承载（附件 id 数组）。 */
 export const DOC_MEDIA_STYLES: ReadonlySet<string> = new Set(['image', 'attachment']);
+
+/**
+ * 页面链接样式（任务 #218）：值由 `reference` 字段承载——底层就是资源引用字段
+ * （`{ v: 1, refs: ['nx-sk://entry/<id>'] }`），@ 搜索选中一个条目后生成一块。
+ */
+export const DOC_REF_STYLES: ReadonlySet<string> = new Set(['ref']);
 
 /** 列表类样式：合并成 md 时相邻项用单换行、并连续编号。 */
 export const DOC_LIST_STYLES: ReadonlySet<string> = new Set(['ul', 'ol', 'todo']);
@@ -86,9 +94,11 @@ export function isDocBlockDef(def: unknown): boolean {
   return docStyleOf(def) !== null;
 }
 
-/** 样式对应的字段类型：媒体走 file，其余走 text。 */
-export function docStyleFieldType(style: DocStyle): 'text' | 'file' {
-  return DOC_MEDIA_STYLES.has(style) ? 'file' : 'text';
+/** 样式对应的字段类型：媒体走 file，页面链接走 reference，其余走 text。 */
+export function docStyleFieldType(style: DocStyle): 'text' | 'file' | 'reference' {
+  if (DOC_MEDIA_STYLES.has(style)) return 'file';
+  if (DOC_REF_STYLES.has(style)) return 'reference';
+  return 'text';
 }
 
 /**
@@ -120,6 +130,8 @@ export function docNextStyle(style: DocStyle): DocStyle {
 
 /** 值 → 单行文字（块内不允许换行：读时也把意外混入的换行折成空格）。 */
 export function docLineText(value: unknown): string {
+  // 页面链接块的 value 是 { v, refs } 对象：不是文字，摘要留空（大纲 / 预览不显示 [object Object]）。
+  if (value && typeof value === 'object') return '';
   return String(value ?? '').replace(/\r?\n+/g, ' ').trim();
 }
 
@@ -163,6 +175,12 @@ export function docBlockMd(def: unknown, value: unknown, resolveFile?: DocFileRe
   if (!style) return '';
   const label = String((def as { label?: unknown } | null | undefined)?.label ?? '');
   if (style === 'divider') return '---';
+  // 页面链接块（任务 #218）：reference 字段值 → markdown 链接（卡片合并块里保持可读）。
+  if (style === 'ref') {
+    const refs = refLocatorsOf(value);
+    if (!refs.length) return '';
+    return refs.map((r) => `[${r}](${r})`).join('\n');
+  }
   if (style === 'image' || style === 'attachment') {
     const ids = toFileIds(value);
     if (!ids.length) return '';

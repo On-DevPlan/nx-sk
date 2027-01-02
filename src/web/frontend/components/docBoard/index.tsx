@@ -6,7 +6,7 @@
 // 交互：Enter/Shift+Enter 光标处拆块、块首 Backspace 合并/删除、↑↓ 跨块、多行粘贴自动拆块、
 // 空块 `/` 打开块类型菜单（分组 + 快捷键提示 + 过滤 + 键盘选择）、拖柄换序、hover 沟槽 +/转换/菜单。
 // 卡片视图的「只读合并 md 块」投影在 shared/docBlocks.ts 的 projectCardNodes（读侧计算）。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
@@ -19,9 +19,15 @@ import { fileToDataUrl } from '../../api/files.ts';
 import { DragProvider } from '../../dnd/engine.tsx';
 import type { DragPayload } from '../../dnd/payload.ts';
 import { docRoleOf } from '../fields/doc.ts';
+import { capsOf } from '../fields/index.ts';
+import { isDshEmbedded } from '../../util/dshBridge.ts';
 import type { ParsedPasteBlock } from '../../../../shared/docBlocks.ts';
 import { docFieldMenuItem, docStyleMenuItems, type DocMenuItem } from './menu.ts';
 import DocBlockRow from './DocBlockRow.tsx';
+import DocAskBox from './DocAskBox.tsx';
+import DocWikilinkRow from './DocWikilinkRow.tsx';
+import { useDocLinks } from './useDocLinks.ts';
+import type { DocMentionHit } from './DocMentionMenu.tsx';
 import { focusBlock } from './focus.ts';
 import type { DocBoardProps } from './types.ts';
 
@@ -31,6 +37,8 @@ export type { DocBoardProps, DocAddOptions } from './types.ts';
 const AUTO_LABELS: ReadonlySet<string> = new Set(Object.values(DOC_STYLE_LABELS));
 /** 菜单关闭时给每行的空菜单清单：同一个空数组引用，行 memo 才不会被新 `[]` 打穿。 */
 const NO_MENU_ITEMS: DocMenuItem[] = [];
+/** 没有 [[双链]] 的块用同一个空数组引用（理由同上）。 */
+const NO_WIKILINKS: Array<{ title: string; entryId?: string; status: 'creating' | 'ready' | 'error' }> = [];
 
 /** 只有「默认名」才随样式转换改名：用户起过的名字不动。 */
 function namePatchFor(def: FieldDef | null | undefined, style: DocStyle): { name?: string } {
@@ -88,7 +96,7 @@ function DocBoardInner({
    * 从分组里摘出来（切回卡片才发现分组少了一块）。所以这里自己按结构树前序遍历，
    * 而不是拿一份 parent=null 的拍平数组。
    */
-  const blocks = useMemo<BlockView[]>(() => {
+  const allBlocks = useMemo<BlockView[]>(() => {
     const kids = new Map<string | null, BlockView[]>();
     for (const n of structure) {
       const p = n.parent ?? null;
@@ -100,14 +108,35 @@ function DocBoardInner({
     const out: BlockView[] = [];
     const walk = (parent: string | null) => {
       for (const n of kids.get(parent) || []) {
-        if (n.kind === 'container') walk(n.key);
-        else out.push(n);
+        if (n.kind === 'container') { walk(n.key); continue; }
+        out.push(n);
       }
     };
     walk(null);
     return out;
   }, [structure]);
-  const numbers = useMemo(() => docOrderedNumbers(blocks, fieldDefs, draft), [blocks, fieldDefs, draft]);
+  // 任务 #218：内置「原始资料」（source）在文档视图里不显示成块——它改由「空块行首空格」
+  // 弹出的提问框驱动（问题直接落进 source），不再在正文中间摆一条资料条。
+  const blocks = useMemo<BlockView[]>(() => allBlocks.filter((n) => {
+    const d = defByKey.get(n.key);
+    return !capsOf(String(d?.type || n.type)).builtinBag;
+  }), [allBlocks, defByKey]);
+  // 有序列表编号用**全量**块算：source 是硬边界（卡片投影在这里切开 run、两侧重新从 1 起），
+  // 拿过滤后的 blocks 算会让卡片的断点在文档视图里消失（卡片渲 1、文档标 2）。
+  const numbers = useMemo(() => docOrderedNumbers(allBlocks, fieldDefs, draft), [allBlocks, fieldDefs, draft]);
+  const dsh = useMemo(() => isDshEmbedded(), []);
+  const docLinks = useDocLinks({
+    entryId: String(entryId || ''),
+    entryTitle: String(entryTitle || ''),
+    fieldDefs,
+    draftValues: draft,
+    blocks,
+    onPatch,
+    onAddAfter,
+    onCommitField,
+  });
+  const docLinksRef = useRef(docLinks);
+  docLinksRef.current = docLinks;
   // 第一块可编辑文字块用更醒目的占位（内置原始资料袋排在前面，不能直接拿 blocks[0]）。
   const firstTextKey = useMemo(() => {
     for (const b of blocks) {
@@ -162,7 +191,7 @@ function DocBoardInner({
     const style = docStyleOf(def);
     const mediaNow = style ? DOC_MEDIA_STYLES.has(style) : docRoleOf(String(def.type)) === 'media';
     const styles = docStyleMenuItems().filter((it) => (
-      blank || DOC_MEDIA_STYLES.has(String(it.style)) === mediaNow
+      it.style !== 'ref' && (blank || DOC_MEDIA_STYLES.has(String(it.style)) === mediaNow)
     ));
     // 换字段类型只能在空块上做（服务端硬约束：非空拒绝，避免值形状错配）。
     return [...styles, ...(blank ? fieldsOf(convertTypes) : [])];
@@ -439,6 +468,8 @@ function DocBoardInner({
     onToggleCheck: (key: string, checked: boolean) => apiRef.current.toggleCheck(key, checked),
     onRemoveBlock: (key: string) => { void apiRef.current.onRemoveBlock(key); },
     onDropOn: (payload: DragPayload, node: BlockView, edge: 'before' | 'after' | 'left' | 'right') => apiRef.current.dropOn(payload, node, edge),
+    onMentionPick: (key: string, hit: DocMentionHit, nextText: string, _caret: number) => docLinksRef.current.pickMention(key, hit, nextText),
+    onAsk: (key: string) => docLinksRef.current.openAsk(key),
   }), []);
 
   return (
@@ -451,23 +482,44 @@ function DocBoardInner({
           const def = defOf(node);
           const blank = isBlank(draft[node.key]);
           const open = menu?.key === node.key;
+          const links = docLinks.wikilinksByBlock[node.key] || NO_WIKILINKS;
+          const asking = docLinks.ask?.key === node.key ? docLinks.ask : null;
           return (
-            <DocBlockRow
-              key={node.key}
-              node={node}
-              def={def}
-              value={draft[node.key]}
-              number={numbers.get(node.key)}
-              first={node.key === firstTextKey}
-              fieldActions={fieldActions}
-              ctx={ctx}
-              menuOpen={open}
-              menuMode={menu?.mode || 'add'}
-              menuItems={open ? menuItemsOf(def, menu!.mode, blank) : NO_MENU_ITEMS}
-              onPatch={onPatch}
-              indent={indentDraft[node.key] ?? docIndentOf(def)}
-              {...rowHandlers}
-            />
+            <Fragment key={node.key}>
+              <DocBlockRow
+                node={node}
+                def={def}
+                value={draft[node.key]}
+                number={numbers.get(node.key)}
+                first={node.key === firstTextKey}
+                fieldActions={fieldActions}
+                ctx={ctx}
+                menuOpen={open}
+                menuMode={menu?.mode || 'add'}
+                menuItems={open ? menuItemsOf(def, menu!.mode, blank) : NO_MENU_ITEMS}
+                onPatch={onPatch}
+                indent={indentDraft[node.key] ?? docIndentOf(def)}
+                {...rowHandlers}
+              />
+              {links.length ? (
+                <DocWikilinkRow
+                  items={links}
+                  dsh={dsh}
+                  busyTitle={docLinks.wikilinkBusy}
+                  onOpen={docLinks.openEntry}
+                  onDsh={(title) => { void docLinksRef.current.sendWikilinkDsh(title, node.key); }}
+                />
+              ) : null}
+              {asking ? (
+                <DocAskBox
+                  line={asking.line}
+                  total={blocks.length}
+                  dsh={dsh}
+                  onSubmit={(q) => docLinksRef.current.submitAsk(q, node.key)}
+                  onClose={docLinks.closeAsk}
+                />
+              ) : null}
+            </Fragment>
           );
         })}
         {!blocks.length ? (

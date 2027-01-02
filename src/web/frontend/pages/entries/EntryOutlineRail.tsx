@@ -203,6 +203,8 @@ export default function EntryOutlineRail({
       structure.filter((n) => (n.parent ?? null) === parent).sort((a, b) => a.sort - b.sort)
         .forEach((n) => {
           const def = defByKey.get(n.key);
+          // 任务 #218：文档视图里内置「原始资料」（source）不显示成块，大纲也一起藏掉（点了也没正文块）。
+          if (viewMode === 'doc' && n.kind === 'field' && capsOf(String(def?.type || n.type)).builtinBag) return;
           // 任务 #216：文档块在大纲里显示「内容摘要 + 样式标签」——一篇文档里
           // 一串「文本 / 文本 / 文本」等于没有大纲，读者要的是「这一句是什么」。
           const style = n.kind === 'field' ? docStyleOf(def) : null;
@@ -227,7 +229,7 @@ export default function EntryOutlineRail({
     };
     walk(null, 0, false);
     return out;
-  }, [structure, fieldDefs, draft?.values]);
+  }, [structure, fieldDefs, draft?.values, viewMode]);
 
   const needle = q.trim().toLowerCase();
   // 过滤只作用于字段行；命中的字段保留其祖先容器（否则子块会悬空、看不出层级）。

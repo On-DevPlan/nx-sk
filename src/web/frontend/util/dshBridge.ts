@@ -14,7 +14,10 @@
 // 所以 scenario 一变，两边同时变。任务 #187：在 DSH 面板里，所有有业务场景的字段（非密文）默认
 // 自动获得「交给 DSH」槽位（Peek 头部 + 块头「⋯」菜单），不需要按字段类型单独注册；
 // 同一个条目（entryId）再次发送时带 entryId，宿主复用上次的 DSH 会话（追加任务保持上下文连贯）。
-import { fieldScenarioText } from '../../../shared/fieldScenario.ts';
+import {
+  fieldScenarioBodyText, fieldScenarioText, isWrappedSystemContext,
+} from '../../../shared/fieldScenario.ts';
+import { wrapSystemContext } from '../../../shared/docLinks.ts';
 import type { FieldRefContext, FieldRefOptions } from '../../../shared/fieldRef.ts';
 import { REFRESH_EVENT } from '../store.tsx';
 
@@ -145,16 +148,21 @@ export function buildFieldScenarioPrompt(
   opts: FieldRefOptions = {},
   task?: { id?: string; text?: string },
 ): string {
-  const isSource = String(ctx.type ?? '') === 'source';
-  const lines: string[] = [
-    isSource
-      ? '请处理这个 nx-sk 字段的业务场景：按下面的说明领取任务、执行，并把 status / result 回写到 source 字段（做完后 nx-sk task list 里不应再有待领取）。'
-      : '请处理这个 nx-sk 字段的业务场景：按下面的说明读取这个字段、完成任务，并把结果写回该字段。',
-    '',
-    fieldScenarioText(ctx, opts),
-  ];
+  const isSource = isWrappedSystemContext(ctx);
+  const intro = isSource
+    ? '请处理这个 nx-sk 字段的业务场景：按下面的说明领取任务、执行，并把 status / result 回写到 source 字段（做完后 nx-sk task list 里不应再有待领取）。'
+    : '请处理这个 nx-sk 字段的业务场景：按下面的说明读取这个字段、完成任务，并把结果写回该字段。';
+  const lines: string[] = [];
+  if (isSource) {
+    // 任务 #218：source 的标准上下文统一包在 <nx-sk> 里；用户要求（本次任务）在块外，
+    // 方便 agent 分清层级（用户要求永远大于系统上下文）。
+    const body = fieldScenarioBodyText(ctx, opts);
+    lines.push(wrapSystemContext(`${intro}\n\n${body}`));
+  } else {
+    lines.push(intro, '', fieldScenarioText(ctx, opts));
+  }
   if (task && (task.id || task.text)) {
-    lines.push('', '—— 本次优先处理的任务 ——');
+    lines.push('', '—— 本次优先处理的任务（用户要求，优先于系统上下文）——');
     if (task.id) lines.push(`资料 id：${task.id}`);
     if (task.text) lines.push(`原命令：${task.text}`);
   }

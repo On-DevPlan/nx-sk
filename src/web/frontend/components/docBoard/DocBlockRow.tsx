@@ -24,6 +24,8 @@ import DocTextBlock from './DocTextBlock.tsx';
 import DocMediaBlock from './DocMediaBlock.tsx';
 import DocCodeBlock from './DocCodeBlock.tsx';
 import DocTypeMenu from './DocTypeMenu.tsx';
+import DocRefBlock from './DocRefBlock.tsx';
+import type { DocMentionHit } from './DocMentionMenu.tsx';
 import type { DocMenuItem } from './menu.ts';
 import type { ParsedPasteBlock } from '../../../../shared/docBlocks.ts';
 
@@ -60,9 +62,13 @@ export interface DocBlockRowProps {
   onToggleCheck: (key: string, checked: boolean) => void;
   onRemoveBlock: (key: string) => void;
   onDropOn: (payload: DragPayload, node: BlockView, edge: DropEdge) => void;
+  /** 任务 #218：@ 提及选中一个页面 → 追加页面链接块（底层 reference 字段）。 */
+  onMentionPick: (key: string, hit: DocMentionHit, nextText: string, caret: number) => void;
+  /** 任务 #218：空块行首敲一次空格 → 打开「问 AI」会话框。 */
+  onAsk: (key: string) => void;
 }
 
-type Kind = 'text' | 'media' | 'code' | 'divider' | 'field';
+type Kind = 'text' | 'media' | 'code' | 'divider' | 'ref' | 'field';
 
 function kindOf(def: FieldDef): { kind: Kind; style: DocStyle | null } {
   const style = docStyleOf(def);
@@ -70,6 +76,7 @@ function kindOf(def: FieldDef): { kind: Kind; style: DocStyle | null } {
     if (style === 'image' || style === 'attachment') return { kind: 'media', style };
     if (style === 'divider') return { kind: 'divider', style };
     if (style === 'code') return { kind: 'code', style };
+    if (style === 'ref') return { kind: 'ref', style };
     if (DOC_TEXT_STYLES.has(style)) return { kind: 'text', style };
   }
   // 没有 docStyle 的历史 text 字段：文档视图里同样按「单行文字块」编辑（不参与块视图合并）。
@@ -77,10 +84,16 @@ function kindOf(def: FieldDef): { kind: Kind; style: DocStyle | null } {
   return { kind: 'field', style: null };
 }
 
+function refCountOf(value: unknown): number {
+  const refs = (value && typeof value === 'object') ? (value as { refs?: unknown }).refs : null;
+  return Array.isArray(refs) ? refs.length : 0;
+}
+
 function DocBlockRow({
   node, def, value, number, first = false, fieldActions, ctx, menuOpen, menuMode, menuItems,
   onOpenMenu, onCloseMenu, onPickMenu, onPatch, onSplit, onBackspaceStart, onMoveFocus, onSlash,
   onPasteBlocks, onShortcut, onMoveBlock, onImageFiles, onIndent, indent, onToggleCheck, onRemoveBlock, onDropOn,
+  onMentionPick, onAsk,
 }: DocBlockRowProps) {
   const { kind, style } = useMemo(() => kindOf(def), [def]);
   // 空态重字段点按钮后就地展开控件本体（不跳路由：这些字段的 Peek 是控件自己的 open 状态，
@@ -103,7 +116,8 @@ function DocBlockRow({
   const dropCls = edge === 'before' ? ' drop-before' : edge === 'after' ? ' drop-after' : '';
 
   const blank = value === undefined || value === null || value === ''
-    || (Array.isArray(value) && value.length === 0) || kind === 'divider';
+    || (Array.isArray(value) && value.length === 0) || kind === 'divider'
+    || (kind === 'ref' && refCountOf(value) === 0);
   const styleCls = style ? ` doc-blk--${style}` : '';
   const label = String(def.label || node.label || '');
 
@@ -129,6 +143,17 @@ function DocBlockRow({
         indent={indent ?? docIndentOf(def)}
         onIndent={(dir) => onIndent(node.key, dir)}
         onToggleCheck={() => onToggleCheck(node.key, docCheckedOf(def))}
+        onMentionPick={(hit, nextText, caret) => onMentionPick(node.key, hit, nextText, caret)}
+        onAsk={() => onAsk(node.key)}
+      />
+    );
+  } else if (kind === 'ref') {
+    body = (
+      <DocRefBlock
+        def={def}
+        value={value}
+        onChange={(v) => onPatch(node.key, v)}
+        entryId={String((ctx as { entryId?: unknown })?.entryId || '')}
       />
     );
   } else if (kind === 'media') {
@@ -196,7 +221,7 @@ function DocBlockRow({
         <span className="doc-grip" title="拖动排序（拖到块的上 / 下缘插入）；也可用 Alt+↑↓ 移动" {...handleProps}>
           <Icon name="grip" size="sm" />
         </span>
-        {(blank || kind === 'text' || kind === 'media') ? (
+        {((blank && kind !== 'ref') || kind === 'text' || kind === 'media') ? (
           <button
             type="button"
             className="doc-convert"
@@ -258,7 +283,7 @@ function samePlain(a: unknown, b: unknown): boolean {
 const ROW_HANDLER_KEYS = [
   'onOpenMenu', 'onCloseMenu', 'onPickMenu', 'onPatch', 'onSplit', 'onBackspaceStart', 'onMoveFocus',
   'onSlash', 'onPasteBlocks', 'onShortcut', 'onMoveBlock', 'onImageFiles', 'onIndent', 'onToggleCheck',
-  'onRemoveBlock', 'onDropOn',
+  'onRemoveBlock', 'onDropOn', 'onMentionPick', 'onAsk',
 ] as const;
 
 /**

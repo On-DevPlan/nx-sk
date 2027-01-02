@@ -2,6 +2,33 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2027-01-02 文档模式页面互链：@ 搜索 / [[双链]] 占位 / 空格提问（任务 #218）
+
+### Added
+
+- **`@` 页面链接（正文里搜条目）**：文字块里输入 `@` 贴着输入框弹出页面搜索结果（后端复用
+  `GET /api/resources/search?scope=reference&kind=entry`，与 reference 字段的检索面板同一份数据），
+  ↑↓ / Enter / Tab / Esc 可选；`@关键字` 从文字里移除，并在该块下方新建**页面链接块**——
+  `docStyle='ref'` 的 `reference` 字段（值 `{ v: 1, refs: ['nx-sk://entry/<id>'] }`，底层就是资源引用字段）。
+  chip 主文本是被引用条目的实时标题（resolve-batch），点击经导航守卫打开，失效链标灰退回复制定位符。
+- **`[[标题]]` 占位双链（参考 nx-kn）**：标题本身就是写作提示词；输入即按标题查库，没有就自动新建一个
+  临时子条目（`parent` = 当前条目，同名复用），块下方出现可点开的 `[[标题]]` chip；非 DSH 面板不摆死按钮。
+- **空块行首敲一次空格 → 提问框（Notion AI 式）**：在该块下方弹出会话框，回车把问题写成 source 袋里的
+  一条待领取任务，正文带「文档第 N 行附近（共 M 行）」与附近几块的内容（`shared/docLinks.ts` 的
+  `buildDocAskTask`）；文档视图里内置「原始资料」不再显示成块（大纲同步隐藏），提问成为它与正文之间的唯一入口。
+- **DSH 面板里的两种「交给 DSH」**：`[[标题]]` chip 右侧按钮（创建 / 补全子条目）、提问框回车（入 source 后
+  直接把 source 业务场景 + 这条问题发给 DSH）。提示词分两层：标准上下文包在 `<nx-sk>…</nx-sk>` 里，
+  用户要求写在块外（`用户要求（优先于系统上下文）`）。
+- `source` 字段的业务场景（业务场景复制 / 交给 DSH）整份包进 `<nx-sk>…</nx-sk>`；其它字段类型不包。
+- 服务端：`block-add` / `block-set` 接受 `--doc-style ref`，只允许挂在 `reference` 字段上。
+- 测试：`tests/unit/doc-links.test.mjs`（@ 探测 / 双链解析 / 提问任务 / `<nx-sk>` 层级 / ref 块校验）、
+  `tests/web-doc-links.mjs`（@ 搜索建块 + chip 跳转、[[双链]] 建临时子条目、空格提问入 source、
+  DSH 面板两种发送与提示词层级）。
+
+### Changed
+
+- 文档视图不再渲染内置「原始资料」（source）块，正文中间不摆资料条；卡片视图不变。
+
 ## [Unreleased] - 2027-01-02 文档模式反馈收口：默认自动保存 / 对齐 / 乐观加块（任务 #217）
 
 ### Changed

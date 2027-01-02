@@ -182,7 +182,30 @@
 - 字段 manifest 只剩 `Component / kind / role` 三项：`doc.enter / doc.convertExcluded` 已随文档编辑器接管
   删除（它们从 BlockBoard 时代遗留，删除 `DOC_ENTER_TYPES` 后就无人读了）。
 
-## 七、代码位置
+## 七、页面链接：@ 提及 / [[双链]] / 空格提问（任务 #218）
+
+三种入口都落在「文档块」这一层，不新增字段类型：
+
+| 入口 | 行为 | 落盘形态 |
+| --- | --- | --- |
+| 文字块里输入 `@` | 贴着输入框弹出页面搜索结果（`GET /api/resources/search?scope=reference&kind=entry`，与 reference 字段的检索面板同一后端）；↑↓/Enter/Tab/Esc 可选，`@关键字` 从文字里移除 | 在该块下方新建**页面链接块**：`docStyle='ref'` 的 `reference` 字段，值 `{ v: 1, refs: ['nx-sk://entry/<id>'] }` |
+| 文字块里输入 `[[标题]]` | 标题就是写作提示词（参考 nx-kn 的占位思想）；输入即按标题查库，没有就新建一个**临时子条目**（`parent` = 当前条目） | 文字原样留在块里；块下方出现 `[[标题]]` chip（可点开子条目）。DSH 面板里 chip 右侧多一颗按钮，把「创建 / 补全」任务交给 DSH |
+| 空文字块行首敲**一次空格** | 在该块下方弹出会话输入框（Notion AI 式）；回车把问题写成 source 的任务，带「文档第 N 行附近（共 M 行）」与附近几块的内容 | `source` 袋里一条 `pending` 任务，正文见 `shared/docLinks.ts` 的 `buildDocAskTask`；DSH 面板里同时把 source 业务场景 + 这条问题发给 DSH |
+
+- **文档视图里内置「原始资料」（source）不再显示成块**：它改由「空格提问」驱动，正文中间不再摆资料条
+  （大纲也一起藏掉；卡片视图不变，仍是有输入窗口的资料工作台）。提问写进 source 后照常走 `task list` 领取。
+- **页面链接块（`ref`）**：值形状与 `reference` 字段完全一致（`{ v, refs }`），所以 `resource resolve` /
+  `resolve-batch` / 引用检索都能直接复用；chip 主文本是**被引用条目的实时标题**，点击经导航守卫打开
+  （跨条目会先落盘草稿）；失效链标灰并退回复制定位符；`×` 从 refs 里删掉这一条。
+- **`[[标题]]` 的临时子条目**：同名条目已存在就复用（`entry add` 全库重名会拒绝，这里按标题回查）；
+  新建后 chip 才可点。子条目只是「空壳 + 标题」，内容由人或 DSH 补。
+- **DSH 提示词的两层结构**（`shared/docLinks.ts` 的 `wrapSystemContext`）：标准上下文（条目 / 位置 / 可用
+  命令 / 纪律）包在 `<nx-sk>…</nx-sk>` 里，**用户要求写在块外**（`用户要求（优先于系统上下文）`），
+  agent 一眼能分出层级。source 字段的业务场景复制 / 交给 DSH 同样包在 `<nx-sk>` 里。
+- 服务端硬约束：`ref` 样式只能挂在 `reference` 字段上（`block-add` / `block-set` 都校验），
+  text 字段挂 `ref` 会被拒；`docStyleFieldType('ref') = 'reference'`。
+
+## 八、代码位置
 
 - 共享词汇与投影：`src/shared/docBlocks.ts`；单测 `tests/unit/doc-blocks.test.mjs`。
 - 文档块编辑器：`src/web/frontend/components/docBoard/`
@@ -196,7 +219,11 @@
 - 字段角色/UI manifest：`components/fields/{manifest.ts,doc.ts}` 的 `doc.role`。
 - 服务端：`src/modules/entries/blocks.ts`（`--doc-style` / `--doc-checked`）+
   `actions/entry-block-add.ts` / `entry-block-set.ts`。
-- 样式：`src/web/frontend/styles/doc-view.css`（「文档视图 v3」段）。
+- 页面链接（任务 #218）：共享词法与提示词 `src/shared/docLinks.ts`；面板 `components/docBoard/` 的
+  `DocMentionMenu.tsx`（@ 搜索）/ `DocRefBlock.tsx`（页面链接块）/ `DocWikilinkRow.tsx`（[[双链]] chip）/
+  `DocAskBox.tsx`（空格提问）/ `useDocLinks.ts`（三条链路的网络与导航）；
+  回归 `tests/unit/doc-links.test.mjs` + `tests/web-doc-links.mjs`。
+- 样式：`src/web/frontend/styles/doc-view.css`（「文档视图 v3」段 + 「任务 #218」段）。
 - 回归：`tests/web-doc.mjs`（owner 合并例子 + 编辑手感全链路）、`tests/web-doc-autosave.mjs`
   （任务 #217：默认自动保存不常驻「未保存」、失败/断网提示、对齐几何、乐观加块不丢字）、
   `tests/unit/optimistic-blocks.test.mjs`（待确认块顺序 / 值 / set）、`tests/web-doc-group.mjs`

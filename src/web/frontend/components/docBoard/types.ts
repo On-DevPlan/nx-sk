@@ -8,7 +8,8 @@ import type { BlockMove, FieldActions } from '../blockBoard/index.tsx';
 export interface DocAddOptions {
   type?: string;
   docStyle?: DocStyle;
-  value?: string;
+  /** 初值（文字块是字符串；页面链接块是 reference 字段的 { v, refs } 文档）。 */
+  value?: unknown;
   label?: string;
   /** 待办块初始勾选态（多行粘贴 `- [x] ` 时用）。 */
   docChecked?: boolean;

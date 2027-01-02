@@ -38,6 +38,7 @@ import { fieldRefHeadLines, fieldRefJsonLines } from './fieldRef.ts';
 import type { FieldRefContext, FieldRefOptions } from './fieldRef.ts';
 import { canonicalFieldType } from './fields/types.ts';
 import { fieldSpecOf } from './fields/spec.ts';
+import { wrapSystemContext } from './docLinks.ts';
 
 /** 字段类型实现业务场景时拿到的上下文（定位信息 + 当前值）。 */
 export interface FieldScenarioContext extends FieldRefContext {
@@ -79,12 +80,11 @@ export function fieldScenarioAvailable(def: { type?: unknown; sensitive?: boolea
 }
 
 /**
- * 字段 → 「业务场景复制」文本（模板方法）。
- *
- * 骨架固定：抬头 → 定位符 → 读命令 →（类型的业务场景段 | 通用写回口径）→ 可选 JSON。
+ * 「业务场景」正文（模板方法，不包 `<nx-sk>`）：抬头 → 定位符 → 读命令 →
+ * （类型的业务场景段 | 通用写回口径）→ 可选 JSON。
  * 类型实现只填「业务场景段」——它的定位字符串（覆盖「读字段」那一行）与内部处理信息。
  */
-export function fieldScenarioText(ctx: FieldRefContext, opts: FieldRefOptions = {}): string {
+export function fieldScenarioBodyText(ctx: FieldRefContext, opts: FieldRefOptions = {}): string {
   // 密文字段不给业务场景（见文件头）；脏实现（抛错）也不该把复制动作弄崩。
   const builder = ctx.sensitive ? null : fieldScenarioOf(String(ctx.type ?? ''));
   let parts: FieldScenarioParts | null = null;
@@ -112,4 +112,21 @@ export function fieldScenarioText(ctx: FieldRefContext, opts: FieldRefOptions = 
   }
   lines.push(...fieldRefJsonLines(ctx, opts));
   return lines.join('\n');
+}
+
+/** 系统上下文要包 `<nx-sk>...</nx-sk>` 的类型：source 的业务场景（任务 #218）。 */
+export function isWrappedSystemContext(ctx: Pick<FieldRefContext, 'type' | 'sensitive'>): boolean {
+  return ctx.sensitive !== true && canonicalFieldType(String(ctx.type ?? '')) === 'source';
+}
+
+/**
+ * 字段 → 「业务场景复制」文本（模板方法）。
+ *
+ * 骨架固定：抬头 → 定位符 → 读命令 →（类型的业务场景段 | 通用写回口径）→ 可选 JSON。
+ * source 的场景是给 agent 的系统上下文：整份包进 `<nx-sk>...</nx-sk>` 方便与用户要求分层
+ * （用户要求永远大于系统上下文，见 shared/docLinks.ts 的 wrapSystemContext / dshBridge）。
+ */
+export function fieldScenarioText(ctx: FieldRefContext, opts: FieldRefOptions = {}): string {
+  const body = fieldScenarioBodyText(ctx, opts);
+  return isWrappedSystemContext(ctx) ? wrapSystemContext(body) : body;
 }

@@ -801,3 +801,84 @@
   .doc-text-block--h1 .doc-text-line { font-size: 24px !important; }
   .doc-text-block--h2 .doc-text-line { font-size: 20px !important; }
 }
+
+/* ── 任务 #218：页面链接（reference 字段块） / [[双链]] 占位 / 空格提问 ── */
+.doc-ref-block { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 28px; }
+.doc-ref-chip {
+  display: inline-flex; align-items: center; gap: 2px;
+  border: 1px dashed var(--accent); border-radius: 6px; padding: 1px 3px 1px 2px;
+  background: transparent; max-width: 100%;
+}
+.doc-ref-chip.is-dead { border-color: var(--line); border-style: solid; opacity: .65; }
+.doc-ref-chip.is-error { border-color: var(--line); border-style: solid; }
+.doc-ref-open {
+  display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent;
+  cursor: pointer; padding: 2px 5px; border-radius: 4px; color: var(--ink); font-size: 14px;
+  min-width: 0;
+}
+.doc-ref-open:hover { background: var(--hover); }
+.doc-ref-glyph { color: var(--accent); font-weight: 600; }
+.doc-ref-title { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+.doc-ref-bad { font-size: 11px; color: var(--danger); }
+.doc-ref-x {
+  display: inline-grid; place-items: center; border: 0; background: transparent; cursor: pointer;
+  color: var(--mid); padding: 2px; border-radius: 4px;
+}
+.doc-ref-x:hover { background: var(--hover); color: var(--ink); }
+
+.doc-wikilink-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 1px 4px 3px var(--doc-gutter, 86px);
+}
+.doc-wikilink {
+  display: inline-flex; align-items: center; gap: 2px;
+  border: 1px solid var(--line); border-radius: 6px; padding: 1px 2px; background: var(--paper);
+}
+.doc-wikilink.is-error { border-color: var(--danger); }
+.doc-wikilink-open {
+  display: inline-flex; align-items: center; gap: 1px; border: 0; background: transparent;
+  cursor: pointer; padding: 2px 4px; font-size: 13px; color: var(--accent);
+}
+.doc-wikilink-open:disabled { color: var(--mid); cursor: default; }
+.doc-wikilink-bracket { opacity: .55; }
+.doc-wikilink-state { margin-left: 6px; font-size: 11px; color: var(--mid); }
+.doc-wikilink-state.bad { color: var(--danger); }
+.doc-wikilink-dsh {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; border: 0;
+  border-radius: 5px; background: transparent; cursor: pointer; padding: 0;
+}
+.doc-wikilink-dsh:hover { background: var(--hover); }
+
+.doc-ask-box {
+  margin: 2px 4px 8px var(--doc-gutter, 86px);
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--paper); box-shadow: var(--shadow-float);
+}
+.doc-ask-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mid); margin-bottom: 4px; }
+.doc-ask-title { font-weight: 600; color: var(--ink); }
+.doc-ask-hint { color: var(--mid); }
+.doc-ask-close {
+  display: inline-grid; place-items: center; border: 0; background: transparent;
+  cursor: pointer; color: var(--mid); padding: 2px; border-radius: 4px;
+}
+.doc-ask-close:hover { background: var(--hover); color: var(--ink); }
+.doc-ask-row { display: flex; align-items: flex-end; gap: 6px; }
+.doc-ask-input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent; resize: none;
+  font-size: 14px; line-height: 1.5; color: var(--ink); padding: 2px 0;
+}
+.doc-ask-send {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0;
+  border-radius: 6px; background: var(--soft); cursor: pointer; color: var(--ink);
+}
+.doc-ask-send:disabled { opacity: .45; cursor: default; }
+.doc-ask-send.is-dsh { background: transparent; }
+.doc-ask-ack { margin-top: 4px; font-size: 12px; color: var(--mid); }
+.doc-mention-item-sub {
+  font-size: 11px; color: var(--mid); max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .doc-wikilink-row { padding-left: var(--doc-gutter, 66px); }
+  .doc-ask-box { margin-left: var(--doc-gutter, 66px); }
+}

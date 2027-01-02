@@ -13,7 +13,10 @@ import type {
 } from 'react';
 import { AutoTextarea } from '../ui/autoTextarea.tsx';
 import { Icon } from '../../asset/icon/index.tsx';
+import { api } from '../../api/client.ts';
 import { isHttpUrl } from '../../../../shared/fields/md/inline.ts';
+import { mentionQueryAt } from '../../../../shared/docLinks.ts';
+import DocMentionMenu, { type DocMentionHit } from './DocMentionMenu.tsx';
 import {
   DOC_INDENT_STYLES, DOC_STYLE_LABELS, docNextStyle, mdShortcutOf, parsePastedBlocks,
   type DocStyle, type ParsedPasteBlock,
@@ -66,12 +69,25 @@ export interface DocTextBlockProps {
   indent?: number;
   /** Tab / Shift+Tab：列表 / 待办缩进一级 / 退一级。 */
   onIndent?: (dir: 'in' | 'out') => void;
+  /** 任务 #218：@ 搜索选中一个条目 → 追加页面链接块（底层 reference 字段）。 */
+  onMentionPick?: (hit: DocMentionHit, nextText: string, caret: number) => void;
+  /** 任务 #218：空块行首敲一次空格 → 打开提问框（问题进 source）。 */
+  onAsk?: () => void;
+}
+
+interface MentionState {
+  query: string;
+  start: number;
+  end: number;
+  left: number;
+  top: number;
+  bottom: number;
 }
 
 export default function DocTextBlock({
   style, value, checked = false, number = 1, first = false, placeholder, onToggleCheck, onChange,
   onSplit, onBackspaceStart, onMoveFocus, onSlash, onPasteBlocks, onShortcut, onMoveSelf, onImageFiles,
-  indent = 0, onIndent,
+  indent = 0, onIndent, onMentionPick, onAsk,
 }: DocTextBlockProps) {
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const text = String(value ?? '').replace(/\r?\n+/g, ' ');
@@ -115,6 +131,79 @@ export default function DocTextBlock({
     return () => clearTimeout(timer);
   }, [buf, value, onChange]);
 
+  // —— 任务 #218：@ 提及（页面链接搜索） ——
+  const [mention, setMention] = useState<MentionState | null>(null);
+  const mentionState = useRef<MentionState | null>(null);
+  const [hits, setHits] = useState<DocMentionHit[]>([]);
+  const [hitIdx, setHitIdx] = useState(0);
+  const [hitLoading, setHitLoading] = useState(false);
+
+  const closeMention = () => {
+    if (mentionState.current === null && !hits.length) { setMention(null); return; }
+    mentionState.current = null;
+    setMention(null);
+    setHits([]);
+    setHitIdx(0);
+  };
+
+  /** 光标前是 `@关键字` 就开菜单（位置锚在输入框下方）；不是就关掉。 */
+  const syncMention = (next: string) => {
+    const el = ref.current;
+    if (!el) { closeMention(); return; }
+    const caret = typeof el.selectionStart === 'number' ? el.selectionStart : next.length;
+    const q = mentionQueryAt(next, caret);
+    if (!q) { if (mentionState.current) closeMention(); return; }
+    const prev = mentionState.current;
+    if (prev && prev.start === q.start && prev.end === q.end && prev.query === q.query) return;
+    const rect = el.getBoundingClientRect();
+    const st: MentionState = { ...q, left: rect.left + 6, top: rect.bottom, bottom: rect.bottom };
+    mentionState.current = st;
+    setMention(st);
+    setHitIdx(0);
+  };
+
+  const mentionQuery = mention?.query ?? null;
+  useEffect(() => {
+    if (mentionQuery === null) { setHits([]); setHitLoading(false); return undefined; }
+    let dead = false;
+    setHitLoading(true);
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          // 底层 = reference 字段同一套资源检索（scope=reference）；页面链接只要条目。
+          const d = await api<{ items: DocMentionHit[] }>(
+            `/api/resources/search?q=${encodeURIComponent(mentionQuery.trim())}&scope=reference&kind=entry`,
+          );
+          if (!dead) { setHits(Array.isArray(d?.items) ? d.items : []); setHitIdx(0); }
+        } catch {
+          if (!dead) setHits([]);
+        } finally {
+          if (!dead) setHitLoading(false);
+        }
+      })();
+    }, 180);
+    return () => { dead = true; clearTimeout(timer); };
+  }, [mentionQuery]);
+
+  const pickMentionHit = (hit: DocMentionHit) => {
+    const st = mentionState.current;
+    if (!st) return;
+    const cur = String(ref.current?.value ?? shown);
+    const start = Math.max(0, Math.min(st.start, cur.length));
+    const end = Math.max(start, Math.min(st.end, cur.length));
+    const next = cur.slice(0, start) + cur.slice(end);
+    closeMention();
+    setBuf(null);
+    flush(next);
+    onMentionPick?.(hit, next, start);
+    requestAnimationFrame(() => {
+      const el = ref.current;
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      try { el.setSelectionRange(start, start); } catch { /* ignore */ }
+    });
+  };
+
   const emit = (next: string) => {
     const clean = String(next ?? '').replace(/\r?\n+/g, ' ');
     // Notion 手感：普通段落里敲 `# ` / `- ` / `1. ` / `[] ` / `> ` / `---` / ``` 就地换成对应块。
@@ -124,8 +213,9 @@ export default function DocTextBlock({
       // 前缀是「指令」不是内容：把块值清空，只换样式。
       // 注意：首字符（`-` / `#`）在上一次按键就已经落过草稿，只 setBuf(null) 不够——
       // 块里会留下那个前缀（实测变成 `-快捷列表`）。这里必须把空串推上去。
-      if (hit) { setBuf(null); flush(hit.text); onShortcut(hit.style, hit.text); return; }
+      if (hit) { closeMention(); setBuf(null); flush(hit.text); onShortcut(hit.style, hit.text); return; }
     }
+    syncMention(clean);
     // 任务 #217：不再在首字符就 flush 进草稿——统一停在本地缓冲，停手 300ms（见上面定时器）
     // 或失焦 / 语义操作前才进草稿；连打时整页一次都不重渲染，自动保存也不会存到半句。
     setBuf(clean);
@@ -138,6 +228,38 @@ export default function DocTextBlock({
     // 这里在事件冒泡到 window 之前 flushSync 把缓冲推进草稿，保存读到的是最新值。
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === 's' || e.code === 'KeyS')) {
       flushSync(() => { if (buf !== null) flush(buf); });
+      return;
+    }
+    // 任务 #218：@ 提及菜单打开时，方向键 / Enter / Tab / Esc 归菜单。
+    if (mention) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (hits.length) setHitIdx((i) => (i + 1) % hits.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (hits.length) setHitIdx((i) => (i - 1 + hits.length) % hits.length);
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && hits.length) {
+        e.preventDefault();
+        pickMentionHit(hits[Math.min(hitIdx, hits.length - 1)]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMention();
+        return;
+      }
+    }
+    // 任务 #218：空块行首敲一次空格 → 打开「问 AI」会话框（在 keydown 拦，和 `/` 菜单同一理由：
+    // 缓冲不会把空格吞成本地文字）。
+    if (e.key === ' ' && shown === '' && onAsk) {
+      e.preventDefault();
+      if (buf !== null) flush(buf);
+      closeMention();
+      onAsk();
       return;
     }
     // Alt+↑↓ = 整块上移 / 下移：不依赖光标位置，与卡片视图的键位一致。
@@ -177,6 +299,7 @@ export default function DocTextBlock({
     if (e.key === 'Backspace') {
       if (start !== 0 || end !== 0) return;
       e.preventDefault();
+      closeMention();
       onBackspaceStart(shown, style);
       setBuf(null);
       return;
@@ -261,7 +384,13 @@ export default function DocTextBlock({
         aria-label={DOC_STYLE_LABELS[style] || '文本'}
         value={shown}
         onChange={emit}
-        onBlur={flushBuf}
+        onBlur={() => { flushBuf(); closeMention(); }}
+        onClick={() => { const el = ref.current; if (el) syncMention(el.value); }}
+        onKeyUp={(e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+          const el = ref.current;
+          if (el) syncMention(el.value);
+        }}
         minRows={1}
         placeholder={ph}
         onKeyDown={onKeyDown}
@@ -279,6 +408,17 @@ export default function DocTextBlock({
       />
       {showOpen ? (
         <a className="doc-link-open" href={text} target="_blank" rel="noopener noreferrer" title="在新标签页打开链接">打开</a>
+      ) : null}
+      {mention ? (
+        <DocMentionMenu
+          anchor={{ left: mention.left, top: mention.top, bottom: mention.bottom }}
+          items={hits}
+          activeIndex={hits.length ? Math.min(hitIdx, hits.length - 1) : 0}
+          query={mention.query}
+          loading={hitLoading}
+          onHover={setHitIdx}
+          onPick={pickMentionHit}
+        />
       ) : null}
     </div>
   );
