@@ -26,8 +26,12 @@
   display: flex; align-items: center; gap: 8px;
   padding: 10px 12px 6px;
 }
-.sb-head .brand { font-size: 14px; font-weight: 700; letter-spacing: .2px; line-height: 1; display: inline-flex; align-items: center; gap: 8px; }
-.sb-head .brand img { width: 20px; height: 20px; border-radius: 6px; display: block; }
+/* 任务 #98：头部行以命名空间选择器开头（原 span.brand「nx-sk」的位置，主人批注
+   「此处改为 namespace 的位置」）。brand 文字位让位给 picker，缩成 20px 小 logo 挂在
+   picker 左侧当身份标识；picker 宽轨下不撑满（cap 160px），expanded 拖到下限 200px 或
+   浮层态时随 flex 收缩、label 有 ellipsis 截断，不溢出不出轨。 */
+.sb-head .sb-logo { width: 20px; height: 20px; border-radius: 6px; display: block; flex: none; }
+.sb-head .ns-picker { flex: 0 1 auto; min-width: 0; max-width: 160px; }
 .sb-head .ver { font-size: 10px; color: var(--mid); background: var(--soft-2); border-radius: 999px; padding: 1px 8px; line-height: 1.7; }
 /* 任务 #73：搜索行改成「输入框 + 新建条目 + 收起全部」一行——主人纠偏，
    #71 挪错了对象：收起 / 隐藏两颗钮还原回品牌行，搜索框后面跟的是这两颗。
@@ -3067,8 +3071,8 @@ body.col-resizing, body.col-resizing * { cursor: col-resize !important; user-sel
 }
 
 /* ── #96 命名空间（参照 nx-kv NsPicker / NsManageModal，nx token 浅色口径）──
-   所有底色走 --sb-* / --soft / --hover，禁黑底、禁侧边 border 高亮、禁 emoji。 */
-.ns-picker-wrap { display: inline-flex; flex: none; min-width: 0; max-width: 92px; }
+   所有底色走 --sb-* / --soft / --hover，禁黑底、禁侧边 border 高亮、禁 emoji。
+   任务 #98：picker 挂载点挪去 .sb-head（brand 原位），原 .ns-picker-wrap 包裹样式退役。 */
 
 .ns-picker { position: relative; display: inline-flex; min-width: 0; }
 .ns-picker-btn {

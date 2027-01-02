@@ -525,13 +525,23 @@ export default function AppSidebar({
           onMouseLeave={leaveRailDir}
         >
           {/* 任务 #73：#71 把「收起 / 隐藏」两颗图标钮挪去了搜索框后面，主人纠偏——
-              「不要动我的折叠收起btn，还原回去」。现在还原回品牌行右侧（#71 改动前的位置，
+              「不要动我的折叠收起btn，还原回去」。现在还原回头部行右侧（#71 改动前的位置，
               见 98901c6）。图标、title / aria-label、点击行为一律不变，只改位置。 */}
+          {/* 任务 #98：主人批注「此处改为 namespace 的位置」——头部行以命名空间选择器开头
+              （原 span.brand 的位置），搜索行里挤着的 picker 挪上来。brand 不再占文字位，
+              缩成 20px 小 logo 挂在 picker 左侧当身份标识（口径 A）；版本号与右侧两颗钮不动。
+              窄轨（expanded 拖到下限）与浮层态（sb-float 264px）下 picker 随 flex 收缩截断，
+              弹出面板是 body portal 的 fixed 定位，不受 aside overflow 裁切。 */}
           <div className="sb-head">
-            <span className="brand">
-              <img src="/logo-rounded.png" alt="" />
-              nx-sk
-            </span>
+            <img className="sb-logo" src="/logo-rounded.png" alt="" />
+            <NsPicker
+              namespaces={ns.namespaces}
+              focusNs={ns.focusNs}
+              onFocus={ns.setFocusNs}
+              onNew={ns.onCreate}
+              onManage={() => ns.setManageOpen(true)}
+              searching={!!needle}
+            />
             {boot ? <span className="ver mono">v{boot.app.version}</span> : null}
             <span className="grow" />
             {peekVisible ? (
@@ -574,18 +584,9 @@ export default function AppSidebar({
 
           {/* 任务 #73：主人从一开始要挪的就是「新建条目 + 收起全部条目」两颗钮——
               挪到搜索框后面（沿用 #71 对菜单/预览两颗图标钮用过的同款布局手法：跟在输入框后面一行）。
-              挪走后原 .sb-new 行删掉，不再重复摆这两颗钮。 */}
+              任务 #98：原先挤在这一行的 NsPicker 已挪去头部行（brand 原位），
+              label.ns-picker-wrap 挂载点随之删掉，搜索行只剩输入框 + 两颗钮。 */}
           <div className="sb-search">
-            <label className="ns-picker-wrap" title={`当前命名空间：${ns.namespaces.find((x) => x.id === ns.focusNs)?.name || ns.focusNs}`}>
-              <NsPicker
-                namespaces={ns.namespaces}
-                focusNs={ns.focusNs}
-                onFocus={ns.setFocusNs}
-                onNew={ns.onCreate}
-                onManage={() => ns.setManageOpen(true)}
-                searching={!!needle}
-              />
-            </label>
             <Input
               ref={searchRef}
               size="small"
