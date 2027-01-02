@@ -19,6 +19,7 @@ const spec = actionSpec({
           data: { type: 'json', hint: '整份 JSON，或 @文件路径' },
           tags: { type: 'array' },
           'view-mode': { type: 'string', hint: '呈现方式：card（卡片块，默认）或 doc（整页文档）或 canvas（画布）' },
+          namespace: { type: 'string', hint: '所属命名空间（id 或名称；缺省 = 父条目所在空间或默认空间）' },
           draft: { type: 'boolean', hint: '草稿：允许空标题、跳过重名检查（面板新建用）' },
           'dry-run': { type: 'boolean' },
         },

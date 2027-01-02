@@ -83,6 +83,8 @@ export default function EntryOutlineRail({
   onSetViewMode,
   onDraftDesc,
   onEditTags,
+  namespaces,
+  onMoveNamespace,
   onOpenHistory,
   onCopyRef,
   onClose,
@@ -105,6 +107,9 @@ export default function EntryOutlineRail({
   /** 任务 #74：条目 desc（一句话说明）从正文面板收进大纲属性区，随「保存」一起提交。 */
   onDraftDesc: (desc: string) => void;
   onEditTags: () => void;
+  /** v20：命名空间清单与移动条目的入口（创建/编辑条目时选空间）。 */
+  namespaces?: Array<{ id: string; name: string }>;
+  onMoveNamespace?: (id: string) => void;
   onOpenHistory: () => void;
   onCopyRef: () => void;
   onClose: () => void;
@@ -306,6 +311,23 @@ export default function EntryOutlineRail({
                     {/* 任务 #88：一个胶囊分段控件统管三种呈现（卡片 / 文档 / 画布）。
                         画布态下右栏整个收起（画布占满内容区），切换入口挪到画布工具条。 */}
                     <ViewModeSegment value={viewMode} onChange={onSetViewMode} />
+                  </span>
+                </div>
+                <div className="rail-prop">
+                  <span className="rail-prop-k">命名空间</span>
+                  <span className="rail-prop-v">
+                    <select
+                      className="rail-ns-select"
+                      aria-label="所属命名空间"
+                      data-testid="entry-ns-select"
+                      value={current?.namespaceId || 'ns_default'}
+                      disabled={!current || !onMoveNamespace}
+                      onChange={(e) => onMoveNamespace?.(e.target.value)}
+                    >
+                      {(namespaces || [{ id: 'ns_default', name: '默认' }]).map((n) => (
+                        <option key={n.id} value={n.id}>{n.name}</option>
+                      ))}
+                    </select>
                   </span>
                 </div>
                 <div className="rail-prop">

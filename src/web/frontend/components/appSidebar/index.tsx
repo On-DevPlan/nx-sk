@@ -42,6 +42,10 @@ import { makeWayFrom, resolveDrop } from './sbDragDrop.ts';
 import { ResultGroup, SbCaret, SbCollapseAllIcon, toolIcon, withCtx } from './sbParts.tsx';
 import type { ResourceHit } from './sbParts.tsx';
 import { SlidingIndicator, useSlidingIndicator } from './SbIndicator.tsx';
+import NsPicker from './nsPicker.tsx';
+import NsManage from './nsManage.tsx';
+import NsForm from './nsForm.tsx';
+import { useSidebarNs } from './useSidebarNs.ts';
 import type { Boot } from '../../../../shared/model.ts';
 import type { TreeNode } from '../../../../shared/tree.ts';
 
@@ -76,7 +80,7 @@ interface AppSidebarProps {
   onGo: (id: string) => void;
   onOpenEntry: (entryId: string, focus?: string) => void;
   /** 在某个条目下新建子条目；parent=null 表示根。模板在创建弹窗里显式选择。 */
-  onAddEntry: (parent: string | null) => void;
+  onAddEntry: (parent: string | null, namespaceId?: string) => void;
   /** 拖动条目：parent 为目标父级；before/after 是插到某个兄弟前/后（二选一）。 */
   onMoveEntry: (id: string, parent: string | null, before?: string, after?: string) => Promise<void>;
   /** #67：右键删除条目（整棵子树；确认弹窗由调用方给）。 */
@@ -95,7 +99,9 @@ export default function AppSidebar({
 }: AppSidebarProps) {
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState<Key[] | null>(loadExpandedKeys);
-  const { toast } = useStore();
+  const { toast, reload } = useStore();
+  // #96：命名空间（聚焦筛选 + CRUD），空间 CRUD 落库、聚焦落 localStorage。
+  const ns = useSidebarNs(boot, tree, reload);
 
   // —— 三态壳交互（三段拖拽 / 左缘热区浮层 / Esc / Ctrl+K）：见 useSidebarShell.ts ——
   const { sbW, dragSb, dragPhase, startSbDrag, resetSbW, searchRef, floatRef } = useSidebarShell({
@@ -147,6 +153,8 @@ export default function AppSidebar({
 
   const needle = q.trim().toLowerCase();
   const canCollapseAll = !needle && !!expanded?.length;
+  /** #96：命名空间聚焦筛选（搜索时按全库检索，不由空间限制）。 */
+  const inFocus = useCallback((id: string) => ns.inFocus(id, !!needle), [ns.inFocus, needle]);
 
   // —— 全局资源检索：保留原能力（字段 / 条目）——
   const [hits, setHits] = useState<ResourceHit[]>([]);
@@ -406,7 +414,7 @@ export default function AppSidebar({
     }
 
     const build = (parent: string | null): DataNode[] => (children.get(parent) || [])
-      .filter((n) => !needle || keep.has(n.id))
+      .filter((n) => (!needle || keep.has(n.id)) && inFocus(n.id))
       .map((n) => {
         const visibleKids = build(n.id);
         const fullTitle = n.title || '（无标题）';
@@ -456,7 +464,7 @@ export default function AppSidebar({
       });
 
     return build(null);
-  }, [tree, needle, nodeMenu, onAddEntry, closeOverlay, ancestorIds]);
+  }, [tree, needle, nodeMenu, onAddEntry, closeOverlay, ancestorIds, inFocus]);
 
   const searchExpanded = useMemo<Key[] | null>(() => {
     if (!needle) return null;
@@ -568,6 +576,16 @@ export default function AppSidebar({
               挪到搜索框后面（沿用 #71 对菜单/预览两颗图标钮用过的同款布局手法：跟在输入框后面一行）。
               挪走后原 .sb-new 行删掉，不再重复摆这两颗钮。 */}
           <div className="sb-search">
+            <label className="ns-picker-wrap" title={`当前命名空间：${ns.namespaces.find((x) => x.id === ns.focusNs)?.name || ns.focusNs}`}>
+              <NsPicker
+                namespaces={ns.namespaces}
+                focusNs={ns.focusNs}
+                onFocus={ns.setFocusNs}
+                onNew={ns.onCreate}
+                onManage={() => ns.setManageOpen(true)}
+                searching={!!needle}
+              />
+            </label>
             <Input
               ref={searchRef}
               size="small"
@@ -584,7 +602,7 @@ export default function AppSidebar({
             <button
               type="button"
               className="sb-new-btn"
-              onClick={() => { closeOverlay(); onAddEntry(null); }}
+              onClick={() => { closeOverlay(); onAddEntry(null, ns.focusNs === '__ALL_NS__' ? undefined : ns.focusNs); }}
               title="在根目录新建条目（可从现有条目复制结构）"
               aria-label="新建条目"
             >
@@ -706,6 +724,21 @@ export default function AppSidebar({
             ))}
           </div>
         </nav>
+
+        {ns.manageOpen ? (
+          <NsManage
+            namespaces={ns.namespaces}
+            focusNs={ns.focusNs}
+            onClose={() => ns.setManageOpen(false)}
+            onFocus={ns.setFocusNs}
+            onEditName={(n) => ns.setForm({ id: n.id, name: n.name })}
+            onRemove={(n) => void ns.onRemove(n)}
+            onNew={ns.onCreate}
+          />
+        ) : null}
+        {ns.form ? (
+          <NsForm form={ns.form} onClose={() => ns.setForm(null)} onSave={ns.onSaveForm} />
+        ) : null}
 
         {sbState !== 'hidden' ? (
           <div

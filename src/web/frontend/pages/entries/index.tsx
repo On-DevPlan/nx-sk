@@ -30,6 +30,7 @@ import { useFileDragMask } from './useFileDragMask.ts';
 import { removeFieldWithUndo } from './removeField.ts';
 import { fieldRefClipboard, fieldScenarioArgs, fieldScenarioClipboard } from './copyFieldRef.ts';
 import { buildFieldScenarioPrompt, isDshEmbedded, sendPromptToDsh } from '../../util/dshBridge.ts';
+import { moveEntryNamespace } from './useNamespaceMove.ts';
 import type { CanvasLayout } from '../../../../shared/model.ts';
 import EntryCanvasView from './EntryCanvasView.tsx';
 import { normalizeViewMode, useCanvasSelection, useEntryViewMode } from './useEntryViewMode.ts';
@@ -717,6 +718,15 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
             onSetViewMode={(mode) => { void setViewMode(mode); }}
             onDraftDesc={(desc) => setDraft((d) => (d ? { ...d, desc } : d))}
             onEditTags={() => setTagEdit({ tags: current?.tags || [] })}
+            namespaces={boot?.namespaces}
+            onMoveNamespace={(id) => { void guard(async () => {
+              if (!current) return;
+              const name = await moveEntryNamespace(current.id, id, current.namespaceId, boot);
+              if (!name) return;
+              setDetail((d) => (d ? { ...d, namespaceId: id } : d));
+              toast(`已移入命名空间「${name}」`);
+              await reload();
+            })(); }}
             onOpenHistory={() => setEntryHistoryOpen(true)}
             onCopyRef={() => { void copyEntryRef(current || draft); }}
             onClose={toggleRail}

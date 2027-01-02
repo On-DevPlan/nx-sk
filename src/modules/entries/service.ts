@@ -21,6 +21,10 @@ export {
 } from './ledger.ts';
 export { entryMatchesTags, renderEntrySearch, searchEntries } from './search.ts';
 export {
+  addNamespace, listNamespaces, removeNamespace, renderNamespaceChange, renderNamespaceList,
+  resolveNamespace, updateNamespace,
+} from './namespaces.ts';
+export {
   addSourceItem, ensureSourceFields, getSource, listSource, removeSourceItem,
   renderSourceChange, renderSourceGet, renderSourceList, updateSourceItem,
 } from './source.ts';

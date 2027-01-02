@@ -251,7 +251,7 @@ export default function App() {
 
   // 新建条目 = 直接落一条空标题草稿并打开：不再先弹窗问名字/模板，
   // 把「写一条」的成本压到一次点击；默认呈现方式读设置 defaultViewMode。
-  const openAddEntry = useCallback((parent: string | null) => {
+  const openAddEntry = useCallback((parent: string | null, namespaceId?: string) => {
     if (createBusy || createPending.current) return;
     // 先占住按钮态（连点不会建两条），被守卫取消/保存失败时再放开。
     createPending.current = true;
@@ -261,10 +261,12 @@ export default function App() {
       void (async () => {
         try {
           const mode = boot?.settings?.defaultViewMode === 'doc' ? 'doc' : 'card';
-          const body: { parent?: string; title: string; draft: boolean; 'view-mode': string } = {
+          const body: { parent?: string; namespace?: string; title: string; draft: boolean; 'view-mode': string } = {
             title: '', draft: true, 'view-mode': mode,
           };
           if (parent) body.parent = parent;
+          // #96：在聚焦空间下新建条目 = 直接落在该空间，绝不制造无空间条目。
+          if (namespaceId && namespaceId !== '__ALL_NS__') body.namespace = namespaceId;
           const created = await api<{ id: string; title: string; parent?: string | null }>('/api/entries', { method: 'POST', body });
           patchUi({ view: ENTRY_VIEW_ID, entry: created.id, focus: '' });
           window.location.hash = entryHash(created.id);

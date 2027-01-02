@@ -1,0 +1,25 @@
+// namespace.remove：删除命名空间（条目自动迁回默认空间，禁止孤儿条目）。
+import { ActionBase, actionSpec, type ActionRunMeta } from '../../../runtime/action-base.ts';
+import { action } from '../../../runtime/action-decorator.ts';
+import type { CtxOf } from '../../../runtime/spec.ts';
+import type { EntriesDeps } from './deps.ts';
+import * as service from '../service.ts';
+
+const spec = actionSpec({
+  id: 'namespace.remove',
+  cli: ['namespace', 'remove'],
+  http: ['DELETE', '/api/namespaces/:ref'],
+  summary: '删除命名空间（条目迁回内置默认空间；默认空间不可删）',
+  args: ['ref'],
+  flags: {
+    'dry-run': { type: 'boolean' },
+  },
+  render: (d: Parameters<typeof service.renderNamespaceChange>[0]) => service.renderNamespaceChange(d)
+});
+
+export class NamespaceRemoveAction extends ActionBase<EntriesDeps> {
+  @action(spec)
+  override run(ctx: CtxOf<typeof spec>, _meta?: ActionRunMeta) {
+    return this.deps.get('service').removeNamespace(ctx.ref);
+  }
+}

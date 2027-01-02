@@ -37,6 +37,10 @@ import { KeyGetAction } from './key-get.ts';
 import { KeyListAction } from './key-list.ts';
 import { KeyRemoveAction } from './key-remove.ts';
 import { KeySetAction } from './key-set.ts';
+import { NamespaceAddAction } from './namespace-add.ts';
+import { NamespaceListAction } from './namespace-list.ts';
+import { NamespaceRemoveAction } from './namespace-remove.ts';
+import { NamespaceUpdateAction } from './namespace-update.ts';
 import { SourceAddAction } from './source-add.ts';
 import { SourceEnsureAction } from './source-ensure.ts';
 import { SourceGetAction } from './source-get.ts';
@@ -78,6 +82,10 @@ export const ACTIONS: readonly ActionClass[] = [
   KeyListAction,
   KeyRemoveAction,
   KeySetAction,
+  NamespaceAddAction,
+  NamespaceListAction,
+  NamespaceRemoveAction,
+  NamespaceUpdateAction,
   SourceAddAction,
   SourceEnsureAction,
   SourceGetAction,
@@ -119,6 +127,10 @@ export { KeyGetAction };
 export { KeyListAction };
 export { KeyRemoveAction };
 export { KeySetAction };
+export { NamespaceAddAction };
+export { NamespaceListAction };
+export { NamespaceRemoveAction };
+export { NamespaceUpdateAction };
 export { SourceAddAction };
 export { SourceEnsureAction };
 export { SourceGetAction };

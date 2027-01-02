@@ -95,6 +95,7 @@ export function readStore(db: Conn): LoadedRaw {
   );
   const fileRows = db.all("SELECT * FROM attachments WHERE kind = 'file' AND deleted_at IS NULL ORDER BY rowid");
   const settingRows = db.all('SELECT key, value FROM settings ORDER BY key');
+  const nsRows = db.all('SELECT * FROM namespaces ORDER BY builtin DESC, sort, rowid');
   const efRows = db.all(
     `SELECT ef.*, fd.value AS data_value FROM entry_fields ef
      LEFT JOIN field_data fd ON fd.entry_field_id = ef.id
@@ -162,6 +163,7 @@ export function readStore(db: Conn): LoadedRaw {
     // v11：版式与排序（这一条怎么显示）；空串 = 从没用过自己的版式。
     ext: parseJson(e.ext, null),
     viewMode: e.view_mode === 'doc' ? 'doc' : e.view_mode === 'canvas' ? 'canvas' : 'card',
+    namespaceId: String(e.namespace_id || 'ns_default'),
     tags: (parseJson(e.tags, []) as unknown[]).map(String),
     values: valuesByEntry.get(String(e.id)) || {},
     parent: e.folder_parent == null ? null : String(e.folder_parent),
@@ -175,8 +177,17 @@ export function readStore(db: Conn): LoadedRaw {
   const settings: Record<string, unknown> = {};
   for (const row of settingRows) settings[String(row.key)] = parseJson(row.value, null);
 
+  const namespaces = nsRows.map((n) => ({
+    id: String(n.id),
+    name: String(n.name ?? ''),
+    builtin: Number(n.builtin) === 1,
+    sort: Number(n.sort) || 0,
+    createdAt: n.created_at == null ? null : String(n.created_at),
+    updatedAt: n.updated_at == null ? null : String(n.updated_at),
+  }));
+
   return {
-    raw: { version: STORE_VERSION, settings: settings as unknown as Store['settings'], entries, files },
+    raw: { version: STORE_VERSION, settings: settings as unknown as Store['settings'], entries, files, namespaces },
     rev: getRev(db),
     structures,
   };
@@ -246,16 +257,27 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
     // file/url 资源行由 store.files 重建；内部指针行**不删**（它们是软删语义的对象）。
     conn.exec('DELETE FROM folders');
     conn.exec('DELETE FROM entries');
+    conn.exec('DELETE FROM namespaces');
     conn.run('DELETE FROM attachments WHERE kind IN (\'file\', \'url\')');
     conn.exec('DELETE FROM settings');
 
     // ── 3. 行插入（数组顺序 = rowid 顺序 = 读回顺序）──
-    const insEntry = `INSERT INTO entries (id, title, description, ext, tags, view_mode, created_at, updated_at)
-      VALUES (:id, :title, :desc, :ext, :tags, :viewMode, :createdAt, :updatedAt)`;
+    const insNs = `INSERT INTO namespaces (id, name, builtin, sort, created_at, updated_at)
+      VALUES (:id, :name, :builtin, :sort, :createdAt, :updatedAt)`;
+    const insEntry = `INSERT INTO entries (id, title, description, ext, tags, view_mode, namespace_id, created_at, updated_at)
+      VALUES (:id, :title, :desc, :ext, :tags, :viewMode, :namespaceId, :createdAt, :updatedAt)`;
     const insFolder = `INSERT INTO folders (entry_id, parent_id, sort, created_at) VALUES (:entryId, :parentId, :sort, :at)`;
     const insSetting = 'INSERT INTO settings (key, value, updated_at) VALUES (:key, :value, :at)';
 
     const treeIds = new Set(store.entries.map((e) => e.id));
+    const nsList = store.namespaces?.length ? store.namespaces : [{ id: 'ns_default', name: '默认', builtin: true, sort: 0, createdAt: null, updatedAt: null }];
+    const validNs = new Set(nsList.map((n) => n.id));
+    for (const n of nsList) {
+      conn.run(insNs, {
+        id: n.id, name: n.name, builtin: n.builtin ? 1 : 0, sort: Number(n.sort) || 0,
+        createdAt: n.createdAt ?? null, updatedAt: n.updatedAt ?? null,
+      });
+    }
     for (const e of store.entries) {
       conn.run(insEntry, {
         id: e.id, title: e.title, desc: e.desc || '',
@@ -263,6 +285,7 @@ export function writeStore(db: Conn, store: Store, { expectedRev = null, structu
         ext: JSON.stringify(e.ext ?? null),
         tags: JSON.stringify(e.tags || []),
         viewMode: e.viewMode === 'doc' ? 'doc' : e.viewMode === 'canvas' ? 'canvas' : 'card',
+        namespaceId: validNs.has(String(e.namespaceId)) ? String(e.namespaceId) : 'ns_default',
         createdAt: e.createdAt ?? null, updatedAt: e.updatedAt ?? null,
       });
       const parent = e.parent && treeIds.has(e.parent) && e.parent !== e.id ? e.parent : null;

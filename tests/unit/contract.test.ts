@@ -25,7 +25,7 @@ test('bootstrap：顶层键与字段类型下发', async () => {
   const info = await bootstrapInfo();
   assert.deepEqual(keysOf(info), [
     'app', 'builtin', 'commands', 'corrupt', 'counts', 'envOverrides', 'fieldTypeLabels',
-    'fieldTypes', 'home', 'migration', 'settings', 'storePath', 'storePathRaw', 'tree', 'vault',
+    'fieldTypes', 'home', 'migration', 'namespaces', 'settings', 'storePath', 'storePathRaw', 'tree', 'vault',
   ]);
   // 「后端加了一种字段类型、面板下拉框看不到」由这条挡住：下发的就是唯一清单本身。
   assert.deepEqual([...info.fieldTypes], [...FIELD_TYPES]);

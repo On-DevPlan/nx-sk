@@ -2,6 +2,30 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/)，中文正文。
 
+## [Unreleased] - 2027-01-02 命名空间：条目按空间分类存放与快速筛选（任务 #96）
+
+### Added
+
+- **namespace 数据层（schema v20）**：`namespaces` 表（内置默认空间「默认」不可改名/删除）+
+  `entries.namespace_id NOT NULL REFERENCES namespaces(id) ON DELETE RESTRICT`——每条条目恰好属于
+  一个空间，老条目迁移时统一归入默认空间，删除空间时条目迁回默认，库里不会出现孤儿条目。
+  迁移可重跑（`CREATE TABLE IF NOT EXISTS` / 种子行 `ON CONFLICT DO NOTHING` / ALTER 前探列），
+  兼容 web-hub-repair 的版本回退存量形状。
+- **空间 CRUD（CLI/HTTP 同源）**：`namespace list|add|update|remove` 四条 action（GET/POST
+  `/api/namespaces`、PATCH/DELETE `/api/namespaces/:ref`），重名 conflict；`add` 支持
+  `move-entries` 建完即移入；list 带每空间条目数；写命令全部声明 dry-run。
+- **条目归属**：`entry-list` 支持 `namespace` 过滤（id 优先、名称回退）并与 `q` 搜索联动；
+  `entry-add` 支持 `namespace`（未指定继承父条目空间，否则默认）；`entry-update` 可改归属。
+- **侧栏空间选择器**（参照 nx-kv NsPicker）：搜索行「当前空间 ▾」弹出面板——筛选输入、
+  每行名称+条目数、「全部空间」视图、底部「＋ 新建空间 / 管理命名空间…」；role=menu、Escape 关闭。
+- **管理弹窗 / 表单弹窗**：搜索过滤、内置行「内置」tag 禁改删、改名/删除（删除前 dialog 确认、
+  提示条目回默认）、底部新建；新建/重命名共用一份表单（aria-modal、Enter 提交、busy 防重）。
+- **创建/编辑归属**：聚焦空间下侧栏「＋」新建条目直接落该空间；条目右栏大纲属性区新增
+  「命名空间」下拉移动归属；搜索时不受聚焦限制（全库检索）。聚焦空间落 localStorage
+  `nx-sk-ns-focus`（纯 UI 选择），刷新后仍在；未知聚焦回退默认空间。
+- 测试：迁移/形状/manifest/contract 单测同步到 v20；Playwright 真机探针覆盖 CRUD/内置保护/
+  CLI 同源/移动与筛选/搜索联动/页面重载/pageerror 空（独立 home/db/端口）。
+
 ## [Unreleased] - 2027-01-02 文档模式页面互链：@ 搜索 / [[双链]] 占位 / 空格提问（任务 #218）
 
 ### Added

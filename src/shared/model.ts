@@ -28,12 +28,27 @@ export interface CanvasLayout {
   camera?: { x: number; y: number; scale: number };
 }
 
+/** 命名空间（任务 #96）：条目的分类归属。内置默认空间不可重命名/删除。 */
+export interface Namespace {
+  id: string;
+  name: string;
+  builtin: boolean;
+  sort: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/** 内置默认命名空间的 id（老条目与删空间后的条目统一归这里）。 */
+export const DEFAULT_NAMESPACE_ID = 'ns_default';
+
 /** 条目。 */
 export interface Entry {
   id: string;
   title: string;
   /** v10：一句话说明——给 agent / 人认条目用，不是字段值，不参与完整度。 */
   desc: string;
+  /** v20：所属命名空间 id（缺省 = 内置默认空间）。 */
+  namespaceId?: string;
   /** v11：版式与排序（entries.ext 列）——这一条怎么显示；null = 没有自定义编排。 */
   ext?: unknown;
   /** v14：呈现方式（card / doc / canvas）。旧条目缺省 = card。 */
@@ -58,6 +73,8 @@ export interface SerializedEntry {
   /** 任务 #87：画布视图的节点坐标与块间链接关系。 */
   canvas?: CanvasLayout;
   title: string;
+  /** v20：所属命名空间 id（每条条目恰好一个；老条目 = 默认空间）。 */
+  namespaceId?: string;
   /** v10：一句话说明（旧数据/未设置时为空串）。 */
   desc?: string;
   tags: string[];
@@ -190,6 +207,8 @@ export interface Boot {
   /** 0.43：左侧目录树（条目父子关系）。 */
   tree?: TreeNode[];
   counts: { entries: number; commands: number };
+  /** v20：命名空间清单（含内置默认空间；按 sort 升序）。 */
+  namespaces?: Namespace[];
   vault?: {
     source?: string;
     keyFile?: string;
