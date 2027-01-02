@@ -626,6 +626,9 @@
 .doc-code-glyph { flex: 0 0 auto; color: var(--mid); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 
 .doc-md-peek-body, .doc-textarea-peek-body, .doc-code-peek-body { padding: 14px 16px; min-width: 0; }
+/* 图文 Peek 的正文（CodeMirror 的 .cm-scroller 是 overflow:visible，自然撑高）会长过视口，
+   而 .peek 外壳是 overflow:hidden；由这里接管纵向滚动，滚轮/键盘才能滚到长文底部。 */
+.doc-md-peek-body { flex: 1; min-height: 0; overflow-y: auto; }
 .doc-md-peek-body .md-field { border: 0; padding: 0; background: transparent; }
 .doc-md-peek-body .md-live { background: transparent; padding: 0; font-size: 16px; line-height: 1.7; }
 .doc-md-peek-body .md-live .cm-md-h1 { font-size: 30px; font-weight: 700; letter-spacing: -.025em; padding-top: 20px; }
