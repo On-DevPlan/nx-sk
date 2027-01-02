@@ -4,7 +4,7 @@
 // 值仍然住在 field_data，按 key 取；容器根本没有值。写回走 store.writeEntryStructure
 // （一次全量写行集），所以每个动作只有「算出期望的树」与「落盘」两步。
 import { entryStructures, isDetachedField, loadStore, writeEntryStructure } from '../../core/store.ts';
-import { newFieldKey } from '../../core/db/identity.ts';
+import { isFieldHashKey, newFieldKey } from '../../core/db/identity.ts';
 import { badInput, notFound } from '../../core/errors.ts';
 import { SOURCE_FIELD, FIELD_TYPES } from '../../core/fields.ts';
 import { canonicalFieldType, type FieldDef } from '../../shared/fields/types.ts';
@@ -132,6 +132,7 @@ export async function addEntryBlock(ref: unknown, ctx: {
   parent?: unknown; before?: unknown; layout?: unknown; title?: unknown; value?: unknown;
   options?: unknown; columns?: unknown; fields?: unknown; maxRows?: unknown;
   'doc-style'?: unknown; 'doc-checked'?: unknown; 'doc-indent'?: unknown; set?: unknown;
+  'field-key'?: unknown;
   template?: string; 'dry-run'?: boolean;
 } = {}) {
   const { tree, ...rest } = await loadEntryTree(ref);
@@ -140,9 +141,14 @@ export async function addEntryBlock(ref: unknown, ctx: {
   // **字段 key 恒由系统生成**（哈希），调用方给什么都不采纳——key 不是用户定义的东西。
   // 容器 key 只是结构标识，可沿用调用方给的。
   const name = String(ctx.name ?? ctx.label ?? ctx.title ?? (kind === 'field' ? ctx.key : '') ?? '').trim();
+  // 任务 #217：面板「乐观加块」会先按 f_<16 位十六进制> 预分配 key（先在界面画出新块并立刻聚焦，
+  // 不等服务端往返），这里只认这种系统哈希形态且不撞车的预分配；其它任何写法仍旧由系统生成。
+  const proposedKey = String(ctx['field-key'] ?? '').trim();
   const key = kind === 'container'
     ? (String(ctx.key ?? '').trim() || newContainerKey(tree))
-    : newFieldKey(rest.entryId);
+    : (isFieldHashKey(proposedKey) && !tree.some((r) => r.key === proposedKey)
+      ? proposedKey
+      : newFieldKey(rest.entryId));
   // 旧名 debug 归一为 reference（#124）：老脚本 --type debug 照常建出引用字段。
   const type = canonicalFieldType(ctx.type || 'text');
   if (kind === 'field' && !name) throw badInput('缺少 --name（字段需要一个名称）');

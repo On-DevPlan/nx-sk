@@ -8,6 +8,7 @@ import { NAVIGATE_REQUEST, requestNavigate } from '../../util/navigateGuard.ts';
 import type { NavigateRequestDetail } from '../../util/navigateGuard.ts';
 import { displayTitle } from '../../components/blockShell/BlockShell.tsx';
 import type { ViewProps } from '../../route/registry.ts';
+import { useFieldActions } from './useFieldActions.ts';
 import { capsOf, fieldMenuExtrasOf } from '../../components/fields/index.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
 import EntryDetailColumn from './EntryDetailColumn.tsx';
@@ -23,6 +24,7 @@ import { syncEntryHash } from './viewTypes.ts';
 import { useEntrySave } from './useEntrySave.ts';
 import { useEntryBoardDerived } from './useEntryBoardDerived.ts';
 import { useEntryBlockOps } from './useEntryBlockOps.ts';
+import { mergePendingAdds } from './optimisticBlocks.ts';
 import { jumpToBlock as jumpToBlockImpl } from './blockJump.ts';
 import { useFileDragMask } from './useFileDragMask.ts';
 import { removeFieldWithUndo } from './removeField.ts';
@@ -127,7 +129,24 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     void loadEntry(ui.entry);
   }, [ui.entry, draft?.id, loadEntry]);
 
-  const current = detail;
+  // 服务端确认过的条目（任务 #217：乐观加块叠在它上面，见 optimisticBlocks.ts）。
+  const detailRef = useRef<EntryDetail | null>(null);
+  detailRef.current = detail;
+  const entryIdOf = useCallback(() => detailRef.current?.id || draftRef.current?.id || '', []);
+  const getBaseDetail = useCallback(() => detailRef.current, []);
+  // 结构块操作（加块 / 移动 / 改属性 / 转类型 / 删除）收在独立 hook：文档视图与卡片视图共用。
+  // 加块是乐观的：返回的新块 key 立刻可用，落库在后台队列里按序完成。
+  const {
+    moveBlock, setBlock, removeBlock, convertBlock, addBlockAfter, pending, awaitPending,
+  } = useEntryBlockOps({
+    entryIdOf, load, guard, boot, getBase: getBaseDetail, setDraft, setDetail, patchUi, toast,
+    mask,
+  });
+  // 画面用的条目 = 服务端确认条目 + 还没回来的乐观块（新块立刻可见、可打字）。
+  const current = useMemo(
+    () => (detail ? mergePendingAdds(detail, pending) : null),
+    [detail, pending],
+  );
   // 任务 #88：视图模式（卡片 / 文档 / 画布）。
   //   · 服务端真值 = 条目数据里的 view_mode；
   //   · 画面上的呈现 = 乐观态优先（点一下先换画面，落盘在后台）。
@@ -139,14 +158,21 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     entryId: current?.id || draft?.id || '',
     guard,
   });
+  // 任务 #217：文档模式**默认直接保存**（不看设置项——Notion 式即时落盘，不常驻「未保存」提示）；
+  // 卡片 / 画布沿用设置项 autoSaveFields（默认关）。自动保存成功静默、失败才出提示条。
+  const autoSave = viewMode === 'doc' || boot?.settings?.autoSaveFields === true;
+  const refreshAfterSave = useCallback(async (id: string) => {
+    await loadEntry(id, true);
+    await reload();
+  }, [loadEntry, reload]);
   // 保存链（脏值 → 保存体 → 手动/自动保存 / 字段回写）单独一个模块：见 useEntrySave.ts。
   // 三条路径共用同一份算法与同一道闸门（任务 #110：刚存过的那份不再存第二遍）。
-  const { dirty, save, commitField, cancelAutoSave } = useEntrySave({
+  const { dirty, save, saveSilent, commitField, cancelAutoSave, saveError } = useEntrySave({
     draft,
     current,
-    autoSave: boot?.settings?.autoSaveFields === true,
-    load,
-    reload,
+    autoSave,
+    refresh: refreshAfterSave,
+    awaitPending,
     toast,
     guard,
   });
@@ -253,11 +279,6 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     });
   }, [structure, current?.id, draft?.id, load]);
 
-  const entryIdOf = () => current?.id || draft?.id || '';
-  // 结构块操作（加块 / 移动 / 改属性 / 转类型 / 删除）收在独立 hook：文档视图与卡片视图共用。
-  const { moveBlock, setBlock, removeBlock, convertBlock, addBlockAfter } = useEntryBlockOps({
-    entryIdOf, load, guard, boot, structure, setDraft, patchUi, toast,
-  });
   const commitTitle = guard(async () => {
     const id = current?.id;
     const title = String(draft?.title ?? '').trim();
@@ -296,8 +317,7 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     if (!current) return;
     cancelAutoSave();
     setDraft({ id: current.id, title: current.title, desc: current.desc || '', values: { ...current.values } });
-  };
-  /**
+  };  /**
    * 点某个字段左侧的虚线：在它**前面**新建一个空分组（标题「未命名」），然后弹「选字段」窗。
    * 不把剩下的字段整包收进去——勾几个挪几个，一个都不勾就是空分组。
    */
@@ -360,12 +380,18 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     return n ? displayTitle(n) : '未命名';
   }, [groupModal, structure]);
 
-  const patchField = (key: string, value: unknown) => setDraft((d) => (d ? { ...d, values: { ...d.values, [key]: value } } : d));
+  const patchField = useCallback((key: string, value: unknown) => setDraft((d) => (d ? { ...d, values: { ...d.values, [key]: value } } : d)), []);
 
   // 引用格子 / 深链跳转前先过守卫：当前条目有未保存改动时，先落盘再离开。
   // 栏内字段 locator（目标就是本条目）不会触发 requestNavigate，因此不会打扰。
+  // 任务 #217：自动保存开着（文档模式恒开）→ 不弹「未保存」确认框，静默落盘成功就直接走
+  // （Notion 式）；失败才留在原页并显示失败提示条。手动模式仍弹原确认框。
   const saveRef = useRef(save);
   saveRef.current = save;
+  const saveSilentRef = useRef(saveSilent);
+  saveSilentRef.current = saveSilent;
+  const autoSaveRef = useRef(autoSave);
+  autoSaveRef.current = autoSave;
   // 监听器常驻：脏值在事件发生的那一刻再读，避免「刚输入就点导航」时 effect 还没挂上。
   const dirtyRef = useRef(dirty.count);
   dirtyRef.current = dirty.count;
@@ -376,6 +402,11 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
       const ev = e as CustomEvent<NavigateRequestDetail>;
       ev.preventDefault();
       void (async () => {
+        if (autoSaveRef.current) {
+          const saved = await saveSilentRef.current();
+          if (saved) ev.detail.run(); else ev.detail.cancel?.();
+          return;
+        }
         const go = await dialog({
           message: `当前条目有 ${count} 处改动未保存，要保存后再打开吗？`,
           detail: '选择「保存并打开」会先落盘再跳转；选择「取消」留在本页，可手动「放弃改动」。',
@@ -514,19 +545,17 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
     }
   });
 
-  const fieldActions = {
+  // 字段动作表：稳定引用（见 useFieldActions.ts；引用一变每行 memo 都失效）。
+  const fieldActions = useFieldActions({
     view: (_key: string, def: FieldDef) => setFieldView({ def }),
     copy: (key: string, def: FieldDef) => { void copyFieldRef(key, def); },
     scene: (key: string, def: FieldDef) => { void copyFieldScene(key, def); },
-    // DSH 只在 (?embed=dsh 的 iframe) 面板里出现；普通网页端不给这个槽位（不留死按钮）。
-    ...(isDshEmbedded()
-      ? { dsh: (key: string, def: FieldDef) => { void sendFieldSceneToDsh(key, def); } }
-      : {}),
+    dsh: (key: string, def: FieldDef) => { void sendFieldSceneToDsh(key, def); },
     history: (_key: string, def: FieldDef) => setFieldHistory({ def }),
     edit: (_key: string, def: FieldDef) => setFieldEdit({ def }),
     remove: (key: string, def: FieldDef) => { void removeField(key, def); },
     extra: (key: string, def: FieldDef) => fieldMenuExtrasOf({ type: String(def.type), key }),
-  };
+  }, isDshEmbedded());
 
   const restoreField = guard(async (key: string, label: string) => {
     if (!draft) return;
@@ -641,6 +670,8 @@ export default function EntryView({ sidebarCollapsed = false, onCreateEntry }: V
           draft={draft}
           current={current}
           dirtyCount={dirty.count}
+          autoSave={autoSave}
+          saveError={saveError}
           skippedExcluded={skippedExcluded}
           structure={structure}
           fieldDefs={fieldDefs}

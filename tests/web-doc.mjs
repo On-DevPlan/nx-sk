@@ -390,11 +390,16 @@ test('web 文档模式 v3：一句一块 / Enter 拆块 / Backspace 合并删除
         && uls.length === 2 && uls.some((f) => e.values[f.key] === '粘贴项一') && uls.some((f) => e.values[f.key] === '粘贴项二');
     }, 10_000, '粘贴标题成 h1、列表项成 ul 块');
 
-    // ⑩ 保存整份草稿：文档文字块里 t 没有换行符，代码块保留多行
-    const save = page.locator('.colhead').getByRole('button', { name: '保存', exact: true });
-    await save.first().waitFor({ timeout: 5_000 });
-    await save.first().click();
-    await new Promise((r) => setTimeout(r, 1200));
+    // ⑩ 任务 #217：文档模式默认自动保存——不必点「保存」，停手后值自己落库；
+    //    而且全程不该出现「N 处改动未保存」条。文字块里没有换行符，代码块保留多行。
+    await waitUntil(async () => {
+      const e = await api(`/api/entries/${id}`);
+      const todoDef2 = e.entryFields.find((f) => f.docStyle === 'todo');
+      return !!todoDef2 && todoDef2.docChecked === true && e.values[todoDef2.key] === '买菜'
+        && Object.values(e.values).some((v) => typeof v === 'string' && v.includes('const a = 1'))
+        && e.entryFields.some((f) => f.docStyle === 'h1' && e.values[f.key] === '大标题');
+    }, 10_000, '文档模式默认自动保存落库');
+    assert.equal(await page.locator('.entry-dirty-bar').count(), 0, '自动保存模式下不显示「未保存」提示条');
     const saved = await api(`/api/entries/${id}`);
     for (const f of saved.entryFields) {
       if (f.docStyle && !['code', 'image', 'attachment'].includes(f.docStyle)) {
@@ -479,24 +484,20 @@ test('web 文档模式 v3：沟槽 + 加块不改当前块 / 待办勾选与取�
     const attChip = page.locator(`.doc-blk[data-block="${kAtt}"] .doc-attachment-chip`);
     await attChip.waitFor({ timeout: 10_000 });
     assert.ok((await attChip.innerText()).includes('说明.txt'), '附件块应显示文件名');
-    const saveBtn = page.locator('.colhead').getByRole('button', { name: '保存', exact: true });
-    await saveBtn.first().waitFor({ timeout: 5_000 });
-    await saveBtn.first().click();
     await waitUntil(async () => {
       const e = await api(`/api/entries/${id}`);
       return Array.isArray(e.values[kImg]) && e.values[kImg].length === 1
         && Array.isArray(e.values[kAtt]) && e.values[kAtt].length === 1;
-    }, 10_000, '图片 / 附件上传值落盘');
+    }, 10_000, '图片 / 附件上传值自动落盘');
     await page.waitForFunction((k) => {
       const img = document.querySelector(`.doc-blk[data-block="${k}"] .doc-image img`);
       return img && img.complete && img.naturalWidth > 0;
     }, kImg, { timeout: 10_000 });
     await page.locator(`.doc-blk[data-block="${kAtt}"] .doc-attachment-chip .doc-media-remove`).click();
-    await saveBtn.first().click();
     await waitUntil(async () => {
       const v = (await api(`/api/entries/${id}`)).values[kAtt];
       return !v || (Array.isArray(v) && v.length === 0);
-    }, 10_000, '移除附件后值清空');
+    }, 10_000, '移除附件后值自动清空');
 
     // ④ 拖拽换序：把第二块拖到第一块上缘 → 服务端结构顺序真的交换（且仍留在正文）
     const orderBefore = (await fieldRows()).filter((k) => k === k1 || k === k2);

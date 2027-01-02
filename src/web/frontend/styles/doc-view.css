@@ -12,8 +12,10 @@
 
 /* ── 页面骨架与标题 ───────────────────────────────────────────── */
 .board-doc { max-width: 760px; padding: 6px 0 120px; }
-.card.entry-doc { padding-top: 22px; }
-.entry-doc .entry-title { flex-wrap: wrap; align-items: flex-start; padding: 0 0 2px; gap: 0; }
+.card.entry-doc { padding-top: 22px; --doc-gutter: 86px; }
+/* 任务 #217（对齐）：标题与正文列共用同一条左基线——左边留出和块沟槽等宽的 86px，
+   标题 / 段落文字 / 底部「+ 添加块」文字都从这条线起；hover 沟槽按钮浮在它左侧。 */
+.entry-doc .entry-title { flex-wrap: wrap; align-items: flex-start; padding: 0 0 2px var(--doc-gutter); gap: 0; }
 .entry-doc .entry-title-input {
   flex: 0 0 100%;
   height: auto;
@@ -414,11 +416,14 @@
 .board-doc.doc-board { max-width: 780px; margin: 0 auto; padding: 4px 0 96px; }
 .board-doc.doc-board .doc-tree { display: flex; flex-direction: column; gap: 2px; }
 
+/* ── 任务 #217（对齐）──────────────────────────────────────────────
+   沟槽按钮占 0..86px（left:4 + 20×22 按钮排），正文列从 86px 起；
+   底部「+ 添加块」与空文档占位都套同一条基线：+ 落进沟槽列、文字从正文列起。 */
 .board-doc.doc-board .doc-blk {
   position: relative;
   display: block;
   margin: 0;
-  padding: 2px 4px 2px 86px;
+  padding: 2px 4px 2px var(--doc-gutter, 86px);
   border-radius: 5px;
   background: transparent;
   box-shadow: none;
@@ -733,13 +738,65 @@
   line-height: 15px;
 }
 
+/* ── 空文档占位 / 底部「+ 添加块」（任务 #217 对齐）──────────────────
+   + 按钮与块沟槽 .doc-plus 同一几何（left:4 起 20×22 的点击区），
+   「添加块」文字 / 「开始写…」占位从正文列起（与块文字、标题同一条左基线）。 */
+.board-doc.doc-board .doc-empty-start {
+  align-self: stretch;
+  padding: 8px 4px 8px var(--doc-gutter, 86px);
+  border: 0;
+  background: transparent;
+  color: var(--mid);
+  font-size: 15px;
+  line-height: 1.66;
+  text-align: left;
+  cursor: text;
+  border-radius: 5px;
+}
+.board-doc.doc-board .doc-add-tail {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  margin: 6px 0 0;
+  padding: 3px 4px;
+  min-height: 28px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--mid);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  opacity: .6;
+  transition: opacity .12s, color .12s, background .12s;
+}
+.board-doc.doc-board .doc-add-tail:hover,
+.board-doc.doc-board .doc-add-tail:focus-visible { opacity: 1; color: var(--ink); background: var(--hover); }
+.board-doc.doc-board .doc-add-plus {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 22px;
+  margin: 0;
+  flex: 0 0 auto;
+  font-size: 16px;
+  line-height: 1;
+}
+.board-doc.doc-board .doc-add-label { margin-left: 62px; }
+
+/* 自动保存失败条（任务 #217）：只有断网 / 保存失败时才出现 */
+.entry-dirty-bar.entry-save-error .hint { color: var(--danger); }
+
 /* ── 窄屏 ─────────────────────────────────────────────────────── */
 @media (max-width: 760px) {
+  .card.entry-doc { --doc-gutter: 66px; }
   .board-doc.doc-board { padding-left: 4px; padding-right: 4px; }
-  .board-doc.doc-board .doc-blk { padding-left: 66px; }
-  .doc-gutter { left: 0; }
+  .board-doc.doc-board .doc-blk { padding-left: var(--doc-gutter, 66px); }
+  .doc-gutter { left: 0; width: 62px; }
   .doc-gutter .doc-convert { display: none; }
   .doc-menu-anchor { left: 66px; }
+  .board-doc.doc-board .doc-add-label { margin-left: 42px; }
   .doc-text-block .doc-text-line { font-size: 16px !important; }
   .doc-text-block--h1 .doc-text-line { font-size: 24px !important; }
   .doc-text-block--h2 .doc-text-line { font-size: 20px !important; }

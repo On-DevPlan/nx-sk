@@ -29,8 +29,8 @@ export interface DocBoardProps {
   fieldDefs: FieldDef[];
   draft: Record<string, unknown>;
   onPatch: (key: string, value: unknown) => void;
-  /** 在 key 后面（null = 文档末尾）加一块；返回新块 key（失败返回空）。 */
-  onAddAfter: (key: string | null, opts?: DocAddOptions) => Promise<string | void> | void;
+  /** 在 key 后面（null = 文档末尾）加一块；**同步返回**新块 key（乐观插入，落库在后台）。 */
+  onAddAfter: (key: string | null, opts?: DocAddOptions) => string | void | Promise<string | void>;
   /** 改块属性：文档块样式 / 待办勾选 / 名称 / 容器属性。 */
   onSetBlock: (key: string, patch: {
     docStyle?: DocStyle; docChecked?: boolean; docIndent?: number; name?: string;

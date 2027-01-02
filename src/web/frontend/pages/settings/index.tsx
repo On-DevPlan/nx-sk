@@ -234,10 +234,11 @@ export default function SettingsView() {
                 </div>
               </div>
 
-              {/* 任务 #26：忘记保存丢数据——开启后条目编辑走防抖自动保存（仍是同一个保存链路） */}
+              {/* 任务 #26：忘记保存丢数据——开启后条目编辑走防抖自动保存（仍是同一个保存链路）；
+                  任务 #217：文档模式恒自动保存（这个开关只管卡片 / 画布视图）。 */}
               <div className="set-row">
                 <div className="set-k">
-                  <span className="name">编辑后自动保存</span>
+                  <span className="name">编辑后自动保存（卡片/画布）</span>
                 </div>
                 <div className="set-v">
                   <label className="rowgap">

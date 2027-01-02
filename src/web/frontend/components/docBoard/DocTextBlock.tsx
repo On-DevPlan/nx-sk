@@ -76,14 +76,14 @@ export default function DocTextBlock({
   const ref = useRef<HTMLTextAreaElement | null>(null);
   const text = String(value ?? '').replace(/\r?\n+/g, ' ');
 
-  // —— 输入缓冲（任务 #216 性能）——
-  // 每敲一个字都 onChange → setDraft → 条目页整棵重渲染：CDP 4x 节流下 120 块连打 30 字要 4.3s，
-  // 其中 React 渲染族约 0.9s，正是 owner 说的「卡手」。缓冲策略（既快又不改手感）：
-  //   · **首字符立即落 draft** ——「未保存」条在打字开始时就出现，和没有缓冲时一样。
-  //     不能拖到失焦才插进来：那条 31px 的插入会把 mousedown 与 mouseup 挤到不同元素上，
-  //     真实点击被吞（实测「添加块」点不动、斜杠菜单不弹）。
-  //   · 同一段连续输入停在本地 state，停手 300ms 再把最后一段落进 draft（一次渲染代替几十次）
-  //   · 失焦 / 拆块 / 并块 / 缩进 / 移动前一律先落盘，缓冲不跨语义操作。
+  // —— 输入缓冲（任务 #216 性能 / #217 调整）——
+  // 正在输入的这一段只停在块内本地 state，**停手 300ms** 才落进草稿（一次渲染代替几十次）。
+  // #217 起去掉了「首字符立即落草稿」：以前那样做是为了让旧的「N 处改动未保存」条在打字开始
+  // 就出现（免得中途插入把点击挤丢）；现在文档模式默认自动保存、不再渲染那条常驻条，
+  // 也就没有插入位移——而且首字落草稿会让自动保存定时器在**连续打字途中**把半句存进服务端
+  //（草稿里只有首字，缓冲里还压着后面几个字）。现在连续输入停手 300ms 后才落草稿，
+  // 800ms 防抖的自动保存只会在停手后触发一次完整保存。
+  //   · 失焦 / 拆块 / 并块 / 缩进 / 移动 / 斜杠 / Ctrl+S 之前一律先 flush 缓冲，不跨语义操作。
   const [buf, setBuf] = useState<string | null>(null);
   const pushed = useRef<string | null>(null);
   useEffect(() => {
@@ -126,8 +126,8 @@ export default function DocTextBlock({
       // 块里会留下那个前缀（实测变成 `-快捷列表`）。这里必须把空串推上去。
       if (hit) { setBuf(null); flush(hit.text); onShortcut(hit.style, hit.text); return; }
     }
-    // 首字符立即落盘（「打字即脏」的旧手感），其余停手 300ms 一起落。
-    if (buf === null) flush(clean);
+    // 任务 #217：不再在首字符就 flush 进草稿——统一停在本地缓冲，停手 300ms（见上面定时器）
+    // 或失焦 / 语义操作前才进草稿；连打时整页一次都不重渲染，自动保存也不会存到半句。
     setBuf(clean);
   };
 

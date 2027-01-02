@@ -157,9 +157,8 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     const boardText = await page.locator('.board-doc').innerText();
     assert.equal(/undefined/.test(boardText), false, `doc 正文出现 undefined: ${boardText.slice(0, 300)}`);
 
-    // 面板里改一个字段并保存（UI 侧 update），保存链路与 CLI/API 同源
+    // 面板里改一个字段：任务 #217 起文档模式默认自动保存（不点保存，停手后自己落库）
     await page.locator('[data-name="text"] textarea').fill('ui-hello');
-    await page.getByRole('button', { name: '保存', exact: true }).click();
     await waitUntil(async () => (await api(`/api/entries/${id}`)).values[K.text] === 'ui-hello');
     assert.equal((await api(`/api/entries/${id}`)).values[K.text], 'ui-hello', 'UI 改字段没落库');
     const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
@@ -243,22 +242,13 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     assert.ok((await focusedCard.innerText()).includes('参考附件.txt'), '定位到的附件不对');
 
     mark('草稿守卫');
-    // 未保存草稿守卫：点跨条目定位符先提示，保存后才跳转
+    // 任务 #217：文档模式默认自动保存 → 跨条目跳转不再弹「未保存」确认框，静默落盘后直接跳
     await page.goto(`${base}/#/entries?entry=${id}`, { waitUntil: 'networkidle' });
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
     await page.locator('[data-name="text"] textarea').fill('dirty-guard');
-    await waitDirty();
     await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
-    await page.locator('.dialog').waitFor({ timeout: 10_000 });
-    assert.ok((await page.locator('.dialog').innerText()).includes('未保存'), '跨条目跳转没有提示未保存');
-    await page.locator('.dialog').getByRole('button', { name: '取消', exact: true }).click();
-    await page.locator('.dialog').waitFor({ state: 'detached', timeout: 5_000 });
-    assert.ok(page.url().includes(`entry=${id}`), '取消后不应跳转');
-    assert.equal(await page.locator('[data-name="text"] textarea').inputValue(), 'dirty-guard');
-    await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
-    await page.locator('.dialog').waitFor({ timeout: 10_000 });
-    await page.locator('.dialog').getByRole('button', { name: '保存并打开', exact: true }).click();
     await waitEntry(target.id);
+    assert.equal(await page.locator('.dialog').count(), 0, '文档模式自动保存：跳转不该弹未保存确认框');
     await waitUntil(async () => (await api(`/api/entries/${id}`)).values[K.text] === 'dirty-guard');
     assert.ok(page.url().includes(`entry=${target.id}`), '保存后没有打开目标条目');
     assert.equal((await api(`/api/entries/${id}`)).values[K.text], 'dirty-guard', '守卫没有先保存草稿');
@@ -303,8 +293,9 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await waitUntil(async () => (await page.locator('[data-locator="nx-sk://entry/e_missing_dead"]').count()) === 0);
     assert.equal(await page.locator('[data-locator="nx-sk://entry/e_missing_dead"]').count(), 0, '键盘没有删除引用');
     assert.ok(page.url().includes(`entry=${id}`), '按 × 的 Enter 不应打开引用');
-    await page.getByRole('button', { name: '放弃改动' }).click();
-    await page.getByRole('button', { name: '放弃改动' }).waitFor({ state: 'detached', timeout: 5_000 });
+    // 删除引用同样自动落库（文档模式默认自动保存）
+    await waitUntil(async () => !JSON.stringify((await api(`/api/entries/${id}`)).values[K.reference] || {})
+      .includes('e_missing_dead'), 6_000, '删除引用自动落库');
 
     mark('网络失败');
     // 网络失败 ≠ 引用失效：不标 dead，点击不导航，dock 明确说解析失败
@@ -326,7 +317,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.locator('.board-doc').waitFor({ timeout: 15_000 });
 
     mark('保存失败');
-    // 保存失败（PATCH 500）：守卫不得跳转，草稿留在原页
+    // 自动保存失败（PATCH 500）：跨条目跳转静默落盘失败 → 不跳转、显示「未保存 · 保存失败」条、草稿不丢
     await page.route(`**/api/entries/${id}`, (route) => (
       route.request().method() === 'PATCH'
         ? route.fulfill({
@@ -337,18 +328,24 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
         : route.continue()
     ));
     await page.locator('[data-name="text"] textarea').fill('save-fail');
-    await waitDirty();
     await page.locator(`[data-locator="nx-sk://entry/${target.id}"]`).click();
-    await page.locator('.dialog').waitFor({ timeout: 10_000 });
-    await page.locator('.dialog').getByRole('button', { name: '保存并打开', exact: true }).click();
-    await page.locator('.dialog').waitFor({ state: 'detached', timeout: 10_000 });
+    const failBar = page.locator('.entry-save-error');
+    await failBar.waitFor({ timeout: 8_000 });
+    assert.match(await failBar.innerText(), /未保存/, '保存失败条应写未保存');
+    assert.match(await failBar.innerText(), /保存失败/, '保存失败条应写保存失败');
     assert.ok(page.url().includes(`entry=${id}`), '保存失败后不应跳转');
     assert.equal(await page.locator('[data-name="text"] textarea').inputValue(), 'save-fail', '保存失败后草稿不应丢');
     await page.unroute(`**/api/entries/${id}`);
     await page.getByRole('button', { name: '放弃改动' }).click();
-    await page.locator('.colhead').getByRole('button', { name: '保存', exact: true }).waitFor({ state: 'detached', timeout: 5_000 });
+    await failBar.waitFor({ state: 'detached', timeout: 5_000 });
     await waitUntil(async () => (await page.locator('[data-name="text"] textarea').inputValue()) === 'dirty-guard');
     assert.equal(await page.locator('[data-name="text"] textarea').inputValue(), 'dirty-guard', '放弃改动没有把草稿还原成服务端值');
+
+    // 任务 #217：文档模式恒自动保存（不弹「未保存」确认框）；手动保存的可取消守卫改在卡片视图验
+    // （卡片/画布仍按设置项 autoSaveFields，默认关 = 只走手动保存）。
+    await api(`/api/entries/${id}`, 'PATCH', { 'view-mode': 'card' });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.entry-card .board-tree').waitFor({ timeout: 15_000 });
 
     mark('空标题');
     // 空标题目标：chip 主体不能是空白（退回「（无标题）」）
@@ -364,7 +361,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
 
     // 侧栏换条目也走同一守卫（不是只保护 reference 入口）
     mark('侧栏守卫');
-    await page.locator('[data-name="text"] textarea').fill('sidebar-dirty');
+    await page.locator('[data-name="text"] input[type="text"]').fill('sidebar-dirty');
     await waitDirty();
     await page.locator(`.sb-row[data-entry-id="${target.id}"]`).click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
@@ -377,7 +374,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
 
     // 工具页 tab / 新建条目同样走守卫
     mark('工具页守卫');
-    await page.locator('[data-name="text"] textarea').fill('tool-tab-dirty');
+    await page.locator('[data-name="text"] input[type="text"]').fill('tool-tab-dirty');
     await waitDirty();
     await page.locator('.sb-tool').filter({ hasText: '附件' }).first().click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
@@ -389,7 +386,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
 
     mark('新建守卫');
     const beforeNew = (await api('/api/entries')).entries.length;
-    await page.locator('[data-name="text"] textarea').fill('new-guard-dirty');
+    await page.locator('[data-name="text"] input[type="text"]').fill('new-guard-dirty');
     await waitDirty();
     await page.locator('.sb-new-btn').first().click();
     await page.locator('.dialog').waitFor({ timeout: 10_000 });
@@ -402,7 +399,7 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
 
     mark('复制守卫');
     const beforeClone = (await api('/api/entries')).entries.length;
-    await page.locator('[data-name="text"] textarea').fill('clone-guard-dirty');
+    await page.locator('[data-name="text"] input[type="text"]').fill('clone-guard-dirty');
     await waitDirty();
     await page.getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '复制为新条目（只抄结构）' }).click();
@@ -415,6 +412,10 @@ test('web 全字段：一条条目用上所有 FIELD_TYPE，create/read/update/d
     await page.getByRole('button', { name: '放弃改动' }).waitFor({ state: 'detached', timeout: 5_000 });
 
     mark('模式切换');
+    // 上面守卫段已切到卡片视图：卡片 → 文档 → 卡片 → 文档，验证双向切换且后续「新建草稿」在文档页
+    await page.getByRole('button', { name: '更多条目操作' }).click();
+    await page.getByRole('menuitem', { name: '切换为文档视图' }).click();
+    await page.locator('.board-doc').waitFor({ timeout: 15_000 });
     await page.getByRole('button', { name: '更多条目操作' }).click();
     await page.getByRole('menuitem', { name: '切换为卡片视图' }).click();
     await page.locator('.board-doc').waitFor({ state: 'detached', timeout: 15_000 });

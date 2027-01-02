@@ -895,8 +895,9 @@ main.body { flex: 1; min-height: 0; overflow: auto; }
 .cmp-pop-item:hover { background: var(--hover); color: var(--accent-strong); }
 .cmp-pop-excluded { font-size: 11px; color: var(--mid); border-top: var(--border); padding-top: 6px; }
 
-/* 脏状态的 sticky 保存条（.entry-dirty-bar）要让开上面的 48px 条目头，不能互相盖住。 */
-.cols > .col > .card > .colhead.sticky-head.entry-dirty-bar { top: 48px; }
+/* 脏状态的 sticky 保存条（.entry-dirty-bar）：任务 #217 起吸在滚动容器（main.body）顶边——
+   以前写 48px 是给已撤销的旧条目头让位，实际把条推到标题上方 26px 压在标题字上。 */
+.cols > .col > .card > .colhead.sticky-head.entry-dirty-bar { top: 0; }
 
 /* ── source 命令输入框（任务 #114 / #115）：source 字段的**第一层显示** ──
    「呼吸感」来自留白 + 大圆角 + 过渡，不靠渐变和色块（#111 口径）：

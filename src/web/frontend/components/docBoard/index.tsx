@@ -6,7 +6,7 @@
 // 交互：Enter/Shift+Enter 光标处拆块、块首 Backspace 合并/删除、↑↓ 跨块、多行粘贴自动拆块、
 // 空块 `/` 打开块类型菜单（分组 + 快捷键提示 + 过滤 + 键盘选择）、拖柄换序、hover 沟槽 +/转换/菜单。
 // 卡片视图的「只读合并 md 块」投影在 shared/docBlocks.ts 的 projectCardNodes（读侧计算）。
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { BlockView } from '../../../../shared/structureTree.ts';
 import { DEFAULT_FIELD_TYPE } from '../../../../shared/fields/types.ts';
@@ -29,6 +29,8 @@ export type { DocBoardProps, DocAddOptions } from './types.ts';
 
 /** 文档块默认名集合：只有默认名（或空名）才随样式转换改名，用户起过的名字不动。 */
 const AUTO_LABELS: ReadonlySet<string> = new Set(Object.values(DOC_STYLE_LABELS));
+/** 菜单关闭时给每行的空菜单清单：同一个空数组引用，行 memo 才不会被新 `[]` 打穿。 */
+const NO_MENU_ITEMS: DocMenuItem[] = [];
 
 /** 只有「默认名」才随样式转换改名：用户起过的名字不动。 */
 function namePatchFor(def: FieldDef | null | undefined, style: DocStyle): { name?: string } {
@@ -117,7 +119,11 @@ function DocBoardInner({
   }, [blocks, defByKey]);
   useEffect(() => {
     if (!pendingFocus) return undefined;
-    if (!blocks.some((b) => b.key === pendingFocus.key)) return undefined;
+    if (!blocks.some((b) => b.key === pendingFocus.key)) {
+      // 乐观块被回滚（加块请求失败）时请求一直挂着会挡住后续聚焦；块已加载却不含它 → 清掉。
+      if (blocks.length) setPendingFocus(null);
+      return undefined;
+    }
     const raf = requestAnimationFrame(() => {
       focusBlock(pendingFocus.key, pendingFocus.where, pendingFocus.caret);
       setPendingFocus(null);
@@ -405,6 +411,36 @@ function DocBoardInner({
     if (typeof key === 'string' && key) focusReq(key, 'end');
   }, [onAddAfter, fieldDefs, focusReq]);
 
+  // 任务 #217（性能）：行组件 React.memo 之后，传给每行的回调必须是**稳定引用**
+  // （否则每次渲染新建的箭头函数会让 120 行全部重渲染）。实现放 ref，对外的 rowHandlers 只建一次。
+  const apiRef = useRef({
+    closeMenu, pickMenu, splitText, backspaceStart, moveFocus, pasteBlocks, mdShortcut,
+    moveSelf, uploadImages, indentBlock, toggleCheck, dropOn, onRemoveBlock,
+  });
+  apiRef.current = {
+    closeMenu, pickMenu, splitText, backspaceStart, moveFocus, pasteBlocks, mdShortcut,
+    moveSelf, uploadImages, indentBlock, toggleCheck, dropOn, onRemoveBlock,
+  };
+  const rowHandlers = useMemo(() => ({
+    onOpenMenu: (key: string, mode: 'add' | 'convert') => setMenu({ key, mode }),
+    onCloseMenu: () => apiRef.current.closeMenu(),
+    onPickMenu: (key: string, item: DocMenuItem, mode: 'add' | 'convert') => apiRef.current.pickMenu(key, item, mode),
+    onSplit: (key: string, before: string, after: string, next: DocStyle) => { void apiRef.current.splitText(key, before, after, next); },
+    onBackspaceStart: (key: string, v: string, s: DocStyle) => apiRef.current.backspaceStart(key, v, s),
+    onMoveFocus: (key: string, dir: 'up' | 'down') => apiRef.current.moveFocus(key, dir),
+    onSlash: (key: string) => setMenu({ key, mode: 'convert' }),
+    onPasteBlocks: (
+      key: string, cur: string, next: ParsedPasteBlock[], firstStyle: DocStyle | null, firstIndent?: number,
+    ) => { void apiRef.current.pasteBlocks(key, cur, next, firstStyle, firstIndent); },
+    onShortcut: (key: string, style: DocStyle, text: string) => apiRef.current.mdShortcut(key, style, text),
+    onMoveBlock: (key: string, dir: 'up' | 'down') => apiRef.current.moveSelf(key, dir),
+    onImageFiles: (key: string, files: File[]) => { void apiRef.current.uploadImages(key, files); },
+    onIndent: (key: string, dir: 'in' | 'out') => apiRef.current.indentBlock(key, dir),
+    onToggleCheck: (key: string, checked: boolean) => apiRef.current.toggleCheck(key, checked),
+    onRemoveBlock: (key: string) => { void apiRef.current.onRemoveBlock(key); },
+    onDropOn: (payload: DragPayload, node: BlockView, edge: 'before' | 'after' | 'left' | 'right') => apiRef.current.dropOn(payload, node, edge),
+  }), []);
+
   return (
     <div className="board board-doc doc-board">
       {notice ? (
@@ -427,25 +463,10 @@ function DocBoardInner({
               ctx={ctx}
               menuOpen={open}
               menuMode={menu?.mode || 'add'}
-              menuItems={open ? menuItemsOf(def, menu!.mode, blank) : []}
-              onOpenMenu={(key, mode) => setMenu({ key, mode })}
-              onCloseMenu={closeMenu}
-              onPickMenu={pickMenu}
+              menuItems={open ? menuItemsOf(def, menu!.mode, blank) : NO_MENU_ITEMS}
               onPatch={onPatch}
-              onSplit={(key, before, after, next) => { void splitText(key, before, after, next); }}
-              onBackspaceStart={backspaceStart}
-              onMoveFocus={moveFocus}
-              onSlash={(key) => setMenu({ key, mode: 'convert' })}
-              onPasteBlocks={(key, cur, next, firstStyle, firstIndent) => { void pasteBlocks(key, cur, next, firstStyle, firstIndent); }}
-              onShortcut={mdShortcut}
-              onMoveBlock={moveSelf}
-              onImageFiles={(key, files) => { void uploadImages(key, files); }}
-              onIndent={indentBlock}
               indent={indentDraft[node.key] ?? docIndentOf(def)}
-              onToggleCheck={toggleCheck}
-              onRemoveBlock={(key) => { void onRemoveBlock(key); }}
-              onDropOn={dropOn}
-              accept={(p) => p.key !== node.key}
+              {...rowHandlers}
             />
           );
         })}
@@ -455,7 +476,8 @@ function DocBoardInner({
           </button>
         ) : null}
         <button type="button" className="doc-add-tail" onClick={() => { void addTail(); }}>
-          <span className="doc-add-plus">+</span> 添加块
+          <span className="doc-add-plus" aria-hidden>+</span>
+          <span className="doc-add-label">添加块</span>
         </button>
       </div>
     </div>

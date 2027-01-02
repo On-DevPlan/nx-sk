@@ -49,8 +49,8 @@ const SCHEMA: Record<string, SettingSchemaItem> = {
     max: MAX_SCOPE_LIMIT,
     hint: `status 一次最多列出多少条条目（默认 ${DEFAULT_SCOPE_LIMIT}；超过 8 条 agent 容易认错条目）`,
   },
-  // 任务 #26：编辑字段后防抖自动保存（默认否）。面板与 CLI 读同一份值。
-  autoSaveFields: { type: 'boolean', hint: '编辑字段后自动保存（800ms 防抖；否 = 只走手动保存）' },
+  // 任务 #26：编辑字段后防抖自动保存（默认否；文档模式任务 #217 起恒开，不看这个开关）。
+  autoSaveFields: { type: 'boolean', hint: '卡片/画布视图编辑后自动保存（800ms 防抖，成功静默；否 = 手动保存。文档模式恒自动保存）' },
   // 任务 #139 / #141：块头「定位复制 / 业务场景复制」是否附带当前值的原文 JSON（默认否）。
   // 复制文本是给 AI / 终端的一次性消息，多数时候要的是「去哪读」；值一长就把命令淹了。
   // 密文字段无论这个开关怎么设都不附带原文（那条边界在 shared/fieldRef.ts）。

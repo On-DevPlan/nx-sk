@@ -1,6 +1,6 @@
 # 条目的文档模式（doc）
 
-> 状态：v3（2027-01-02，任务 #216）。替代 v1（#86，扁平字段）与 v2（Notion 排版外壳）。
+> 状态：v3（2027-01-02，任务 #216；同日任务 #217 收口默认自动保存 / 对齐 / 乐观加块性能）。替代 v1（#86，扁平字段）与 v2（Notion 排版外壳）。
 > 一句话：**一个条目 = 一篇 Notion 式文档**；一个句子就是一个块，块内没有换行符；
 > 重字段（md / 代码块 / textarea）是一个按钮，点开 Peek 编辑；切到卡片（块视图）时
 > 连续的文档块自动收拢成**只读 md 块**，遇特殊字段切开。
@@ -65,7 +65,7 @@
 | 空块 `/` | 打开块类型菜单：分组（基础块 / 媒体与链接 / 字段）+ 右侧快捷键提示 + 过滤 + ↑↓/Enter/Esc |
 | hover 沟槽 | `+` 在下方加块、拖柄换序、「转换」（Turn into：文字/媒体块任何内容都可换样式，只换样式保留内容；换字段类型仅空块）、块菜单 `⋯`（查看 / 定位复制 / 业务场景 / 历史 / 编辑字段属性 / 移除） |
 | 拖拽 | 复用 `dnd/engine`：上/下缘插入，蓝线落点反馈 |
-| 底部「+ 添加块」 | 在文档末尾加一个段落块，焦点自动落进去 |
+| 底部「+ 添加块」 | 在文档末尾加一个段落块，焦点自动落进去；`+` 与块沟槽的 `+` 同列、「添加块」文字与正文列对齐（任务 #217） |
 | 空文档 | 「开始写…（点击这里，或按 / 选择块）」 |
 
 - 拆块 / 并块是「文字改动 + 结构改动」：`block-add`、`block-remove` 请求携带 `set` 把当前块的
@@ -74,11 +74,45 @@
   Peek（md / textarea / 代码块）与卡片视图的 md 字段里。
 - 建块的聚焦只由文档编辑器自己的 `pendingFocus` 负责（`onAddAfter` 传 `focus: false`）：
   页面层的 `ui.focus` 会 160ms 后再聚焦一次、且不设 caret，两份机制会抢光标。
-- **打字输入缓冲（性能）**：正在输入的这一段停在块内本地 state，首字符立即落草稿
-  （「N 处改动未保存」条照常在打字开始时出现），连续输入停手 300ms 才落尾巴；
-  失焦 / 拆块 / 并块 / 缩进 / 移动 / 粘贴 / md 快捷语法之前一律先落盘，缓冲不跨语义操作。
+- **打字输入缓冲（性能）**：正在输入的这一段停在块内本地 state，**停手 300ms** 才落进草稿
+  （一次渲染代替几十次）；失焦 / 拆块 / 并块 / 缩进 / 移动 / 斜杠 / Ctrl+S 之前一律先 flush 缓冲，
+  缓冲不跨语义操作（任务 #217 起去掉了「首字符立即落草稿」：文档模式默认自动保存、不再有「未保存」条
+  的插入位移，而且首字落草稿会让自动保存定时器在连续打字途中把半句存进服务端）。
   120 块连打 30 字 p50 8.9ms → 0.9ms（详见 `process.txt` 第 10 轮）。
 - IME：合成期间（`isComposing` / `keyCode 229`）不触发拆块与菜单导航。
+
+### 默认自动保存（任务 #217）
+
+- **文档模式默认直接保存**：文档视图恒走自动保存（不看设置项 `autoSaveFields`——设置只管卡片/画布）。
+  改完停手 800ms 自动 PATCH 落盘（块内缓冲先停手 300ms 落草稿），**成功不弹提示**。
+- **不常驻「未保存」条**：正常编辑 / 自动保存中都不显示 `N 处改动未保存`。只有自动保存失败或断网时
+  才在卡片顶部显示一条失败提示：`未保存 · 失去连接`（断网 / 服务无响应）或
+  `未保存 · 保存失败：<原因>`（服务端拒绝），带「重试 / 放弃改动」；恢复联网（`online` 事件）会自动重试，
+  成功后提示条消失。手动模式（卡片/画布把 `autoSaveFields` 关掉）仍保留原来的脏值条。
+- **导航不再弹「未保存」确认框**：自动保存开着时，跨条目跳转 / 侧栏换条目 / 工具页切换 / 新建 / 复制
+  之前先静默落盘再走；落盘失败则留在原页并显示失败提示。手动模式仍弹原「保存并打开 / 取消」确认框。
+- **块操作直接用响应**：`block-add / block-set / block-remove / block-move / block-convert` 的响应
+  本来就带整条条目（服务端 `persist` 返回 `getEntry` 结果）——直接拿它更新 detail，不再 POST 完再
+  GET 列表 + GET 条目（省两次往返与整页重读）。打码态仍回退带 `mask=1` 的重读。
+- **乐观加块（Enter 拆块 / `+` 添加块 / 多行粘贴）**：面板先用 `genFieldKey()` 预分配
+  `f_<16 位十六进制>` key 随请求下发（`block-add --field-key`，服务端只认系统哈希形态且不撞车才沿用），
+  新块立刻叠在确认条目上渲染（`optimisticBlocks.ts` 的 `mergePendingAdds`）并聚焦；
+  Enter 后紧接着打的字直接落进新块，不等服务端往返。加块请求按调用顺序串行排队（后一个块能以
+  还没回来的前一个块为 `before` 锚点）；响应回来以响应条目为准，失败则移除乐观块并保留原块文字。
+  实测 120 块：Enter → 新块出现 + 聚焦 64ms → 8ms（4× CPU 节流 314ms → 47ms），
+  Enter 后立刻连打不再丢字 / 串到旧块。
+- **行级 memo**：`DocBlockRow` 走 `React.memo`（比较值 / 序号 / 缩进 / 稳定回调 / def、node 浅比较；
+  文字块不吃 `ctx`），`DocBoard` 的行回调收成稳定引用，`fieldActions` 收进 `useFieldActions`——
+  自动保存重读 / 打字不再把 100+ 行全部重画。
+
+### 对齐（任务 #217）
+
+- 一条左基线：标题、段落 / 列表文字、底部「添加块」文字都从正文列起；左边留出 86px 沟槽列
+  （hover 时浮出 `+` / 拖柄 / 转换 / 菜单），窄屏收成 66px。
+- 底部 `+ 添加块` 的 `+` 与块沟槽的 `+` 同点击区几何（left 4 起 20×22 居中），位置逐像素对齐；
+  空文档占位「开始写…」同样从正文列起。
+- 失败提示条（`.entry-dirty-bar`）的 sticky 顶位改为 `top: 0`（相对滚动容器 `main.body`），
+  不再向下压到标题上（旧 48px 是给已撤销的旧条目头让位）。
 
 ## 四、重字段 = 按钮 + Peek（块视图 → 文档视图的优化模式）
 
@@ -137,8 +171,10 @@
   改这块时注意：**「空」与「打断」的口径必须由同一个纯函数给**，两边各判一次一定会漂。
 - 乱序撤回已按锚点归位（`meta.detachedPrev / detachedNext`）：先删的块后撤、后删的块先撤都能
   回到原位；只有两个锚点兄弟后来都被删掉时才退回按 sort 退半格（此时位置取「原格附近」）。
-- 打字后 ≤300ms 内直接刷新 / 关页：块内缓冲里那一小段还没进草稿（「N 处改动未保存」条已在提示）；
-  Ctrl+S、失焦、拆块/并块/缩进/移动/粘贴前都会先落盘。
+- 打字后 ≤300ms 内直接刷新 / 关页：块内缓冲里那一小段还没进草稿（任务 #217 起不再有「N 处改动未保存」
+  条在提示——文档模式默认自动保存；Ctrl+S、失焦、拆块/并块/缩进/移动前都会先落盘）。
+- 自动保存失败提示条只在失败 / 断网时出现；断网期间再编辑不会反复重试打点，恢复联网或下次编辑 / 点「重试」
+  时续存。卡片 / 画布的 `autoSaveFields` 默认仍是关（手动保存 + 脏值条），不影响文档模式。
 - 多行粘贴是**逐行发 `block-add`**：100 行实测约 2.4s（99 次请求、不丢行）；再长建议先粘进 md 字段。
 - 粘贴缩进的单位是**这段文本里最小的正缩进**：手写 md 的 2 空格、从渲染后网页复制的 4 空格、Tab
   都只算一级（旧版写死 2 会让 4 空格一次跳两级）；首块缩进随样式一起落 `spec.docIndent`，
@@ -152,13 +188,18 @@
 - 文档块编辑器：`src/web/frontend/components/docBoard/`
   （`index.tsx` / `DocBlockRow.tsx` / `DocTextBlock.tsx` / `DocMediaBlock.tsx` /
   `DocCodeBlock.tsx` / `DocTypeMenu.tsx` / `menu.ts` / `MergedDocBlock.tsx` / `focus.ts`）。
+- 保存链与乐观加块（任务 #217）：`pages/entries/useEntrySave.ts`（自动保存 / 失败态 / 静默重试）、
+  `pages/entries/optimisticBlocks.ts`（待确认块叠加投影）、`pages/entries/useEntryBlockOps.ts`
+  （响应直用 + 乐观加块队列）、`pages/entries/useFieldActions.ts`（稳定字段动作表）。
 - 卡片投影接入：`pages/entries/EntryDetailColumn.tsx` + `components/blockBoard/index.tsx`（`docMerge` 分支）。
 - 重字段 Peek：`components/fields/md/index.tsx`、`components/fields/textarea/index.tsx`。
 - 字段角色/UI manifest：`components/fields/{manifest.ts,doc.ts}` 的 `doc.role`。
 - 服务端：`src/modules/entries/blocks.ts`（`--doc-style` / `--doc-checked`）+
   `actions/entry-block-add.ts` / `entry-block-set.ts`。
 - 样式：`src/web/frontend/styles/doc-view.css`（「文档视图 v3」段）。
-- 回归：`tests/web-doc.mjs`（owner 合并例子 + 编辑手感全链路）、`tests/web-doc-group.mjs`
+- 回归：`tests/web-doc.mjs`（owner 合并例子 + 编辑手感全链路）、`tests/web-doc-autosave.mjs`
+  （任务 #217：默认自动保存不常驻「未保存」、失败/断网提示、对齐几何、乐观加块不丢字）、
+  `tests/unit/optimistic-blocks.test.mjs`（待确认块顺序 / 值 / set）、`tests/web-doc-group.mjs`
   （doc 不渲染容器 / 嵌套 ol 与 todo / 容器内粘贴 / 空态重字段按钮）、`tests/web-doc-undo.mjs`
   （容器内乱序撤回）、`tests/web-doc-numbering.mjs`（文档视图编号 vs 卡片渲染编号必须一致）、
   `tests/web-doc-table.mjs`（table 是多维表格：就地编辑、不并入只读 md）、`tests/web-md-live.mjs` /

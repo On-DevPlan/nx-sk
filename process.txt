@@ -1,3 +1,53 @@
+# #217 第 1 轮 · 文档模式反馈三项（默认自动保存 / 对齐 / 换行与加块卡顿）
+
+> 2027-01-02 · 与 #216 同一功能面的 owner 反馈（截图：`.tool/present/217/`）。
+> 只动仓库，不发版（未 bump version / 未打 tag / 未发 release / 未部署）。
+
+## 做了什么
+
+1. **默认直接保存、不常驻「未保存」**（`useEntrySave.ts` / `EntryDetailColumn.tsx` / `index.tsx`）
+   - 文档模式恒自动保存（不看设置项 `autoSaveFields`；卡片/画布仍读设置，默认关）；
+     停手 800ms 自动 PATCH，成功静默不弹提示。
+   - 写 `saveError` 失败态：只有断网 / 保存失败才显示 `未保存 · 失去连接`（`navigator.onLine` / TypeError / 超时）
+     或 `未保存 · 保存失败：<原因>`（服务端拒绝）+「重试 / 放弃改动」；`online` 事件自动重试。
+   - 自动保存开着时导航（跨条目 / 侧栏 / 工具页 / 新建 / 复制）先静默落盘再走、不弹「未保存」确认框；
+     失败才留页 + 失败条。手动模式仍弹原确认框、保留脏值条。
+   - 去掉 `DocTextBlock` 的「首字符立即落草稿」（旧脏值条已不在，且它会让自动保存在连打途中存半句）；
+     统一停手 300ms 落草稿 → 自动保存只在停手后触发一次完整保存。
+2. **对齐**（`styles/doc-view.css` / `styles.css` / `DocBoard` JSX）
+   - 标题 / 正文 / 底部「添加块」文字同一条左基线（正文列 86px；窄屏 66px）；
+     `+ 添加块` 的 `+` 与沟槽 `.doc-plus` 同一几何（x=4、20×22、居中）逐像素对齐；空文档占位同列。
+   - `.entry-dirty-bar` 的 sticky 顶位 `48px → 0`（旧 48px 是给已撤销的条目头让位，实测压到标题上）。
+3. **换行 / 加 text 块卡顿**（`optimisticBlocks.ts` / `useEntryBlockOps.ts` / `DocBlockRow.tsx` / 服务端 `blocks.ts`）
+   - 块操作响应本来就带整条条目 → 直接更新 detail，不再 POST 完再 `load()`（省 GET 列表 + GET 条目 + busy 整页重读）。
+   - 乐观加块：面板预分配 `f_<16 hex>` key（`block-add --field-key`，服务端只认系统哈希形态且不撞车才沿用），
+     新块立刻叠加渲染（`mergePendingAdds`）并聚焦；请求按调用顺序串行队列；失败移除并保留原块文字。
+   - `DocBlockRow` 加 `React.memo`（文字块忽略 ctx；def/node 浅比较）、`DocBoard` 行回调稳定引用、
+     `useFieldActions` 稳定字段动作表（`index.tsx` 789 行，低于 800 登记档）。
+
+## 证据（`.tool/present/217/` 探针，真实 Chrome + 临时 HOME）
+
+- Enter 后新块出现 + 聚焦（120 块）：64ms → **8ms**；CDP 4× CPU 节流：314ms → **47ms**（`perf-focus.mjs`）。
+- Enter 后立刻连打 `后半句XYZ`：旧版丢字/进旧块 → 现在落进新块并自动落库（`probe-typeafter.mjs`）；
+  POST 被人为拖 600ms 时 300ms 内新块仍出现且聚焦（`tests/web-doc-autosave.mjs` ③）。
+- 对齐几何（`verify.mjs`）：沟槽 + 中心 308 == 末尾 + 中心 308；`添加块` 文字 x 380 == 块正文 x 380；
+  标题 x 380 == 正文列 x 380。
+- 自动保存：打字全程 `.entry-dirty-bar` 0 次；停手后服务端值更新；PATCH 500 → `未保存 · 保存失败` + 重试恢复；
+  `context.setOffline(true)` → `未保存 · 失去连接` → 联网自动重试落库（`verify.mjs` 全 PASS）。
+- 门禁：`tsc -b` 通过；`eslint .` 0 error（18 存量 warning）；`tsc -p tsconfig.build.json` + `vite build` 通过；
+  单测 598 + ts 单测 24 全过（新增 `optimistic-blocks.test.mjs`、`entry-tree.test.mjs` 补 `--field-key`）；
+  `tests/smoke.mjs` 53/53；受影响 web 用例：
+  `web-doc`(7) `web-doc-autosave`(1) `web-all-fields`(1) `web-doc-group/undo/numbering/table` `web-md-live` `web-md-table`
+  `web-autosave` `web-entry-head` `web-save-shortcut` `web-view-segment` `web-view-switch` 共 22 条全过；
+  另 `web-tree` `web-field-picker` `web-detached-fields` `web-peek-route` `web-table` `web-quick` `web-source-task`
+  `web-sop` `web-grill` 9 条全过。
+
+## 没做 / 已知边界
+
+- 卡片视图 `autoSaveFields` 默认仍关（手动保存 + 脏值条）——反馈只针对文档模式；开了设置的仍是静默自动保存。
+- owner 截图里中间那块窄栏错位（x≈500 的第二列）在当前构建与真实条目数据上复现不出来（可能是旧 dist / 旧版本），
+  本轮以当前构建能测到的几何错位为准修（标题/正文/沟槽/添加块统一基线 + 去掉压标题的 sticky 条）。
+- 删块 / 缩进 / 移动仍是提交后再更新（已省掉重读；未做乐观），它们不是本次反馈的热路径。
 # nx-sk #216 过程记录（process.txt）
 
 > 约定：**最新的一轮写在最上面**（changelog 模式）。每轮写：做了什么 / 证据 / 下一件事。

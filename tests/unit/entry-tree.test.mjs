@@ -145,3 +145,24 @@ test('entry fields 按树打印：缩进 = 层级，容器带 ▸', async () => 
   const text = renderFields(dict);
   assert.match(text, /字段字典/);
 });
+
+test('block-add：面板预分配的 field-key（f_ + 16 位十六进制）被采纳；非法 / 撞车回退系统生成', async () => {
+  const created = await addEntry({ title: '预分配 key', set: { a: 'A' } });
+  const id = created.id;
+  const good = 'f_0123456789abcdef';
+  const res = await addEntryBlock(id, {
+    name: '乐观块', type: 'text', 'doc-style': 'p', value: '后半句', 'field-key': good, set: { a: 'A' },
+  });
+  assert.equal(res.added.key, good, '合法且不撞车的预分配 key 应被采纳（乐观块与落库块同一个 key）');
+  const got = await getEntry(id);
+  assert.equal(got.values[good], '后半句');
+  assert.equal(got.structure.find((n) => n.key === good)?.label, '乐观块');
+
+  // 撞车 / 形态不对 → 回退系统生成（不复用、不报错）
+  const dup = await addEntryBlock(id, { name: '撞车块', type: 'text', 'field-key': good });
+  assert.notEqual(dup.added.key, good, '撞车时回退系统生成');
+  assert.match(dup.added.key, /^f_[0-9a-f]{16}$/);
+  const bad = await addEntryBlock(id, { name: '非法块', type: 'text', 'field-key': 'not-a-hash' });
+  assert.notEqual(bad.added.key, 'not-a-hash');
+  assert.match(bad.added.key, /^f_[0-9a-f]{16}$/);
+});

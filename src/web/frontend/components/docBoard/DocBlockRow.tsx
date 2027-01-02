@@ -5,7 +5,7 @@
 //   · code  —— 代码块按钮（DocCodeBlock，点开 Peek）
 //   · divider —— 分割线
 //   · field —— 普通字段：继续用该类型的 doc 适配控件（两边通用、双向可编辑）
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { Dropdown } from 'antd';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
@@ -60,7 +60,6 @@ export interface DocBlockRowProps {
   onToggleCheck: (key: string, checked: boolean) => void;
   onRemoveBlock: (key: string) => void;
   onDropOn: (payload: DragPayload, node: BlockView, edge: DropEdge) => void;
-  accept: (payload: DragPayload) => boolean;
 }
 
 type Kind = 'text' | 'media' | 'code' | 'divider' | 'field';
@@ -78,10 +77,10 @@ function kindOf(def: FieldDef): { kind: Kind; style: DocStyle | null } {
   return { kind: 'field', style: null };
 }
 
-export default function DocBlockRow({
+function DocBlockRow({
   node, def, value, number, first = false, fieldActions, ctx, menuOpen, menuMode, menuItems,
   onOpenMenu, onCloseMenu, onPickMenu, onPatch, onSplit, onBackspaceStart, onMoveFocus, onSlash,
-  onPasteBlocks, onShortcut, onMoveBlock, onImageFiles, onIndent, indent, onToggleCheck, onRemoveBlock, onDropOn, accept,
+  onPasteBlocks, onShortcut, onMoveBlock, onImageFiles, onIndent, indent, onToggleCheck, onRemoveBlock, onDropOn,
 }: DocBlockRowProps) {
   const { kind, style } = useMemo(() => kindOf(def), [def]);
   // 空态重字段点按钮后就地展开控件本体（不跳路由：这些字段的 Peek 是控件自己的 open 状态，
@@ -93,6 +92,7 @@ export default function DocBlockRow({
     payload: { kind: 'block', key: node.key, container: false, from: node.parent ?? null },
     preview: { title: displayTitle(node), sub: DOC_STYLE_LABELS[style as DocStyle] || def.type },
   });
+  const accept = useCallback((p: DragPayload) => p.key !== node.key, [node.key]);
   const side = useDroppable({
     id: `docblk:${node.key}`,
     axis: 'y',
@@ -236,3 +236,50 @@ export default function DocBlockRow({
     </div>
   );
 }
+
+/** 浅比较：两个普通对象逐键相等（嵌套值走 JSON；def/node 都很小）。 */
+function samePlain(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const ak = Object.keys(a as object);
+  const bk = Object.keys(b as object);
+  if (ak.length !== bk.length) return false;
+  for (const k of ak) {
+    const av = (a as Record<string, unknown>)[k];
+    const bv = (b as Record<string, unknown>)[k];
+    if (av === bv) continue;
+    if (av && bv && typeof av === 'object' && typeof bv === 'object') {
+      if (JSON.stringify(av) !== JSON.stringify(bv)) return false;
+    } else return false;
+  }
+  return true;
+}
+
+const ROW_HANDLER_KEYS = [
+  'onOpenMenu', 'onCloseMenu', 'onPickMenu', 'onPatch', 'onSplit', 'onBackspaceStart', 'onMoveFocus',
+  'onSlash', 'onPasteBlocks', 'onShortcut', 'onMoveBlock', 'onImageFiles', 'onIndent', 'onToggleCheck',
+  'onRemoveBlock', 'onDropOn',
+] as const;
+
+/**
+ * 任务 #217（性能）：行级 memo。自动保存 / 打字都会让条目页重渲染；没有 memo 时 120 行
+ * 全部跟着重画（4x CPU 节流下 Enter 出块要 300ms+）。比较口径：
+ *   · 值 / 序号 / 缩进 / 菜单 / 回调引用（DocBoard 给的是稳定引用）任一变化 → 重渲染；
+ *   · 文字块（p / h1 / ul / todo …）与分割线不吃 ctx（ctx 里的 entryValues 每次草稿变化都换），忽略它；
+ *   · 其它块（媒体 / 代码 / 普通字段）保留 ctx 比较（它们真的读上下文）。
+ */
+function sameRow(a: DocBlockRowProps, b: DocBlockRowProps): boolean {
+  if (a.value !== b.value || a.number !== b.number || a.first !== b.first || a.indent !== b.indent) return false;
+  if (a.menuOpen !== b.menuOpen || a.menuMode !== b.menuMode) return false;
+  if (a.menuOpen && a.menuItems !== b.menuItems) return false;
+  if (a.fieldActions !== b.fieldActions) return false;
+  for (const k of ROW_HANDLER_KEYS) {
+    if (a[k] !== b[k]) return false;
+  }
+  if (!samePlain(a.def, b.def) || !samePlain(a.node, b.node)) return false;
+  const kind = kindOf(b.def).kind;
+  if (kind === 'text' || kind === 'divider') return true;
+  return a.ctx === b.ctx;
+}
+
+export default memo(DocBlockRow, sameRow);

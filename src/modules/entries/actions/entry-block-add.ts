@@ -31,6 +31,8 @@ const spec = actionSpec({
           'doc-checked': { type: 'boolean', hint: '待办文档块是否已勾选' },
           'doc-indent': { type: 'number', hint: '列表 / 待办块的缩进层级（0~3）' },
           set: { type: 'kv', hint: '随本次结构操作一起落盘的值（k=v；拆块时带当前块的新值）' },
+          // 任务 #217：面板乐观加块时预分配的字段 key（只认 f_ + 16 位十六进制；非法/撞车回退系统生成）。
+          'field-key': { type: 'string', hint: '面板预分配的字段 key（f_ + 16 位十六进制，仅供乐观插入复用；非法或撞车时回退系统生成）' },
           'dry-run': { type: 'boolean' },
         },
   render: (d: Parameters<typeof service.renderBlockAdd>[0]) => service.renderBlockAdd(d)

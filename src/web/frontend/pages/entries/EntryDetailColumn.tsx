@@ -12,6 +12,7 @@ import { projectCardNodes } from '../../../../shared/docBlocks.ts';
 import type { FieldDef } from '../../../../shared/fields/types.ts';
 import type { SerializedEntry } from '../../../../shared/model.ts';
 import type { Draft } from './viewTypes.ts';
+import type { EntrySaveError } from './useEntrySave.ts';
 
 /**
  * 右栏：选中条目的详情（标题 / 添加字段 / 块版式 / 底部动作条）。
@@ -21,6 +22,8 @@ export default function EntryDetailColumn({
   draft,
   current,
   dirtyCount,
+  autoSave,
+  saveError,
   skippedExcluded,
   structure,
   fieldDefs,
@@ -50,6 +53,10 @@ export default function EntryDetailColumn({
   draft: Draft | null;
   current: SerializedEntry | null;
   dirtyCount: number;
+  /** 自动保存开着（任务 #217：文档模式恒开）：正常不显示「未保存」条，只有 saveError 才显示。 */
+  autoSave: boolean;
+  /** 自动保存失败 / 断网：才常驻显示「未保存 · 失去连接 / 保存失败」。 */
+  saveError: EntrySaveError | null;
   skippedExcluded: Array<{ key: string; label: string }>;
   /** 条目自己的结构树（正文板直接按它渲染）。 */
   structure: BlockView[];
@@ -109,9 +116,18 @@ export default function EntryDetailColumn({
       ) : (
         <div className={`card${viewMode === 'doc' ? ' entry-doc' : ' entry-card'}`}>
           {/* 任务 #151：干净状态下不再常驻一条只有「更多」的空白顶栏——条目「更多」按钮收进
-              页面工具栏右上角；这一条只在有未保存改动时出现（sticky 吸顶，长条目滚到一半也能
-              看见「保存 / 放弃改动」，这正是它存在的理由）。 */}
-          {dirtyCount ? (
+              页面工具栏右上角。
+              任务 #217：默认直接落盘，**不再常驻「N 处改动未保存」条**（Notion 也不会时时提醒）；
+              只有自动保存失败 / 断网时才显示「未保存 · 失去连接 / 保存失败」+ 重试。
+              手动模式（autoSave=false，只有旧卡片视图的设置关掉）保留原来的保存条。 */}
+          {saveError ? (
+            <div className="colhead sticky-head entry-dirty-bar entry-save-error" role="status">
+              <span className="grow" />
+              <span className="hint nowrap">{saveError.message}</span>
+              <button type="button" className="btn small" onClick={onSave} title="重试保存当前条目的改动">重试</button>
+              <button type="button" className="btn small ghost" onClick={onDiscard} title="丢弃未保存的改动">放弃改动</button>
+            </div>
+          ) : !autoSave && dirtyCount ? (
             <div className="colhead sticky-head entry-dirty-bar">
               <span className="grow" />
               <span className="hint nowrap">{dirtyCount} 处改动未保存</span>
